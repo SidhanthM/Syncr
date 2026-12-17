@@ -1,6 +1,5 @@
 package dev.syncr.prototype.notes
 
-import dev.syncr.core.AnchorPlace
 import dev.syncr.core.AnchorTarget
 import dev.syncr.core.CanvasCard
 import dev.syncr.core.CardAnchor
@@ -19,11 +18,9 @@ import dev.syncr.core.MarginPolicy
 import dev.syncr.core.MarginState
 import dev.syncr.core.MessageWho
 import dev.syncr.core.NoteSnapshot
-import dev.syncr.core.StrokeShift
 import dev.syncr.core.TextBlockView
 import dev.syncr.core.TextRole
 import dev.syncr.core.layoutMargins
-import dev.syncr.core.sketchShifts
 import kotlin.math.max
 import kotlin.math.min
 
@@ -50,8 +47,6 @@ internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     val lines: List<TextLine> = emptyList(),
     /** Where each sketch room's text is now (column left, bottom of what is above it), by anchor ID. */
     val sketchPlaces: Map<String, Pt> = emptyMap(),
-    /** The stored sketches' stroke shifts for those places. */
-    val shifts: Map<String, Pt> = emptyMap(),
     /** Per logical line of the document, where a new sketch of that paragraph goes: under its words and its sketches. */
     val sketchUnder: List<Float> = emptyList(),
     /** The glyph controls of threads and margin cards. */
@@ -69,8 +64,7 @@ internal data class TitleDisplay(val text: String, val meta: String)
  * block.width - 200; margin cards placed by the core's shared margin layout; see `NoteDetailView.showCompanion`). Pure and read-only: a snapshot
  * in, drawing instructions out. Pictures stored before the companion wrote ink are not shown.
  */
-internal class NoteTextSceneBuilder(private val shaper: Shaper, private val margins: (MarginInput) -> MarginLayout = ::layoutMargins,
-    private val shiftsFor: (List<CompanionItemView>, List<AnchorPlace>) -> List<StrokeShift> = ::sketchShifts) {
+internal class NoteTextSceneBuilder(private val shaper: Shaper, private val margins: (MarginInput) -> MarginLayout = ::layoutMargins) {
     private val typeset = Typeset(shaper)
     private val rich = RichText(shaper)
 
@@ -263,7 +257,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             TextLine(v.start, end, v.top, next?.top ?: v.used)
         }
         return NoteTextScene(prims, bottom + 200f, hits, gaps, text, taskHits, itemBoxes(hits), lines,
-            places, shifted(note, places), layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) }, controls, marginRight)
+            places, layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) }, controls, marginRight)
     }
 
     /**
@@ -343,7 +337,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             hits += ContentHit(ContentTarget(spot.id, true), spot.x, spot.y, MARGIN_CARD_WIDTH, card.height)
             bottom = max(bottom, spot.y + card.height)
         }
-        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList(), places, shifted(note, places), controls = controls)
+        return NoteTextScene(prims, bottom, hits, emptyMap(), "", taskHits, itemBoxes(hits), emptyList(), places, controls = controls)
     }
 
     /** Places the sketches of the free block at [box] under it, one under another; returns where the last one ends. */
@@ -355,10 +349,6 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
         return y
     }
-
-    private fun shifted(note: NoteSnapshot, places: Map<String, Pt>): Map<String, Pt> =
-        if (places.isEmpty()) emptyMap()
-        else shiftsFor(note.companionItems, places.map { (id, at) -> AnchorPlace(id, at.first, at.second) }).associate { it.markId to (it.dx to it.dy) }
 
     /**
      * Lays out a free block whose origin is at ([x], [y]), its text [FREE_TEXT_DROP] lower (by the Mac's lines when [mac] has them), adding

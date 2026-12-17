@@ -9,8 +9,8 @@ package struct DrawStroke: Sendable {
     package let mesh: StrokeMesh
     package let meshIdentity = MeshIdentity()
     /// An offset added to the mesh, besides its page's place. Zero for stored ink; the render checks set it.
-    package let originX: Float
-    package let originY: Float
+    package var originX: Float
+    package var originY: Float
     let colour: InkColour
     let highlighter: Bool
     /// The writer's own OKLCH ink, when the stroke has one (`colour` is then only a fallback).
@@ -34,6 +34,19 @@ package struct DrawStroke: Sendable {
     }
 }
 
+/// Synthesized strokes and bounds of a stored parametric sketch, cached per `(sketchID, head)` so
+/// text reflows translate GPU buffers with zero re-synthesis or re-tessellation.
+package struct CachedSketch: Sendable {
+    package let id: String
+    package let head: String
+    package let bounds: SketchRect
+    package let pinned: Bool
+    package let strokes: [DrawStroke]
+    package init(id: String, head: String, bounds: SketchRect, pinned: Bool, strokes: [DrawStroke]) {
+        self.id = id; self.head = head; self.bounds = bounds; self.pinned = pinned; self.strokes = strokes
+    }
+}
+
 /// What the note view shows differently from what is stored, while an edit is in flight: strokes hidden (erased, or deleted and not yet
 /// reloaded) and strokes drawn through a canvas-space transform (a move, scale or turn being dragged or just committed). A reload replaces
 /// the whole `Drawing`, and this with it. `revision` rises on every change so the renderer's dry cache knows.
@@ -41,8 +54,10 @@ package struct InkOverlay: Equatable {
     package var hidden: Set<String> = []
     package var moving: Set<String> = []
     package var affine: Affine = InkAffine.identity
-    /// Sketch strokes drawn away from where they are stored, so the sketch follows its text (`sketch_shifts`), by stroke ID.
-    package var shifts: [String: SIMD2<Float>] = [:]
+    /// Live anchor offset `(columnLeft, paragraphBottom)` for each text-anchored parametric sketch, keyed by sketch item ID.
+    package var sketchOffsets: [String: SIMD2<Float>] = [:]
+    /// Parametric sketches temporarily hidden (e.g. while replaying on the wet-ink layer).
+    package var hiddenSketches: Set<String> = []
     var revision = 0
     package var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
 }
@@ -52,6 +67,8 @@ package final class Drawing {
     let id = UUID()
     package let title: String
     package var strokes: [DrawStroke]
+    /// Cached parametric companion sketches, synthesized in anchor-relative (or canvas-pinned) coordinates.
+    package var sketches: [String: CachedSketch] = [:]
     package var lowestInk: Float
     /// How far left and right the ink goes (nil: none yet): what a bare page's view may be panned out to, past its width.
     package private(set) var inkAcross: ClosedRange<Float>?
@@ -102,10 +119,21 @@ package final class Drawing {
         next.revision = overlay.revision + 1
         overlay = next
     }
-    /// Where a stroke is drawn from: its own offset, its page's corner and its sketch's shift. Drawing and every hit test use this.
+    /// The ink the lasso and the eraser act on: the stored strokes, then every sketch on show, each at its live place. A sketch's
+    /// strokes carry `SketchInk.id`s and are not stored ink.
+    package var inkStrokes: [DrawStroke] {
+        if sketches.isEmpty { return strokes }
+        return strokes + sketches.keys.sorted().filter { !overlay.hiddenSketches.contains($0) }.flatMap { key -> [DrawStroke] in
+            let at = overlay.sketchOffsets[key] ?? .zero
+            return (sketches[key]?.strokes ?? []).map { var s = $0; s.originX = at.x; s.originY = at.y; return s }
+        }
+    }
+    /// Where each anchored sketch is on show.
+    var sketchPlaces: [String: CGPoint] { overlay.sketchOffsets.mapValues { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) } }
+    /// Where a stroke is drawn from: its own offset and its page's corner. Drawing and every hit test use this.
     package func origin(of s: DrawStroke) -> SIMD2<Float> {
-        let page = geometry.origin(ofSheet: s.sheetId), shift = s.markId.flatMap { overlay.shifts[$0] } ?? .zero
-        return SIMD2(s.originX + Float(page.x), s.originY + Float(page.y)) + shift
+        let page = geometry.origin(ofSheet: s.sheetId)
+        return SIMD2(s.originX + Float(page.x), s.originY + Float(page.y))
     }
     package init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk
@@ -432,6 +460,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         drawing = Drawing(title: snapshot.title, strokes: strokes,
                           lowestInk: strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
         drawing?.sheetId = snapshot.sheets.first?.id
+        drawing?.sketches = Self.sketches(snapshot)
         drawing?.adopt(snapshot)
         drawing?.textBlocks = snapshot.textBlocks
         error = nil
@@ -469,10 +498,12 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                     return
                 }
                 let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
+                let sketches = Self.sketches(snapshot)
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !token.cancelled else { return }
                     let made = Drawing(title: snapshot.title, strokes: [], lowestInk: 0)
                     made.sheetId = snapshot.sheets.first?.id
+                    made.sketches = sketches
                     made.adopt(snapshot)
                     made.textBlocks = snapshot.textBlocks
                     self.drawing = made
@@ -515,23 +546,25 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let token = LoadToken(); loadToken = token
         // A merge of text (or anything but ink) leaves the strokes as they were: their meshes are kept, not rebuilt from samples.
         let kept = Dictionary((drawing?.strokes ?? []).compactMap { s in s.markId.map { ($0, s) } }, uniquingKeysWith: { a, _ in a })
+        let keptSketches = drawing?.sketches ?? [:]
         worker.async { [weak self] in
-            let built = Result { () -> (strokes: [DrawStroke], title: String, sheet: String?, ids: Set<String>, text: [TextBlockView], snapshot: NoteSnapshot) in
+            let built = Result { () -> (strokes: [DrawStroke], sketches: [String: CachedSketch], title: String, sheet: String?, ids: Set<String>, text: [TextBlockView], snapshot: NoteSnapshot) in
                 let note = try library.openNote(noteId: id)
                 defer { try? note.closeNote() }
                 let snapshot = try note.snapshot()
                 let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
                 // Every stroke the copy knows, deleted ones included: a stroke the phone wrote and then erased
                 // before this copy is tombstoned here, and its live preview must go too.
-                return (try Self.rebuild(snapshot, of: note, sheets: sheets, keeping: kept, token: token), snapshot.title,
-                        snapshot.sheets.first?.id, Set(snapshot.strokes.map(\.id)), snapshot.textBlocks, snapshot)
+                return (try Self.rebuild(snapshot, of: note, sheets: sheets, keeping: kept, token: token),
+                        Self.sketches(snapshot, keeping: keptSketches),
+                        snapshot.title, snapshot.sheets.first?.id, Set(snapshot.strokes.map(\.id)), snapshot.textBlocks, snapshot)
             }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self, !token.cancelled, self.generation == started, self.shownNote == id else { return }
                 switch built {
                 case .success(let b):
                     let new = Drawing(title: b.title, strokes: b.strokes, lowestInk: b.strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
-                    new.sheetId = b.sheet; new.textBlocks = b.text; new.adopt(b.snapshot)
+                    new.sheetId = b.sheet; new.sketches = b.sketches; new.textBlocks = b.text; new.adopt(b.snapshot)
                     self.generation += 1
                     self.drawing = new; self.shownSnapshot = b.snapshot; self.loading = false; self.error = nil
                     self.rememberDrawing(id: id, snapshot: b.snapshot, drawing: new)

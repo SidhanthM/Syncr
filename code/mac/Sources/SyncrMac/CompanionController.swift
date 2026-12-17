@@ -39,8 +39,8 @@ import SyncrCompanion
     private var pass: CompanionPass?
     /// The sketch being drawn for the shown note (companion ink v1, slice 3).
     private var sketchRun: SketchRun?
-    /// Stored strokes hidden while a replay is playing over them, so note switch or cancel restores them.
-    private var replayHidden: (drawing: Drawing, ids: Set<String>)?
+    /// Parametric sketch hidden while a replay is playing over it, so note switch or cancel restores it.
+    private var replayHidden: (drawing: Drawing, sketchID: String)?
     private var lastSketchPrepare: TimeInterval = -.infinity
     /// The crop and clusters of the chosen handwriting, being made ahead of the tap.
     private var preparedInk: (choice: CompanionInkChoice, task: Task<TaggedCrop?, Never>)?
@@ -392,12 +392,24 @@ import SyncrCompanion
         Task { [weak self] in
             guard let self, self.pass === state else { return }
             // Marks on handwriting already carry their one picture, the tagged crop.
+            // For typed-text asks, attach a page PNG ONLY when owner handwriting actually sits in the
+            // region near the selection (or the note is ink-only). Pure-text notes with companion sketches
+            // never trigger vision rasterization or the 2x ACP title call.
             let tagged = sketch?.crop != nil
-            if !tagged, !s.strokes.allSatisfy(\.tombstone) {
-                let strokes = self.model.drawing?.strokes ?? []
-                let region = CompanionPage.region(snapshot:s,selection:input.selection,strokes:strokes)
-                input.pagePNG = await CompanionPage.image(snapshot:s,selection:input.selection,strokes:strokes,region:region)
-                if input.pagePNG != nil { input.pageRegion = region; state.pageRegion = region }
+            if !tagged, let drawing = self.model.drawing, !drawing.strokes.isEmpty {
+                let ownerStrokes = drawing.strokes
+                let region = CompanionPage.region(snapshot: s, selection: input.selection, strokes: ownerStrokes)
+                let band = CGRect(x: region.x, y: region.y, width: region.width, height: region.height)
+                let hasOwnerInkNear = text.isEmpty || ownerStrokes.contains { stroke in
+                    let m = stroke.mesh
+                    return band.intersects(CGRect(x: CGFloat(m.minX + stroke.originX), y: CGFloat(m.minY + stroke.originY),
+                                                  width: CGFloat(m.maxX - m.minX), height: CGFloat(m.maxY - m.minY)))
+                }
+                if hasOwnerInkNear {
+                    let liveSketches = drawing.sketches.values.map { (strokes: $0.strokes, offset: drawing.overlay.sketchOffsets[$0.id] ?? .zero) }
+                    input.pagePNG = await CompanionPage.image(snapshot: s, selection: input.selection, strokes: ownerStrokes, sketches: liveSketches, region: region)
+                    if input.pagePNG != nil { input.pageRegion = region; state.pageRegion = region }
+                }
             }
             guard CompanionRequestBuilder.hasSubject(input) else {
                 if self.pass === state { self.setStatus("The page could not be read"); self.end(state, commit: false) }
@@ -842,9 +854,9 @@ import SyncrCompanion
         }.joined(separator: ",")
         let live = Set(snapshot?.strokes.filter { !$0.tombstone }.map(\.id) ?? [])
         let sketches = items.compactMap { v -> String? in
-            guard case .sketch(_, _, _, _, _, let parts, let steps) = v.body else { return nil }
-            let strokes = parts.flatMap(\.strokes)
-            return "\(v.id):steps=\(steps.count):strokes=\(strokes.filter(live.contains).count)/\(strokes.count)"
+            guard case .sketch(_, _, _, _, _, _, _, let captions, _) = v.body else { return nil }
+            let count = model.drawing?.sketches[v.id]?.strokes.count ?? 0
+            return "\(v.id):steps=\(captions.count):strokes=\(count)/\(count)"
         }.joined(separator: ",")
         let imageMarks = snapshot?.images.filter { !$0.tombstone }.map { "\($0.id):\($0.pixelWidth)x\($0.pixelHeight):seen=\($0.seenByCompanion)" }.joined(separator: ",") ?? ""
         return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) images=[\(imageMarks)] margins=\(margins) anchors=\(anchors) sketches=[\(sketches)] pen=\(detail.sketchPen.active ? "drawing" : "idle") strokes=\(live.count) timing=(\(lastTiming)) status=\(status)"
@@ -1037,7 +1049,7 @@ extension CompanionController {
             guard let self, self.sketchRun === run else { return }
             guard stored.get() else { self.endSketch(run); return }
             self.setStatus("Ready")
-            if self.detail.sketchPen.active { self.detail.sketchPen.handOver(Set(sketch.strokes.map(\.markId))) } else { self.sketchRun = nil; self.detail.pendingSketch = nil; self.detail.pendingMarks = nil }
+            if self.detail.sketchPen.active { self.detail.sketchPen.handOver(sketch.recordID) } else { self.sketchRun = nil; self.detail.pendingSketch = nil; self.detail.pendingMarks = nil }
             self.model.reloadInPlace(id: note)
         }
     }
@@ -1051,7 +1063,7 @@ extension CompanionController {
     }
     private func stopReplay() {
         if let hidden = replayHidden {
-            hidden.drawing.setOverlay { $0.hidden.subtract(hidden.ids) }
+            hidden.drawing.setOverlay { $0.hiddenSketches.remove(hidden.sketchID) }
             replayHidden = nil
         }
         if sketchRun == nil, detail.sketchPen.active { detail.sketchPen.clear() }
@@ -1062,30 +1074,22 @@ extension CompanionController {
         stopReplay()
     }
 
-    /// Plays a stored sketch again from its record, over its own strokes (hidden meanwhile). Erased strokes are skipped; moved ones play where they are.
+    /// Plays a stored parametric sketch again in-memory (zero SQLite reads), hiding the cached render meanwhile.
     package func replaySketch(_ id: String) {
-        guard sketchRun == nil, !detail.sketchPen.active, !AppPreferences.shared.reducedMotion, let note = noteID, let s = snapshot,
-              let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(_, _, _, _, _, let parts, _) = item.body else { return }
-        let views = Dictionary(s.strokes.filter { !$0.tombstone }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let ids = parts.flatMap(\.strokes).filter { views[$0] != nil }
-        model.readNote(id: note, work: { handle in try ids.map { ($0, try handle.getSamples(markId: $0)) } }) { [weak self] result in
-            guard let self, self.noteID == note, !self.detail.sketchPen.active, let drawing = self.model.drawing, case .success(let read) = result else { return }
-            let samples = Dictionary(read, uniquingKeysWith: { a, _ in a })
-            let strokes = SketchReplay.strokes(item.body) { sid in
-                guard let v = views[sid], let data = samples[sid] else { return nil }
-                let page = drawing.geometry.origin(ofSheet: v.sheetId), shift = drawing.overlay.shifts[sid] ?? .zero
-                return (data, v.brush, InkAffine.compose(InkAffine.translation(Double(page.x) + Double(shift.x), Double(page.y) + Double(shift.y)), v.transform))
-            }
-            guard let first = strokes.first else { return }
-            let hidden = Set(strokes.map(\.id))
-            drawing.setOverlay { $0.hidden.formUnion(hidden) }
-            self.replayHidden = (drawing, hidden)
-            let pen = self.detail.sketchPen
-            pen.begin(at: first.start)
-            pen.onCaption = { _ in }; pen.onHandedOver = {}
-            pen.onCaughtUp = { [weak self] in self?.stopReplay() }
-            pen.add(strokes)
-        }
+        guard sketchRun == nil, !detail.sketchPen.active, !AppPreferences.shared.reducedMotion, let s = snapshot,
+              let drawing = model.drawing,
+              let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch = item.body else { return }
+        let offset = drawing.overlay.sketchOffsets[id] ?? .zero
+        let page = drawing.geometry.origin(ofSheet: drawing.sheetId ?? "")
+        let strokes = SketchReplay.strokes(item.body, at: CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y)), sheetOrigin: page)
+        guard let first = strokes.first else { return }
+        drawing.setOverlay { $0.hiddenSketches.insert(id) }
+        replayHidden = (drawing, id)
+        let pen = detail.sketchPen
+        pen.begin(at: first.start)
+        pen.onCaption = { _ in }; pen.onHandedOver = {}
+        pen.onCaughtUp = { [weak self] in self?.stopReplay() }
+        pen.add(strokes)
     }
     /// Takes a sketch out of the note as the owner, in one step Undo brings back.
     package func removeSketch(_ id: String) {

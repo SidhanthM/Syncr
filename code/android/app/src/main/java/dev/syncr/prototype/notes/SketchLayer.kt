@@ -46,22 +46,21 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     /** The room the new sketch being drawn takes. */
     fun room(): SketchRoom? = sketch?.room
 
-    /** [stored] shifts plus, for the new sketch being drawn, how far its text has moved ([places] of the page as laid out now). */
-    fun follow(stored: Map<String, Pt>, places: Map<String, Pt>): Map<String, Pt> {
+    /** A parametric sketch being replayed: its static render in NoteRenderer is hidden while the pen draws it. */
+    fun isReplaying(sketchId: String): Boolean = !still && sketch?.replayOf == sketchId
+
+    /** Updates live offset for a new sketch being drawn as text moves above it. */
+    fun follow(places: Map<String, Pt>) {
         val playing = sketch
         val place = playing?.room?.let { places[it.id] }
         moved = if (place == null) 0f to 0f else (place.first - playing.anchor.first) to (place.second - playing.anchor.second)
-        return if (moved == 0f to 0f) stored else stored + ids.keys.filter { it !in stored }.associateWith { moved }
     }
 
-    /** Whether [id] is a stroke the pen is drawing (its dry ink is kept though the note does not list it yet). */
+    /** Whether [id] is a stroke the pen is drawing. */
     fun holds(id: String) = id in ids
 
-    /** A replayed stroke the pen has not drawn again yet. */
-    fun hidden(id: String): Boolean {
-        if (still || sketch?.replayOf == null) return false
-        return (ids[id] ?: return false) >= playback.drawn
-    }
+    /** Legacy stroke-level hiding: parametric sketches hide whole via [isReplaying]. */
+    fun hidden(@Suppress("UNUSED_PARAMETER") id: String): Boolean = false
 
     /** False when [next] is what is already playing, so a recomposition redraws nothing. */
     fun play(next: PlayingSketch?): Boolean {
@@ -72,23 +71,19 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         return true
     }
 
-    /** The note changed: where its stored sketches are, and so their captions. */
+    /** The note or text layout changed: rebuild caption boxes directly from [scene.sketches]. */
     fun show(note: dev.syncr.core.NoteSnapshot?) {
         stored = note?.companionItems.orEmpty().mapNotNull { item -> (item.body as? CompanionBody.Sketch)?.takeIf { !item.tombstone }?.let { item.id to it } }
-        if (stored.isEmpty()) { captions = emptyList(); boundsCache.clear(); return }
-        val byId = scene.previews.associateBy { it.id }
-        val used = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
-        captions = stored.mapNotNull { (id, body) ->
-            var box: Bounds? = null
-            for (part in body.parts) for (stroke in part.strokes) {
-                val ink = byId[stroke]?.takeIf { !scene.isHidden(stroke) } ?: continue
-                val local = (boundsCache[ink.channels] ?: StrokeBounds.of(ink.channels, brushWidth(ink.brush)))?.also { used[ink.channels] = it } ?: continue
-                box = union(box, local, scene.canvasTransformOf(stroke, ink.sheetId))
-            }
-            // A sketch with none of its strokes left shows nothing.
-            box?.let { Caption(id, body.parts.first().strokes.first(), body.steps.lastOrNull { s -> s.caption.isNotBlank() }?.caption ?: "Sketch", it) }
+        if (scene.sketches.isEmpty()) { captions = emptyList(); boundsCache.clear(); return }
+        captions = scene.sketches.map { s ->
+            val place = scene.sketchPlaceOf(s)
+            val sheet = scene.offsetOf(s.sheetId)
+            val dx = sheet.first + place.first
+            val dy = sheet.second + place.second
+            val box = Bounds(s.bounds.left + dx, s.bounds.top + dy, s.bounds.right + dx, s.bounds.bottom + dy)
+            val text = s.captions.lastOrNull { it.isNotBlank() } ?: "Sketch"
+            Caption(s.id, s.id, text, box)
         }
-        boundsCache = used
     }
 
     /**
@@ -110,12 +105,19 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         if (!reduced && !penBusy && lastFrame != 0L) playback.advance(playing.strokes, (now - lastFrame).coerceAtMost(MAX_FRAME_MS).toFloat())
         lastFrame = if (penBusy) 0L else now
 
-        if (!reduced) {
-            if (playing.replayOf == null) for (k in 0 until minOf(playback.drawn, playing.strokes.size)) playing.strokes[k].ink.let { dry.draw(canvas, it, scene.canvasTransformOf(it.id, it.sheetId), scale) }
-            playback.partial(playing.strokes)?.let { dry.drawLive(canvas, it.channels, it.brush, scale, scene.canvasTransformOf(it.id, it.sheetId)) }
+        val playOffset = if (playing.replayOf != null) {
+            scene.sketches.firstOrNull { it.id == playing.replayOf }?.let(scene::sketchPlaceOf) ?: (0f to 0f)
+        } else moved
+        fun playTransform(ink: InkPreview): dev.syncr.core.Affine {
+            val sheet = scene.offsetOf(ink.sheetId)
+            return canvasTransform(IDENTITY, (sheet.first + playOffset.first) to (sheet.second + playOffset.second))
         }
-        val anchor = (playing.anchor.first + moved.first) to (playing.anchor.second + moved.second)
-        val under = playing.bounds?.let { Bounds(it.left + moved.first, it.top + moved.second, it.right + moved.first, it.bottom + moved.second) }
+        if (!reduced) {
+            for (k in 0 until minOf(playback.drawn, playing.strokes.size)) playing.strokes[k].ink.let { dry.draw(canvas, it, playTransform(it), scale) }
+            playback.partial(playing.strokes)?.let { dry.drawLive(canvas, it.channels, it.brush, scale, playTransform(it)) }
+        }
+        val anchor = (playing.anchor.first + playOffset.first) to (playing.anchor.second + playOffset.second)
+        val under = playing.bounds?.let { Bounds(it.left + playOffset.first, it.top + playOffset.second, it.right + playOffset.first, it.bottom + playOffset.second) }
             ?: captions.firstOrNull { it.id == playing.replayOf }?.bounds
         val line = if (reduced) null else playback.caption(playing)
         // A live sketch always has a line, with the glyph that stops it.
@@ -124,7 +126,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
 
         if (!reduced || !playing.complete) {
             val tip = if (reduced) anchor else playback.tip(playing.strokes, anchor) { ink, i ->
-                transformedPoint(ink.channels.x[i], ink.channels.y[i], scene.canvasTransformOf(ink.id, ink.sheetId))
+                transformedPoint(ink.channels.x[i], ink.channels.y[i], playTransform(ink))
             }
             pen(canvas, tip, density / scale)
         }

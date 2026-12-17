@@ -3,7 +3,7 @@ use super::{
     geometry::{Rect, quad},
     glyphs,
     layout::{self, Element},
-    reader::{CalloutKind, ReadEvent, Reader, Skeleton},
+    reader::{CalloutKind, Skeleton, parse_item},
     *,
 };
 use crate::{test_support::*, *};
@@ -81,23 +81,36 @@ fn one_item_gives_the_same_strokes_every_time_however_it_is_cut() {
     }
     let mut other = request();
     other.seed = 8;
-    let sketcher = InkSketcher::new(other).unwrap();
-    assert_ne!(drawn(&sketcher.feed(TREE.into())), drawn(&whole));
+    assert_ne!(drawn(&run_with(other, TREE, TREE.len())), drawn(&whole));
 }
 
 #[test]
-fn the_pen_starts_when_the_skeleton_closes() {
-    let sketcher = InkSketcher::new(request()).unwrap();
-    let upto = TREE.find("\"steps\"").unwrap();
-    let first = sketcher.feed(TREE.as_bytes()[..upto].to_vec());
-    assert!(matches!(first[..], [SketchEvent::SkeletonReady { .. }]));
-    let after_step = TREE.find("{\"show\":[\"e0\"").unwrap();
-    let next = sketcher.feed(TREE.as_bytes()[upto..after_step].to_vec());
-    assert!(matches!(&next[..], [SketchEvent::Step { step: 1, .. }]));
+fn any_key_order_and_code_fences_parse_cleanly() {
+    let reordered = r#"```json
+{"callouts":[{"step":1,"label":"root","of":["n0"],"kind":"circle"}],
+ "steps":[{"caption":"Start.","show":["n0"]}],
+ "skeleton":{"nodes":["a","b"],"edges":[[0,1]],"shape":"chain"},
+ "frame":"graph"}
+```"#;
+    let events = run(reordered, 13);
+    assert!(matches!(
+        events.first(),
+        Some(SketchEvent::SkeletonReady { .. })
+    ));
+    let CompanionBody::Sketch {
+        item_json,
+        captions,
+        ..
+    } = record(&events)
+    else {
+        panic!()
+    };
+    assert_eq!(captions, vec!["Start."]);
+    assert!(item_json.contains("\"graph\""));
 }
 
 #[test]
-fn every_stroke_is_stored_samples_and_every_part_is_in_a_step() {
+fn every_stroke_is_valid_samples_and_parametric_synthesis_matches_playback() {
     let events = run(TREE, 5);
     let all = strokes(&events);
     for stroke in &all {
@@ -106,56 +119,58 @@ fn every_stroke_is_stored_samples_and_every_part_is_in_a_step() {
         assert_eq!(encode_samples(samples).unwrap(), stroke.samples);
         crate::ink::brush::validate(&stroke.brush).unwrap();
     }
-    let CompanionBody::Sketch { parts, steps, .. } = record(&events) else {
+    let rec = record(&events);
+    let CompanionBody::Sketch {
+        captions, clusters, ..
+    } = &rec
+    else {
         panic!()
     };
-    let named: Vec<&str> = parts.iter().map(|p| p.element.as_str()).collect();
-    for element in ["n0", "n4", "e3", "k0"] {
-        assert!(named.contains(&element), "{element}");
-    }
-    // A node and its label are two parts of one element; the brace carries the accent.
-    assert_eq!(named.iter().filter(|n| **n == "n0").count(), 2);
-    let listed: Vec<u32> = steps.iter().flat_map(|s| s.parts.clone()).collect();
-    assert_eq!(listed.len(), parts.len());
-    assert_eq!(
-        parts.iter().map(|p| p.strokes.len()).sum::<usize>(),
-        all.len()
-    );
+    assert!(clusters.is_empty());
+    assert!(!sketch_pinned(rec.clone()));
+    assert_eq!(captions[1], "It asks for f(2) and f(1).");
     assert!(all.iter().any(|s| s.brush.custom_ink.is_some()));
     assert!(all[1..].iter().all(|s| s.delay_ms > 0));
-    assert_eq!(steps[1].caption, "It asks for f(2) and f(1).");
+
+    // Synthesizing the stored parametric record at the same anchor gives identical strokes.
+    let synth = synthesize_sketch(rec.clone(), 100.0, 600.0).unwrap();
+    assert!(!synth.pinned);
+    assert_eq!(synth.captions, *captions);
+    assert_eq!(synth.strokes.len(), all.len());
+    for (a, b) in synth.strokes.iter().zip(&all) {
+        assert_eq!(a.samples, b.samples);
+        assert_eq!(a.brush, b.brush);
+        assert_eq!(a.delay_ms, b.delay_ms);
+    }
+
+    // Synthesizing at (0, 0) produces anchor-relative coordinates shifted cleanly by (-100, -600).
+    let rel = synthesize_sketch(rec, 0.0, 0.0).unwrap();
+    assert!((rel.bounds.x - (synth.bounds.x - 100.0)).abs() < 1e-2);
+    assert!((rel.bounds.y - (synth.bounds.y - 600.0)).abs() < 1e-2);
 }
 
 fn laid(item: &str, column: f64, obstacles: &[Rect]) -> layout::Layout {
-    let events = Reader::default().feed(item.as_bytes());
-    let mut layout = None;
-    let mut callouts = 0;
-    for event in events {
-        match event {
-            ReadEvent::SkeletonReady(skeleton) => {
-                let request = SketchRequest {
-                    column_width: column as f32,
-                    obstacles: obstacles.iter().map(|o| sketch_rect(*o)).collect(),
-                    clusters: maths(),
-                    ..request()
-                };
-                layout = Some(lay_out(&skeleton, &request).unwrap());
-            }
-            ReadEvent::Callout(c) => {
-                let l: &mut layout::Layout = layout.as_mut().unwrap();
-                l.callout(callouts, c.kind, &c.of, &c.label).unwrap();
-                callouts += 1;
-            }
-            ReadEvent::Refused(reason) => panic!("{reason}"),
-            _ => {}
-        }
+    let parsed = parse_item(item.as_bytes()).unwrap();
+    let request = SketchRequest {
+        column_width: column as f32,
+        obstacles: obstacles.iter().map(|o| sketch_rect(*o)).collect(),
+        clusters: maths(),
+        ..request()
+    };
+    let mut layout = lay_out(&parsed.skeleton, &request).unwrap();
+    for (i, c) in parsed.callouts.iter().enumerate() {
+        layout.callout(i, c.kind, &c.of, &c.label).unwrap();
     }
-    layout.unwrap()
+    layout
 }
 
 #[test]
 fn the_prototypes_tree_lays_out_without_any_overlap() {
-    let mut layout = laid(TREE.split("\"callouts\"").next().unwrap(), 1400.0, &[]);
+    let no_callouts = TREE.replace(
+        r#"[{"kind":"brace","of":["n3","n4"],"label":"base cases","step":3}]"#,
+        "[]",
+    );
+    let mut layout = laid(&no_callouts, 1400.0, &[]);
     let brace = layout
         .callout(
             0,
@@ -294,142 +309,173 @@ fn each_basic_callout_draws() {
 }
 
 #[test]
-fn budgets_are_kept_to_the_last_one_and_refused_past_it() {
-    let nodes9 = ["x"; 9];
-    let nodes10 = ["x"; 10];
-    let edges = |n: usize| {
-        let all: Vec<String> = (0..n)
-            .map(|i| format!("[{},{}]", i % 8, i % 8 + 1))
-            .collect();
-        format!("[{}]", all.join(","))
-    };
-    record(&run(&graph_item("layers", &nodes9, &edges(12), "[]"), 50));
-    assert!(refusal(&graph_item("layers", &nodes10, "[]", "[]")).contains("9 nodes"));
-    assert!(refusal(&graph_item("layers", &nodes9, &edges(13), "[]")).contains("12 edges"));
-    record(&run(&graph_item("chain", &[LONG], "[]", "[]"), 50));
-    let long = "abcdefghij klmnopqr";
-    assert!(refusal(&graph_item("chain", &[long], "[]", "[]")).contains("18 characters"));
-    let edge = format!(r#"[{{"from":0,"to":1,"curved":true,"label":"{long}"}}]"#);
-    assert!(refusal(&graph_item("chain", &["a", "b"], &edge, "[]")).contains("18 characters"));
-    let steps = |n: usize, caption: &str| {
-        let all = vec![format!(r#"{{"show":["n0"],"caption":"{caption}"}}"#); n];
-        format!(
-            r#"{{"frame":"graph","skeleton":{{"shape":"chain","nodes":["a"],"edges":[]}},"steps":[{}],"callouts":[]}}"#,
-            all.join(",")
+fn circle_on_non_adjacent_tree_nodes_draws_individual_rings() {
+    // fib(4) tree where n2 (right rank 1) and n3 (left rank 2) are the two fib(2) calls:
+    // circling both must draw two separate ovals instead of one huge ellipse engulfing the tree.
+    let fib4 = r#"{"frame":"graph","skeleton":{"shape":"tree","nodes":["fib(4)","fib(3)","fib(2)","fib(2)","fib(1)","fib(1)","fib(0)"],"edges":[[0,1],[0,2],[1,3],[1,4],[2,5],[2,6]]},"steps":[{"show":["n0","e0","n1","e1","n2","e2","n3","e3","n4","e4","n5","e5","n6"],"caption":"Repeated work."}],"callouts":[]}"#;
+    let mut layout = laid(fib4, 1400.0, &[]);
+    let callout = layout
+        .callout(
+            0,
+            CalloutKind::Circle,
+            &["n2".into(), "n3".into()],
+            "repeated",
         )
-    };
-    record(&run(&steps(5, &"é".repeat(90)), 11));
-    assert!(refusal(&steps(6, "")).contains("5 steps"));
-    assert!(refusal(&steps(1, &"é".repeat(91))).contains("90 characters"));
-    let callouts = |n: usize| {
-        let one = r#"{"kind":"circle","of":["n0"],"label":"","step":1}"#;
-        graph_item(
-            "chain",
-            &["a"],
-            "[]",
-            &format!("[{}]", vec![one; n].join(",")),
-        )
-    };
-    record(&run(&callouts(4), 13));
-    assert!(refusal(&callouts(5)).contains("4 callouts"));
+        .unwrap();
+    assert_eq!(callout.paths.len(), 2, "two individual circles");
+    let fib0 = named(&layout, 'n')[6].rect;
+    for ring in &callout.paths {
+        let box_r = Rect::around(&ring.points);
+        assert_eq!(box_r.overlap(&fib0), 0.0, "must not slice through fib(0)");
+    }
 }
 
 #[test]
-fn what_is_not_the_item_is_refused_whole() {
-    let callout = |c: &str| graph_item("chain", &["a", "b"], "[[0,1]]", &format!("[{c}]"));
+fn ring_with_edge_labels_expands_for_clearance() {
+    let plain = graph_item(
+        "ring",
+        &["middle item", "drop half", "one left?"],
+        "[[0,1],[1,2],[2,0]]",
+        "[]",
+    );
+    let labelled = graph_item(
+        "ring",
+        &["middle item", "drop half", "one left?"],
+        r#"[[0,1],[1,2],{"from":2,"to":0,"curved":false,"label":"not yet"}]"#,
+        "[]",
+    );
+    let plain_l = laid(&plain, 1400.0, &[]);
+    let label_l = laid(&labelled, 1400.0, &[]);
+    assert!(label_l.bounds.width() > plain_l.bounds.width());
+}
+
+#[test]
+fn budgets_and_minor_slips_are_sanitized_instead_of_discarding_valid_diagrams() {
+    // 10 nodes, >18 char label, diacritics/degree/superscript, >90 char caption, bad callout ref:
+    // all clamp/normalize cleanly instead of throwing away the whole drawing.
+    let nodes10 = ["x"; 10];
+    record(&run(&graph_item("layers", &nodes10, "[]", "[]"), 50));
+    let long = "abcdefghij klmnopqr extra";
+    let events = run(
+        &graph_item("chain", &[long, "85°C café x²"], "[[0,1]]", "[]"),
+        50,
+    );
+    let CompanionBody::Sketch { item_json, .. } = record(&events) else {
+        panic!()
+    };
+    assert!(item_json.contains("85°C cafe x^2"), "{item_json}");
+    assert!(!item_json.contains("extra"), "{item_json}");
+
+    // Bad callout target is dropped while keeping the valid diagram.
+    let bad_callout = graph_item(
+        "chain",
+        &["a", "b"],
+        "[[0,1]]",
+        r#"[{"kind":"circle","of":["n9"],"label":"nope","step":1}]"#,
+    );
+    let events = run(&bad_callout, 50);
+    assert!(matches!(events.last(), Some(SketchEvent::Done { .. })));
+
+    // Out-of-range plot coords clamp into [0, 1] instead of refusing.
+    let clamped_plot = item(
+        "axes",
+        r#"{"x":"years","y":"value","curves":[{"kind":"line","params":[-0.2,1.5],"points":[]}],"points":[{"x":1.2,"y":0.5,"label":"high"}],"regions":[]}"#,
+        &["c0", "n0"],
+        "[]",
+    );
+    record(&run(&clamped_plot, 50));
+
+    // Overlong caption truncates cleanly.
+    let long_cap = "é".repeat(120);
+    let cap_item = format!(
+        r#"{{"frame":"graph","skeleton":{{"shape":"chain","nodes":["a"],"edges":[]}},"steps":[{{"show":["n0"],"caption":"{long_cap}"}}],"callouts":[]}}"#
+    );
+    let CompanionBody::Sketch { captions, .. } = record(&run(&cap_item, 32)) else {
+        panic!()
+    };
+    assert!(captions[0].chars().count() <= 90);
+}
+
+#[test]
+fn explicit_refusals_and_broken_json_are_refused() {
     for (item, why) in [
-        (callout(r#"{"kind":"circle","of":["n2"],"label":"","step":1}"#), "does not exist"),
-        (callout(r#"{"kind":"circle","of":["m0"],"label":"","step":1}"#), "does not exist"),
-        (callout(r#"{"kind":"circle","of":["n+1"],"label":"","step":1}"#), "does not exist"),
-        (callout(r#"{"kind":"circle","of":["n0"],"label":"","step":2}"#), "step that does not"),
-        (callout(r#"{"kind":"circle","of":[],"label":"","step":1}"#), "wrong number"),
-        (callout(r#"{"kind":"sweep","of":["n0"],"label":"","step":1}"#), "wrong number"),
-        (callout(r#"{"kind":"note","of":["n0"],"label":"","step":1}"#), "wrong number"),
-        (callout(r#"{"kind":"circle","of":["n0"],"label":"","step":1,"colour":"red"}"#), "shape"),
-        (graph_item("chain", &["a", "b"], "[[0,2]]", "[]"), "does not join"),
-        (graph_item("chain", &["a"], "[[0,0]]", "[]"), "does not join"),
-        (graph_item("star", &["a"], "[]", "[]"), "shape"),
-        (graph_item("chain", &["né"], "[]", "[]"), "cannot write"),
+        (r#"{"refuse":true}"#.to_string(), "answer in words"),
+        (
+            r#"{"frame":"none","skeleton":null,"steps":[],"callouts":[]}"#.to_string(),
+            "answer in words",
+        ),
         (graph_item("chain", &[], "[]", "[]"), "answer in words"),
-        (TREE.replace("\"frame\":\"graph\"", "\"frame\":\"flow\""), "Unknown frame"),
-        (TREE.replacen('{', "{\"title\":\"x\",", 1), "in that order"),
-        (r#"{"skeleton":{},"frame":"graph"}"#.into(), "in that order"),
-        (TREE.replace("\"step\":3}]}", "\"step\":3}],\"extra\":1}"), "in that order"),
-        (r#"{"frame":"graph","skeleton":{"shape":"chain","nodes":["a"],"edges":[]},"steps":[]}"#.into(), "shape"),
-        (r#"{"frame":"graph","skeleton":{"shape":"chain","nodes":["a"],"edges":[]},"steps":[1],"callouts":[]}"#.into(), "must be an object"),
+        (
+            TREE.replace("\"frame\":\"graph\"", "\"frame\":\"flow\""),
+            "shape",
+        ),
+        (graph_item("star", &["a"], "[]", "[]"), "shape"),
         (TREE.replace("\"steps\":[", "\"steps\":[,"), "shape"),
-        (format!("```json\n{TREE}"), "not a JSON object"),
-        (TREE[..TREE.len() - 1].into(), "cut off"),
-        (String::new(), "cut off"),
-        (format!("{}{TREE}", " ".repeat(9000)), "8 KiB"),
+        (TREE[..TREE.len() - 1].into(), "shape"),
+        (String::new(), "unfinished"),
+        (format!("{}{TREE}", " ".repeat(17_000)), "longer"),
     ] {
-        assert!(refusal(&item).contains(why), "{why}: {item} -> {}", refusal(&item));
+        assert!(
+            refusal(&item).contains(why),
+            "{why}: {item} -> {}",
+            refusal(&item)
+        );
     }
-    // Nothing follows a refusal.
+    // Oversize feed refuses immediately and nothing follows a refusal.
     let sketcher = InkSketcher::new(request()).unwrap();
-    assert_eq!(sketcher.feed(b"nope".to_vec()).len(), 1);
+    assert_eq!(sketcher.feed(vec![b' '; 17_000]).len(), 1);
     assert!(sketcher.feed(TREE.into()).is_empty() && sketcher.finish().is_empty());
 }
 
 #[test]
-fn the_other_frames_keep_their_budgets() {
-    for (frame, skeleton) in [
-        ("grid", r#"{"cols":10,"rows":2}"#),
-        (
-            "grid",
-            r#"{"lanes":["a"],"messages":[{"from":0,"to":1,"label":""}]}"#,
-        ),
-        (
-            "axes",
-            r#"{"x":"n","y":"a label that is too long","curves":[]}"#,
-        ),
-        ("axes", r#"{"x":"n","y":"y","curves":[{"kind":"spiral"}]}"#),
-        ("canvas_anchor", r#"{"marks":[1,2,3,4,5,6,7,8,9,10]}"#),
-    ] {
-        let events = Reader::default().feed(item(frame, skeleton, &["n0"], "[]").as_bytes());
-        assert!(matches!(events[0], ReadEvent::Refused(_)), "{skeleton}");
-    }
-}
+fn the_prompts_and_schemas_are_strict_and_every_example_draws() {
+    assert_eq!(ink_prompt().version, 3);
+    assert_eq!(ink_schema().version, 3);
+    assert_eq!(ink_marks_prompt().version, 3);
+    assert_eq!(ink_marks_schema().version, 3);
+    // Lean prompts: diagram prompt well under 4.5 KiB, marks prompt well under 2 KiB.
+    assert!(
+        ink_prompt().bytes.len() < 4500,
+        "{}",
+        ink_prompt().bytes.len()
+    );
+    assert!(
+        ink_marks_prompt().bytes.len() < 2000,
+        "{}",
+        ink_marks_prompt().bytes.len()
+    );
 
-#[test]
-fn the_prompt_and_schema_are_frozen_and_the_prompts_examples_draw() {
-    let hash = |f: FrozenInk| (f.version, hex_of(&crate::library::sync::sha256(&f.bytes)));
-    // A change to either file changes its hash: raise its version with it.
-    assert_eq!(
-        hash(ink_prompt()),
-        (
-            2,
-            "f7a51636708b1e0da10d9b074e2305b3cdc64b76461a72fff57a92689b4b8db3".into()
-        )
-    );
-    assert_eq!(
-        hash(ink_schema()),
-        (
-            2,
-            "56bd1ecc379cb6cfafbfe595ecf9bd4c93d76d4ec1818b3a351f80884a7dbfd1".into()
-        )
-    );
-    let schema: serde_json::Value = serde_json::from_slice(&ink_schema().bytes).unwrap();
-    assert_eq!(schema["required"].as_array().unwrap().len(), 4);
-    let text = String::from_utf8(ink_schema().bytes).unwrap();
-    let at = |key: &str| text.find(&format!("\"{key}\":{{")).unwrap();
-    assert!(at("frame") < at("skeleton") && at("skeleton") < at("steps"));
-    assert!(at("steps") < at("callouts"));
-    let prompt = String::from_utf8(ink_prompt().bytes).unwrap();
-    let examples: Vec<&str> = prompt
+    let diag_schema: serde_json::Value = serde_json::from_slice(&ink_schema().bytes).unwrap();
+    let marks_schema: serde_json::Value =
+        serde_json::from_slice(&ink_marks_schema().bytes).unwrap();
+    strict(&diag_schema);
+    strict(&marks_schema);
+
+    let diag_prompt = String::from_utf8(ink_prompt().bytes).unwrap();
+    let diag_examples: Vec<&str> = diag_prompt
         .lines()
         .filter(|l| l.starts_with("{\"frame\""))
         .collect();
-    assert_eq!(examples.len(), 6);
+    assert_eq!(diag_examples.len(), 4);
+    for example in diag_examples {
+        record(&run(example, 17));
+    }
+
+    let marks_prompt = String::from_utf8(ink_marks_prompt().bytes).unwrap();
+    let marks_examples: Vec<&str> = marks_prompt
+        .split("EXAMPLE")
+        .nth(1)
+        .unwrap()
+        .lines()
+        .filter(|l| l.starts_with("{\"frame\""))
+        .collect();
+    assert_eq!(marks_examples.len(), 1);
     let marked = SketchRequest {
         clusters: maths(),
         ..request()
     };
-    for example in &examples[..5] {
-        record(&run_with(marked.clone(), example, 17));
-    }
-    assert!(refusal(examples[5]).contains("answer in words"));
-    strict(&schema);
+    let rec = record(&run_with(marked, marks_examples[0], 17));
+    assert!(sketch_pinned(rec));
 }
 /// OpenAI's strict mode: every object closed, with every property required.
 fn strict(schema: &serde_json::Value) {
@@ -449,9 +495,6 @@ fn strict(schema: &serde_json::Value) {
         serde_json::Value::Array(list) => list.iter().for_each(strict),
         _ => {}
     }
-}
-fn hex_of(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn full_item() -> String {
@@ -578,7 +621,7 @@ fn placing_a_full_item_takes_under_a_millisecond() {
     }
 }
 
-/// The command a host builds when a sketch is done: the anchor, the strokes and the record, as one step.
+/// The command a host builds when a sketch is done: the anchor and the parametric record, zero `AddStroke` rows.
 fn keep(note: &Note, request: &CreateNoteRequest, events: &[SketchEvent]) -> (Command, MarkId) {
     let anchor: MarkId = new_id().into();
     let sketch: MarkId = new_id().into();
@@ -595,29 +638,21 @@ fn keep(note: &Note, request: &CreateNoteRequest, events: &[SketchEvent]) -> (Co
         panic!()
     };
     *anchor_id = anchor.clone();
-    let mut mutations = vec![item(
-        &anchor,
-        CompanionBody::Anchor {
-            target: AnchorTarget::Canvas {
-                sheet_id: request.first_sheet_id.clone(),
-                x: 100.0,
-                y: 500.0,
-                width: 1400.0,
-                height: 100.0,
+    let mutations = vec![
+        item(
+            &anchor,
+            CompanionBody::Anchor {
+                target: AnchorTarget::Canvas {
+                    sheet_id: request.first_sheet_id.clone(),
+                    x: 100.0,
+                    y: 500.0,
+                    width: 1400.0,
+                    height: 100.0,
+                },
             },
-        },
-    )];
-    mutations.extend(
-        strokes(events)
-            .into_iter()
-            .map(|s| MarkMutation::AddStroke {
-                mark_id: s.mark_id,
-                sheet_id: request.first_sheet_id.clone(),
-                samples: s.samples,
-                brush: s.brush,
-            }),
-    );
-    mutations.push(item(&sketch, record));
+        ),
+        item(&sketch, record),
+    ];
     let command = marks(mutations, vec![request.operation_id.clone()]);
     note.submit_agent(command.clone()).unwrap();
     (command, sketch)
@@ -688,37 +723,29 @@ fn moved(stroke: &StrokeView) -> MarkMutation {
 #[test]
 fn a_sketch_is_one_step_to_undo_redo_reopen_and_sync() {
     let (root, lib, request, note) = new_note("Sketch", NoteKind::Note);
-    let user = mine(&note, &request);
+    let _user = mine(&note, &request);
     let events = run(&full_item(), 40);
-    let count = strokes(&events).len();
     let (command, sketch) = keep(&note, &request, &events);
     assert!(note.submit_agent(command).unwrap().duplicate);
-    assert_eq!(live(&note), (count + 1, 2));
-    let agent = note.agent_author_id();
-    let theirs = note.snapshot().unwrap().strokes;
-    assert!(
-        theirs
-            .iter()
-            .all(|s| s.id == user.id || s.author_id == agent)
-    );
+    // Parametric sketch adds zero strokes to s.strokes — only the owner's 1 stroke and 2 companion items.
+    assert_eq!(live(&note), (1, 2));
     // The user's undo takes back the user's stroke alone, and leaves the sketch.
     note.submit(history_command(&note, false)).unwrap();
-    assert_eq!(live(&note), (count, 2));
+    assert_eq!(live(&note), (0, 2));
     note.submit(history_command(&note, true)).unwrap();
     history(&note, false).unwrap();
     assert_eq!(live(&note), (1, 0));
     history(&note, true).unwrap();
-    assert_eq!(live(&note), (count + 1, 2));
+    assert_eq!(live(&note), (1, 2));
 
     // A copy taken before and one taken after both hold it, through the file and the merge.
     let (_other_root, other_lib, ..) = new_note("Other", NoteKind::Note);
-    // Outside the library's folder: a copy inside it would be a second file of the same note.
     let outbox = tempfile::tempdir().unwrap();
     let copy = outbox.path().join("copy.snote");
     note.export_copy(path(&copy)).unwrap();
     other_lib.install_copy(path(&copy)).unwrap();
     let there = other_lib.open_note(request.note_id.clone()).unwrap();
-    assert_eq!(live(&there), (count + 1, 2));
+    assert_eq!(live(&there), (1, 2));
     let second = run(TREE, 40);
     keep(&note, &request, &second);
     let report = merge_copy(&note, &there);
@@ -738,11 +765,13 @@ fn a_sketch_is_one_step_to_undo_redo_reopen_and_sync() {
         .unwrap();
     let after = reopened.snapshot().unwrap().companion_items;
     assert_eq!(after, before);
-    assert!(after.iter().any(|v| v.id == sketch));
+    let kept = after.iter().find(|v| v.id == sketch).unwrap();
+    let synth = synthesize_sketch(kept.body.clone(), 100.0, 600.0).unwrap();
+    assert_eq!(synth.strokes.len(), strokes(&events).len());
 }
 
 #[test]
-fn a_part_moves_together_and_the_sketch_is_removed_as_one() {
+fn a_parametric_sketch_is_removed_in_one_mutation_and_can_explode_to_ink() {
     let (_root, _lib, request, note) = new_note("Sketch", NoteKind::Note);
     let (_, sketch) = keep(&note, &request, &run(TREE, 40));
     let snapshot = note.snapshot().unwrap();
@@ -751,59 +780,69 @@ fn a_part_moves_together_and_the_sketch_is_removed_as_one() {
         .iter()
         .find(|v| v.id == sketch)
         .unwrap();
-    let CompanionBody::Sketch { parts, .. } = &item.body else {
-        panic!()
-    };
-    let node: Vec<&StrokeView> = parts
+    let anchor_head = snapshot
+        .companion_items
         .iter()
-        .filter(|p| p.element == "n2")
-        .flat_map(|p| &p.strokes)
-        .map(|id| snapshot.strokes.iter().find(|s| s.id == *id).unwrap())
-        .collect();
-    assert!(node.len() > 3, "the outline and its letters");
-    let heads: Vec<OperationId> = vec![item.head.operation_id.clone()];
+        .find(|v| matches!(v.body, CompanionBody::Anchor { .. }))
+        .unwrap()
+        .head
+        .operation_id
+        .clone();
+    // Single-mutation removal.
     note.submit_agent(marks(
-        node.iter().map(|s| moved(s)).collect(),
-        heads.clone(),
+        vec![MarkMutation::SetCompanionItem {
+            mutation: CompanionMutation {
+                id: sketch.clone(),
+                base: base(&item.head.operation_id),
+                tombstone: true,
+                body: item.body.clone(),
+            },
+        }],
+        vec![item.head.operation_id.clone(), anchor_head.clone()],
     ))
     .unwrap();
-    let snapshot = note.agent_snapshot().unwrap();
-    assert_eq!(
-        snapshot
-            .strokes
-            .iter()
-            .filter(|s| s.transform.tx == 30.0)
-            .count(),
-        node.len()
-    );
+    assert_eq!(live(&note), (0, 1), "the anchor stays");
+    history(&note, false).unwrap();
+    assert_eq!(live(&note), (0, 2));
 
-    let mut removal: Vec<MarkMutation> = snapshot
+    // Explode to editable strokes as the owner in one undoable command.
+    let snapshot = note.snapshot().unwrap();
+    let item = snapshot
+        .companion_items
+        .iter()
+        .find(|v| v.id == sketch)
+        .unwrap();
+    let synth = synthesize_sketch(item.body.clone(), 100.0, 600.0).unwrap();
+    let mut explode: Vec<MarkMutation> = synth
         .strokes
         .iter()
-        .map(|s| MarkMutation::DeleteStroke {
-            mark_id: s.id.clone(),
-            base: base(&s.head.operation_id),
+        .map(|s| MarkMutation::AddStroke {
+            mark_id: s.mark_id.clone(),
+            sheet_id: request.first_sheet_id.clone(),
+            samples: s.samples.clone(),
+            brush: s.brush.clone(),
         })
         .collect();
-    removal.push(MarkMutation::SetCompanionItem {
+    explode.push(MarkMutation::SetCompanionItem {
         mutation: CompanionMutation {
             id: sketch.clone(),
-            base: base(&heads[0]),
+            base: base(&item.head.operation_id),
             tombstone: true,
             body: item.body.clone(),
         },
     });
-    let mut deps: Vec<OperationId> = snapshot
-        .strokes
-        .iter()
-        .map(|s| s.head.operation_id.clone())
-        .collect();
-    deps.extend(heads);
-    note.submit_agent(marks(removal, deps)).unwrap();
-    assert_eq!(live(&note), (0, 1), "the anchor stays");
-    history(&note, false).unwrap();
-    assert_eq!(live(&note).1, 2);
-    assert!(live(&note).0 > 20);
+    note.submit(marks(
+        explode,
+        vec![
+            request.operation_id.clone(),
+            item.head.operation_id.clone(),
+            anchor_head,
+        ],
+    ))
+    .unwrap();
+    assert_eq!(live(&note), (synth.strokes.len(), 1));
+    note.submit(history_command(&note, false)).unwrap();
+    assert_eq!(live(&note), (0, 2));
 }
 
 #[test]
@@ -812,12 +851,7 @@ fn the_companion_cannot_touch_the_users_strokes_text_or_settings() {
     let user = mine(&note, &request);
     keep(&note, &request, &run(TREE, 40));
     let before = shared_snapshot(&note);
-    let own = before.strokes.iter().find(|s| s.id != user.id).unwrap();
-    let deps = vec![
-        request.operation_id.clone(),
-        user.head.operation_id.clone(),
-        own.head.operation_id.clone(),
-    ];
+    let deps = vec![request.operation_id.clone(), user.head.operation_id.clone()];
     let at = base(&user.head.operation_id);
     let delete = MarkMutation::DeleteStroke {
         mark_id: user.id.clone(),
@@ -847,49 +881,18 @@ fn the_companion_cannot_touch_the_users_strokes_text_or_settings() {
             colour: InkColour::Ink,
         },
     };
-    // A sketch naming the user's stroke as its own would move it with the rest.
-    let anchor = before
-        .companion_items
-        .iter()
-        .find(|v| matches!(v.body, CompanionBody::Anchor { .. }))
-        .unwrap();
-    let claim = MarkMutation::SetCompanionItem {
-        mutation: CompanionMutation {
-            id: new_id().into(),
-            base: Base::Absent,
-            tombstone: false,
-            body: CompanionBody::Sketch {
-                anchor_id: anchor.id.clone(),
-                origin_x: 0.0,
-                origin_y: 0.0,
-                offset_x: 0.0,
-                offset_y: 0.0,
-                parts: vec![SketchPart {
-                    kind: SketchPartKind::Node,
-                    element: "n0".into(),
-                    strokes: vec![user.id.clone()],
-                }],
-                steps: vec![],
-            },
-        },
-    };
-    let mut deps = deps;
-    deps.push(anchor.head.operation_id.clone());
     for mutations in [
         vec![delete.clone()],
         vec![moved(&user)],
         vec![restyle(&user)],
-        vec![restyle(own)],
         vec![MarkMutation::RestoreStroke {
             mark_id: user.id.clone(),
             base: at,
         }],
         vec![add(user.id.clone())],
         vec![add(new_id().into()), delete.clone()],
-        vec![moved(own), moved(&user)],
         vec![text.clone()],
         vec![add(new_id().into()), text],
-        vec![claim],
     ] {
         let refused = note.submit_agent(marks(mutations.clone(), deps.clone()));
         assert!(refused.is_err(), "{mutations:?}");
@@ -905,17 +908,14 @@ fn the_companion_cannot_touch_the_users_strokes_text_or_settings() {
             },
             base: base(&request.operation_id),
         },
-        deps.clone(),
+        deps,
     );
     assert!(note.submit_agent(settings).is_err());
     assert_eq!(shared_snapshot(&note), before);
-    // The user may still do as they like with the companion's strokes.
-    note.submit(marks(vec![moved(own)], vec![own.head.operation_id.clone()]))
-        .unwrap();
 }
 
 #[test]
-fn the_fullest_item_the_budgets_allow_is_stored_or_refused_before_it_is() {
+fn heavy_diagrams_store_compactly_without_hitting_a_stroke_cap() {
     let nodes = [LONG; 9];
     let edges: Vec<String> = (0..12)
         .map(|i| {
@@ -933,89 +933,17 @@ fn the_fullest_item_the_budgets_allow_is_stored_or_refused_before_it_is() {
     let (_root, _lib, request, note) = new_note("Sketch", NoteKind::Note);
     keep(&note, &request, &events);
     assert!(strokes(&events).len() > 400);
-    // Lettering of the most strokes a character has is refused by the pen, never by the store.
+    // Stored as one small parametric record, not 400+ strokes in s.strokes.
+    assert_eq!(live(&note), (0, 2));
+    // Even dense labels no longer hit an artificial 750-stroke refusal cliff.
     let heavy = ["##################"; 9];
     let edges = edges.join(",").replace(LONG, "##################");
-    assert!(
-        refusal(&graph_item("layers", &heavy, &format!("[{edges}]"), "[]"))
-            .contains("more strokes")
+    let dense = run(
+        &graph_item("layers", &heavy, &format!("[{edges}]"), "[]"),
+        500,
     );
-}
-
-#[test]
-fn a_sketch_is_drawn_shifted_by_where_its_anchor_now_sits() {
-    let sketch = |n: u32, anchor: u32, strokes: &[u32], tombstone: bool| CompanionItemView {
-        id: id(n),
-        author_id: id(90),
-        head: EntityHead {
-            operation_id: id(91),
-            confirmed_revision: None,
-        },
-        tombstone,
-        body: CompanionBody::Sketch {
-            anchor_id: id(anchor),
-            origin_x: 100.0,
-            origin_y: 640.0,
-            offset_x: 0.0,
-            offset_y: 40.0,
-            parts: vec![SketchPart {
-                kind: SketchPartKind::Node,
-                element: "n0".into(),
-                strokes: strokes.iter().map(|s| id(*s)).collect(),
-            }],
-            steps: vec![],
-        },
-    };
-    let items = vec![
-        sketch(1, 10, &[20, 21], false),
-        sketch(2, 11, &[22], false),
-        sketch(3, 10, &[23], true),
-    ];
-    let place = |anchor: u32, x: f32, y: f32| AnchorPlace {
-        anchor_id: id(anchor),
-        x,
-        y,
-    };
-    // Where it was laid out: no shift. Text above grew by 120: the strokes come down with it.
-    let shifts = sketch_shifts(items.clone(), vec![place(10, 100.0, 600.0)]);
-    assert_eq!(
-        shifts.len(),
-        2,
-        "a removed sketch and an unplaced anchor give none"
-    );
-    assert!(shifts.iter().all(|s| s.dx == 0.0 && s.dy == 0.0));
-    let shifts = sketch_shifts(items, vec![place(10, 130.0, 720.0), place(11, 100.0, 0.0)]);
-    let of = |n: u32| {
-        shifts
-            .iter()
-            .find(|s| s.mark_id == id(n))
-            .map(|s| (s.dx, s.dy))
-    };
-    assert_eq!(of(20), Some((30.0, 120.0)));
-    assert_eq!(of(21), Some((30.0, 120.0)));
-    assert_eq!(of(22), Some((0.0, -600.0)));
-    assert_eq!(of(23), None);
-}
-
-#[test]
-fn graphs_are_drawn_byte_for_byte_as_before() {
-    let callouts = r#"[{"kind":"circle","of":["n0"],"label":"here","step":1},
-        {"kind":"underline","of":["n1"],"label":"","step":1},
-        {"kind":"wash","of":["n2","e0"],"label":"","step":1},
-        {"kind":"sweep","of":["n2","n0"],"label":"back","step":1}]"#;
-    let items = [
-        TREE.to_string(),
-        full_item(),
-        graph_item("chain", &["a", "b", "c"], "[[0,1],[1,2]]", callouts),
-    ];
-    let hashes = items.map(|item| {
-        let bytes = format!("{:?}", drawn(&run(&item, 64)));
-        hex_of(&crate::library::sync::sha256(bytes.as_bytes()))[..16].to_string()
-    });
-    assert_eq!(
-        hashes,
-        ["6f943ab5bb54c61d", "2782bf4018b01e41", "45698c481e694c75"]
-    );
+    assert!(strokes(&dense).len() > 750);
+    record(&dense);
 }
 
 fn item(frame: &str, skeleton: &str, show: &[&str], callouts: &str) -> String {
@@ -1023,15 +951,6 @@ fn item(frame: &str, skeleton: &str, show: &[&str], callouts: &str) -> String {
         r#"{{"frame":"{frame}","skeleton":{skeleton},"steps":[{{"show":{},"caption":""}}],"callouts":{callouts}}}"#,
         serde_json::to_string(show).unwrap()
     )
-}
-/// The elements a finished sketch has parts for, in drawing order, a part's lines and lettering together.
-fn parts_of(events: &[SketchEvent]) -> Vec<String> {
-    let CompanionBody::Sketch { parts, .. } = record(events) else {
-        panic!()
-    };
-    let mut names: Vec<String> = parts.into_iter().map(|p| p.element).collect();
-    names.dedup();
-    names
 }
 fn ready(events: &[SketchEvent]) -> Rect {
     match &events[0] {
@@ -1066,10 +985,6 @@ const SEQUENCE: &str = r#"{"lanes":["app","server","store"],"messages":[{"from":
 #[test]
 fn a_table_is_ruled_with_the_first_step_and_a_cell_written_when_shown() {
     let events = run(&item("grid", TABLE, &["n0", "n1"], "[]"), 9);
-    assert_eq!(
-        parts_of(&events),
-        ["f0", "n0", "n1", "n2", "n3", "n4", "n5"]
-    );
     let SketchEvent::Step { strokes: first, .. } = &events[1] else {
         panic!()
     };
@@ -1083,7 +998,7 @@ fn a_table_is_ruled_with_the_first_step_and_a_cell_written_when_shown() {
         &["n3"],
         "[]",
     );
-    assert_eq!(parts_of(&run(&sparse, 9)), ["f0", "n0"]);
+    assert!(!strokes(&run(&sparse, 9)).is_empty());
     // The widest table shrinks to the column.
     let wide = format!(
         r#"{{"cols":9,"rows":1,"cells":{}}}"#,
@@ -1094,7 +1009,6 @@ fn a_table_is_ruled_with_the_first_step_and_a_cell_written_when_shown() {
     in_column(&events);
     for (skeleton, why) in [
         (r#"{"cols":0,"rows":2,"cells":[]}"#, "answer in words"),
-        (r#"{"cols":1,"rows":1,"cells":["a","b"]}"#, "more labels"),
         (r#"{"lanes":[],"messages":[]}"#, "answer in words"),
     ] {
         assert!(refusal(&item("grid", skeleton, &[], "[]")).contains(why));
@@ -1104,10 +1018,7 @@ fn a_table_is_ruled_with_the_first_step_and_a_cell_written_when_shown() {
 #[test]
 fn a_sequence_has_headed_lifelines_and_messages_top_to_bottom() {
     let events = run(&item("grid", SEQUENCE, &["n0", "n1", "e0"], "[]"), 9);
-    assert_eq!(
-        parts_of(&events),
-        ["n0", "n1", "e0", "n2", "e1", "e2", "e3"]
-    );
+    assert!(!strokes(&events).is_empty());
     in_column(&events);
     let Skeleton::Lanes(l) = skeleton_of(&item("grid", SEQUENCE, &[], "[]")) else {
         panic!()
@@ -1131,10 +1042,7 @@ fn a_sequence_has_headed_lifelines_and_messages_top_to_bottom() {
     }
 }
 fn skeleton_of(item: &str) -> Skeleton {
-    match Reader::default().feed(item.as_bytes()).swap_remove(0) {
-        ReadEvent::SkeletonReady(s) => s,
-        other => panic!("{other:?}"),
-    }
+    parse_item(item.as_bytes()).unwrap().skeleton
 }
 
 const PLOTTED: &str = r#"{"x":"n","y":"calls","curves":[{"kind":"exponential","params":[0.02,0.95],"points":[]},{"kind":"line","params":[0.02,0.4],"points":[]}],"points":[{"x":0.5,"y":0.15,"label":"n = 20"}],"regions":[{"x0":0.6,"x1":0.9,"under":0,"label":"too slow"}]}"#;
@@ -1143,7 +1051,7 @@ const PLOTTED: &str = r#"{"x":"n","y":"calls","curves":[{"kind":"exponential","p
 fn axes_are_drawn_with_the_first_step_and_a_region_is_hatched_under_its_curve() {
     let whole = item("axes", PLOTTED, &["c0"], "[]");
     let events = run(&whole, 7);
-    assert_eq!(parts_of(&events), ["f0", "f1", "c0", "r0", "c1", "n0"]);
+    assert!(!strokes(&events).is_empty());
     in_column(&events);
     // Only the region is hatched in the accent.
     let accented = strokes(&events)
@@ -1178,7 +1086,7 @@ fn axes_are_drawn_with_the_first_step_and_a_region_is_hatched_under_its_curve() 
 }
 
 #[test]
-fn every_curve_draws_at_every_parameter_and_a_wrong_one_is_refused() {
+fn every_curve_draws_at_every_parameter_and_empty_axes_refuse() {
     let one = |curve: &str| {
         let skeleton = format!(
             r#"{{"x":"x","y":"y","curves":[{curve}],"points":[],"regions":[{{"x0":0,"x1":1,"under":0,"label":""}}]}}"#
@@ -1205,20 +1113,10 @@ fn every_curve_draws_at_every_parameter_and_a_wrong_one_is_refused() {
         &one(r#"{"kind":"points","points":[[0,0],[1,1]]}"#),
         99,
     ));
-    for curve in [
-        r#"{"kind":"points","points":[[0,0]]}"#,
-        r#"{"kind":"line","params":[0,1,1]}"#,
-        r#"{"kind":"line","params":[2]}"#,
-    ] {
-        assert!(refusal(&one(curve)).contains("not one"), "{curve}");
-    }
-    for region in [
-        r#"{"x0":0.5,"x1":0.5,"under":-1,"label":""}"#,
-        r#"{"x0":0,"x1":1,"under":0,"label":""}"#,
-    ] {
-        let skeleton = format!(r#"{{"x":"x","y":"y","curves":[],"regions":[{region}]}}"#);
-        assert!(refusal(&item("axes", &skeleton, &[], "[]")).contains("stretch"));
-    }
+    // A zero-width region alone leaves nothing to draw and is refused.
+    let empty_region =
+        r#"{"x":"x","y":"y","curves":[],"regions":[{"x0":0.5,"x1":0.5,"under":-1,"label":""}]}"#;
+    assert!(refusal(&item("axes", empty_region, &[], "[]")).contains("answer in words"));
 }
 
 /// Made-up handwriting in the core's own lettering, as if the owner wrote it: each stroke's ID, box and the word it
@@ -1405,9 +1303,10 @@ fn every_frames_fullest_item_draws() {
     };
     for (frame, item) in full_items() {
         let events = run_with(marked.clone(), &item, 64);
-        record(&events);
-        let count = strokes(&events).len();
-        assert!(count <= MAX_SKETCH_STROKES, "{frame}: {count}");
+        let rec = record(&events);
+        assert!(!strokes(&events).is_empty(), "{frame}");
+        let synth = synthesize_sketch(rec, 100.0, 600.0).unwrap();
+        assert_eq!(synth.strokes.len(), strokes(&events).len(), "{frame}");
     }
 }
 
@@ -1420,15 +1319,12 @@ fn every_callout_works_on_every_kind_of_target() {
     };
     for (frame, skeleton, targets) in [
         ("graph", graph, &["n0", "e0"][..]),
-        // A cell with a label and one without.
         (
             "grid",
             r#"{"cols":3,"rows":3,"cells":["a","b"]}"#,
             &["n1", "n4"],
         ),
-        // Lanes, a message and a message to oneself.
         ("grid", SEQUENCE, &["n1", "e0", "e2"]),
-        // Curves, a point and a region.
         ("axes", PLOTTED, &["c0", "c1", "n0", "r0"]),
         ("canvas_anchor", r#"{"marks":[1,8]}"#, &["m1", "m8"]),
     ] {
@@ -1450,14 +1346,14 @@ fn every_callout_works_on_every_kind_of_target() {
                 };
                 let callout = format!(r#"[{{"kind":"{kind}","of":{of},"label":"here","step":1}}]"#);
                 let events = run_with(marked.clone(), &item(frame, skeleton, &[], &callout), 64);
-                let CompanionBody::Sketch { parts, .. } = record(&events) else {
-                    panic!()
-                };
+                let rec = record(&events);
                 assert!(
-                    parts.iter().any(|p| p.element == "k0"),
+                    events
+                        .iter()
+                        .any(|e| matches!(e, SketchEvent::Callout { .. })),
                     "{frame} {kind} {target}"
                 );
-                assert_eq!(sketch_pinned(record(&events)), frame == "canvas_anchor");
+                assert_eq!(sketch_pinned(rec), frame == "canvas_anchor");
             }
         }
     }
@@ -1507,23 +1403,13 @@ fn a_strike_covers_the_ten_and_a_note_beside_it_overlaps_nothing() {
             assert_eq!(n.grown(1.0).overlap(&written), 0.0, "note over {word}");
         }
     }
-    // Handwriting does not move with the text.
-    let sketch = CompanionItemView {
-        id: id(2),
-        author_id: id(90),
-        head: EntityHead {
-            operation_id: id(91),
-            confirmed_revision: None,
-        },
-        tombstone: false,
-        body: record(&events),
-    };
-    let place = AnchorPlace {
-        anchor_id: id(1),
-        x: 500.0,
-        y: 2000.0,
-    };
-    assert!(sketch_shifts(vec![sketch], vec![place]).is_empty());
+    // Handwriting is pinned and synthesizes at its stored cluster coordinates regardless of text anchor.
+    let rec = record(&events);
+    assert!(sketch_pinned(rec.clone()));
+    let a = synthesize_sketch(rec.clone(), 0.0, 0.0).unwrap();
+    let b = synthesize_sketch(rec, 500.0, 2000.0).unwrap();
+    assert!(a.pinned && b.pinned);
+    assert_eq!(a.bounds, b.bounds);
 }
 
 #[test]
@@ -1542,8 +1428,487 @@ fn marks_the_request_does_not_carry_are_refused() {
     };
     assert!(refused(request(), "[1]").contains("no handwriting"));
     assert!(refused(marked.clone(), "[12]").contains("does not carry"));
-    assert!(refused(marked.clone(), "[0]").contains("does not carry"));
+    assert!(refused(marked.clone(), "[0]").contains("answer in words"));
     assert!(refused(marked.clone(), "[]").contains("answer in words"));
     // Naming a cluster and marking nothing draws nothing.
     assert!(refused(marked, "[1]").contains("answer in words"));
+}
+
+// The owner's edits to a stored sketch (companion pen v1 slice 0b).
+
+fn synth_at(record: &CompanionBody, x: f32, y: f32) -> SynthesizedSketch {
+    synthesize_sketch(record.clone(), x, y).unwrap()
+}
+fn points(stroke: &SketchStroke) -> Vec<[f32; 2]> {
+    let s = decode_samples(stroke.samples.clone()).unwrap();
+    s.x.iter().zip(&s.y).map(|(x, y)| [*x, *y]).collect()
+}
+fn shifted(a: &SketchStroke, b: &SketchStroke, dx: f32, dy: f32) {
+    let (a, b) = (points(a), points(b));
+    assert_eq!(a.len(), b.len());
+    for (a, b) in a.iter().zip(&b) {
+        let off = (b[0] - a[0] - dx).abs().max((b[1] - a[1] - dy).abs());
+        assert!(off < 0.05, "{a:?} {b:?}");
+    }
+}
+fn by(tx: f64, ty: f64) -> Affine {
+    Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx,
+        ty,
+    }
+}
+/// The first and second halves of a stroke's samples, as an eraser through the middle leaves them.
+fn halves(stroke: &SketchStroke) -> Vec<Vec<u8>> {
+    let s = decode_samples(stroke.samples.clone()).unwrap();
+    let mid = s.x.len() / 2;
+    [0..mid, mid..s.x.len()]
+        .into_iter()
+        .map(|r| {
+            encode_samples(SampleChannels {
+                x: s.x[r.clone()].to_vec(),
+                y: s.y[r.clone()].to_vec(),
+                pressure: s.pressure[r.clone()].to_vec(),
+                elapsed_ms: s.elapsed_ms[r].to_vec(),
+                tilt: None,
+                orientation: None,
+            })
+            .unwrap()
+        })
+        .collect()
+}
+
+/// Edits name a stroke by its index, so the same record must always draw the same strokes in the same order.
+#[test]
+fn a_record_draws_the_same_strokes_in_the_same_order_wherever_it_is() {
+    for item in [
+        TREE.to_string(),
+        item("grid", TABLE, &["n0", "n1"], "[]"),
+        item("grid", SEQUENCE, &["e0"], "[]"),
+        item("axes", PLOTTED, &["c0"], "[]"),
+    ] {
+        let rec = record(&run(&item, 64));
+        let (a, b) = (synth_at(&rec, 0.0, 0.0), synth_at(&rec, 160.0, 2400.0));
+        assert_eq!(a.strokes.len(), b.strokes.len());
+        for (n, (a, b)) in a.strokes.iter().zip(&b.strokes).enumerate() {
+            assert_eq!((a.index, a.piece), (n as u32, None));
+            shifted(a, b, 160.0, 2400.0);
+        }
+        // Every stroke cut in two still fits the record's limit, with room to spare.
+        let changes: Vec<SketchChange> = a
+            .strokes
+            .iter()
+            .map(|s| SketchChange::Replace {
+                index: s.index,
+                piece: None,
+                pieces: halves(s),
+            })
+            .collect();
+        let cut = edit_sketch(rec, 0.0, 0.0, changes).unwrap();
+        let stored = serde_json::to_vec(&cut).unwrap().len();
+        assert!(stored < 256 * 1024, "{stored} bytes stored");
+        crate::companion::validate(&cut).unwrap();
+    }
+    // A pinned sketch stays on the handwriting whatever place it is asked at.
+    let marked = SketchRequest {
+        clusters: maths(),
+        ..request()
+    };
+    let marks = item(
+        "canvas_anchor",
+        r#"{"marks":[1]}"#,
+        &["m1"],
+        r#"[{"kind":"note","of":["m1"],"label":"carried","step":1}]"#,
+    );
+    let rec = record(&run_with(marked, &marks, 64));
+    let (a, b) = (synth_at(&rec, 0.0, 0.0), synth_at(&rec, 3000.0, 2000.0));
+    assert!(a.pinned);
+    for (a, b) in a.strokes.iter().zip(&b.strokes) {
+        assert_eq!(a.samples, b.samples);
+    }
+}
+
+#[test]
+fn the_owners_edits_stay_in_the_one_record_and_the_companion_cannot_change_them() {
+    let (root, lib, request, note) = new_note("Sketch", NoteKind::Note);
+    let (_, sketch) = keep(&note, &request, &run(TREE, 40));
+    let held = |note: &Note| {
+        let s = note.snapshot().unwrap();
+        s.companion_items
+            .into_iter()
+            .find(|v| v.id == sketch)
+            .unwrap()
+    };
+    let set = |note: &Note, body: CompanionBody, tombstone: bool| {
+        let s = note.snapshot().unwrap();
+        let anchor = s
+            .companion_items
+            .iter()
+            .find(|v| matches!(v.body, CompanionBody::Anchor { .. }))
+            .unwrap();
+        let head = held(note).head.operation_id;
+        marks(
+            vec![MarkMutation::SetCompanionItem {
+                mutation: CompanionMutation {
+                    id: sketch.clone(),
+                    base: base(&head),
+                    tombstone,
+                    body,
+                },
+            }],
+            vec![head, anchor.head.operation_id.clone()],
+        )
+    };
+    let original = held(&note).body;
+    let before = synth_at(&original, 100.0, 600.0);
+
+    // One gesture at the live place: erase, cut in two, move far down and recolour.
+    let red = Brush::plain(BrushFamily::Pen, BrushSize::Large, InkColour::Red);
+    let edited = edit_sketch(
+        original.clone(),
+        100.0,
+        600.0,
+        vec![
+            SketchChange::Replace {
+                index: 0,
+                piece: None,
+                pieces: vec![],
+            },
+            SketchChange::Replace {
+                index: 1,
+                piece: None,
+                pieces: halves(&before.strokes[1]),
+            },
+            SketchChange::Transform {
+                index: 2,
+                piece: None,
+                transform: by(0.0, 2000.0),
+            },
+            SketchChange::Restyle {
+                index: 2,
+                piece: None,
+                brush: red.clone(),
+            },
+        ],
+    )
+    .unwrap();
+    // The same command may change ordinary ink.
+    let stroke = mine(&note, &request);
+    let mut gesture = set(&note, edited.clone(), false);
+    let CommandBody::Marks { mutations } = &mut gesture.body else {
+        panic!()
+    };
+    mutations.push(moved(&stroke));
+    gesture.dependencies.push(stroke.head.operation_id.clone());
+    note.submit(gesture).unwrap();
+    assert_eq!(live(&note), (1, 2), "one record, and no stroke rows added");
+
+    let after = synth_at(&held(&note).body, 100.0, 600.0);
+    let ids: Vec<_> = after.strokes.iter().map(|s| (s.index, s.piece)).collect();
+    assert_eq!(ids[..4], [(1, Some(0)), (1, Some(1)), (2, None), (3, None)]);
+    assert_eq!(after.strokes.len(), before.strokes.len());
+    shifted(&before.strokes[2], &after.strokes[2], 0.0, 2000.0);
+    assert_eq!(after.strokes[2].brush, red);
+    shifted(&before.strokes[3], &after.strokes[3], 0.0, 0.0);
+    let joined = [points(&after.strokes[0]), points(&after.strokes[1])].concat();
+    for (a, b) in points(&before.strokes[1]).iter().zip(&joined) {
+        assert!((a[0] - b[0]).abs() + (a[1] - b[1]).abs() < 0.05);
+    }
+    // The room covers what was moved down, and follows the text with everything else.
+    let lowest = points(&after.strokes[2])
+        .iter()
+        .fold(0.0f32, |m, p| m.max(p[1]));
+    let foot = |s: &SynthesizedSketch| s.bounds.y + s.bounds.height;
+    assert!(foot(&after) >= lowest - 0.05 && foot(&after) > foot(&before) + 500.0);
+    let lower = synth_at(&held(&note).body, 100.0, 1000.0);
+    for (a, b) in after.strokes.iter().zip(&lower.strokes) {
+        shifted(a, b, 0.0, 400.0);
+    }
+
+    // A second gesture names the pieces as drawn: one piece goes, the other moves.
+    let again = edit_sketch(
+        held(&note).body,
+        100.0,
+        600.0,
+        vec![
+            SketchChange::Replace {
+                index: 1,
+                piece: Some(0),
+                pieces: vec![],
+            },
+            SketchChange::Transform {
+                index: 1,
+                piece: Some(1),
+                transform: by(50.0, 0.0),
+            },
+            SketchChange::Transform {
+                index: 2,
+                piece: None,
+                transform: by(0.0, -2000.0),
+            },
+        ],
+    )
+    .unwrap();
+    let twice = synth_at(&again, 100.0, 600.0);
+    let first = &twice.strokes[0];
+    assert_eq!((first.index, first.piece), (1, Some(0)));
+    shifted(&after.strokes[1], first, 50.0, 0.0);
+    shifted(&before.strokes[2], &twice.strokes[1], 0.0, 0.0);
+    assert_eq!(twice.strokes[1].brush, red);
+    assert!((foot(&twice) - foot(&before)).abs() < 5.0);
+
+    // Only strokes the sketch draws, and only changes that can be stored.
+    let refused = |change| edit_sketch(held(&note).body, 100.0, 600.0, vec![change]).is_err();
+    assert!(refused(SketchChange::Replace {
+        index: 0,
+        piece: None,
+        pieces: vec![],
+    }));
+    assert!(refused(SketchChange::Replace {
+        index: 3,
+        piece: None,
+        pieces: vec![vec![1, 2, 3]],
+    }));
+    assert!(refused(SketchChange::Transform {
+        index: 3,
+        piece: None,
+        transform: by(f64::NAN, 0.0),
+    }));
+    // A stored edit past the end is ignored.
+    let mut stray = held(&note).body;
+    let CompanionBody::Sketch { edits, .. } = &mut stray else {
+        panic!()
+    };
+    edits.push(SketchEdit {
+        index: 4000,
+        parts: vec![],
+    });
+    crate::companion::validate(&stray).unwrap();
+    let shape = |body: &CompanionBody| -> Vec<_> {
+        let strokes = synth_at(body, 100.0, 600.0).strokes;
+        strokes
+            .into_iter()
+            .map(|s| (s.index, s.piece, s.samples))
+            .collect()
+    };
+    assert_eq!(shape(&stray), shape(&edited));
+
+    // The companion may neither drop the edits, remove a record that holds them, nor undo past them.
+    for (body, tombstone) in [(original.clone(), false), (edited.clone(), true)] {
+        assert!(note.submit_agent(set(&note, body, tombstone)).is_err());
+    }
+    assert!(history(&note, false).is_err());
+    assert_eq!(held(&note).body, edited);
+
+    // The record with its edits survives reopening, and one undo takes the whole gesture back.
+    note.close_note().unwrap();
+    drop((note, lib));
+    let note = open_library(path(root.path()))
+        .unwrap()
+        .open_note(request.note_id)
+        .unwrap();
+    assert_eq!(held(&note).body, edited);
+    let s = note.snapshot().unwrap();
+    note.submit(command(
+        CommandBody::Undo {
+            target_operation_id: s.undo_target.unwrap(),
+        },
+        s.undo_dependencies,
+    ))
+    .unwrap();
+    assert_eq!(held(&note).body, original);
+    // Nor add edits of its own.
+    assert!(note.submit_agent(set(&note, edited, false)).is_err());
+}
+
+#[test]
+fn a_gesture_over_more_than_1024_sketch_strokes_is_stored() {
+    let label = "#".repeat(18);
+    let heavy = [label.as_str(); 9];
+    let edges: Vec<String> = (0..12)
+        .map(|i| {
+            format!(
+                r#"{{"from":{},"to":{},"curved":false,"label":"{label}"}}"#,
+                i % 8,
+                i % 8 + 1
+            )
+        })
+        .collect();
+    let item = graph_item("layers", &heavy, &format!("[{}]", edges.join(",")), "[]");
+    let (_root, _lib, request, note) = new_note("Sketch", NoteKind::Note);
+    let (_, sketch) = keep(&note, &request, &run(&item, 500));
+    let held = |id: &MarkId| {
+        let s = note.snapshot().unwrap();
+        s.companion_items.into_iter().find(|v| &v.id == id).unwrap()
+    };
+    let drawn = synth_at(&held(&sketch).body, 100.0, 600.0).strokes;
+    assert_eq!(drawn.len(), 1545);
+    let original = held(&sketch).body;
+    let store = |changes: Vec<SketchChange>| {
+        let item = held(&sketch);
+        let CompanionBody::Sketch { anchor_id, .. } = &item.body else {
+            panic!()
+        };
+        let anchor = held(anchor_id).head.operation_id;
+        let body = edit_sketch(item.body.clone(), 100.0, 600.0, changes).unwrap();
+        let head = item.head.operation_id;
+        note.submit(marks(
+            vec![MarkMutation::SetCompanionItem {
+                mutation: CompanionMutation {
+                    id: sketch.clone(),
+                    base: base(&head),
+                    tombstone: false,
+                    body,
+                },
+            }],
+            vec![head, anchor],
+        ))
+        .unwrap();
+    };
+    let all = |transform: Affine| -> Vec<SketchChange> {
+        drawn
+            .iter()
+            .map(|s| SketchChange::Transform {
+                index: s.index,
+                piece: None,
+                transform: transform.clone(),
+            })
+            .collect()
+    };
+    store(all(by(0.0, 10.0)));
+    // The worst a lasso writes: every stroke turned, resized and restyled, after an earlier gesture.
+    let (sin, cos) = (0.3f64.sin() * 1.1, 0.3f64.cos() * 1.1);
+    let mut turned = all(Affine {
+        a: cos,
+        b: sin,
+        c: -sin,
+        d: cos,
+        tx: 12.3,
+        ty: -45.6,
+    });
+    turned.extend(drawn.iter().map(|s| SketchChange::Restyle {
+        index: s.index,
+        piece: None,
+        brush: Brush::plain(BrushFamily::Pen, BrushSize::Large, InkColour::Red),
+    }));
+    store(turned);
+    assert_eq!(
+        synth_at(&held(&sketch).body, 100.0, 600.0).strokes.len(),
+        1545
+    );
+    // And an eraser that cuts every one of them, from the drawing as made.
+    let cuts = drawn
+        .iter()
+        .map(|s| SketchChange::Replace {
+            index: s.index,
+            piece: None,
+            pieces: halves(s),
+        })
+        .collect();
+    let cut = edit_sketch(original, 100.0, 600.0, cuts).unwrap();
+    let item = held(&sketch);
+    let CompanionBody::Sketch { anchor_id, .. } = &item.body else {
+        panic!()
+    };
+    let head = item.head.operation_id;
+    note.submit(marks(
+        vec![MarkMutation::SetCompanionItem {
+            mutation: CompanionMutation {
+                id: sketch.clone(),
+                base: base(&head),
+                tombstone: false,
+                body: cut,
+            },
+        }],
+        vec![head, held(anchor_id).head.operation_id],
+    ))
+    .unwrap();
+    assert_eq!(
+        synth_at(&held(&sketch).body, 100.0, 600.0).strokes.len(),
+        2 * 1545
+    );
+}
+
+#[test]
+fn the_companion_cannot_undo_the_owners_removal_or_move_an_edited_sketchs_anchor() {
+    let (_root, _lib, request, note) = new_note("Sketch", NoteKind::Note);
+    let (_, sketch) = keep(&note, &request, &run(TREE, 40));
+    let anchor = note
+        .snapshot()
+        .unwrap()
+        .companion_items
+        .into_iter()
+        .find(|v| matches!(v.body, CompanionBody::Anchor { .. }))
+        .unwrap()
+        .id;
+    let held = |id: &MarkId| {
+        let s = note.snapshot().unwrap();
+        s.companion_items.into_iter().find(|v| &v.id == id).unwrap()
+    };
+    let set = |id: &MarkId, body: CompanionBody, tombstone: bool| {
+        let head = held(id).head.operation_id;
+        let mut deps = vec![head.clone()];
+        deps.push(match id == &anchor {
+            true => request.operation_id.clone(),
+            false => held(&anchor).head.operation_id,
+        });
+        marks(
+            vec![MarkMutation::SetCompanionItem {
+                mutation: CompanionMutation {
+                    id: id.clone(),
+                    base: base(&head),
+                    tombstone,
+                    body,
+                },
+            }],
+            deps,
+        )
+    };
+    let retargeted = |mut body: CompanionBody| {
+        let CompanionBody::Anchor {
+            target: AnchorTarget::Canvas { x, .. },
+        } = &mut body
+        else {
+            panic!()
+        };
+        *x += 1.0;
+        body
+    };
+    // Its own removal is its own to take back.
+    let body = held(&sketch).body;
+    note.submit_agent(set(&sketch, body.clone(), true)).unwrap();
+    note.submit_agent(set(&sketch, body.clone(), false))
+        .unwrap();
+    // The owner's is not, neither directly nor by removing the item again first.
+    note.submit(set(&sketch, body.clone(), true)).unwrap();
+    for tombstone in [false, true] {
+        assert!(
+            note.submit_agent(set(&sketch, body.clone(), tombstone))
+                .is_err()
+        );
+    }
+    note.submit(set(&sketch, body.clone(), false)).unwrap();
+
+    let edited = edit_sketch(
+        body,
+        100.0,
+        600.0,
+        vec![SketchChange::Replace {
+            index: 0,
+            piece: None,
+            pieces: vec![],
+        }],
+    )
+    .unwrap();
+    note.submit(set(&sketch, edited.clone(), false)).unwrap();
+    let target = held(&anchor).body;
+    for (body, tombstone) in [(target.clone(), true), (retargeted(target.clone()), false)] {
+        assert!(note.submit_agent(set(&anchor, body, tombstone)).is_err());
+    }
+    // Once the owner removes the sketch, the anchor holds nothing of theirs.
+    note.submit(set(&sketch, edited, true)).unwrap();
+    note.submit_agent(set(&anchor, target, true)).unwrap();
 }

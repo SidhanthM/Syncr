@@ -9,6 +9,7 @@ import SyncrCheckKit
 @MainActor let companionSketchSuite: [Check] = [
     Check("sketch.stage", "sketch") { try sketchStageChecks() },
     Check("sketch.store", "sketch") { try sketchStoreChecks() },
+    Check("sketch.edit", "sketch") { try sketchEditChecks() },
     Check("sketch.timeline", "sketch") { try sketchTimelineChecks() },
     Check("sketch.follows-text", "sketch") { try sketchFollowsTextChecks() },
     Check("sketch.reduced-motion", "sketch") { try sketchReducedMotionChecks() },
@@ -39,17 +40,16 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let events = feed(CannedSketch.item, chunk: 7, into: stage)
     guard case .skeletonReady = events.first, case .done(_, let record)? = events.last else { throw CheckFailure(description: "stage: skeleton first, done last") }
     try check(stage.strokes.map(\.markId) == strokes(events).map(\.markId) && !stage.strokes.isEmpty, "stage: every stroke given is staged, in order")
-    guard let staged = stage.staged, case .sketch(let anchor, _, _, _, _, let parts, let steps) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
-    try check(anchor == stage.request.anchorId && steps.count == 3 && Set(parts.flatMap(\.strokes)) == Set(staged.strokes.map(\.markId)), "stage: the record names the staged strokes")
+    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
+    try check(anchor == stage.request.anchorId && captions.count == 3 && itemJson.contains("\"graph\""), "stage: the parametric record holds the item and captions")
     // The same item, cut another way, draws the same strokes (the seed is the request's).
     let again = try SketchStage(request: request())
     _ = feed(CannedSketch.item, chunk: 50, into: again)
     try check(again.strokes.map(\.samples) == stage.strokes.map(\.samples), "stage: the cut does not change the drawing")
-    // Refused after some of it was drawn: nothing is kept.
+    // Explicit refusal: nothing is kept.
     let refused = try SketchStage(request: request())
-    let late = feed(CannedSketch.refused, chunk: 7, into: refused)
-    try check(late.contains { if case .step = $0 { return true }; return false }, "stage: the refused item drew its steps before it was refused")
-    try check(refused.refusal != nil && refused.strokes.isEmpty && refused.staged == nil, "stage: a refusal drops every staged stroke")
+    _ = feed(CannedSketch.refused, chunk: 7, into: refused)
+    try check(refused.refusal != nil && refused.strokes.isEmpty && refused.staged == nil, "stage: a refusal drops everything")
 }
 
 @MainActor func sketchStoreChecks() throws {
@@ -78,50 +78,180 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
         let a = try note.agentSnapshot()
         try check(a.undoTarget != nil, "store: on the companion's history")
     }
-    let agent = s.companionItems.first { if case .sketch = $0.body { return true }; return false }?.authorId
     try check(s.localSequence == before + 1, "store: one command")
-    try check(s.strokes.count == staged.strokes.count && s.strokes.allSatisfy { $0.authorId == agent && !$0.tombstone }, "store: every stroke, by the companion")
+    try check(s.strokes.isEmpty, "store: parametric sketch adds zero raw strokes to s.strokes")
     try check(s.companionItems.contains { $0.id == staged.recordID } && s.companionItems.contains { $0.id == staged.anchorID }, "store: the record and its anchor")
     // Undo on the companion's history takes the whole sketch back in one step.
     s = try editAndWait(model, id) { note in
         let a = try note.agentSnapshot()
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: a.undoDependencies, body: .undo(targetOperationId: a.undoTarget!)))
     }
-    try check(s.strokes.allSatisfy(\.tombstone) && s.companionItems.allSatisfy(\.tombstone), "store: one undo removes strokes and record")
+    try check(s.companionItems.allSatisfy(\.tombstone), "store: one undo removes record and anchor")
     s = try editAndWait(model, id) { note in
         let a = try note.agentSnapshot()
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: a.redoDependencies, body: .redo(targetOperationId: a.redoTarget!)))
     }
-    // The owner erases one stroke: an ordinary edit, and the record stays (it names a stroke that is gone, which replay skips).
-    let erased = staged.strokes[3].markId
-    s = try editAndWait(model, id) { note in
-        let v = try note.snapshot().strokes.first { $0.id == erased }!
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [v.head.operationId], body: .marks(mutations: [.deleteStroke(markId: erased, base: .operation(operationId: v.head.operationId))])))
-    }
     let record = s.companionItems.first { $0.id == staged.recordID }!
-    try check(!record.tombstone, "store: erasing a part keeps the record")
-    // Replay: the record's order, the erased stroke skipped, and the core's pauses again.
-    let byID = Dictionary(uniqueKeysWithValues: staged.strokes.map { ($0.markId, $0) })
-    let live = Set(s.strokes.filter { !$0.tombstone }.map(\.id))
-    let replay = SketchReplay.strokes(record.body) { sid in
-        guard live.contains(sid), let st = byID[sid] else { return nil }
-        return (st.samples, st.brush, InkAffine.identity)
-    }
-    let playedOrder = staged.strokes.map(\.markId).filter { $0 != erased }
-    try check(replay.map(\.id) == playedOrder, "replay: the record's order is the order it was drawn, less what was erased")
-    let kept = Array(zip(staged.strokes.filter { $0.markId != erased }, replay).dropFirst().prefix(3))
-    try check(kept.allSatisfy { Double($0.0.delayMs) == $0.1.delayMs }, "replay: the pauses are the ones the core gave when drawing")
-    // Removing it as the owner: one step, and the owner's undo brings it all back.
+    // Replay: synthesized in-memory in playing order with exact pauses.
+    let replay = SketchReplay.strokes(record.body, at: CGPoint(x: 100, y: 600))
+    try check(replay.count == staged.strokes.count, "replay: synthesizes every stroke in playing order")
+    let kept = Array(zip(staged.strokes, replay).dropFirst().prefix(3))
+    try check(kept.allSatisfy { Double($0.0.delayMs) == $0.1.delayMs }, "replay: the pauses match the core")
+    // Removing it as the owner: one single-mutation step, and the owner's undo brings it back.
     s = try editAndWait(model, id) { note in try CompanionStore.removeSketch(staged.recordID, note: note) }
-    try check(s.strokes.allSatisfy(\.tombstone) && s.companionItems.first { $0.id == staged.recordID }?.tombstone == true, "remove: strokes and record go")
+    try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == true, "remove: record goes")
     s = try editAndWait(model, id) { note in
         let snap = try note.snapshot()
         _ = try note.submit(command: Command(operationId: newId(), dependencies: snap.undoDependencies, body: .undo(targetOperationId: snap.undoTarget!)))
     }
-    try check(s.strokes.filter { !$0.tombstone }.count == staged.strokes.count - 1 && s.companionItems.first { $0.id == staged.recordID }?.tombstone == false, "remove: one undo restores it")
-    // And remove works again after that (the anchor's head is a dependency in its own right now).
-    s = try editAndWait(model, id) { note in try CompanionStore.removeSketch(staged.recordID, note: note) }
-    try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == true, "remove: again after an undo")
+    try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == false, "remove: one undo restores it")
+}
+
+/// The lasso and the eraser on a stored sketch: selecting writes nothing, an edit is written into the sketch's record
+/// in one command, and one undo takes it back.
+@MainActor func sketchEditChecks() throws {
+    let r = try Rig([])
+    let text = "Recursion calls itself.\n\nAfter.\n"
+    let stage = try SketchStage(request: request())
+    _ = feed(CannedSketch.item, chunk: 64, into: stage)
+    guard let staged = stage.staged else { throw CheckFailure(description: "edit: staged") }
+    _ = try editAndWait(r.model, r.noteId) { note in
+        let sheet = try note.snapshot().sheets[0]
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
+            .addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
+        _ = try CompanionStore.storeSketch(staged, span: ByteSpan(start: 0, end: 23), expectedText: text, note: note)
+    }
+    // Where the card layer would have it.
+    let place = SIMD2<Float>(100, 600)
+    func show() throws {
+        try r.settle()
+        r.model.drawing?.setOverlay { $0.sketchOffsets = [staged.recordID: place] }
+        r.session.drawingChanged()
+    }
+    try r.model.open(id: r.noteId)
+    try show()
+    func item(_ s: NoteSnapshot) -> CompanionItemView? { s.companionItems.first { $0.id == staged.recordID } }
+    func drawn() -> [DrawStroke] { r.model.drawing?.inkStrokes.filter { $0.markId!.hasPrefix(staged.recordID) } ?? [] }
+    func isDrawnAs(_ what: String) throws {
+        let s = try r.snapshot()
+        try check(item(s)?.tombstone == false && item(s)?.body == staged.record && s.strokes.isEmpty, what)
+    }
+    /// One command since `before`, and the sketch is still one record with no stroke rows.
+    func edited(_ before: UInt64, _ what: String) throws {
+        let s = try r.snapshot()
+        try check(s.localSequence == before + 1 && item(s)?.tombstone == false && item(s)?.body != staged.record && s.strokes.isEmpty && r.errors.isEmpty, "\(what) \(r.errors)")
+    }
+    func bottom() -> Float { let b = r.model.drawing!.sketches[staged.recordID]!.bounds; return b.y + b.height }
+    let shown = drawn()
+    try check(shown.count == staged.strokes.count && r.model.drawing?.strokes.isEmpty == true, "edit: the sketch's strokes are hit targets, not stored ink")
+
+    // Erase one place: what it passed over leaves the record's drawing, in one command.
+    let start = try decodeSamples(blob: staged.strokes[0].samples)
+    func erase(_ gesture: String) {
+        let at = [Double(start.x[0]), Double(start.y[0])]
+        r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", space: .canvas, pts: at, phase: .begin))
+    }
+    func lift(_ gesture: String) { r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", space: .canvas, pts: [], phase: .end)) }
+    var before = try r.snapshot().localSequence
+    erase("e1")
+    let gone = r.model.drawing?.overlay.hidden ?? []
+    try check(!gone.isEmpty && gone.count < shown.count, "edit: the eraser hits some of the sketch's strokes")
+    try isDrawnAs("edit: nothing is written until the eraser lifts")
+    lift("e1")
+    try show()
+    try edited(before, "edit: one command erases, and the sketch stays one record")
+    try check(Set(drawn().compactMap(\.markId)) == Set(shown.compactMap(\.markId)).subtracting(gone), "edit: the erased strokes are absent")
+    try r.undo(); try show()
+    try isDrawnAs("edit: one undo brings the erased strokes back")
+
+    // Lasso the first node and move it below the drawing: selecting writes nothing, the move is in the record.
+    let xs = shown[0].samples!.x.map { $0 + place.x }, ys = shown[0].samples!.y.map { $0 + place.y }
+    let low = bottom(), drop = r.model.drawing!.sketches[staged.recordID]!.bounds.height
+    before = try r.snapshot().localSequence
+    r.tool = "lasso"; r.box = true
+    r.gesture(.select, [(xs.min()! - 4 - r.o.x, ys.min()! - 4 - r.o.y), (xs.max()! + 4 - r.o.x, ys.max()! + 4 - r.o.y)], id: "s1")
+    guard let picked = r.session.selection?.ids, !picked.isEmpty, picked.count < shown.count else { throw CheckFailure(description: "edit: the lasso selects part of the sketch") }
+    try check(try r.snapshot().localSequence == before, "edit: selecting stores nothing")
+    func drag(_ dx: Float, _ dy: Float) throws {
+        let around = r.session.box()!
+        let inside = Pt((around.left + around.right) / 2, (around.top + around.bottom) / 2)
+        try check(r.session.mouseDown(inside), "edit: the box takes the pointer")
+        r.session.mouseDragged(Pt(inside.x + dx, inside.y + dy)); r.session.mouseUp()
+    }
+    try drag(300, drop)
+    try show()
+    try edited(before, "edit: one command moves the part")
+    try check(r.session.selection?.ids == picked, "edit: the selection stays on the moved strokes")
+    let was = shown.first { picked.contains($0.markId!) }!.samples!, now = drawn().first { $0.markId == shown.first { picked.contains($0.markId!) }!.markId }!.samples!
+    try check(abs(now.x[0] - was.x[0] - 300) < 0.5 && abs(now.y[0] - was.y[0] - drop) < 0.5, "edit: the move is in the sketch's own strokes")
+    try check(bottom() > low && bottom() >= now.y.max()!, "edit: the sketch's reach covers the part moved lower (\(low) -> \(bottom()))")
+
+    // The edited sketch keeps that room under its paragraph, and follows the text above it.
+    let editor = DocumentEditor()
+    editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
+    let layer = CompanionCardLayer(editor: editor)
+    var offsets: [String: SIMD2<Float>] = [:]
+    layer.onSketchOffsets = { offsets = $0 }
+    layer.sketchExtent = { id in r.model.drawing?.sketches[id].map { CGFloat($0.bounds.y + $0.bounds.height) } }
+    let items = try r.snapshot().companionItems
+    layer.show(items: items, colour: .systemRed, controller: RecordingCompanionActions())
+    let room = editor.imageGaps.values.reduce(0, +), top = offsets[staged.recordID]?.y ?? 0
+    try check(room >= CGFloat(bottom()), "edit: the room under the paragraph holds the moved part (\(room) for \(bottom()))")
+    let above = "A new first paragraph.\n\n", added = UInt32(above.utf8.count)
+    editor.show(document: MemoryTextDocument(above + text), title: "Sketch", width: 1600)
+    layer.show(items: items.map { i in
+        guard case .anchor(.text(let block, let from, let to, let lost)) = i.body else { return i }
+        var next = i; next.body = .anchor(target: .text(blockId: block, start: from + added, end: to + added, detached: lost)); return next
+    }, colour: .systemRed, controller: RecordingCompanionActions())
+    try check((offsets[staged.recordID]?.y ?? 0) - top > 20 && editor.imageGaps.values.reduce(0, +) == room, "edit: text above moves the edited sketch, room and all")
+    try r.undo(); try show()
+    try isDrawnAs("edit: one undo puts the moved part back")
+
+    // Recolour, resize, delete and duplicate.
+    func pickAll() {
+        r.session.clearSelection()
+        r.gesture(.select, [(-2000, -2000), (4000, 4000)], id: "s2")
+    }
+    pickAll()
+    try check(r.session.selection?.ids.count == shown.count, "edit: the lasso takes the whole sketch")
+    before = try r.snapshot().localSequence
+    r.session.style(.ink(.named(.red))); try show()
+    try edited(before, "edit: one command recolours it")
+    try check(drawn().count == shown.count && drawn().allSatisfy { $0.brush?.colour == .red }, "edit: every stroke is red")
+    try r.undo(); try show()
+    try isDrawnAs("edit: one undo takes the colour back")
+    pickAll()
+    before = try r.snapshot().localSequence
+    let box = r.session.box()!
+    try check(r.session.mouseDown(Pt(box.right, box.bottom)), "edit: a corner takes the pointer")
+    r.session.mouseDragged(Pt(box.right + (box.right - box.left) * 2, box.bottom + (box.bottom - box.top) * 2)); r.session.mouseUp(); try show()
+    try edited(before, "edit: one command resizes it")
+    try check(zip(shown, drawn()).contains { $0.brush!.size != $1.brush!.size }, "edit: a resize steps the pen size")
+    try r.undo(); try show()
+    pickAll()
+    before = try r.snapshot().localSequence
+    r.session.deleteSelection(); try show()
+    var s = try r.snapshot()
+    try check(item(s)?.tombstone == true && s.strokes.isEmpty && s.localSequence == before + 1, "edit: deleting all of it removes the sketch")
+    try r.undo(); try show()
+    try isDrawnAs("edit: one undo restores a deleted sketch")
+    pickAll()
+    r.session.duplicateSelection()
+    try spinMainLoop("sketch duplicate", timeout: 8) { (try? r.snapshot()).map { !$0.strokes.isEmpty } == true }
+    try show()
+    s = try r.snapshot()
+    try check(item(s)?.body == staged.record && s.strokes.count == shown.count, "edit: a duplicate copies the strokes and leaves the sketch as it was")
+
+    // Ordinary ink and the sketch in one selection: one command carries both.
+    pickAll()
+    try check(r.session.selection?.ids.count == 2 * shown.count, "edit: the lasso takes the copy and the sketch")
+    before = s.localSequence
+    r.session.deleteSelection(); try show()
+    s = try r.snapshot()
+    try check(item(s)?.tombstone == true && s.strokes.allSatisfy(\.tombstone) && s.localSequence == before + 1, "edit: one command deletes ink and sketch together")
+    try r.undo(); try show()
+    s = try r.snapshot()
+    try check(item(s)?.body == staged.record && item(s)?.tombstone == false && s.strokes.filter { !$0.tombstone }.count == shown.count, "edit: one undo restores both")
 }
 
 @MainActor func sketchTimelineChecks() throws {
@@ -148,8 +278,8 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     var text = "A passage to sketch.\n\nBelow it."
     editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
     let layer = CompanionCardLayer(editor: editor)
-    var shifts: [String: SIMD2<Float>] = [:]
-    layer.onSketchShifts = { shifts = $0 }
+    var offsets: [String: SIMD2<Float>] = [:]
+    layer.onSketchOffsets = { offsets = $0 }
     let end = UInt32("A passage to sketch.".utf8.count)
     let place = layer.sketchAnchor(passageEnd: "A passage to sketch.".utf16.count)
     let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: []))
@@ -161,10 +291,9 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let items = [item("a1", .anchor(target: .text(blockId: "b", start: 0, end: end, detached: false))), item(staged.recordID, staged.record)]
     let actions = RecordingCompanionActions()
     layer.show(items: items, colour: .systemRed, controller: actions)
-    let first = staged.strokes[0].markId
-    try check(shifts.count == staged.strokes.count && shifts[first] == SIMD2(0, 0), "follows: laid out where the cards keep it, no shift")
+    try check(offsets.count == 1 && abs((offsets[staged.recordID]?.y ?? 0) - Float(place.y)) < 1, "follows: one offset per sketch at paragraph bottom")
     try check(!editor.imageGaps.isEmpty && layer.identified.count == 1, "follows: room under its paragraph, with its caption")
-    // Text above it: the whole sketch moves down by exactly as much as its paragraph did, and no stroke is rewritten.
+    // Text above it: the sketch offset moves down by exactly as much as its paragraph did.
     let oldBottom = place.y
     text = "A new first paragraph that wraps onto more than one line, so that it pushes everything below it down the page by a clear amount.\n\n" + text
     editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
@@ -172,18 +301,16 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let moved = [item("a1", .anchor(target: .text(blockId: "b", start: added, end: added + end, detached: false))), item(staged.recordID, staged.record)]
     layer.show(items: moved, colour: .systemRed, controller: actions)
     let newBottom = layer.sketchAnchor(passageEnd: text.utf16.count - "\n\nBelow it.".utf16.count).y
-    // The new anchor point counts the sketch's own room now kept under that paragraph; take it off.
     let kept = editor.imageGaps.values.reduce(0, +)
-    let dy = shifts[first]?.y ?? 0
-    try check(dy > 50 && abs(CGFloat(dy) - (newBottom - kept - oldBottom)) < 1 && shifts[first]?.x == 0, "follows: the shift is the paragraph's move (\(dy))")
-    try check(Set(shifts.values).count == 1, "follows: one translation for every stroke of the sketch")
+    let dy = CGFloat(offsets[staged.recordID]?.y ?? 0) - oldBottom
+    try check(dy > 50 && abs(dy - (newBottom - kept - oldBottom)) < 1, "follows: the offset moves by the paragraph's move (\(dy))")
     // The caption's controls reach the companion.
     let replayGlyph = layer.identified.flatMap { $0.1.subviews }.first { $0.accessibilityLabel() == "Replay the drawing" }
     _ = replayGlyph?.accessibilityPerformPress()
     try check(actions.calls == ["replay \(staged.recordID)"], "follows: the caption's Replay asks for a replay")
-    // Removed: no room and no shift.
+    // Removed: no room and no offset.
     layer.show(items: [items[0]], colour: .systemRed, controller: actions)
-    try check(shifts.isEmpty && editor.imageGaps.isEmpty, "follows: a removed sketch keeps no room")
+    try check(offsets.isEmpty && editor.imageGaps.isEmpty, "follows: a removed sketch keeps no room")
 
     // Two sketches on different offsets of the same paragraph: gaps fold into one sum so a sketch on the paragraph below stays aligned.
     let baseText = "First half. Second half.\n\nSecond paragraph."
@@ -200,12 +327,12 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
         item("a3", .anchor(target: .text(blockId: "b", start: p2Start, end: p2End, detached: false))), item(c.recordID, c.record),
     ]
     layer.show(items: oneGap, colour: .systemRed, controller: actions)
-    let cShiftOne = shifts[c.strokes[0].markId]?.y ?? 0
+    let cShiftOne = offsets[c.recordID]?.y ?? 0
     let twoGaps = oneGap + [
         item("a2", .anchor(target: .text(blockId: "b", start: p1EndA + 1, end: p1EndB, detached: false))), item(b.recordID, b.record),
     ]
     layer.show(items: twoGaps, colour: .systemRed, controller: actions)
-    let cShiftTwo = shifts[c.strokes[0].markId]?.y ?? 0
+    let cShiftTwo = offsets[c.recordID]?.y ?? 0
     try check(cShiftTwo - cShiftOne > 100, "follows: two sketches on different offsets of one paragraph sum their gaps for paragraphs below (\(cShiftOne) -> \(cShiftTwo))")
     // Upgrading preferences with saved reading/asking models still populates an empty inkModel.
     var prefs = CompanionPreferences(); prefs.readingModel = "fast-mini"; prefs.askingModel = "big-sol"; prefs.inkModel = ""

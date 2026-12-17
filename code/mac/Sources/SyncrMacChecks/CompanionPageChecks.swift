@@ -313,14 +313,12 @@ private func item(_ id: String, _ body: CompanionBody) -> CompanionItemView {
     try spinMainLoop("the marks are stored", timeout: 30) { (try? page.items())?.contains { if case .sketch = $0.body { return true }; return false } == true }
     page.settle(1)
     let snapshot = try editAndWait(page.rig.model, page.id) { _ in }, items = snapshot.companionItems.filter { !$0.tombstone }
-    guard let sketch = items.first(where: { if case .sketch = $0.body { return true }; return false }), case .sketch(let anchorID, _, _, _, _, let parts, _) = sketch.body,
+    guard let sketch = items.first(where: { if case .sketch = $0.body { return true }; return false }), case .sketch(let anchorID, _, _, _, _, _, let clusters, _, _) = sketch.body,
           let anchor = items.first(where: { $0.id == anchorID }), case .anchor(.canvas(_, let x, let y, let w, _)) = anchor.body else { throw CheckFailure(description: "handwriting: no pinned sketch") }
-    try check(sketchPinned(body: sketch.body), "handwriting: the record says it is pinned")
+    try check(sketchPinned(body: sketch.body) && !clusters.isEmpty, "handwriting: the record says it is pinned with its clusters")
     try check(x < 305 && x + w > 825 && y < 905, "handwriting: it hangs from the chosen place (\(x), \(y), \(w))")
-    let marks = Set(parts.flatMap(\.strokes))
-    try check(!marks.isEmpty && snapshot.strokes.filter { marks.contains($0.id) }.allSatisfy { $0.authorId != snapshot.strokes.first { owners.contains($0.id) }!.authorId },
-              "handwriting: the marks are the companion's")
-    try check(snapshot.strokes.filter { owners.contains($0.id) && !$0.tombstone }.count == 4, "handwriting: the owner's strokes are untouched")
+    try check(page.rig.model.drawing?.sketches[sketch.id]?.strokes.isEmpty == false, "handwriting: synthesized marks are cached on the drawing")
+    try check(snapshot.strokes.filter { !$0.tombstone }.count == 4 && Set(snapshot.strokes.map(\.id)) == owners, "handwriting: s.strokes stays strictly owner ink")
     try check(page.view.documentEditor.imageGaps.isEmpty, "handwriting: no room is kept under a paragraph")
     page.companion.removeSketch(sketch.id)
     try spinMainLoop("removed", timeout: 10) { (try? page.items())?.contains { if case .sketch = $0.body { return true }; return false } == false }
@@ -351,12 +349,9 @@ private func item(_ id: String, _ body: CompanionBody) -> CompanionItemView {
         try spinMainLoop("\(name) is stored", timeout: 60) { stored() != nil }
         let sketch = stored()!
         try check(!sketchPinned(body: sketch.body), "frames: \(name) follows its paragraph")
-        let replay = SketchReplay.strokes(sketch.body) { _ in
-            (try! encodeSamples(channels: SampleChannels(x: [0, 1], y: [0, 1], pressure: [0.5, 0.5], elapsedMs: [0, 8], tilt: nil, orientation: nil)),
-             Brush(family: .pen, size: .medium, colour: .ink), Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
-        }
-        guard case .sketch(_, _, _, _, _, let parts, _) = sketch.body else { continue }
-        try check(!replay.isEmpty && replay.count == parts.flatMap(\.strokes).count, "frames: \(name) replays every stroke (\(replay.count))")
+        let replay = SketchReplay.strokes(sketch.body, at: .zero)
+        let cachedCount = page.rig.model.drawing?.sketches[sketch.id]?.strokes.count ?? 0
+        try check(!replay.isEmpty && replay.count == cachedCount, "frames: \(name) replays every synthesized stroke (\(replay.count))")
         try spinMainLoop("\(name) has played", timeout: 60) { !page.view.sketchPen.active }
         page.companion.removeSketch(sketch.id)
         try spinMainLoop("\(name) is removed", timeout: 10) { stored() == nil }

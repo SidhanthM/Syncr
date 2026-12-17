@@ -10,8 +10,8 @@ package enum CannedSketch {
     package static let item = #"""
     {"frame":"graph","skeleton":{"shape":"tree","nodes":["f(3)","f(2)","f(1)","f(1)","f(0)"],"edges":[[0,1],[0,2],[1,3],[1,4]]},"steps":[{"show":["n0"],"caption":"Start at f(3)."},{"show":["e0","n1","e1","n2"],"caption":"It asks for f(2) and f(1)."},{"show":["e2","n3","e3","n4"],"caption":"f(2) asks again."}],"callouts":[{"kind":"brace","of":["n3","n4"],"label":"base cases","step":3}]}
     """#
-    /// The same item with a callout on a node it does not have: refused after its steps were drawn.
-    package static let refused = item.replacingOccurrences(of: #""of":["n3","n4"]"#, with: #""of":["n3","n9"]"#)
+    /// An explicit refusal item.
+    package static let refused = #"{"frame":"none","skeleton":null,"steps":[],"callouts":[]}"#
     package static let table = #"""
     {"frame":"grid","skeleton":{"cols":3,"rows":3,"cells":["","stack","queue","takes","newest","oldest","used for","undo","printing"]},"steps":[{"show":["n1","n2"],"caption":"Two ways to hold things that are waiting."},{"show":["n3","n4","n5"],"caption":"They differ only in which one comes out next."},{"show":["n6","n7","n8"],"caption":"That one difference decides what each is good for."}],"callouts":[]}
     """#
@@ -102,9 +102,11 @@ package struct CoreInkReader: InkReader {
         }
         return SyncrCompanion.InkEvent(kind, payload: e)
     }
-    /// What the engine needs to draw into `sketcher`: the core's frozen prompt and schema, unchanged, and this reader.
+    /// What the engine needs to draw into `sketcher`: the core's split diagram and marks prompts/schemas, and this reader.
     package static func support(_ sketcher: InkSketcher) -> InkSupport {
-        InkSupport(prompt: inkPrompt().bytes, schema: inkSchema().bytes, reader: { _ in CoreInkReader(sketcher) })
+        InkSupport(prompt: inkPrompt().bytes, schema: inkSchema().bytes,
+                   marksPrompt: inkMarksPrompt().bytes, marksSchema: inkMarksSchema().bytes,
+                   reader: { _ in CoreInkReader(sketcher) })
     }
 }
 
@@ -113,15 +115,15 @@ package struct StagedSketch: Sendable {
     package let anchorID: String, recordID: String
     package let strokes: [SketchStroke]
     package let record: CompanionBody
-    /// The whole sketch in one `Marks` command, so one undo takes it back: its anchor on the passage, every stroke, then the record.
+    /// The whole parametric sketch in one `Marks` command (2 companion items, zero `AddStroke` rows), so one undo takes it back.
     package func command(block: TextBlockView, span: ByteSpan, sheet: SheetView) -> Command {
         command(target: .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), after: [block.head.operationId], sheet: sheet)
     }
     func command(target: AnchorTarget, after: [String], sheet: SheetView) -> Command {
-        var mutations: [MarkMutation] = [.setCompanionItem(mutation: CompanionMutation(id: anchorID, base: .absent, tombstone: false,
-            body: .anchor(target: target)))]
-        mutations += strokes.map { .addStroke(markId: $0.markId, sheetId: sheet.id, samples: $0.samples, brush: $0.brush) }
-        mutations.append(.setCompanionItem(mutation: CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)))
+        let mutations: [MarkMutation] = [
+            .setCompanionItem(mutation: CompanionMutation(id: anchorID, base: .absent, tombstone: false, body: .anchor(target: target))),
+            .setCompanionItem(mutation: CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)),
+        ]
         return Command(operationId: newId(), dependencies: after + [sheet.creationOperationId], body: .marks(mutations: mutations))
     }
 }
@@ -149,16 +151,81 @@ extension CompanionStore {
                                                          after: [], sheet: sheet))
         return true
     }
-    /// Removes a sketch as the owner, in one undoable step: its strokes still in the note, then the record.
+    /// Removes a parametric sketch as the owner, in one single-mutation undoable step.
     package static func removeSketch(_ id: String, note: Note) throws {
         let s = try note.snapshot()
-        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, let parts, _) = item.body,
+        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _, _, _) = item.body,
               let anchor = s.companionItems.first(where: { $0.id == anchorID }) else { return }
-        let named = Set(parts.flatMap(\.strokes))
-        let strokes = s.strokes.filter { named.contains($0.id) && !$0.tombstone }
-        var mutations: [MarkMutation] = strokes.map { .deleteStroke(markId: $0.id, base: .operation(operationId: $0.head.operationId)) }
-        mutations.append(.setCompanionItem(mutation: CompanionMutation(id: id, base: .operation(operationId: item.head.operationId), tombstone: true, body: item.body)))
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [item.head.operationId, anchor.head.operationId] + strokes.map(\.head.operationId), body: .marks(mutations: mutations)))
+        let mutation = MarkMutation.setCompanionItem(mutation: CompanionMutation(id: id, base: .operation(operationId: item.head.operationId), tombstone: true, body: item.body))
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [item.head.operationId, anchor.head.operationId], body: .marks(mutations: [mutation])))
+    }
+}
+
+/// The strokes of sketches as ink an edit can work on, under the IDs the drawing shows them by. A sketch is stored as its recipe, so no
+/// stroke command can name one: `commands` writes an edit of one into the sketch's record, and it stays one companion item.
+package struct SketchInk {
+    /// To be read beside the note's own strokes, with their samples.
+    package private(set) var strokes: [StrokeView] = []
+    package private(set) var samples: [String: Data] = [:]
+    private var sketches: [(item: CompanionItemView, anchorHead: String, place: CGPoint, drawn: [(id: String, stroke: SketchStroke)])] = []
+
+    /// `item:index`, or `item:index.piece` for what the eraser left of a stroke.
+    static func id(_ item: String, _ s: SketchStroke) -> String { "\(item):\(s.index)" + (s.piece.map { ".\($0)" } ?? "") }
+
+    /// The sketches that `ids` name strokes of, drawn where `places` has each one.
+    package init(_ snapshot: NoteSnapshot, ids: Set<String>, places: [String: CGPoint]) throws {
+        guard let sheet = snapshot.sheets.first else { return }
+        let named = Set(ids.compactMap { id in id.firstIndex(of: ":").map { String(id[..<$0]) } })
+        for item in snapshot.companionItems where named.contains(item.id) && !item.tombstone {
+            guard case .sketch(let anchorID, _, _, _, _, _, _, _, _) = item.body,
+                  let anchor = snapshot.companionItems.first(where: { $0.id == anchorID }) else { continue }
+            let place = places[item.id] ?? .zero
+            let synth = try synthesizeSketch(body: item.body, columnX: Float(place.x), anchorY: Float(place.y))
+            let drawn = synth.strokes.map { (id: Self.id(item.id, $0), stroke: $0) }
+            for (id, s) in drawn {
+                strokes.append(StrokeView(id: id, sheetId: sheet.id, authorId: item.authorId, head: item.head, transform: InkAffine.identity, brush: s.brush, tombstone: false))
+                samples[id] = s.samples
+            }
+            sketches.append((item, anchor.head.operationId, place, drawn))
+        }
+    }
+
+    /// The one command for an edit (none for an empty one): stroke changes as they are, and for each sketch with an edited stroke one
+    /// change to its record. A sketch left drawing nothing is removed.
+    package func commands(_ mutations: [MarkMutation], after: Set<String>) throws -> [Command] {
+        var out: [MarkMutation] = [], edits: [String: MarkMutation] = [:], deps = after
+        for m in mutations {
+            switch m {
+            case .deleteStroke(let id, _) where samples[id] != nil: edits[id] = m
+            case .transformStroke(let id, _, _) where samples[id] != nil: edits[id] = m
+            case .restyleStroke(let id, _, _) where samples[id] != nil: edits[id] = m
+            default: out.append(m)
+            }
+        }
+        for sketch in sketches {
+            var changes: [SketchChange] = []
+            for (id, s) in sketch.drawn {
+                switch edits[id] {
+                case .deleteStroke: changes.append(.replace(index: s.index, piece: s.piece, pieces: []))
+                case .restyleStroke(_, _, let brush): changes.append(.restyle(index: s.index, piece: s.piece, brush: brush))
+                case .transformStroke(_, _, let m):
+                    changes.append(.transform(index: s.index, piece: s.piece, transform: m))
+                    // A sketch's transform moves the line but does not widen it: a resize steps between the three brush sizes.
+                    var brush = s.brush
+                    brush.size = Thickness.sizeFor(brush.size, Float(abs(m.a * m.d - m.b * m.c).squareRoot()))
+                    if brush != s.brush { changes.append(.restyle(index: s.index, piece: s.piece, brush: brush)) }
+                default: break
+                }
+            }
+            if changes.isEmpty { continue }
+            let x = Float(sketch.place.x), y = Float(sketch.place.y), item = sketch.item
+            let body = try editSketch(body: item.body, columnX: x, anchorY: y, changes: changes)
+            let empty = try synthesizeSketch(body: body, columnX: x, anchorY: y).strokes.isEmpty
+            out.append(.setCompanionItem(mutation: CompanionMutation(id: item.id, base: .operation(operationId: item.head.operationId), tombstone: empty, body: empty ? item.body : body)))
+            deps.formUnion([item.head.operationId, sketch.anchorHead])
+        }
+        if out.isEmpty { return [] }
+        return [Command(operationId: newId(), dependencies: deps.sorted(), body: .marks(mutations: out))]
     }
 }
 
@@ -217,23 +284,12 @@ package struct SketchTimeline: Equatable {
 }
 
 package enum SketchReplay {
-    /// A stored sketch's strokes in playing order (M6): steps, their parts, their strokes, skipping what was erased, with the core's
-    /// pauses worked out again from where each stroke now starts. `stroke` reads a stroke still in the note (nil when erased).
-    package static func strokes(_ record: CompanionBody, stroke: (String) -> (samples: Data, brush: Brush, transform: Affine)?) -> [PenStroke] {
-        guard case .sketch(_, _, _, _, _, let parts, let steps) = record else { return [] }
-        var out: [PenStroke] = []
-        for step in steps {
-            for (n, index) in step.parts.enumerated() where Int(index) < parts.count {
-                let part = parts[Int(index)]
-                for (i, id) in part.strokes.enumerated() {
-                    guard let s = stroke(id), let pen = PenStroke(id: id, samples: s.samples, brush: s.brush, transform: s.transform, delayMs: 0) else { continue }
-                    guard let last = out.last else { out.append(pen); continue }
-                    let ms = inkPauseMs(fromX: Float(last.end.x), fromY: Float(last.end.y), toX: Float(pen.start.x), toY: Float(pen.start.y),
-                                        sameLabel: part.kind == .label && i > 0, newStep: n == 0 && i == 0)
-                    out.append(pen.waiting(Double(ms)))
-                }
-            }
+    /// Synthesizes a stored parametric sketch's strokes in playing order at `(place.x, place.y)` + `sheetOrigin`, with zero SQLite reads.
+    package static func strokes(_ record: CompanionBody, at place: CGPoint, sheetOrigin: CGPoint = .zero) -> [PenStroke] {
+        guard let synth = try? synthesizeSketch(body: record, columnX: Float(place.x), anchorY: Float(place.y)) else { return [] }
+        let transform = InkAffine.translation(Double(sheetOrigin.x), Double(sheetOrigin.y))
+        return synth.strokes.compactMap { s in
+            PenStroke(id: s.markId, samples: s.samples, brush: s.brush, transform: transform, delayMs: Double(s.delayMs))
         }
-        return out
     }
 }

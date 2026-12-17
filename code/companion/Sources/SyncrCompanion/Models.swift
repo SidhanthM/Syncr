@@ -149,4 +149,6 @@ public protocol CompanionProvider: Sendable {
     func shutdown() async
     /// Whether this route may be sent this request for an ink item. Native Codex may not.
     func carriesInk(_ request: StreamRequest) -> Bool
+    /// Whether this route can stream a follow-up sketch concurrently with an active answer stream.
+    var supportsConcurrentStreams: Bool { get }
 }

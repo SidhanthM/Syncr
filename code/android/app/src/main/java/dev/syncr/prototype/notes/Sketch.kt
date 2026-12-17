@@ -10,32 +10,52 @@ import dev.syncr.core.InkSketcher
 import dev.syncr.core.MarkMutation
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.SampleChannels
+import dev.syncr.core.SketchChange
 import dev.syncr.core.SketchEvent
-import dev.syncr.core.SketchPartKind
 import dev.syncr.core.SketchRect
 import dev.syncr.core.SketchRequest
 import dev.syncr.core.SketchStroke
-import dev.syncr.core.inkPauseMs
+import dev.syncr.core.decodeSamples
+import dev.syncr.core.editSketch
+import dev.syncr.core.sketchPinned
+import dev.syncr.core.synthesizeSketch
 
 /** Room under a paragraph for the sketch hanging from anchor [id]: [height] below the words ending at [end] of [blockId]. */
 data class SketchRoom(val id: String, val blockId: String, val end: UInt, val height: Float)
+
+/** The id a sketch's stroke goes by: the core's [SketchStroke.index] and, for a piece the eraser left, its number. Mark ids hold no colon. */
+internal fun sketchStrokeId(sketchId: String, stroke: SketchStroke) =
+    "$sketchId:${stroke.index}" + stroke.piece?.let { ".$it" }.orEmpty()
+
+/** The write of one sketch's record. [body] is what it draws from after it, or null when nothing is left and it is removed. */
+internal class SketchWrite(val id: String, val body: CompanionBody.Sketch?, val mark: MarkMutation, val dependencies: List<String>)
+
+/** A stored parametric sketch synthesized once in anchor-relative (or canvas-pinned) coordinates. */
+internal data class CachedSketch(
+    val id: String,
+    val head: String,
+    val anchorId: String,
+    val sheetId: String,
+    val bounds: Bounds,
+    val pinned: Boolean,
+    val strokes: List<InkPreview>,
+    val captions: List<String>,
+)
 
 /** What a sketch's caption takes under it. */
 private const val CAPTION_ROOM = 160f
 
 /**
- * The room each stored sketch keeps under its paragraph, as it was laid out: [bottomOf] is a stroke's lowest edge where
- * it is stored (null once erased), so a part the owner drags away does not stretch the text apart. A sketch whose text
- * was deleted keeps none and is drawn where it is stored.
+ * The room each stored parametric sketch keeps under its paragraph, directly from its synthesized bounds.
+ * Pinned handwriting marks and detached sketches keep no room.
  */
-fun sketchRooms(note: NoteSnapshot, bottomOf: (String) -> Float?): List<SketchRoom> {
-    val items = note.companionItems.filter { !it.tombstone }
-    val anchors = items.associate { it.id to ((it.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text) }
-    return items.mapNotNull { item ->
-        val body = item.body as? CompanionBody.Sketch ?: return@mapNotNull null
-        val text = anchors[body.anchorId]?.takeIf { !it.detached } ?: return@mapNotNull null
-        val bottom = body.parts.flatMap { it.strokes }.mapNotNull(bottomOf).maxOrNull() ?: return@mapNotNull null
-        SketchRoom(body.anchorId, text.blockId, text.end, body.offsetY + bottom - body.originY + CAPTION_ROOM)
+internal fun sketchRooms(note: NoteSnapshot, sketches: List<CachedSketch>): List<SketchRoom> {
+    val anchors = note.companionItems.filter { !it.tombstone }
+        .associate { it.id to ((it.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text) }
+    return sketches.mapNotNull { s ->
+        if (s.pinned) return@mapNotNull null
+        val text = anchors[s.anchorId]?.takeIf { !it.detached } ?: return@mapNotNull null
+        SketchRoom(s.anchorId, text.blockId, text.end, s.bounds.bottom + CAPTION_ROOM)
     }
 }
 
@@ -200,51 +220,70 @@ internal object SketchCommands {
         return Command(id(), listOf(sheet.creationOperationId), body(draft, anchor, sheet.id, id))
     }
 
-    /** The anchor, the sketch's strokes and its record, as one step. */
-    private fun body(draft: InkDraft, anchor: AnchorTarget, sheetId: String, id: () -> String): CommandBody {
+    /** The anchor and the compact parametric sketch record, zero raw strokes in s.strokes. */
+    private fun body(draft: InkDraft, anchor: AnchorTarget, @Suppress("UNUSED_PARAMETER") sheetId: String, id: () -> String): CommandBody {
         fun item(itemId: String, body: CompanionBody) = MarkMutation.SetCompanionItem(CompanionMutation(itemId, Base.Absent, false, body))
-        return CommandBody.Marks(listOf(item(draft.anchorId, CompanionBody.Anchor(anchor))) +
-            draft.stored.map { MarkMutation.AddStroke(it.markId, sheetId, it.samples, it.brush) } +
-            item(id(), checkNotNull(draft.record)))
+        return CommandBody.Marks(listOf(
+            item(draft.anchorId, CompanionBody.Anchor(anchor)),
+            item(id(), checkNotNull(draft.record)),
+        ))
     }
 
-    /**
-     * Removes a sketch as one step of the owner's own history: the strokes of it still on the page, and its record. The
-     * record may name strokes since erased (it is never rewritten for that); they are passed over here and in [replay].
-     */
+    /** Removes a parametric sketch in one single-mutation undoable step. */
     fun remove(note: NoteSnapshot, sketchId: String, id: () -> String): Command? {
         val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return null
         val body = item.body as CompanionBody.Sketch
         val anchor = note.companionItems.first { it.id == body.anchorId }
-        val named = body.parts.flatMapTo(HashSet()) { it.strokes }
-        val strokes = note.strokes.filter { it.id in named && !it.tombstone }
-        val marks = strokes.map { MarkMutation.DeleteStroke(it.id, Base.Operation(it.head.operationId)) } +
+        val marks = listOf(MarkMutation.SetCompanionItem(CompanionMutation(item.id, Base.Operation(item.head.operationId), true, body)))
+        val dependencies = listOf(item.head.operationId, anchor.head.operationId).distinct().sorted()
+        return Command(id(), dependencies, CommandBody.Marks(marks))
+    }
+
+    /** Converts a parametric sketch into editable owner strokes at [place], in one undoable step. */
+    fun explode(note: NoteSnapshot, sketchId: String, place: Pt, id: () -> String): Command? {
+        val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return null
+        val body = item.body as CompanionBody.Sketch
+        val anchor = note.companionItems.first { it.id == body.anchorId }
+        val sheet = note.sheets.firstOrNull() ?: return null
+        val synth = synthesizeSketch(body, place.first, place.second)
+        val marks = synth.strokes.map { MarkMutation.AddStroke(it.markId, sheet.id, it.samples, it.brush) } +
             MarkMutation.SetCompanionItem(CompanionMutation(item.id, Base.Operation(item.head.operationId), true, body))
-        val dependencies = (strokes.map { it.head.operationId } + item.head.operationId + anchor.head.operationId).distinct().sorted()
+        val dependencies = listOf(sheet.creationOperationId, item.head.operationId, anchor.head.operationId).distinct().sorted()
         return Command(id(), dependencies, CommandBody.Marks(marks))
     }
 
     /**
-     * A stored sketch as the pen plays it again: the record's steps, their parts, their strokes, with the core's pauses.
-     * [ink] holds the strokes still on the page; the rest are left out.
+     * The owner's [changes] to the strokes a sketch standing at [place] draws, written into its record; null when they
+     * make none. A record left drawing nothing is removed.
      */
-    fun replay(body: CompanionBody.Sketch, ink: Map<String, InkPreview>,
-        pause: (Float, Float, Float, Float, Boolean, Boolean) -> UInt = ::inkPauseMs): List<PenStroke> {
-        val out = ArrayList<PenStroke>()
-        body.steps.forEachIndexed { index, step ->
-            var newStep = out.isNotEmpty()
-            for (part in step.parts.map { body.parts[it.toInt()] }) {
-                var inPart = false
-                for (stroke in part.strokes.mapNotNull(ink::get)) {
-                    val last = out.lastOrNull()?.ink?.channels
-                    val delay = if (last == null) 0 else pause(last.x.last(), last.y.last(), stroke.channels.x.first(), stroke.channels.y.first(),
-                        part.kind == SketchPartKind.LABEL && inPart, newStep).toInt()
-                    out += PenStroke(stroke, delay, index + 1)
-                    inPart = true
-                    newStep = false
-                }
-            }
-        }
-        return out
+    fun edit(note: NoteSnapshot, sketchId: String, place: Pt, changes: (SketchStroke) -> List<SketchChange>): SketchWrite? {
+        val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return null
+        val body = item.body as? CompanionBody.Sketch ?: return null
+        val anchor = note.companionItems.first { it.id == body.anchorId }
+        val all = synthesizeSketch(body, place.first, place.second).strokes.flatMap(changes)
+        if (all.isEmpty()) return null
+        val next = editSketch(body, place.first, place.second, all) as CompanionBody.Sketch
+        val gone = synthesizeSketch(next, 0f, 0f).strokes.isEmpty()
+        val mark = MarkMutation.SetCompanionItem(CompanionMutation(item.id, Base.Operation(item.head.operationId), gone, if (gone) body else next))
+        return SketchWrite(item.id, next.takeUnless { gone }, mark, listOf(item.head.operationId, anchor.head.operationId))
     }
+
+    /** Synthesizes a stored parametric sketch in-memory for playback at [place], with zero SQLite reads. */
+    fun replay(body: CompanionBody.Sketch, sheetId: String, place: Pt = 0f to 0f,
+        decode: (ByteArray) -> SampleChannels = ::decodeSamples): List<PenStroke> {
+        val synth = runCatching { synthesizeSketch(body, place.first, place.second) }.getOrNull() ?: return emptyList()
+        return synth.strokes.map { s ->
+            PenStroke(InkPreview(s.markId, sheetId, decode(s.samples), s.brush), s.delayMs.toInt(), s.step.toInt())
+        }
+    }
+}
+
+/** Synthesizes a stored parametric sketch once at anchor-relative `(0, 0)` (or canvas-pinned clusters). */
+internal fun synthesizeCachedSketch(id: String, head: String, body: CompanionBody.Sketch, sheetId: String,
+    decode: (ByteArray) -> SampleChannels = ::decodeSamples): CachedSketch? {
+    val synth = runCatching { synthesizeSketch(body, 0f, 0f) }.getOrNull() ?: return null
+    val strokes = synth.strokes.map { InkPreview(sketchStrokeId(id, it), sheetId, decode(it.samples), it.brush) }
+    val b = synth.bounds
+    return CachedSketch(id, head, body.anchorId, sheetId, Bounds(b.x, b.y, b.x + b.width, b.y + b.height),
+        synth.pinned || sketchPinned(body), strokes, synth.captions)
 }

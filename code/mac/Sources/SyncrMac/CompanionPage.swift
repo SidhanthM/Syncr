@@ -19,7 +19,7 @@ package enum CompanionPage {
         return CanvasRegion(x:left,y:top,width:max(3200,width+1600)-left,height:1800)
     }
     /// `tags`: each cluster's number is written in its tag square, and the picture is at most 768 px on its long side.
-    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],region:CanvasRegion? = nil,tags:[StrokeCluster] = []) async -> Data? {
+    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)] = [],region:CanvasRegion? = nil,tags:[StrokeCluster] = []) async -> Data? {
         let page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
         let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes)
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height)
@@ -30,29 +30,29 @@ package enum CompanionPage {
             rendered = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop).cgImage(forProposedRect:nil,context:nil,hints:nil)
         }
         guard let cg = rendered else { return nil }
-        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,crop:crop,scale:scale,tags:tags) }.value
+        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,sketches:sketches,crop:crop,scale:scale,tags:tags) }.value
     }
     /// The tagged picture of handwriting alone: its strokes on a light page, with nothing read and nothing on the main thread.
     static func ink(_ strokes:[DrawStroke],region:CanvasRegion,tags:[StrokeCluster]) async -> Data? {
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(1,768/max(region.width,region.height))
-        return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,crop:crop,scale:scale,tags:tags) }.value
+        return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:tags) }.value
     }
-    private static func raster(base:CGImage?,strokes:[DrawStroke],crop:CGRect,scale:CGFloat,tags:[StrokeCluster]) -> Data? {
+    private static func raster(base:CGImage?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)],crop:CGRect,scale:CGFloat,tags:[StrokeCluster]) -> Data? {
         let width = max(1,Int(crop.width*scale)), height = max(1,Int(crop.height*scale))
         guard let context = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         if let base { context.draw(base,in:CGRect(x:0,y:0,width:width,height:height)) }
         else { context.setFillColor(CGColor(red:1,green:1,blue:1,alpha:1)); context.fill(CGRect(x:0,y:0,width:width,height:height)) }
         context.translateBy(x:0,y:CGFloat(height)); context.scaleBy(x:scale,y:-scale); context.translateBy(x:-crop.minX,y:-crop.minY)
         var triangles = 0
-        for stroke in strokes {
-            let mesh = stroke.mesh
-            guard crop.intersects(CGRect(x:CGFloat(mesh.minX+stroke.originX),y:CGFloat(mesh.minY+stroke.originY),width:CGFloat(mesh.maxX-mesh.minX),height:CGFloat(mesh.maxY-mesh.minY))) else { continue }
+        func drawStroke(_ stroke: DrawStroke, shift: SIMD2<Float> = .zero) {
+            let mesh = stroke.mesh, ox = stroke.originX + shift.x, oy = stroke.originY + shift.y
+            guard crop.intersects(CGRect(x:CGFloat(mesh.minX+ox),y:CGFloat(mesh.minY+oy),width:CGFloat(mesh.maxX-mesh.minX),height:CGFloat(mesh.maxY-mesh.minY))) else { return }
             let path = CGMutablePath()
             mesh.vertices.withUnsafeBytes { vertices in mesh.indices.withUnsafeBytes { indices in
                 func point(_ offset:Int) -> CGPoint? {
                     let i = Int(UInt32(littleEndian:indices.loadUnaligned(fromByteOffset:offset,as:UInt32.self))) * 8
                     guard i+8 <= vertices.count else { return nil }
-                    return CGPoint(x:CGFloat(Float(bitPattern:UInt32(littleEndian:vertices.loadUnaligned(fromByteOffset:i,as:UInt32.self)))+stroke.originX),y:CGFloat(Float(bitPattern:UInt32(littleEndian:vertices.loadUnaligned(fromByteOffset:i+4,as:UInt32.self)))+stroke.originY))
+                    return CGPoint(x:CGFloat(Float(bitPattern:UInt32(littleEndian:vertices.loadUnaligned(fromByteOffset:i,as:UInt32.self)))+ox),y:CGFloat(Float(bitPattern:UInt32(littleEndian:vertices.loadUnaligned(fromByteOffset:i+4,as:UInt32.self)))+oy))
                 }
                 for offset in stride(from:0,to:indices.count-11,by:12) {
                     guard triangles < 200000, let a = point(offset), let b = point(offset+4), let c = point(offset+8) else { break }
@@ -61,6 +61,16 @@ package enum CompanionPage {
             }}
             let colour = NotePalette.colour(stroke.colour,dark:false,highlighter:stroke.highlighter)
             context.setFillColor(CGColor(red:CGFloat(colour.x),green:CGFloat(colour.y),blue:CGFloat(colour.z),alpha:CGFloat(colour.w))); context.addPath(path); context.fillPath()
+        }
+        for stroke in strokes {
+            drawStroke(stroke)
+            if triangles >= 200000 { break }
+        }
+        for group in sketches {
+            for stroke in group.strokes {
+                drawStroke(stroke, shift: group.offset)
+                if triangles >= 200000 { break }
+            }
             if triangles >= 200000 { break }
         }
         // The numbers the model names clusters by: red, in their own squares, unlike the writing.

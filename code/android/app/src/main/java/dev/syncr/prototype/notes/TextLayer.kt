@@ -139,8 +139,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     /** The document's own extra room and the text it was laid out for, from the scene on screen. */
     fun extras(): Pair<Map<Int, Float>, String>? = done?.scene?.let { it.gaps to it.documentText }
 
-    /** The sketch shifts and places of the scene on screen; the last ones stand while a newer layout is made. */
-    internal fun sketchShifts(): Map<String, Pt> = done?.scene?.shifts.orEmpty()
+    /** The sketch places of the scene on screen; the last ones stand while a newer layout is made. */
     internal fun sketchPlaces(): Map<String, Pt> = done?.scene?.sketchPlaces.orEmpty()
     internal fun sketchUnder(): List<Float> = done?.takeIf { it.key == queuedKey }?.scene?.sketchUnder.orEmpty()
 

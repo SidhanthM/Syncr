@@ -54,9 +54,13 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
     if serde_json::to_vec(body)
         .map_err(|_| invalid("Invalid companion body"))?
         .len()
-        > 65536
+        > match body {
+            // The owner's cuts are sample bytes: room for a whole dense drawing of them, up to what an operation carries.
+            CompanionBody::Sketch { .. } => crate::model::text::MAX_TEXT_BYTES,
+            _ => 64 * 1024,
+        }
     {
-        return Err(limit("Companion item exceeds 64 KiB"));
+        return Err(limit("Companion item exceeds its size limit"));
     }
     match body {
         CompanionBody::Anchor { target } => match target {
@@ -116,40 +120,89 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
         }
         CompanionBody::Sketch {
             anchor_id,
-            origin_x,
-            origin_y,
+            item_json,
+            column_width,
             offset_x,
             offset_y,
-            parts,
-            steps,
+            clusters,
+            captions,
+            edits,
+            ..
         } => {
             crate::model::validation::id(anchor_id.as_str())?;
-            finite(&[*origin_x, *origin_y, *offset_x, *offset_y].map(f64::from))?;
-            if parts.len() > MAX_SKETCH_PARTS || steps.len() > MAX_SKETCH_STEPS {
+            finite(&[*column_width, *offset_x, *offset_y].map(f64::from))?;
+            if *column_width <= 0.0 {
+                return Err(invalid("Sketch column width must be positive"));
+            }
+            bounded(item_json, 16384, false)?;
+            if clusters.len() > 24 || captions.len() > MAX_SKETCH_STEPS {
                 return Err(limit("Sketch exceeds limit"));
             }
-            let mut strokes = HashSet::new();
-            for part in parts {
-                bounded(&part.element, 8, false)?;
-                for stroke in &part.strokes {
-                    crate::model::validation::id(stroke.as_str())?;
-                    if !strokes.insert(stroke) {
-                        return Err(invalid("A stroke belongs to one part of a sketch"));
-                    }
-                }
+            for c in clusters {
+                finite(
+                    &[
+                        c.bounds.x,
+                        c.bounds.y,
+                        c.bounds.width,
+                        c.bounds.height,
+                        c.tag.x,
+                        c.tag.y,
+                        c.tag.width,
+                        c.tag.height,
+                    ]
+                    .map(f64::from),
+                )?;
             }
-            if strokes.len() > MAX_SKETCH_STROKES {
-                return Err(limit("Sketch exceeds limit"));
+            for caption in captions {
+                bounded(caption, 360, true)?;
             }
-            for step in steps {
-                bounded(&step.caption, 360, true)?;
-                if step.parts.iter().any(|p| *p as usize >= parts.len()) {
-                    return Err(invalid("A sketch step names a part it does not have"));
+            sketch_edits(edits)?;
+        }
+    }
+    Ok(())
+}
+fn sketch_edits(edits: &[SketchEdit]) -> CoreResult<()> {
+    // One per stroke, so the drawing's own stroke count bounds them; the record's size limit bounds the rest.
+    let mut indexes = HashSet::new();
+    for edit in edits {
+        if !indexes.insert(edit.index) {
+            return Err(invalid("A sketch stroke has one edit"));
+        }
+        for part in &edit.parts {
+            crate::model::validation::affine(&part.transform)?;
+            if let Some(brush) = &part.brush {
+                crate::ink::brush::validate(brush)?;
+            }
+            match &part.samples {
+                Some(blob) => drop(crate::decode_samples(blob.clone())?),
+                None if edit.parts.len() > 1 => {
+                    return Err(invalid("Only a whole stroke can keep its drawn samples"));
                 }
+                None => {}
             }
         }
     }
     Ok(())
+}
+/// Whether the record holds changes of the owner's, which the companion may not touch.
+pub(crate) fn owner_edited(body: &CompanionBody) -> bool {
+    matches!(body, CompanionBody::Sketch { edits, .. } if !edits.is_empty())
+}
+/// Sample bytes as base64 text: the item is JSON, where a byte array would take three times the room.
+mod base64_bytes {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+    pub fn serialize<S: Serializer>(value: &Option<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(bytes) => s.serialize_str(&STANDARD.encode(bytes)),
+            None => s.serialize_none(),
+        }
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<u8>>, D::Error> {
+        Option::<String>::deserialize(d)?
+            .map(|text| STANDARD.decode(text).map_err(D::Error::custom))
+            .transpose()
+    }
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AnchorRestore {
@@ -315,7 +368,7 @@ impl State {
         &self,
         body: &CompanionBody,
         item_id: &MarkId,
-        owner: &AuthorId,
+        _owner: &AuthorId,
         op: &OperationId,
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
@@ -364,18 +417,6 @@ impl State {
                     .ok_or_else(missing)?;
                 if anchor.head.operation_id != *op {
                     require(deps, &anchor.head.operation_id)?;
-                }
-                // A sketch moves its parts, so it may only name its own author's strokes.
-                if let CompanionBody::Sketch { parts, .. } = body {
-                    let named: HashSet<&MarkId> = parts.iter().flat_map(|p| &p.strokes).collect();
-                    let owned = self
-                        .strokes
-                        .iter()
-                        .filter(|s| s.author_id == *owner && named.contains(&s.id))
-                        .count();
-                    if owned != named.len() {
-                        return Err(invalid("A sketch is made of its own author's strokes"));
-                    }
                 }
             }
             CompanionBody::ThreadMessage {
@@ -537,48 +578,61 @@ pub enum CompanionBody {
         title: String,
         svg: String,
     },
-    /// A drawing the companion made of its own strokes (companion ink v1 K7).
+    /// A parametric drawing the companion made: stored as compact semantic item JSON + seed and
+    /// synthesized deterministically on load instead of storing 50–120 raw strokes in the note.
     Sketch {
         anchor_id: MarkId,
-        /// Where the drawing's column edge and top were laid out, in the strokes' own coordinates. Never changes.
-        origin_x: f32,
-        origin_y: f32,
-        /// Where that point sits from the anchored text: the one value that moves the whole sketch.
+        /// Compact validated ink item JSON (~400–900 bytes).
+        item_json: String,
+        /// Deterministic pen seed.
+        seed: u32,
+        /// Column width used to lay out text-anchored sketches.
+        column_width: f32,
+        /// Offset from the anchored text (or canvas origin for pinned marks).
         offset_x: f32,
         offset_y: f32,
-        parts: Vec<SketchPart>,
-        /// In playing order.
-        steps: Vec<SketchStep>,
+        /// Handwriting clusters for `canvas_anchor` marks; empty for text-anchored diagrams.
+        #[serde(default)]
+        clusters: Vec<crate::StrokeCluster>,
+        /// Step captions in playing order.
+        #[serde(default)]
+        captions: Vec<String>,
+        /// The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
+        // Left out when empty, so an unedited record keeps the bytes it was committed with.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[uniffi(default = [])]
+        edits: Vec<SketchEdit>,
     },
 }
-/// The most strokes one sketch holds, so that it is added, and undone, by one command: each `AddStroke` takes some
-/// 80 of the 64 KiB an operation's metadata may have.
-pub const MAX_SKETCH_STROKES: usize = 750;
-pub(crate) const MAX_SKETCH_PARTS: usize = 64;
-pub(crate) const MAX_SKETCH_STEPS: usize = 5;
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
-pub enum SketchPartKind {
-    Node,
-    Edge,
-    Label,
-    Callout,
+/// What one drawn stroke of a sketch has become.
+// shortcut: `index` names the same stroke only while the core pens an item the same way; keep every stroke's samples
+// in the record if the layout or the pen changes after launch.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct SketchEdit {
+    /// The stroke's place in what the record draws with no edits. One past the end is ignored.
+    pub index: u32,
+    /// What is drawn instead, in order; none: the stroke is erased.
+    pub parts: Vec<SketchPart>,
 }
-/// The strokes that draw one thing. Parts of one `element` (a node and its label) move together.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchPart {
-    pub kind: SketchPartKind,
-    /// `n0` a node, cell, lane or point; `e0` an edge or message; `c0` a curve; `r0` a region; `f0` a table's
-    /// ruling or an axis; `k0` a callout.
-    pub element: String,
-    /// In drawing order.
-    pub strokes: Vec<MarkId>,
+    /// A piece the eraser left, as SYNS bytes in the sketch's own coordinates (what `synthesize_sketch(body, 0, 0)`
+    /// draws in). None: the whole stroke as drawn, allowed only as the one part.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "base64_bytes"
+    )]
+    #[uniffi(default = None)]
+    pub samples: Option<Vec<u8>>,
+    /// Moves, resizes and turns the points, in the sketch's own coordinates. Line width stays the brush's.
+    pub transform: Affine,
+    /// None: as drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub brush: Option<Brush>,
 }
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct SketchStep {
-    pub caption: String,
-    /// Indexes into the sketch's parts, in drawing order.
-    pub parts: Vec<u32>,
-}
+pub(crate) const MAX_SKETCH_STEPS: usize = 5;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CompanionItemView {
     pub id: MarkId,

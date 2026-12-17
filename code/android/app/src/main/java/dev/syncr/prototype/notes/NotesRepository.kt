@@ -209,7 +209,11 @@ class NotesRepository(
     fun stageErase(ids: Set<String>): Boolean = stageMarks(MarkEdit.Delete(ids))
 
     /** Stages one atomic Marks command for a whole selection or eraser gesture. */
-    fun stageMarks(edit: MarkEdit): Boolean = editor.stageMarks(edit)
+    fun stageMarks(edit: MarkEdit): Boolean = editor.stageMarks(edit).also { staged ->
+        // A sketch that has just been edited is no longer replayed over it.
+        val replaying = playing.value?.replayOf
+        if (staged && replaying != null && replaying in edit.sketches) playing.value = null
+    }
 
     fun textDraft(blockId: String? = null, place: FreePlace? = null): TextDraft = TextCommands.draft(requireNotNull(state.value.snapshot), blockId, place)
 
@@ -380,18 +384,18 @@ class NotesRepository(
         playing.value = null
     }
 
-    /** Plays a stored sketch again from its record. Not while a new one is being drawn. */
+    /** Plays a stored parametric sketch again in-memory (zero SQLite reads). Not while a new one is being drawn. */
     fun replaySketch(sketchId: String) {
         if (run != null) return
         val current = state.value
         val note = current.snapshot ?: return
         val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return
         val body = item.body as? CompanionBody.Sketch ?: return
-        val ink = note.strokes.filter { !it.tombstone }.mapNotNull { s -> current.samples[s.id]?.let { s.id to InkPreview(s.id, s.sheetId, it, s.brush) } }.toMap()
-        val strokes = SketchCommands.replay(body, ink)
+        val sheetId = note.sheets.firstOrNull()?.id ?: ""
+        val strokes = SketchCommands.replay(body, sheetId, decode = core::decode)
         if (strokes.isEmpty()) return
         val first = strokes.first().ink.channels
-        playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, body.steps.map { it.caption },
+        playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, body.captions,
             complete = true, replayOf = sketchId)
     }
 
@@ -401,6 +405,14 @@ class NotesRepository(
         try {
             if (editor.stageContent(noteId) { SketchCommands.remove(it, sketchId, id) }) retry()
         } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch was not removed.") }
+    }
+
+    /** Converts a parametric sketch into editable owner strokes at [place], in one undoable step. */
+    suspend fun explodeSketch(noteId: String, sketchId: String, place: Pt = 0f to 0f) {
+        if (playing.value?.replayOf == sketchId) playing.value = null
+        try {
+            if (editor.stageContent(noteId) { SketchCommands.explode(it, sketchId, place, id) }) retry()
+        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch could not be exploded.") }
     }
 
     /** Moves the OPEN note; like rename it waits for saved changes. */

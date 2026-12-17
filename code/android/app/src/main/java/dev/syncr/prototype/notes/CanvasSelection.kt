@@ -4,8 +4,6 @@ import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.SampleChannels
-import dev.syncr.core.StrokeView
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -78,7 +76,7 @@ internal class CanvasSelection(
         }
     }
 
-    private fun isLive(id: String) = scene.isLive(id) || scene.text(id) != null
+    private fun isLive(id: String) = scene.isLive(id) || scene.isSketchInk(id) || scene.text(id) != null
 
     /** Selects the copies just staged, once the note holds them. */
     fun selectWhenSaved(ids: Set<String>) {
@@ -112,7 +110,7 @@ internal class CanvasSelection(
 
     /** Long-press: selects one stroke. */
     fun selectStroke(id: String, mapping: SheetMapping): Boolean {
-        if (scene.stroke(id) == null || scene.samples(id) == null) return false
+        if (scene.ink(id) == null) return false
         select(setOf(id))
         return selected != null
     }
@@ -121,9 +119,8 @@ internal class CanvasSelection(
         var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY
         var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
         for (id in ids) {
-            val stroke = scene.stroke(id)
-            val samples = scene.samples(id)
-            val box = if (stroke != null && samples != null) inkBounds(stroke, samples, scene.canvasTransformOf(id, stroke.sheetId)) else texts[id]
+            val ink = scene.ink(id)
+            val box = if (ink != null) inkBounds(ink, scene.canvasTransformOf(id, ink.sheetId)) else texts[id]
             box ?: continue
             l = min(l, box.left); t = min(t, box.top); r = max(r, box.right); b = max(b, box.bottom)
         }
@@ -131,14 +128,14 @@ internal class CanvasSelection(
     }
 
     /** Where a stroke's ink lies once placed by [affine], its brush radius included; null without samples. */
-    private fun inkBounds(stroke: StrokeView, samples: SampleChannels, affine: Affine): Bounds? =
-        StrokeBounds.placed(samples, affine, brushWidth(stroke.brush) / 2 * hypot(affine.b, affine.d).toFloat())
+    private fun inkBounds(ink: InkPreview, affine: Affine): Bounds? =
+        StrokeBounds.placed(ink.channels, affine, brushWidth(ink.brush) / 2 * hypot(affine.b, affine.d).toFloat())
 
     /** The one ink everything selected is written in (a pen brush carrying it), or null when the selection is mixed. */
     private fun inkOf(ids: Set<String>): Brush? {
         var found: Brush? = null
         for (id in ids) {
-            val b = scene.stroke(id)?.brush?.let { Brush(BrushFamily.PEN, BrushSize.MEDIUM, it.colour, customInk = it.customInk) }
+            val b = scene.ink(id)?.brush?.let { Brush(BrushFamily.PEN, BrushSize.MEDIUM, it.colour, customInk = it.customInk) }
                 ?: scene.text(id)?.style?.let { Brush(BrushFamily.PEN, BrushSize.MEDIUM, it.colour) } ?: continue
             if (found == null) found = b else if (found != b) return null
         }
@@ -260,8 +257,8 @@ internal class CanvasSelection(
         snapped = false
         val selection = selected ?: return
         if (!moved || isIdentity(committed)) return
-        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.placement, scene.shifts))) {
-            val strokes = selection.ids.filter { scene.stroke(it) != null }.toSet()
+        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.placement, scene.sketchesTouched(selection.ids)))) {
+            val strokes = selection.ids.filter { scene.ink(it) != null }.toSet()
             scene.handOffTransform(strokes, committed)
             val texts = selection.texts.mapValues { (_, r) ->
                 val (nx, ny) = transformedPoint(r.left, r.top, committed)
@@ -282,13 +279,13 @@ internal class CanvasSelection(
     /** One Style-panel change on everything selected: one command, one undo step. */
     fun style(change: StyleChange) {
         val selection = selected ?: return
-        onMarks(MarkEdit.Style(selection.ids, change))
+        onMarks(MarkEdit.Style(selection.ids, change, scene.sketchesTouched(selection.ids)))
     }
 
     fun delete() {
         val selection = selected ?: return
-        if (onMarks(MarkEdit.Delete(selection.ids))) {
-            scene.handOffErase(selection.ids.filter { scene.stroke(it) != null }.toSet())
+        if (onMarks(MarkEdit.Delete(selection.ids, sketches = scene.sketchesTouched(selection.ids)))) {
+            scene.handOffErase(selection.ids.filter { scene.ink(it) != null }.toSet())
             clear()
         }
     }
@@ -298,12 +295,11 @@ internal class CanvasSelection(
         val selection = selected ?: return null
         val items = ArrayList<ClipItem>()
         for (id in selection.ids) {
-            val stroke = scene.stroke(id)
-            val samples = scene.samples(id)
-            if (stroke != null && samples != null) {
-                val affine = scene.canvasTransformOf(id, stroke.sheetId)
-                val b = inkBounds(stroke, samples, affine) ?: continue
-                items += ClipStroke(stroke.sheetId, samples, stroke.brush, affine, b)
+            val ink = scene.ink(id)
+            if (ink != null) {
+                val affine = scene.canvasTransformOf(id, ink.sheetId)
+                val b = inkBounds(ink, affine) ?: continue
+                items += ClipStroke(ink.sheetId, ink.channels, ink.brush, affine, b)
                 continue
             }
             val block = scene.text(id) ?: continue

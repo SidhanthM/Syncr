@@ -34,6 +34,24 @@ fn plain(c: char) -> char {
         '‘' | '’' => '\'',
         '“' | '”' => '"',
         '–' | '—' | '−' => '-',
+        'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' => 'A',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'É' | 'È' | 'Ê' | 'Ë' => 'E',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' => 'o',
+        'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' | 'Ø' => 'O',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
+        'ñ' => 'n',
+        'Ñ' => 'N',
+        'ç' => 'c',
+        'Ç' => 'C',
+        'ý' | 'ÿ' => 'y',
+        'Ý' => 'Y',
+        '·' | '•' => '*',
+        '≈' => '~',
         _ => c,
     }
 }
@@ -44,8 +62,93 @@ fn glyph(c: char) -> Option<&'static [u8]> {
         .find(|(g, _)| *g == c)
         .map(|(_, data)| data.as_bytes())
 }
+#[cfg(test)]
 pub(crate) fn can_write(c: char) -> bool {
     glyph(c).is_some()
+}
+
+/// Normalises a label so the Hershey pen can always write it, clamping at `max_chars` on a word boundary when possible.
+pub(crate) fn sanitize_label(text: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last_space = true;
+    for c in text.chars() {
+        let expanded: Option<&str> = match c {
+            '⁰' => Some("^0"),
+            '¹' => Some("^1"),
+            '²' => Some("^2"),
+            '³' => Some("^3"),
+            '⁴' => Some("^4"),
+            '⁵' => Some("^5"),
+            '⁶' => Some("^6"),
+            '⁷' => Some("^7"),
+            '⁸' => Some("^8"),
+            '⁹' => Some("^9"),
+            'ⁿ' => Some("^n"),
+            '…' => Some("..."),
+            '±' => Some("+-"),
+            _ => None,
+        };
+        if let Some(s) = expanded {
+            out.push_str(s);
+            last_space = false;
+            continue;
+        }
+        let mapped = plain(c);
+        if mapped.is_whitespace() {
+            if !last_space {
+                out.push(' ');
+                last_space = true;
+            }
+        } else if glyph(mapped).is_some() {
+            out.push(mapped);
+            last_space = false;
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let cut: String = trimmed.chars().take(max_chars).collect();
+    if let Some(pos) = cut.rfind(' ')
+        && pos >= max_chars / 2
+    {
+        return cut[..pos].trim_end().to_string();
+    }
+    cut.trim_end().to_string()
+}
+
+/// Cleans a serif caption (normalising newlines/control chars) and clamps it cleanly to `max_chars`.
+pub(crate) fn sanitize_caption(text: &str, max_chars: usize) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut last_space = true;
+    for c in text.chars() {
+        if c == '\0' {
+            continue;
+        }
+        if c.is_whitespace() || c.is_control() {
+            if !last_space {
+                out.push(' ');
+                last_space = true;
+            }
+        } else {
+            out.push(c);
+            last_space = false;
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let budget = max_chars.saturating_sub(1);
+    let cut: String = trimmed.chars().take(budget).collect();
+    let base = if let Some(pos) = cut.rfind(' ')
+        && pos >= budget / 2
+    {
+        cut[..pos].trim_end()
+    } else {
+        cut.trim_end()
+    };
+    format!("{base}…")
 }
 fn coordinate(byte: u8) -> f64 {
     f64::from(i16::from(byte) - i16::from(b'R'))
@@ -101,7 +204,17 @@ mod tests {
             assert!(can_write(c), "{c}");
             assert!(!write(&c.to_string(), 21.0).1.is_empty(), "{c}");
         }
-        assert!(!can_write('é') && !can_write('\n'));
+        assert!(can_write('°') && can_write('é'));
+        assert!(!can_write('😀') && !can_write('\n'));
+        assert_eq!(sanitize_label("85°C café x²", 18), "85°C cafe x^2");
+        assert_eq!(
+            sanitize_label("a very long diagram node label", 18),
+            "a very long"
+        );
+        assert_eq!(
+            sanitize_caption("line one\nline two", 90),
+            "line one line two"
+        );
     }
 
     #[test]

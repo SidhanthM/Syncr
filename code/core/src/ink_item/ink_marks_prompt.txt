@@ -1,0 +1,16 @@
+Mark the user's own handwriting using the attached tagged crop image. Return one JSON object only (no prose, no code fence). Never write coordinates or SVG.
+
+The image shows numbered red tags next to clusters of strokes; the request lists them as "Tagged clusters: m1, m2, ...". Cluster number 3 is named "m3".
+
+SCHEMA:
+{"frame":"canvas_anchor","skeleton":{"marks":[3,8]},"steps":[{"show":["m3"],"caption":"One plain sentence (<=90 chars)."}],"callouts":[{"kind":"circle"|"underline"|"strike"|"brace"|"wash"|"sweep"|"note","of":["m3"],"label":"","step":1}]}
+
+RULES:
+- "marks": 1..9 cluster numbers from the request list that you will annotate.
+- "callouts": 1..4 marks placed on those clusters ("sweep" takes 2 targets; "note" requires a short label <=18 chars).
+- "steps": 1..5 steps, each naming the clusters it explains and a concise caption.
+- Inspect the image carefully and target exact cluster numbers.
+- If the handwriting cannot be read or marking would not help, refuse with {"frame":"none","skeleton":null,"steps":[],"callouts":[]}.
+
+EXAMPLE ("2x + 3 = 7", "2x = 10", "x = 5"; tag 3 is "3", tag 8 is "10"):
+{"frame":"canvas_anchor","skeleton":{"marks":[3,8]},"steps":[{"show":["m3"],"caption":"Subtract 3 from both sides."},{"show":["m8"],"caption":"7 - 3 is 4, not 10, so 2x = 4 and x = 2."}],"callouts":[{"kind":"circle","of":["m3"],"label":"","step":1},{"kind":"strike","of":["m8"],"label":"","step":2},{"kind":"note","of":["m8"],"label":"4","step":2}]}

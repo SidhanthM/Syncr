@@ -36,6 +36,7 @@ public struct AntigravityProvider: CompanionProvider, Sendable {
     public func cancelStream() async { await pool.cancelCurrent() }
     public func warmUp(model: String) { if installed { pool.warmUp(model) } }
     public func shutdown() async { await pool.shutdown() }
+    public var supportsConcurrentStreams: Bool { true }
 
     static func prompt(_ request: StreamRequest) -> String { request.system + "\n\n" + request.prompt }
     public func streamPreview(_ request: StreamRequest) throws -> String {
@@ -77,15 +78,17 @@ private enum AgyMode: Hashable, Sendable {
     init(_ request: StreamRequest) { self = request.images.isEmpty ? .stream(model: request.model) : .acp }
 }
 
-/// Spare children started ahead of their asks, one per model in use and one for pictures, and the one pass in flight.
+/// Spare children started ahead of their asks, one per model in use and one for pictures, and any active passes in flight.
 fileprivate final class AgyPool: @unchecked Sendable {
+    private struct ActivePass { var child: AgyChild?; var aborted: Error? }
     private let executable: String, idleTimeout: TimeInterval, passTimeout: TimeInterval
-    private let worker = DispatchQueue(label: "dev.syncr.companion.agy", qos: .userInitiated)
+    private let worker = DispatchQueue(label: "dev.syncr.companion.agy", qos: .userInitiated, attributes: .concurrent)
+    private let workerGroup = DispatchGroup()
     private let launcher = DispatchQueue(label: "dev.syncr.companion.agy-spare", qos: .utility)
     private let lock = NSLock()   // guards everything below
     private var spares: [AgyMode: AgyChild] = [:], starting = Set<AgyMode>()
     private var picturesUsed = false   // an ACP spare costs memory, so none is kept until a picture has been asked about
-    private var active: UUID?, current: AgyChild?, aborted: Error?
+    private var active: [UUID: ActivePass] = [:]
     private var retired = false   // shut down, so no spare until the next ask
     init(executable: String, idleTimeout: TimeInterval, passTimeout: TimeInterval) { self.executable = executable; self.idleTimeout = idleTimeout; self.passTimeout = passTimeout }
     deinit { for child in spares.values { child.discard() } }
@@ -128,12 +131,13 @@ fileprivate final class AgyPool: @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let id = UUID()
             lock.lock()
-            guard active == nil else { lock.unlock(); continuation.finish(throwing: CompanionError.unavailable("An Antigravity stream is already in flight.")); return }
-            active = id; retired = false; aborted = nil
+            active[id] = ActivePass(); retired = false
             lock.unlock()
             continuation.onTermination = { [weak self] reason in if case .cancelled = reason { self?.abort(id, CancellationError()) } }
             request.trace?.mark(.providerStart)
+            workerGroup.enter()
             worker.async { [self] in
+                defer { workerGroup.leave() }
                 let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
                 timer.schedule(deadline: .now() + passTimeout)
                 timer.setEventHandler { [weak self] in self?.abort(id, CompanionError.unavailable("Antigravity did not answer in time.")) }
@@ -148,7 +152,10 @@ fileprivate final class AgyPool: @unchecked Sendable {
                     var cold = false
                     if let spare, spare.isRunning { child = spare }
                     else { spare?.discard(); child = try start(mode); cold = true }
-                    lock.lock(); current = child; let stop = aborted; lock.unlock()
+                    lock.lock()
+                    active[id]?.child = child
+                    let stop = active[id]?.aborted
+                    lock.unlock()
                     if let stop { throw stop }
                     if mode == .acp { try runPictures(child!, request, cold: cold, continuation) }
                     else { try run(child!, request, cold: cold, continuation) }
@@ -156,8 +163,8 @@ fileprivate final class AgyPool: @unchecked Sendable {
                 timer.cancel()
                 child?.discard()   // before the pass ends: nothing of the note outlives it
                 lock.lock()
-                if let stop = aborted { failure = stop }   // the kill is the cause of whatever the read saw
-                active = nil; current = nil; aborted = nil
+                if let stop = active[id]?.aborted { failure = stop }   // the kill is the cause of whatever the read saw
+                active.removeValue(forKey: id)
                 lock.unlock()
                 if let failure { continuation.finish(throwing: failure) } else { continuation.finish() }
                 // The next one starts off the next ask's clock. Not after a sketch: the app says when another looks likely.
@@ -279,16 +286,17 @@ fileprivate final class AgyPool: @unchecked Sendable {
 
     private func abort(_ id: UUID, _ reason: Error) {
         lock.lock()
-        guard active == id else { lock.unlock(); return }
-        if aborted == nil { aborted = reason }
-        let child = current
+        guard var pass = active[id] else { lock.unlock(); return }
+        if pass.aborted == nil { pass.aborted = reason }
+        active[id] = pass
+        let child = pass.child
         lock.unlock()
         child?.kill()
     }
     func cancelCurrent() async {
-        let id = lock.withLock { active }
-        if let id { abort(id, CancellationError()) }
-        await drain(worker)
+        let ids = lock.withLock { Array(active.keys) }
+        for id in ids { abort(id, CancellationError()) }
+        await withCheckedContinuation { done in workerGroup.notify(queue: DispatchQueue.global(qos: .utility)) { done.resume() } }
     }
     func shutdown() async {
         lock.withLock { retired = true }

@@ -159,9 +159,9 @@ private let pen = Brush(family: .pen, size: .medium, colour: .ink)
     try spinMainLoop("ink edit: " + what, timeout: timeout, until: condition)
 }
 
-private struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transform = InkAffine.identity; var brush = pen }
+struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transform = InkAffine.identity; var brush = pen }
 
-@MainActor private final class Rig {
+@MainActor final class Rig {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-ink-edit-\(UUID().uuidString)")
     let model: LibraryModel
     let noteId: String

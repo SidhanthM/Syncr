@@ -35,13 +35,21 @@ internal class CanvasScene {
      */
     var placement: Map<String, Placement> = emptyMap()
 
-    /** How far each sketch stroke is drawn, and hit-tested, from where it is stored, so it follows its text (core `sketch_shifts`). */
-    var shifts: Map<String, Pt> = emptyMap()
+    /** Live anchor positions `(columnLeft, paragraphBottom)` for text-anchored parametric sketches, keyed by anchor ID. */
+    var sketchPlaces: Map<String, Pt> = emptyMap()
         set(value) {
             if (value == field) return
             field = value
             revision++
         }
+
+    /** Synthesized parametric sketches cached by `(id, head)`, drawn translated by [sketchPlaces]. */
+    var sketches: List<CachedSketch> = emptyList()
+        private set
+    private var sketchCache = emptyMap<String, CachedSketch>()
+    /** The sketches' strokes by id, in drawing order: what the lasso and the eraser take of a sketch. */
+    private var sketchInk = emptyMap<String, InkPreview>()
+    private var sketchByStroke = emptyMap<String, CachedSketch>()
 
     /** Sheets of deleted pages: their ink is neither drawn nor selectable. */
     private var deadSheets = emptySet<String>()
@@ -81,16 +89,42 @@ internal class CanvasScene {
                 if (none { it.id == preview.id }) add(preview)
             }
         }
+        val sheetId = firstSheet ?: ""
+        // A record still saving is drawn as it will be. Its edit's id is the head it will get, so it is synthesized once.
+        val rewritten = HashMap<String, Pair<String, dev.syncr.core.CompanionBody.Sketch?>>()
+        for (edit in next.pending) for ((id, body) in edit.sketches) rewritten[id] = edit.id to body
+        val nextSketches = buildList {
+            snapshot?.companionItems?.forEach { item ->
+                if (item.tombstone) return@forEach
+                val (head, body) = rewritten[item.id]
+                    ?: (item.head.operationId to (item.body as? dev.syncr.core.CompanionBody.Sketch))
+                if (body == null) return@forEach
+                val cached = sketchCache[item.id]?.takeIf { it.head == head }
+                    ?: synthesizeCachedSketch(item.id, head, body, sheetId)
+                    ?: return@forEach
+                add(cached)
+            }
+        }
+        // A sketch written since the last load already shows what was handed off for its strokes, which keep their ids.
+        val written = sketchCache.values.filter { old -> nextSketches.none { it.id == old.id && it.head == old.head } }
+            .flatMapTo(HashSet()) { sketch -> sketch.strokes.map { it.id } }
+        sketches = nextSketches
+        sketchCache = nextSketches.associateBy { it.id }
+        sketchByStroke = nextSketches.flatMap { sketch -> sketch.strokes.map { it.id to sketch } }.toMap()
+        sketchInk = nextSketches.flatMap { it.strokes }.associateBy { it.id }
         // Keep eraser bounds only for ink that is still shown.
         val live = IdentityHashMap<SampleChannels, Bounds?>()
         for (preview in previews) if (hitBounds.containsKey(preview.channels)) live[preview.channels] = hitBounds[preview.channels]
         for (preview in handedOffStrokes) if (hitBounds.containsKey(preview.channels)) live[preview.channels] = hitBounds[preview.channels]
+        for (sketch in sketchInk.values) if (hitBounds.containsKey(sketch.channels)) live[sketch.channels] = hitBounds[sketch.channels]
         hitBounds = live
         // Drop each handoff once the new state represents it.
         handedOffStrokes.removeAll { handoff -> previews.any { it.id == handoff.id } }
         val tombstoned = snapshot?.strokes.orEmpty().filter { it.tombstone }.map { it.id }
         handedOffErases = handedOffErases - (pendingHidden + tombstoned)
         handedOffTransforms = handedOffTransforms.filter { (id, affine) -> storedTransform(id) != affine }
+        handedOffErases = handedOffErases - written
+        handedOffTransforms = handedOffTransforms - written
     }
 
     fun clearHandoffs() {
@@ -114,7 +148,7 @@ internal class CanvasScene {
     fun handOffTransform(ids: Set<String>, gesture: Affine) {
         revision++
         handedOffTransforms = handedOffTransforms + ids.associateWith { id ->
-            compose(localGesture(gesture, offsetFor(id, strokes.getValue(id).sheetId)), transformOf(id))
+            compose(localGesture(gesture, offsetOf(strokes[id]?.sheetId ?: sketchByStroke.getValue(id).sheetId)), transformOf(id))
         }
     }
 
@@ -131,6 +165,18 @@ internal class CanvasScene {
 
     fun samples(id: String): SampleChannels? = state.samples[id]
 
+    /** A saved stroke, or a sketch's, as ink (its stored brush); null when there is none. */
+    fun ink(id: String): InkPreview? = strokes[id]?.let { s -> state.samples[id]?.let { InkPreview(id, s.sheetId, it, s.brush) } } ?: sketchInk[id]
+
+    fun isSketchInk(id: String): Boolean = id in sketchInk
+
+    /** The ids of every stroke the sketches draw. */
+    val sketchStrokeIds: Set<String> get() = sketchInk.keys
+
+    /** Where each sketch with a stroke in [ids] stands: [MarkEdit.sketches]. */
+    fun sketchesTouched(ids: Set<String>): Map<String, Pt> =
+        ids.mapNotNull { sketchByStroke[it] }.associate { it.id to sketchPlaceOf(it) }
+
     /** A saved stroke that has not been deleted. */
     fun isLive(id: String): Boolean = strokes[id]?.tombstone == false
 
@@ -140,24 +186,17 @@ internal class CanvasScene {
     /** The stroke's sheet-local transform: handoff, then staged edit, then saved. */
     fun transformOf(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
 
-    /** The stroke's transform into canvas space: its sheet's place (and its sketch's shift) after its local transform. */
-    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetFor(id, sheetId))
+    /** The stroke's transform into canvas space: its sheet's place after its local transform. */
+    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetOf(sheetId))
 
-    private fun offsetFor(id: String, sheetId: String): Placement {
-        val sheet = offsetOf(sheetId)
-        val shift = shifts[id] ?: return sheet
-        return (sheet.first + shift.first) to (sheet.second + shift.second)
-    }
+    /** Live canvas translation for [sketch]: `(0, 0)` when pinned to canvas, else its anchor's live paragraph place. */
+    fun sketchPlaceOf(sketch: CachedSketch): Pt = if (sketch.pinned) (0f to 0f) else (sketchPlaces[sketch.anchorId] ?: (0f to 0f))
 
-    /** The room the page's stored sketches keep under their paragraphs. */
+    /** The room the page's stored parametric sketches keep under their paragraphs. */
     fun sketchRooms(): List<SketchRoom> {
         val note = state.snapshot ?: return emptyList()
-        if (note.companionItems.none { it.body is dev.syncr.core.CompanionBody.Sketch }) return emptyList()
-        val shown = previews.associateBy { it.id }
-        return sketchRooms(note) { id ->
-            val ink = shown[id]?.takeIf { !isHidden(id) } ?: return@sketchRooms null
-            hitBounds.getOrPut(ink.channels) { StrokeBounds.of(ink.channels, 0f) }?.let { it.bottom + brushWidth(ink.brush) / 2 }
-        }
+        if (sketches.isEmpty()) return emptyList()
+        return sketchRooms(note, sketches)
     }
 
     fun offsetOf(sheetId: String): Placement = placement[sheetId] ?: (0f to 0f)
@@ -205,6 +244,15 @@ internal class CanvasScene {
         }
         previews.forEach(::visit)
         handedOffStrokes.forEach(::visit)
+        for (sketch in sketches) {
+            val sheet = offsetOf(sketch.sheetId)
+            val place = sketchPlaceOf(sketch)
+            val dx = sheet.first + place.first
+            val dy = sheet.second + place.second
+            left = minOf(left, sketch.bounds.left + dx)
+            right = maxOf(right, sketch.bounds.right + dx)
+            lowest = maxOf(lowest, sketch.bounds.bottom + dy)
+        }
         sampleBounds = used // forgets strokes that are gone
         return CanvasRect(left, 0f, right, lowest)
     }
@@ -240,7 +288,9 @@ internal class CanvasScene {
     }
 
     /** The topmost visible stroke within [radius] of a canvas point. */
-    fun strokeAt(x: Float, y: Float, radius: Float): String? = state.snapshot?.strokes.orEmpty().lastOrNull { stroke ->
+    fun strokeAt(x: Float, y: Float, radius: Float): String? = sketchInk.values.lastOrNull { ink ->
+        !isHidden(ink.id) && hitsStroke(x, y, radius, ink.channels, canvasTransformOf(ink.id, ink.sheetId))
+    }?.id ?: state.snapshot?.strokes.orEmpty().lastOrNull { stroke ->
         isSelectable(stroke) && hits(stroke) { samples, affine -> hitsStroke(x, y, radius, samples, affine) }
     }?.id
 
@@ -253,14 +303,16 @@ internal class CanvasScene {
         val reach = hit.bounds ?: return emptySet()
         lassoRect.set(reach.left, reach.top, reach.right, reach.bottom)
         val out = HashSet<String>()
-        for (stroke in state.snapshot?.strokes.orEmpty()) {
-            if (!isSelectable(stroke)) continue
-            val samples = state.samples[stroke.id] ?: continue
-            val affine = canvasTransformOf(stroke.id, stroke.sheetId)
-            val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: continue
-            if (!StrokeBounds.intersects(local, affine, lassoRect)) continue
-            if (lassoSelects(samples, affine, hit)) out += stroke.id
+        fun test(id: String, sheetId: String, samples: SampleChannels) {
+            val affine = canvasTransformOf(id, sheetId)
+            val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: return
+            if (!StrokeBounds.intersects(local, affine, lassoRect)) return
+            if (lassoSelects(samples, affine, hit)) out += id
         }
+        for (stroke in state.snapshot?.strokes.orEmpty()) {
+            if (isSelectable(stroke)) test(stroke.id, stroke.sheetId, state.samples[stroke.id] ?: continue)
+        }
+        for (ink in sketchInk.values) if (!isHidden(ink.id)) test(ink.id, ink.sheetId, ink.channels)
         return out
     }
     private val lassoRect = CullRect()
@@ -285,10 +337,12 @@ internal class CanvasScene {
         }
         previews.forEach(::test)
         handedOffStrokes.forEach(::test)
+        sketchInk.values.forEach(::test)
         return hit
     }
 
-    private fun storedTransform(id: String): Affine = pendingTransforms[id] ?: strokes[id]?.transform ?: IDENTITY
+    private fun storedTransform(id: String): Affine = pendingTransforms[id] ?: strokes[id]?.transform
+        ?: sketchByStroke[id]?.let { val (x, y) = sketchPlaceOf(it); translation(x.toDouble(), y.toDouble()) } ?: IDENTITY
 
     private fun isSelectable(stroke: StrokeView) = !stroke.tombstone && stroke.sheetId !in deadSheets && !isHidden(stroke.id)
 

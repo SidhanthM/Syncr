@@ -1,6 +1,7 @@
 //! An open note: the single serialized writer for one note file, plus its in-memory
 //! projection and change-event ring.
 use super::{Note, SyncrLibrary, lock, path_input, try_lock};
+use crate::companion::owner_edited;
 use crate::{
     error::{closed, collision, dependency, internal, invalid, limit, missing, storage},
     fault, files,
@@ -469,6 +470,40 @@ pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt>
         return Err(invalid(
             "Agent cannot change another author's companion items",
         ));
+    }
+    if items.iter().any(|m| {
+        owner_edited(&m.body)
+            || r.state
+                .companion_items
+                .iter()
+                .any(|v| v.id == m.id && owner_edited(&v.body))
+    }) {
+        return Err(invalid("Agent cannot change an owner's sketch edits"));
+    }
+    let held = &r.state.companion_items;
+    let history = r.state.histories.get(&agent);
+    // A removed item is the companion's to change only while the removal is its own.
+    if items.iter().any(|m| {
+        held.iter().any(|v| {
+            v.id == m.id
+                && v.tombstone
+                && history.and_then(|h| h.expected.get(&(&v.id).into()))
+                    != Some(&v.head.operation_id)
+        })
+    }) {
+        return Err(invalid("Agent cannot bring back what the owner removed"));
+    }
+    // An edited sketch keeps its place through its anchor.
+    if items.iter().any(|m| {
+        held.iter()
+            .any(|a| a.id == m.id && (m.tombstone || a.body != m.body))
+            && held.iter().any(|v| {
+                !v.tombstone
+                    && owner_edited(&v.body)
+                    && matches!(&v.body, CompanionBody::Sketch { anchor_id, .. } if *anchor_id == m.id)
+            })
+    }) {
+        return Err(invalid("Agent cannot move the anchor of an owner's sketch"));
     }
     submit_locked(note, &mut r, command, &agent, true)
 }

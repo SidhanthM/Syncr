@@ -148,7 +148,7 @@ pub(crate) fn plan_add_page(
 }
 
 /// `outer` after `inner`.
-fn compose(outer: &Affine, inner: &Affine) -> Affine {
+pub(crate) fn compose(outer: &Affine, inner: &Affine) -> Affine {
     Affine {
         a: outer.a * inner.a + outer.c * inner.b,
         b: outer.b * inner.a + outer.d * inner.b,
@@ -160,7 +160,7 @@ fn compose(outer: &Affine, inner: &Affine) -> Affine {
 }
 
 /// Where `t` puts the point `(x, y)`.
-fn apply(t: &Affine, x: f64, y: f64) -> (f64, f64) {
+pub(crate) fn apply(t: &Affine, x: f64, y: f64) -> (f64, f64) {
     (t.a * x + t.c * y + t.tx, t.b * x + t.d * y + t.ty)
 }
 

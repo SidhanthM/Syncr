@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
+import dev.syncr.core.inkMarksPrompt
+import dev.syncr.core.inkMarksSchema
 import dev.syncr.core.inkPrompt
 import dev.syncr.core.inkSchema
 import kotlinx.coroutines.*
@@ -165,7 +167,9 @@ class SubscriptionClient private constructor(context: Context) {
     /** A sketch on the signed-in plan: [onDelta] gets the ink item's text as it streams. Throws when the stream did not finish. */
     suspend fun sketch(model: String, input: String, png: ByteArray? = null, onDelta: (String) -> Unit) {
         require(input.isNotBlank() && input.toByteArray().size <= 120_000 && (png == null || png.size <= 2_000_000)) { "The request is too large." }
-        responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt().bytes.decodeToString(), inkSchema().bytes.decodeToString(), input, png), onDelta = onDelta)
+        val prompt = (if (png != null) inkMarksPrompt() else inkPrompt()).bytes.decodeToString()
+        val schema = (if (png != null) inkMarksSchema() else inkSchema()).bytes.decodeToString()
+        responses(model, SubscriptionProtocol.sketchBody(model, prompt, schema, input, png), onDelta = onDelta)
     }
 
     private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null): String {

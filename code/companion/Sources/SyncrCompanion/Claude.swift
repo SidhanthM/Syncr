@@ -94,14 +94,12 @@ public struct ClaudeProvider: CompanionProvider {
             content.append(["type": "image", "source": ["type": "base64", "media_type": image.mimeType, "data": preview ? image.summary : image.data.base64EncodedString()]])
         }
         var body: [String: Any] = ["model": r.model, "stream": true, "max_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000, "system": [block(r.system, cached: true)], "messages": [["role": "user", "content": content]]]
-        if r.purpose == .ink { body["output_config"] = ["format": ["type": "json_schema", "schema": SchemaSplice.placeholder]] }
-        if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
-        // Claude refuses the count limits, so they are cut out of the text, order untouched; the reader enforces them.
-        // First the limits that a comma follows, then those that end an object, with the comma before if there is one.
-        let schema = r.schema.map { bytes in
-            Data([#""(minItems|maxItems)"\s*:\s*\d+\s*,\s*"#, #"(,\s*)?"(minItems|maxItems)"\s*:\s*\d+"#]
-                .reduce(String(decoding: bytes, as: UTF8.self)) { $0.replacingOccurrences(of: $1, with: "", options: .regularExpression) }.utf8)
+        if r.purpose == .ink, let schemaData = r.schema {
+            let parsed = try JSONSerialization.jsonObject(with: schemaData)
+            body["output_config"] = ["format": ["type": "json_schema", "schema": stripSchemaArrayLimits(parsed)]]
         }
-        return try SchemaSplice.data(body, schema: schema)
+        if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
+        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
+    public var supportsConcurrentStreams: Bool { true }
 }

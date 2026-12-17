@@ -70,12 +70,12 @@ class HandwritingHostTest {
             assertNull(name, repo.state.value.error)
             val record = repo.note().companionItems.single { !it.tombstone && it.body is CompanionBody.Sketch }
             assertFalse(name, sketchPinned(record.body))
-            assertTrue(name, repo.live().first > 0)
+            assertEquals(name, 0, repo.live().first) // parametric: zero raw strokes in s.strokes
             repo.replaySketch(record.id)
-            assertEquals(name, repo.live().first, repo.sketch.value!!.strokes.size)
+            assertTrue(name, repo.sketch.value!!.strokes.isNotEmpty())
             repo.sketchPlayed(repo.sketch.value!!.key)
             repo.removeSketch(repo.note().noteId, record.id)
-            assertEquals(name, 0, repo.live().first)
+            assertTrue(name, repo.note().companionItems.none { !it.tombstone && it.body is CompanionBody.Sketch })
         }
     }
 
@@ -93,13 +93,16 @@ class HandwritingHostTest {
         assertTrue(sketchPinned(record.body))
         val anchor = (items.mapNotNull { it.body as? CompanionBody.Anchor }.single().target as AnchorTarget.Canvas)
         assertEquals(180.0, anchor.x, 0.01)
-        assertTrue(repo.live().first > 6)
-        // The owner's strokes are as they were, no text makes room, and no shift moves the marks.
+        assertEquals("owner strokes only in s.strokes", 6, repo.live().first)
+        val synth = synthesizeSketch(record.body, 0f, 0f)
+        assertTrue(synth.pinned)
+        assertTrue(synth.strokes.isNotEmpty())
+        // The owner's strokes are as they were, and no text makes room for pinned marks.
         assertTrue(before.all { (id, head) -> repo.note().strokes.single { it.id == id }.head.operationId == head })
-        assertTrue(sketchRooms(repo.note()) { 0f }.isEmpty())
-        assertTrue(sketchShifts(repo.note().companionItems, listOf(AnchorPlace((record.body as CompanionBody.Sketch).anchorId, 0f, 0f))).isEmpty())
+        assertTrue(sketchRooms(repo.note(), emptyList()).isEmpty())
         repo.removeSketch(repo.note().noteId, record.id)
         assertEquals(6, repo.live().first)
+        assertTrue(repo.note().companionItems.none { !it.tombstone && it.body is CompanionBody.Sketch })
     }
 
     /** The phone's route but for the sign-in: the request with its picture to a fake server, whose stream draws the marks. */
@@ -111,7 +114,7 @@ class HandwritingHostTest {
                 "data: " + org.json.JSONObject().put("type", "response.output_text.delta").put("delta", piece) + "\n\n"
             } + "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
             server.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody(events, 64))
-            val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkPrompt().bytes.decodeToString(), inkSchema().bytes.decodeToString(),
+            val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkMarksPrompt().bytes.decodeToString(), inkMarksSchema().bytes.decodeToString(),
                 PhoneCompanion.marksInput("", null, crop.clusters.map { it.number.toInt() }, ""), crop.png)
             val request = okhttp3.Request.Builder().url(server.url("/responses")).post(body.toByteArray().toRequestBody()).build()
             val job = launch {

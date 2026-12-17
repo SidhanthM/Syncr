@@ -57,7 +57,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     private val renderer = NoteRenderer(scene, text, dry, requestFrame = invalidate)
     /** Sketches follow their text here as on the page. */
     private fun laidOut() {
-        scene.shifts = text.sketchShifts()
+        scene.sketchPlaces = text.sketchPlaces()
         invalidate()
     }
     private val frame = NoteFrame()
@@ -79,6 +79,9 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /** Whether ink and text are the dark theme's colours. */
     var contentDark = true
         private set
+
+    /** The strokes the copy's sketches draw, which the eraser takes like any other. */
+    val sketchStrokeIds: Set<String> get() = scene.sketchStrokeIds
 
     /** The note this layer holds a copy of, or null. */
     val noteId: String? get() = shown?.noteId

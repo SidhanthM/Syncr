@@ -50,6 +50,27 @@ extension LibraryModel {
         }
     }
 
+    /// Synthesizes and tessellates every live parametric sketch in `snapshot`, reusing cached entries whose head is unchanged.
+    nonisolated static func sketches(_ snapshot: NoteSnapshot, keeping kept: [String: CachedSketch] = [:]) -> [String: CachedSketch] {
+        let sheetId = snapshot.sheets.first?.id ?? ""
+        let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
+        var out: [String: CachedSketch] = [:]
+        for item in snapshot.companionItems where !item.tombstone {
+            guard case .sketch = item.body else { continue }
+            if let old = kept[item.id], old.head == item.head.operationId { out[item.id] = old; continue }
+            guard let synth = try? synthesizeSketch(body: item.body, columnX: 0, anchorY: 0) else { continue }
+            let strokes: [DrawStroke] = synth.strokes.compactMap { s in
+                guard let mesh = try? tessellateStroke(samples: s.samples, style: defaultStrokeStyle(brush: s.brush), transform: identity),
+                      mesh.rendererVersion == meshRendererVersion(),
+                      !mesh.vertices.isEmpty, !mesh.indices.isEmpty, let channels = try? decodeSamples(blob: s.samples) else { return nil }
+                return DrawStroke(mesh: mesh, colour: s.brush.colour, highlighter: mesh.discardSelfOverlap, custom: s.brush.customInk,
+                                  markId: SketchInk.id(item.id, s), head: item.head.operationId, sheetId: sheetId, samples: InkSamples(channels), brush: s.brush)
+            }
+            out[item.id] = CachedSketch(id: item.id, head: item.head.operationId, bounds: synth.bounds, pinned: synth.pinned, strokes: strokes)
+        }
+        return out
+    }
+
     /// What a live stroke is made into once it is stored: read back and tessellated exactly as a reopen would.
     nonisolated static func readBackStroke(_ note: Note, _ commit: StrokeCommit, _ sheet: SheetView, _ channels: SampleChannels) throws -> DrawStroke {
         let mesh = try tessellateStroke(samples: note.getSamples(markId: commit.strokeId),

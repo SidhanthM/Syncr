@@ -3,6 +3,7 @@ package dev.syncr.prototype.notes
 import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.core.Command
+import dev.syncr.core.CompanionBody
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.DeletedNoteSummary
 import dev.syncr.core.NoteSnapshot
@@ -30,6 +31,8 @@ data class PendingEdit(
     /** Visual overlay of a staged selection edit until its receipt is in a snapshot. */
     val transforms: Map<String, Affine> = emptyMap(),
     val restyles: Map<String, Brush> = emptyMap(),
+    /** Sketch records this edit rewrites, drawn in place of the stored ones until a snapshot holds them; null: removed. */
+    val sketches: Map<String, CompanionBody.Sketch?> = emptyMap(),
     val build: (() -> Command)? = null,
     /** Submitted as the companion: a sketch it drew. */
     val agent: Boolean = false,
@@ -42,15 +45,17 @@ data class PendingEdit(
 sealed interface MarkEdit {
     val ids: Set<String>
 
-    data class Delete(override val ids: Set<String>, val gesture: String? = null) : MarkEdit
+    /** Where each sketch with a stroke in [ids] stands on its sheet: an edit to one is written into its record from there. */
+    val sketches: Map<String, Pt> get() = emptyMap()
+
+    data class Delete(override val ids: Set<String>, val gesture: String? = null, override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /** Canvas-space [gesture], converted to each sheet's local space before composing with existing ink. */
     data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap(),
-        /** Where sketch strokes are drawn from where they are stored; the gesture was made on what was drawn. */
-        val shifts: Map<String, Pt> = emptyMap()) : MarkEdit
+        override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /** One change from the Style panel; each mark takes only its own attribute of it. */
-    data class Style(override val ids: Set<String>, val change: StyleChange) : MarkEdit
+    data class Style(override val ids: Set<String>, val change: StyleChange, override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /**
      * Copies of [clip]'s marks, moved by [shift] (paste and duplicate), under [newIds] (one per item, in order). They go on [sheetId]

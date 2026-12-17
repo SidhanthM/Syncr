@@ -133,4 +133,5 @@ pub(super) const GLYPHS: &[(char, &str)] = &[
     ('Σ', r#"I[KFRPK[ RKFYF RK[Y["#),
     ('θ', r#"JZRFOHMMMTOYR[UYWTWMUHRF RMPWP"#),
     ('Δ', r#"I[RFJ[ RRFZ[ RJ[Z["#),
+    ('°', r#"NVRGTHTJRKPJPHRG"#),
 ];

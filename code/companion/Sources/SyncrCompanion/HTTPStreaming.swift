@@ -107,14 +107,14 @@ public enum ProviderSSE {
     }
 }
 
-/// A request body with the ink schema put in as the host's own bytes. Encoding it with the rest would sort its keys, and the item's
-/// key order (skeleton before steps) is what lets the pen start early. `body` holds `placeholder` where the schema goes.
-enum SchemaSplice {
-    static let placeholder = "@syncr-ink-schema"
-    static func data(_ body: [String: Any], schema: Data?) throws -> Data {
-        let encoded = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
-        // The quotes are bare here only where `body` put them: inside a note's text they would be escaped.
-        guard let schema, let range = encoded.range(of: Data(("\"schema\":\"" + placeholder + "\"").utf8)) else { return encoded }
-        var result = encoded; result.replaceSubrange(range, with: Data("\"schema\":".utf8) + schema); return result
+/// Removes keys unsupported by Claude's structured-output grammar (`minItems`, `maxItems`) recursively.
+func stripSchemaArrayLimits(_ value: Any) -> Any {
+    if var dict = value as? [String: Any] {
+        dict.removeValue(forKey: "minItems")
+        dict.removeValue(forKey: "maxItems")
+        for (k, v) in dict { dict[k] = stripSchemaArrayLimits(v) }
+        return dict
     }
+    if let arr = value as? [Any] { return arr.map(stripSchemaArrayLimits) }
+    return value
 }

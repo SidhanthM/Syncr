@@ -1,6 +1,7 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.CompanionBody
+import dev.syncr.core.InkColour
 import dev.syncr.core.MarginState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +40,8 @@ class SketchHostTest {
     private fun NotesRepository.live() = state.value.snapshot!!.let { n -> n.strokes.count { !it.tombstone } to n.companionItems.count { !it.tombstone } }
     private fun feeding(bytes: ByteArray): suspend ((ByteArray) -> Unit) -> Unit = { feed -> bytes.toList().chunked(7).forEach { feed(it.toByteArray()) } }
 
-    private suspend fun CoroutineScope.draw(repo: NotesRepository, target: SketchTarget, before: suspend () -> Unit = {}) {
-        val job = launch { repo.drawSketch(target, feeding(item)) }
+    private suspend fun CoroutineScope.draw(repo: NotesRepository, target: SketchTarget, bytes: ByteArray = item, before: suspend () -> Unit = {}) {
+        val job = launch { repo.drawSketch(target, feeding(bytes)) }
         val whole = repo.sketch.filterNotNull().first { it.complete }
         before()
         repo.sketchPlayed(whole.key)
@@ -57,31 +58,169 @@ class SketchHostTest {
         assertNull(repo.state.value.error); assertNull(repo.sketch.value)
         val note = repo.state.value.snapshot!!
         assertEquals(sequence + 1u, note.localSequence)
-        assertTrue(note.strokes.isNotEmpty() && note.strokes.all { it.authorId != repo.state.value.authorId })
-        assertEquals(2, note.companionItems.size) // its anchor and its record
-        assertTrue(note.companionItems.any { it.body is CompanionBody.Sketch })
+        assertTrue("parametric sketches add zero raw strokes to s.strokes", note.strokes.isEmpty())
+        assertEquals(2, note.companionItems.size) // its anchor and its parametric record
+        val sketch = note.companionItems.mapNotNull { it.body as? CompanionBody.Sketch }.single()
+        assertTrue(sketch.itemJson.isNotEmpty())
+        assertEquals(listOf("Start at f(3).", "It asks twice."), sketch.captions)
     }
 
-    @Test fun itsStrokesAreOrdinaryInkAndRemoveIsOneUndoableStep() = withNote { repo, target ->
+    @Test fun parametricSketchReplaysRemovesAndExplodesIntoEditableInk() = withNote { repo, target ->
         draw(repo, target)
-        val (strokes, items) = repo.live()
-        val first = repo.state.value.snapshot!!.strokes.first().id
-        // Move one and erase one as any ink, and take both back.
-        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(first), translation(30.0, 0.0)))); repo.retry()
-        assertTrue(repo.stageErase(setOf(first))); repo.retry()
-        assertNull(repo.state.value.error); assertEquals(strokes - 1 to items, repo.live())
+        assertEquals(0 to 2, repo.live())
         val record = repo.state.value.snapshot!!.companionItems.single { it.body is CompanionBody.Sketch }
 
-        // The record still names the erased stroke: replay and remove pass over it.
+        // Replay synthesizes in-memory with zero stored raw strokes.
         repo.replaySketch(record.id)
-        assertEquals(strokes - 1, repo.sketch.value!!.strokes.size)
+        val replayCount = repo.sketch.value!!.strokes.size
+        assertTrue(replayCount > 0)
         repo.sketchPlayed(repo.sketch.value!!.key)
         assertNull(repo.sketch.value)
 
+        // Remove is a single-mutation undoable step.
         repo.removeSketch(target.noteId, record.id)
-        assertNull(repo.state.value.error); assertEquals(0 to items - 1, repo.live())
+        assertNull(repo.state.value.error); assertEquals(0 to 1, repo.live())
         repo.history(redo = false)
-        assertNull(repo.state.value.error); assertEquals(strokes - 1 to items, repo.live())
+        assertNull(repo.state.value.error); assertEquals(0 to 2, repo.live())
+
+        // Exploding turns the parametric sketch into ordinary editable strokes in one undoable step.
+        repo.explodeSketch(target.noteId, record.id, 100f to 340f)
+        assertNull(repo.state.value.error)
+        assertEquals(replayCount to 1, repo.live())
+        val first = repo.state.value.snapshot!!.strokes.first().id
+        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(first), translation(30.0, 0.0)))); repo.retry()
+        assertTrue(repo.stageErase(setOf(first))); repo.retry()
+        assertNull(repo.state.value.error); assertEquals(replayCount - 1 to 1, repo.live())
+    }
+
+    @Test fun erasingMovingRecolouringAndResizingAreEditsOfTheOneRecord() = withNote { repo, target ->
+        draw(repo, target)
+        val at: Pt = 100f to 340f
+        val scene = CanvasScene()
+        fun show() {
+            scene.load(repo.state.value)
+            scene.sketchPlaces = repo.state.value.snapshot!!.companionItems
+                .mapNotNull { (it.body as? CompanionBody.Sketch)?.anchorId }.associateWith { at }
+        }
+        fun note() = repo.state.value.snapshot!!
+        fun record() = note().companionItems.single { it.body is CompanionBody.Sketch }
+        show()
+        val drawn = record()
+        val strokes = scene.sketches.single().strokes
+        val count = strokes.size
+        var sequence = note().localSequence
+        /** One command since the last look, still one record and no stroke rows. */
+        fun oneRecordEdit(rows: Int = 0) {
+            assertNull(repo.state.value.error)
+            assertEquals(++sequence, note().localSequence)
+            assertEquals(drawn.id, record().id)
+            assertFalse(record().tombstone)
+            assertEquals(rows, note().strokes.size)
+            show()
+        }
+        suspend fun undone() {
+            repo.history(redo = false)
+            assertNull(repo.state.value.error)
+            assertEquals(drawn.body, record().body)
+            show()
+            assertEquals(count, scene.sketchStrokeIds.size)
+            assertTrue(scene.sketchStrokeIds.none(scene::isHidden))
+            sequence = note().localSequence
+        }
+        val everything = listOf(-5000f to -5000f, 9000f to -5000f, 9000f to 9000f, -5000f to 9000f)
+        assertEquals(scene.sketchStrokeIds, scene.strokesInLasso(everything))
+
+        // The eraser finds a stroke where it is drawn and takes it out of the record.
+        val first = strokes.first()
+        val on = first.channels.x[0] + at.first to first.channels.y[0] + at.second
+        assertTrue(first.id in scene.strokesSwept(on, on, emptySet()))
+        assertTrue(repo.stageMarks(MarkEdit.Delete(setOf(first.id), sketches = scene.sketchesTouched(setOf(first.id)))))
+        scene.handOffErase(setOf(first.id))
+        show()
+        assertEquals("drawn without it while the write is saving", count - 1, scene.sketchStrokeIds.size)
+        repo.retry()
+        oneRecordEdit()
+        assertEquals(count - 1, scene.sketchStrokeIds.size)
+        undone()
+
+        // Erasing all of it removes the record, and undo brings it back.
+        val all = scene.sketchStrokeIds.toSet()
+        assertTrue(repo.stageMarks(MarkEdit.Delete(all, sketches = scene.sketchesTouched(all)))); repo.retry()
+        assertNull(repo.state.value.error); assertEquals(0 to 1, repo.live())
+        undone()
+
+        // Lasso one stroke and drag it: the selection goes on holding it, and nothing is applied twice.
+        val part = strokes[1]
+        val selection = CanvasSelection(scene, density = 1f, slop = 0f, onMarks = { repo.stageMarks(it) }, onCount = {})
+        fun lassoPart() {
+            val points = part.channels.x.indices.map { part.channels.x[it] + at.first to part.channels.y[it] + at.second }
+            selection.selectLasso(Bounds.of(points)!!.inflate(1f).corners(), keepShape = true) // a freeform selection only moves: no handle to catch by mistake
+            assertTrue(part.id in selection.ids)
+        }
+        fun now() = scene.ink(part.id)!!
+        fun drag(dx: Float, dy: Float) {
+            val (x, y) = selection.box(SheetMapping(1f, 0f, 0f))!!.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
+            assertTrue(selection.beginGesture(x, y, SheetMapping(1f, 0f, 0f)))
+            selection.updateGesture(x + dx, y + dy)
+            selection.commitGesture()
+        }
+        lassoPart()
+        drag(40f, 0f)
+        show()
+        assertEquals("drawn moved while the write is saving", part.channels.x[0] + 40f, now().channels.x[0], 0.5f)
+        repo.retry()
+        oneRecordEdit()
+        selection.dropIfStale()
+        assertTrue(part.id in selection.ids)
+        assertEquals(translation(at.first.toDouble(), at.second.toDouble()), scene.transformOf(part.id))
+        assertEquals(part.channels.x[0] + 40f, now().channels.x[0], 0.5f)
+
+        // Recolour, and resize (which steps the nib): one record edit each.
+        selection.style(StyleChange.Ink(Ink.Named(InkColour.RED))); repo.retry()
+        oneRecordEdit()
+        assertEquals(InkColour.RED, now().brush.colour)
+        val selected = setOf(part.id)
+        assertTrue(repo.stageMarks(MarkEdit.Transform(selected, scaleAbout(2.0, 0.0, 0.0), sketches = scene.sketchesTouched(selected)))); repo.retry()
+        oneRecordEdit()
+        assertTrue(brushWidth(now().brush) > brushWidth(part.brush))
+        selection.clear()
+        repo.history(redo = false); repo.history(redo = false); repo.history(redo = false)
+        undone()
+
+        // A duplicate is ordinary ink and leaves the sketch alone; a selection of both is one command.
+        lassoPart()
+        val before = selection.ids
+        selection.duplicate(ReadyIds::next); repo.retry()
+        assertNull(repo.state.value.error); assertEquals(drawn.body, record().body)
+        assertEquals(before.size, note().strokes.size)
+        show(); selection.dropIfStale()
+        val copy = selection.ids.first()
+        val mixed = setOf(copy, part.id)
+        val rowHead = note().strokes.single { it.id == copy }.head
+        sequence = note().localSequence
+        assertTrue(repo.stageMarks(MarkEdit.Transform(mixed, translation(0.0, 30.0), sketches = scene.sketchesTouched(mixed)))); repo.retry()
+        oneRecordEdit(rows = before.size)
+        assertNotEquals(rowHead, note().strokes.single { it.id == copy }.head)
+        assertEquals(part.channels.y[0] + 30f, now().channels.y[0], 0.5f)
+        undone()
+    }
+
+    @Test fun aSketchOfMoreThan1024StrokesIsMovedAndErasedWhole() = withNote { repo, target ->
+        val label = "#".repeat(18)
+        val heavy = """{"frame":"graph","skeleton":{"shape":"layers","nodes":[${List(9) { "\"$label\"" }.joinToString()}],
+            "edges":[${List(12) { """{"from":${it % 8},"to":${it % 8 + 1},"curved":false,"label":"$label"}""" }.joinToString()}]},
+            "steps":[{"show":[${List(9) { "\"n$it\"" }.joinToString()}],"caption":""}],"callouts":[]}""".toByteArray()
+        draw(repo, target, heavy)
+        val scene = CanvasScene()
+        scene.load(repo.state.value)
+        scene.sketchPlaces = repo.state.value.snapshot!!.companionItems
+            .mapNotNull { (it.body as? CompanionBody.Sketch)?.anchorId }.associateWith { 100f to 340f }
+        val all = scene.sketchStrokeIds.toSet()
+        assertTrue("over the gesture limit", all.size > 1024)
+        assertTrue(repo.stageMarks(MarkEdit.Transform(all, translation(0.0, 10.0), sketches = scene.sketchesTouched(all)))); repo.retry()
+        assertNull(repo.state.value.error)
+        assertTrue(repo.stageMarks(MarkEdit.Delete(all, sketches = scene.sketchesTouched(all)))); repo.retry()
+        assertNull(repo.state.value.error); assertEquals(0 to 1, repo.live())
     }
 
     /** One fixed line height per paragraph is enough to see the room and the shift. */
@@ -100,34 +239,38 @@ class SketchHostTest {
         draw(repo, target.copy(anchorY = under)) { live = repo.sketch.value!!.room }
 
         val kept = layout()
+        val record = repo.state.value.snapshot!!.companionItems.single { it.body is CompanionBody.Sketch }
         val room = scene.sketchRooms().single()
         assertEquals(live!!.id, room.id)
+        scene.sketchPlaces = kept.sketchPlaces
+        assertEquals(under, kept.sketchPlaces.getValue(room.id).second, 0.01f)
         assertTrue("the whole drawing is inside", scene.lowestInk() <= under + room.height)
-        // The paragraph after it moves down by the room, and the strokes stay where they were drawn.
+        // The paragraph after it moves down by the room.
         assertEquals(before.lines.last().top + room.height, kept.lines.last().top, 0.01f)
-        assertEquals(repo.state.value.snapshot!!.strokes.size, kept.shifts.size)
-        assertTrue(kept.shifts.values.all { it == 0f to 0f })
         assertEquals(under + room.height, kept.sketchUnder[0], 0.01f)
 
-        // A paragraph typed above: every stroke is drawn that much lower, and hit there; nothing stored changes.
-        val first = repo.state.value.snapshot!!.strokes.first()
-        val (x, y) = repo.state.value.samples.getValue(first.id).let { it.x.first() to it.y.first() }
+        // A part dragged below the drawing: the record keeps the room for it.
+        val part = setOf(scene.sketches.single().strokes.first().id)
+        assertTrue(repo.stageMarks(MarkEdit.Transform(part, translation(0.0, 500.0), sketches = scene.sketchesTouched(part)))); repo.retry()
+        assertNull(repo.state.value.error)
+        val edited = layout()
+        val taller = scene.sketchRooms().single()
+        assertTrue(taller.height > room.height)
+        scene.sketchPlaces = edited.sketchPlaces
+        assertTrue("the moved part is inside", scene.lowestInk() <= under + taller.height)
+        assertEquals(before.lines.last().top + taller.height, edited.lines.last().top, 0.01f)
+
+        // A paragraph typed above: the edited sketch moves down with its anchor; nothing stored changes.
+        val beforeHead = repo.state.value.snapshot!!.companionItems.single { it.id == record.id }.head
+        val beforeLowest = scene.lowestInk()
         repo.saveText(repo.textDraft(), "Above.\n$passage\nAfter.")
         val moved = layout()
-        val down = moved.sketchUnder[1] - kept.sketchUnder[0]
+        val down = moved.sketchUnder[1] - edited.sketchUnder[0]
         assertTrue(down > 0f)
-        assertTrue(moved.shifts.values.all { kotlin.math.abs(it.second - down) < 0.01f && it.first == 0f })
-        assertEquals(first.head, repo.state.value.snapshot!!.strokes.first().head)
-        scene.shifts = moved.shifts
-        assertTrue(first.id in scene.strokesSwept(x to y + down, x to y + down, emptySet()))
-        assertFalse(first.id in scene.strokesSwept(x to y, x to y, emptySet()))
-
-        // Scaling it as drawn leaves it where the gesture put it, though it is stored higher up.
-        val about = y + down
-        val doubled = dev.syncr.core.Affine(1.0, 0.0, 0.0, 2.0, 0.0, -about.toDouble())
-        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(first.id), doubled, shifts = scene.shifts))); repo.retry()
-        scene.load(repo.state.value)
-        assertEquals(about, transformedPoint(x, y, scene.canvasTransformOf(first.id, first.sheetId)).second, 0.01f)
+        assertEquals(under + down, moved.sketchPlaces.getValue(room.id).second, 0.01f)
+        assertEquals(beforeHead, repo.state.value.snapshot!!.companionItems.single { it.id == record.id }.head)
+        scene.sketchPlaces = moved.sketchPlaces
+        assertEquals(beforeLowest + down, scene.lowestInk(), 0.01f)
     }
 
     @Test fun wordsTypedWhileItDrawsDoNotLoseItsPassage() = withNote { repo, target ->
@@ -146,16 +289,13 @@ class SketchHostTest {
             inWords = { asked = it; assertTrue("the pen waits", repo.sketch.value!!.strokes.isEmpty()) })
         assertNotNull(asked); assertNull(repo.sketch.value); assertEquals(0 to 0, repo.live())
 
-        // Refused after strokes were staged: a stream cut short resets to an empty waiting sketch under the same key.
+        // A stream cut short is refused cleanly at finish, leaving nothing staged or saved.
         asked = null
-        var sawStrokes = false
         repo.drawSketch(target, { feed ->
             feed(item.copyOf(item.size - 20))
-            sawStrokes = repo.sketch.value?.strokes?.isNotEmpty() == true
         }, inWords = {
             asked = it
-            assertTrue("strokes had been staged before refusal", sawStrokes)
-            assertTrue("refusal clears staged strokes before words arrive", repo.sketch.value!!.strokes.isEmpty())
+            assertTrue("refusal leaves no staged strokes", repo.sketch.value!!.strokes.isEmpty())
         })
         assertNotNull(asked); assertEquals(0 to 0, repo.live())
 
@@ -164,7 +304,7 @@ class SketchHostTest {
             repo.drawSketch(target, { feed -> feed(item); started.complete(Unit); awaitCancellation() })
         }
         started.await()
-        assertTrue(repo.sketch.value!!.strokes.isNotEmpty())
+        assertNotNull(repo.sketch.value)
         repo.cancelSketch(); job.join()
         assertNull(repo.sketch.value); assertEquals(0 to 0, repo.live()); assertFalse(repo.state.value.unsaved)
 

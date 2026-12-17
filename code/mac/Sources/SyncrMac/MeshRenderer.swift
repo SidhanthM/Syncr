@@ -99,7 +99,8 @@ package final class MeshRenderer {
     private var customInks: [Oklch: ResolvedInk] = [:]
     private struct Upload { let stroke: DrawStroke; let vertices: MTLBuffer; let indices: MTLBuffer }
     private var uploads: [Upload] = []
-    private struct CachedUploads { weak var owner: Drawing?; let uploads: [Upload]; let index: CanvasIndex; let extent: CGRect; let bytes: Int }
+    private var sketchUploads: [(sketchID: String, uploads: [Upload])] = []
+    private struct CachedUploads { weak var owner: Drawing?; let uploads: [Upload]; let sketchUploads: [(sketchID: String, uploads: [Upload])]; let index: CanvasIndex; let extent: CGRect; let bytes: Int }
     private var uploadCache: [UUID: CachedUploads] = [:]
     private var uploadOrder: [UUID] = []
     private var uploadCacheBytes = 0
@@ -130,7 +131,7 @@ package final class MeshRenderer {
 
     /// The committed ink, rendered once and resolved, so a wet frame only has to copy it and draw the live strokes
     /// (`render(... cacheDry:)`). `SYNCR_MAC_DRY_CACHE=0` turns it off and every frame draws as it always did.
-    private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool; var overlay: Int }
+    private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var sketches: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool; var overlay: Int }
     package let dryCacheEnabled: Bool
     private var dryTexture: MTLTexture?
     private var dryKey: DryKey?
@@ -216,12 +217,13 @@ package final class MeshRenderer {
                 uploadOrder.removeAll { $0 == id }
                 uploadCacheBytes -= entry.bytes
             }
-            if let prev = drawingID, let prevOwner = currentDrawing, !uploads.isEmpty {
+            if let prev = drawingID, let prevOwner = currentDrawing, (!uploads.isEmpty || !sketchUploads.isEmpty) {
                 let bytes = uploads.reduce(0) { $0 + $1.vertices.length + $1.indices.length }
+                    + sketchUploads.reduce(0) { $0 + $1.uploads.reduce(0) { $0 + $1.vertices.length + $1.indices.length } }
                 if bytes <= Self.uploadCacheMaxBytes {
                     if let old = uploadCache.removeValue(forKey: prev) { uploadCacheBytes -= old.bytes }
                     uploadOrder.removeAll { $0 == prev }
-                    uploadCache[prev] = CachedUploads(owner: prevOwner, uploads: uploads, index: index, extent: uploadExtent, bytes: bytes)
+                    uploadCache[prev] = CachedUploads(owner: prevOwner, uploads: uploads, sketchUploads: sketchUploads, index: index, extent: uploadExtent, bytes: bytes)
                     uploadOrder.append(prev)
                     uploadCacheBytes += bytes
                     while uploadOrder.count > Self.uploadCacheLimit || uploadCacheBytes > Self.uploadCacheMaxBytes {
@@ -233,10 +235,11 @@ package final class MeshRenderer {
             if let nextId = drawing?.id, let cached = uploadCache.removeValue(forKey: nextId) {
                 uploadOrder.removeAll { $0 == nextId }
                 uploadCacheBytes -= cached.bytes
-                uploads = cached.uploads; drawingID = nextId; currentDrawing = drawing; index = cached.index; uploadExtent = cached.extent
+                uploads = cached.uploads; sketchUploads = cached.sketchUploads; drawingID = nextId; currentDrawing = drawing; index = cached.index; uploadExtent = cached.extent
             } else {
                 held = Dictionary(uploads.map { (ObjectIdentifier($0.stroke.meshIdentity), $0) }, uniquingKeysWith: { a, _ in a })
-                uploads.removeAll(); drawingID = drawing?.id; currentDrawing = drawing; index = CanvasIndex(); uploadExtent = .null
+                for group in sketchUploads { for u in group.uploads { held[ObjectIdentifier(u.stroke.meshIdentity)] = u } }
+                uploads.removeAll(); sketchUploads.removeAll(); drawingID = drawing?.id; currentDrawing = drawing; index = CanvasIndex(); uploadExtent = .null
             }
         } else if currentDrawing == nil {
             currentDrawing = drawing
@@ -257,6 +260,27 @@ package final class MeshRenderer {
             let box = CGRect(x: CGFloat(mesh.minX + stroke.originX), y: CGFloat(mesh.minY + stroke.originY),
                              width: CGFloat(mesh.maxX - mesh.minX), height: CGFloat(mesh.maxY - mesh.minY))
             index.append(box); uploadExtent = uploadExtent.union(box)
+        }
+        if let sketches = drawing?.sketches, sketchUploads.count != sketches.count {
+            var nextSketches: [(sketchID: String, uploads: [Upload])] = []
+            for key in sketches.keys.sorted() {
+                guard let sketch = sketches[key] else { continue }
+                var list: [Upload] = []
+                for stroke in sketch.strokes {
+                    let mesh = stroke.mesh
+                    if let kept = held[ObjectIdentifier(stroke.meshIdentity)] {
+                        list.append(Upload(stroke: stroke, vertices: kept.vertices, indices: kept.indices))
+                    } else {
+                        guard !mesh.vertices.isEmpty, !mesh.indices.isEmpty else { continue }
+                        guard let vertices = mesh.vertices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }),
+                              let indices = mesh.indices.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { continue }
+                        list.append(Upload(stroke: stroke, vertices: vertices, indices: indices))
+                        bufferBuildCount += 2
+                    }
+                }
+                nextSketches.append((key, list))
+            }
+            sketchUploads = nextSketches
         }
     }
 
@@ -345,14 +369,13 @@ package final class MeshRenderer {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }
             if committed {
-                func drawUpload(_ upload: Upload) {
+                func drawUpload(_ upload: Upload, extraShift: SIMD2<Float> = .zero) {
                     let stroke = upload.stroke, mesh = stroke.mesh
                     if showPaper && geometry.hidden.contains(stroke.sheetId) { return }
                     let marked = stroke.markId.map { overlay.hidden.contains($0) ? 1 : overlay.moving.contains($0) ? 2 : 0 } ?? 0
                     if marked == 1 { return }
                     let place = origins[stroke.sheetId] ?? origins[geometry.pages.first?.sheetId ?? ""] ?? .zero
-                    let shift = stroke.markId.flatMap { overlay.shifts[$0] } ?? .zero
-                    let ox = stroke.originX + place.x + shift.x, oy = stroke.originY + place.y + shift.y
+                    let ox = stroke.originX + place.x + extraShift.x, oy = stroke.originY + place.y + extraShift.y
                     // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
                     guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
                     bind(stroke.highlighter)
@@ -368,6 +391,10 @@ package final class MeshRenderer {
                     for i in index.query(view) { drawUpload(uploads[Int(i)]) }
                 } else {
                     for upload in uploads { drawUpload(upload) }
+                }
+                for group in sketchUploads where !overlay.hiddenSketches.contains(group.sketchID) {
+                    let shift = overlay.sketchOffsets[group.sketchID] ?? .zero
+                    for upload in group.uploads { drawUpload(upload, extraShift: shift) }
                 }
             }
             guard wetLayer else { return }
@@ -395,7 +422,7 @@ package final class MeshRenderer {
         if cacheDry && dryCacheEnabled {
             // Still view: the committed ink comes from the cache, rebuilt (in this same command buffer) only when the
             // drawing, viewport, size or theme changed. The wet pass starts by copying the cache into its 4x target.
-            let key = DryKey(drawing: drawingID, strokes: uploads.count, width: target.width, height: target.height, viewport: viewport, dark: dark, geometry: geometry, paper: showPaper, overlay: drawing?.overlay.revision ?? 0)
+            let key = DryKey(drawing: drawingID, strokes: uploads.count, sketches: sketchUploads.count, width: target.width, height: target.height, viewport: viewport, dark: dark, geometry: geometry, paper: showPaper, overlay: drawing?.overlay.revision ?? 0)
             if dryKey != key || dryTexture == nil {
                 if dryTexture?.width != target.width || dryTexture?.height != target.height {
                     let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: target.width, height: target.height, mipmapped: false)

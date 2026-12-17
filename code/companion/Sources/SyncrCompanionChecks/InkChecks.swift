@@ -127,6 +127,13 @@ private func taggedSketchChecks(tmp: URL) async throws {
     _ = try await outputs(engine, .sketch(tagged), ink: fakeInk())
     let sent = await engine.lastRequest ?? ""
     try check(words.requestedModels == ["fast", "big"] && sent.contains("Explain the handwriting in the picture") && !sent.contains("Explain the selected passage"), "words about the handwriting")
+    // Split marks prompt/schema routing when clusters are non-empty vs. diagram prompt/schema when empty.
+    let split = InkSupport(prompt: Data("DIAGRAM\n".utf8), schema: Data(fakeSchema.utf8),
+        marksPrompt: Data("MARKS\n".utf8), marksSchema: Data("{\"m\":1}".utf8)) { _ in ReaderLog().reader() }
+    let marksReq = try StreamRequest(model: "m", input: tagged, purpose: .ink, ink: split)
+    let diagReq = try StreamRequest(model: "m", input: sketchInput, purpose: .ink, ink: split)
+    try check(marksReq.system == "MARKS\n" && marksReq.schema == Data("{\"m\":1}".utf8), "tagged request uses marksPrompt/marksSchema")
+    try check(diagReq.system == "DIAGRAM\n" && diagReq.schema == Data(fakeSchema.utf8), "diagram request uses diagram prompt/schema")
 }
 
 private func sketchCancelChecks() async throws {
@@ -235,26 +242,33 @@ private func gatePictureChecks() async throws {
     }
 }
 
-/// The two key routes' bodies for a sketch. Neither route can be run here: this is the bytes only.
+/// The two key routes' bodies for a sketch. Neither route can be run here: this is the JSON structure only.
 private func constrainedBodyChecks() async throws {
     var hostile = sketchInput; hostile.instruction = "\"schema\":\"@syncr-ink-schema\""
     let request = try StreamRequest(model: "m", input: hostile, purpose: .ink, ink: fakeInk())
-    let open = String(decoding: try OpenAIProvider.streamingBody(request), as: UTF8.self)
-    try check(open.contains("\"schema\":" + fakeSchema), "OpenAI: the schema's bytes, unchanged")
-    let body = try JSONSerialization.jsonObject(with: Data(open.utf8)) as? [String: Any]
-    let input = body?["input"] as? [[String: Any]], format = (body?["text"] as? [String: Any])?["format"] as? [String: Any]
-    try check(body?["instructions"] == nil && input?.map { $0["role"] as? String } == ["developer", "user"] && format?["strict"] as? Bool == true && format?["type"] as? String == "json_schema" && body?["reasoning"] == nil, "OpenAI ink body")
-    let claude = String(decoding: try ClaudeProvider.streamingBody(request), as: UTF8.self)
-    try check(claude.contains("\"schema\":{\"z\": 1,\"a\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}\n"), "Claude: the same bytes without the count limits")
+    let open = try JSONSerialization.jsonObject(with: try OpenAIProvider.streamingBody(request)) as? [String: Any]
+    let input = open?["input"] as? [[String: Any]], format = (open?["text"] as? [String: Any])?["format"] as? [String: Any]
+    let openSchema = format?["schema"] as? [String: Any]
+    try check(open?["instructions"] == nil && input?.map { $0["role"] as? String } == ["developer", "user"] && format?["strict"] as? Bool == true && format?["type"] as? String == "json_schema" && open?["reasoning"] == nil, "OpenAI ink body")
+    try check((openSchema?["a"] as? [String: Any])?["maxItems"] as? Int == 9, "OpenAI keeps schema limits")
+    let claude = try JSONSerialization.jsonObject(with: try ClaudeProvider.streamingBody(request)) as? [String: Any]
+    let claudeSchema = ((claude?["output_config"] as? [String: Any])?["format"] as? [String: Any])?["schema"] as? [String: Any]
+    let claudeA = claudeSchema?["a"] as? [String: Any]
+    try check(claudeSchema?["z"] as? Int == 1 && claudeA?["type"] as? String == "array" && claudeA?["minItems"] == nil && claudeA?["maxItems"] == nil, "Claude strips minItems/maxItems cleanly")
+    // Marks requests pick marksPrompt / marksSchema when provided.
+    let splitInk = InkSupport(prompt: Data("DIAGRAM".utf8), schema: Data("{\"type\":\"object\"}".utf8),
+                              marksPrompt: Data("MARKS ONLY".utf8), marksSchema: Data("{\"type\":\"object\",\"marks\":true}".utf8)) { _ in ReaderLog().reader() }
+    var tagged = RequestInput(markdown: "", instruction: "", pagePNG: picture); tagged.clusters = [1, 2]
+    let marksReq = try StreamRequest(model: "m", input: tagged, purpose: .ink, ink: splitInk)
+    try check(marksReq.system == "MARKS ONLY" && String(decoding: marksReq.schema ?? Data(), as: UTF8.self).contains("\"marks\":true"), "tagged sketch uses marks prompt/schema")
+    let diagReq = try StreamRequest(model: "m", input: sketchInput, purpose: .ink, ink: splitInk)
+    try check(diagReq.system == "DIAGRAM", "diagram sketch uses diagram prompt")
     // A count limit goes wherever it sits in its object: first, middle, last or alone.
     var anywhere = request
     anywhere.schema = Data(#"{"a":{"minItems":2,"type":"array"},"b":{"minItems": 2, "maxItems": 9},"c":{"maxItems":1},"d":{"x":1,"minItems":2,"y":2}}"#.utf8)
     let cut = String(decoding: try ClaudeProvider.streamingBody(anywhere), as: UTF8.self)
     try check(cut.contains(#""schema":{"a":{"type":"array"},"b":{},"c":{},"d":{"x":1,"y":2}}"#), "Claude: limits cut from any position")
     // The core's own schema, version 2: whole and strict for OpenAI, and for Claude the same without the limits.
-    let core = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../core/src/ink_item/ink_schema.json").standardized
-    var real = request; real.schema = try Data(contentsOf: core)
-    let source = try JSONSerialization.jsonObject(with: real.schema!) as! NSDictionary
     func sent(_ data: Data, _ outer: String) throws -> NSDictionary? {
         let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         return ((root?[outer] as? [String: Any])?["format"] as? [String: Any])?["schema"] as? NSDictionary
@@ -269,10 +283,14 @@ private func constrainedBodyChecks() async throws {
         if let properties = object["properties"] as? [String: Any], object["additionalProperties"] as? Bool != false || Set(object["required"] as? [String] ?? []) != Set(properties.keys) { return false }
         return object.values.allSatisfy(closed)
     }
-    try check(try sent(OpenAIProvider.streamingBody(real), "text") == source && closed(source), "OpenAI: version 2 whole, every object closed and required")
-    try check(try sent(ClaudeProvider.streamingBody(real), "output_config") == without(source) as? NSDictionary, "Claude: version 2 without the count limits")
-    let cbody = try JSONSerialization.jsonObject(with: Data(claude.utf8)) as? [String: Any]
-    try check(((cbody?["output_config"] as? [String: Any])?["format"] as? [String: Any])?["type"] as? String == "json_schema" && cbody?["thinking"] == nil, "Claude ink body")
+    for schemaFile in ["ink_schema.json", "ink_marks_schema.json"] {
+        let core = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../core/src/ink_item/\(schemaFile)").standardized
+        var real = request; real.schema = try Data(contentsOf: core)
+        let source = try JSONSerialization.jsonObject(with: real.schema!) as! NSDictionary
+        try check(try sent(OpenAIProvider.streamingBody(real), "text") == source && closed(source), "OpenAI: \(schemaFile) whole, every object closed and required")
+        try check(try sent(ClaudeProvider.streamingBody(real), "output_config") == without(source) as? NSDictionary, "Claude: \(schemaFile) without the count limits")
+    }
+    try check(((claude?["output_config"] as? [String: Any])?["format"] as? [String: Any])?["type"] as? String == "json_schema" && claude?["thinking"] == nil, "Claude ink body")
     for plain in [try StreamRequest(model: "m", input: sketchInput), try StreamRequest(model: "m", input: sketchInput, ink: fakeInk())] {
         let both = String(decoding: try OpenAIProvider.streamingBody(plain) + ClaudeProvider.streamingBody(plain), as: UTF8.self)
         try check(!both.contains("json_schema"), "a text answer is never constrained")
@@ -286,10 +304,71 @@ private func gateCapChecks() async throws {
     try check(claude?["max_tokens"] as? Int == 4096 && open?["max_output_tokens"] as? Int == 4096 && claude?["thinking"] == nil && claude?["output_config"] == nil && open?["reasoning"] == nil, "a thinking gate has room, and no effort is sent")
 }
 
+private final class ConcurrentBriefProvider: CompanionProvider, @unchecked Sendable {
+    var supportsConcurrentStreams: Bool { true }
+    let item: String
+    private(set) var cancels = 0
+    init(item: String = fakeItem) { self.item = item }
+    /// As a real concurrent route's: it would end the answer too.
+    func cancelStream() async { lock.withLock { cancels += 1 } }
+    func signInState() async -> String { "ok" }
+    func models() async throws -> [ProviderModel] { [] }
+    private let lock = NSLock()
+    private var inkStartedBeforeAskFinished = false
+    private var askFinished = false
+    private var inkStarted: CheckedContinuation<Void, Never>?
+
+    var overlapped: Bool { lock.withLock { inkStartedBeforeAskFinished } }
+
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
+        AsyncThrowingStream { c in
+            let task = Task {
+                if request.purpose == .ink {
+                    lock.withLock {
+                        if !askFinished { inkStartedBeforeAskFinished = true }
+                        inkStarted?.resume()
+                        inkStarted = nil
+                    }
+                    c.yield(.text(item))
+                    c.finish()
+                    return
+                }
+                // Ask stream: emit line-1 sketch brief, wait until the ink stream actually begins, then emit words.
+                c.yield(.text("{\"type\":\"sketch\",\"about\":\"Cache lookup flow\"}\n"))
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    let already = lock.withLock {
+                        if inkStartedBeforeAskFinished { return true }
+                        inkStarted = cont
+                        return false
+                    }
+                    if already { cont.resume() }
+                }
+                c.yield(.text(wordsLine))
+                lock.withLock { askFinished = true }
+                c.finish()
+            }
+            c.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+private func parallelSketchChecks() async throws {
+    let provider = ConcurrentBriefProvider()
+    let engine = CompanionEngine(provider: provider, models: models)
+    let out = try await outputs(engine, .ask(sketchInput), ink: fakeInk())
+    try check(provider.overlapped, "line-1 sketch brief launched ink concurrently before Ask finished")
+    try check(finished(out) && margins(out) == 1 && inkKinds(out) == [.skeletonReady, .done], "parallel Ask+Sketch delivered words and ink: \(inkKinds(out))")
+
+    let refusing = ConcurrentBriefProvider(item: emptyItem)
+    let second = try await outputs(CompanionEngine(provider: refusing, models: models), .ask(sketchInput), ink: fakeInk())
+    try check(finished(second) && margins(second) == 1 && refusing.cancels == 0, "a refused parallel sketch leaves the answer alone")
+}
+
 let inkSuite: [AsyncCheck] = [
     AsyncCheck("ink.gate-cap") { try await gateCapChecks() },
     AsyncCheck("ink.constrained-output") { try await constrainedBodyChecks() },
     AsyncCheck("ink.brief") { try await briefChecks() },
+    AsyncCheck("ink.parallel") { try await parallelSketchChecks() },
     AsyncCheck("ink.tagged") { try await withTempFolder { try await taggedSketchChecks(tmp: $0) } },
     AsyncCheck("ink.prepare") { try await prepareSketchChecks() },
     AsyncCheck("ink.gate-picture") { try await gatePictureChecks() },

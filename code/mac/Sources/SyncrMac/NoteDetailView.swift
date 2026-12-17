@@ -69,8 +69,8 @@ import SyncrCore
     var onCompanionActivity: ((Bool) -> Void)?
     /// The companion's pen (companion ink v1, M2): its strokes ride the live-ink layer while it draws.
     package let sketchPen: SketchPen
-    /// Where sketch strokes are drawn now (`CompanionCardLayer.onSketchShifts`), kept for each drawing a reload brings.
-    private var sketchShifts: [String: SIMD2<Float>] = [:]
+    /// Live anchor offsets for parametric sketches (`CompanionCardLayer.onSketchOffsets`), kept across reloads.
+    private var sketchOffsets: [String: SIMD2<Float>] = [:]
     /// The text lines or the cards may have moved: the link sends the pad a new `layout` (native pad v1 N.3), coalesced there.
     package var onTextLayoutChanged: (() -> Void)?
     private let textLayer = CanvasTextLayer()
@@ -156,10 +156,10 @@ import SyncrCore
         }
         companionPage.toCanvas = { [weak self] point in self?.textToCanvas(point) ?? point }
         cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
-        cards.onSketchShifts = { [weak self] shifts in
+        cards.onSketchOffsets = { [weak self] offsets in
             guard let self else { return }
-            self.sketchShifts = shifts
-            self.applySketchShifts()
+            self.sketchOffsets = offsets
+            self.applySketchOffsets()
         }
         cards.streamOverlay.wantsLayer = true
         cards.streamOverlay.layer?.addSublayer(sketchPen.tip)
@@ -167,7 +167,11 @@ import SyncrCore
         sketchPen.ownerDrawing = { [weak self] in self?.live?.engine.currentFrame.strokes.isEmpty == false }
         padOutline.isHidden = true
         textLayer.addSubview(padOutline)
-        documentEditor.onActivity = { [weak self] in self?.onCompanionActivity?(false); self?.sticky.activity() }
+        documentEditor.onActivity = { [weak self] in
+            self?.onCompanionActivity?(false)
+            self?.sticky.activity()
+            if self?.cards.hasSketches == true { self?.cards.refresh() }
+        }
         documentEditor.isHidden = true
         documentEditor.onSelectionChanged = { [weak self] in self?.companionPage.refresh() }
         documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
@@ -278,7 +282,7 @@ import SyncrCore
 
     package func noteChanged() {
         companionPage.strokesChanged()
-        applySketchShifts()
+        applySketchOffsets()
         sketchPen.drawingChanged(model.drawing)
         // A sketch's room under its paragraph comes from its strokes, which a load or reload has just brought.
         if cards.hasSketches { cards.refresh() }
@@ -602,12 +606,13 @@ import SyncrCore
             return PageStroke(id: id, box: canvasBox(s, drawing), samples: s.samples, affine: InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y))))
         }
     }
-    /// Where a stored sketch's strokes are, in canvas units.
-    private func sketchBounds(_ record: CompanionBody) -> CGRect? {
-        guard case .sketch(_, _, _, _, _, let parts, _) = record, let drawing = model.drawing else { return nil }
-        let ids = Set(parts.flatMap(\.strokes))
-        let boxes = drawing.strokes.filter { $0.markId.map(ids.contains) == true }.map { canvasBox($0, drawing) }
-        return boxes.first.map { first in boxes.dropFirst().reduce(first) { $0.union($1) } }
+    /// Where a stored parametric sketch sits on screen, in canvas units.
+    private func sketchBounds(_ id: String) -> CGRect? {
+        guard let drawing = model.drawing, let cached = drawing.sketches[id] else { return nil }
+        let page = drawing.geometry.origin(ofSheet: drawing.sheetId ?? "")
+        let offset = drawing.overlay.sketchOffsets[id] ?? .zero
+        return CGRect(x: CGFloat(cached.bounds.x + offset.x) + page.x, y: CGFloat(cached.bounds.y + offset.y) + page.y,
+                      width: CGFloat(cached.bounds.width), height: CGFloat(cached.bounds.height))
     }
     /// What the core's clusters and the tagged picture are made from, for handwriting chosen in `box` (canvas units): the sheet, the
     /// chosen box on it, its strokes as the core takes them (`authors` by stroke) and as the picture draws them, and their heads.
@@ -772,26 +777,21 @@ import SyncrCore
         }
     }
 
-    /// The shifts the cards last worked out, on the drawing shown now (a reload brings a new drawing, with no shifts).
-    private func applySketchShifts() {
-        guard let drawing = model.drawing, drawing.overlay.shifts != sketchShifts else { return }
-        drawing.setOverlay { $0.shifts = sketchShifts }
+    /// Applies the live anchor offsets for parametric sketches onto the shown drawing immediately (zero debounce lag).
+    private func applySketchOffsets() {
+        guard let drawing = model.drawing else { return }
+        // A sketch on show keeps its last place until a reload drops it: deleting it must not send it to the corner first.
+        let next = drawing.overlay.sketchOffsets.filter { drawing.sketches[$0.key] != nil }.merging(sketchOffsets) { _, new in new }
+        guard drawing.overlay.sketchOffsets != next else { return }
+        drawing.setOverlay { $0.sketchOffsets = next }
         companionPage.strokesChanged()
         inkEdit.drawingChanged()
         requestRedraw()
     }
-    /// How far below its anchor point a stored sketch reaches: its offset, then its strokes where they are stored (a part dragged away does not
-    /// stretch the text, as on the phone). Nil until they are loaded.
-    private func sketchExtent(_ record: CompanionBody) -> CGFloat? {
-        guard case .sketch(_, _, let originY, _, let offsetY, let parts, _) = record, let drawing = model.drawing else { return nil }
-        let ids = Set(parts.flatMap(\.strokes))
-        var bottom: Float?
-        for s in drawing.strokes where s.markId.map(ids.contains) == true {
-            guard let low = s.samples?.bounds?.bottom else { continue }
-            let y = s.originY + Float(drawing.geometry.origin(ofSheet: s.sheetId).y) + low + (s.brush.map(InkGeometry.brushWidth) ?? 0) / 2
-            bottom = max(bottom ?? y, y)
-        }
-        return bottom.map { CGFloat(offsetY + $0 - originY) }
+    /// How far below its anchor point a stored parametric sketch reaches, directly from its cached synthesized bounds.
+    private func sketchExtent(_ id: String) -> CGFloat? {
+        guard let cached = model.drawing?.sketches[id] else { return nil }
+        return CGFloat(cached.bounds.y + cached.bounds.height)
     }
     /// The anchor point and request for a new sketch under the passage ending at UTF-16 `passageEnd`, laid out to stay where the cards will
     /// keep it. Its labels keep off the owner's strokes below the passage.

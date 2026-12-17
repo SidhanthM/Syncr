@@ -27,8 +27,8 @@ mod types;
 
 pub use companion::{
     AnchorTarget, CompanionBody, CompanionItemView, CompanionMode, CompanionMutation,
-    CompanionSettings, CompanionSettingsView, CompanionSource, MAX_SKETCH_STROKES, MarginKind,
-    MarginState, MessageWho, SketchPart, SketchPartKind, SketchStep,
+    CompanionSettings, CompanionSettingsView, CompanionSource, MarginKind, MarginState, MessageWho,
+    SketchEdit, SketchPart,
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -57,9 +57,10 @@ pub use ink::preview::{
 };
 pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
-    AnchorPlace, ClusterStroke, FrozenInk, InkSketcher, SketchEvent, SketchRect, SketchRequest,
-    SketchStroke, StrokeCluster, StrokeShift, ink_pause_ms, ink_prompt, ink_schema, sketch_pinned,
-    sketch_shifts, stroke_clusters,
+    ClusterStroke, FrozenInk, InkSketcher, SketchChange, SketchEvent, SketchRect, SketchRequest,
+    SketchStroke, StrokeCluster, SynthesizedSketch, edit_sketch, ink_marks_prompt,
+    ink_marks_schema, ink_pause_ms, ink_prompt, ink_schema, sketch_pinned, stroke_clusters,
+    synthesize_sketch,
 };
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};

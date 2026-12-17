@@ -159,13 +159,12 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         return stored + listOfNotNull(sketches.room()?.takeIf { live -> stored.none { it.id == live.id } })
     }
 
-    /** Sketches follow their text: their strokes are drawn and hit-tested through the shifts of the page as laid out now. */
+    /** Sketches follow their text: their live anchor places update directly from the page layout. */
     private fun followText() {
-        val next = sketches.follow(text.sketchShifts(), text.sketchPlaces())
-        if (next == scene.shifts) return
-        // A selection's box was measured where the strokes were.
-        if (selection.ids.any { next[it] != scene.shifts[it] }) selection.clear()
-        scene.shifts = next
+        val places = text.sketchPlaces()
+        sketches.follow(places)
+        if (places == scene.sketchPlaces) return
+        scene.sketchPlaces = places
         sketches.show(textSnapshot)
     }
 
@@ -310,6 +309,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         override val movingBy: Affine? get() = selection.gesture
         override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
         override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id) || sketches.hidden(id)
+        override fun sketchHidden(id: String): Boolean = sketches.isReplaying(id)
         override fun placed(id: String, affine: Affine): Affine {
             var placed = affine
             selection.gesture?.let { gesture -> if (id in selection.ids) placed = compose(gesture, placed) }
@@ -564,7 +564,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun previewThickness(factor: Float?) {
         if (factor == null) { if (thicknessPreview.isNotEmpty()) { thicknessPreview = emptyMap(); invalidate() }; return }
         val ids = selection.ids
-        val byId = scene.previews.filter { it.id in ids }
+        val byId = ids.mapNotNull(scene::ink)
         val next = HashMap<String, InkPreview>(byId.size)
         for (p in byId) {
             val size = Thickness.sizeFor(p.brush.size, factor)
@@ -737,17 +737,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         return passage to RectF(MacMetrics.TEXT_X, within.first().top, MacMetrics.TEXT_X + maxOf(200f, block.width - 200f), within.last().top + 2 * RING_DOWN)
     }
 
-    /** The strokes a sketch drew: never taken for the owner's writing. */
-    private fun sketchStrokes(): Set<String> = textSnapshot?.companionItems.orEmpty().filter { !it.tombstone }
-        .mapNotNull { it.body as? dev.syncr.core.CompanionBody.Sketch }.flatMapTo(HashSet()) { s -> s.parts.flatMap { it.strokes } }
-
     /** The owner's strokes on show, each with its box in canvas units. */
     private fun ownerInk(): Map<String, Bounds> {
         val ink = scene.inkRects(DoubleArray(0))
-        val theirs = sketchStrokes()
+        // Parametric sketches live outside s.strokes, so all strokes in scene.previews are owner strokes.
         return buildMap {
             scene.previews.forEachIndexed { i, p ->
-                if (!ink[4 * i].isNaN() && p.id !in theirs) put(p.id, Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()))
+                if (!ink[4 * i].isNaN()) put(p.id, Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()))
             }
         }
     }
@@ -765,7 +761,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val sheet = scene.firstSheet ?: return null
         val (ox, oy) = scene.offsetOf(sheet)
         val stored = note.strokes.associateBy { it.id }
-        val theirs = sketchStrokes()
         val ink = scene.inkRects(DoubleArray(0))
         val strokes = scene.previews.mapIndexedNotNull { i, p ->
             val view = stored[p.id]
@@ -773,7 +768,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             val placed = scene.canvasTransformOf(p.id, sheet)
             InkCopy(p, placed.copy(tx = placed.tx - ox, ty = placed.ty - oy),
                 Bounds(ink[4 * i].toFloat() - ox, ink[4 * i + 1].toFloat() - oy, ink[4 * i + 2].toFloat() - ox, ink[4 * i + 3].toFloat() - oy),
-                view.head.operationId, view.authorId, p.id !in theirs)
+                view.head.operationId, view.authorId, true)
         }
         val document = note.textBlocks.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }
         // A canvas has no column: a diagram the model draws after all goes under what was chosen.
@@ -815,7 +810,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun chooseInside(loop: List<Pt>) {
         val note = textSnapshot ?: return
         if (loop.size < 3) return
-        val taken = scene.strokesInLasso(loop) - sketchStrokes()
+        val taken = scene.strokesInLasso(loop) - scene.sketchStrokeIds
         val writing = if (taken.isEmpty()) null else ownerInk().filterKeys { it in taken }.values.reduceOrNull(::union)
         val gaps = text.extras()?.first.orEmpty()
         val areas = note.textBlocks.filter { !it.tombstone }.map { b ->
@@ -1174,11 +1169,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
      * gesture's group. A refused commit keeps its strokes hidden and is retried on the next one.
      */
     private fun commitErase(now: Long, force: Boolean) {
-        val ids = pen.uncommitted
+        // A sketch's record is written once per sweep: what the eraser took of one waits for the pen to lift.
+        val ids = if (force) pen.uncommitted else pen.uncommitted.filterNot(scene::isSketchInk)
         if (ids.isEmpty() || (!force && now - lastEraseCommit < ERASE_COMMIT_MS)) return
-        val batch = ids.take(MAX_ERASE_BATCH).toSet()
+        val (sketched, plain) = ids.partition(scene::isSketchInk)
+        val batch = (sketched + plain.take(MAX_ERASE_BATCH)).toSet()
         lastEraseCommit = now
-        if (callbacks.onMarks(MarkEdit.Delete(batch, eraseGesture))) {
+        if (callbacks.onMarks(MarkEdit.Delete(batch, eraseGesture, scene.sketchesTouched(batch)))) {
             scene.handOffErase(batch)
             pen.committed(batch)
             if (force && pen.uncommitted.isNotEmpty()) commitErase(now, force = true)

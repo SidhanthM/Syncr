@@ -1,6 +1,8 @@
-//! The companion's ink item, from its bytes to strokes ready to store (companion ink v1): the reader, the layout,
-//! the lettering and the pen behind one object, [`InkSketcher`]. Nothing here runs while the user draws.
+//! The companion's ink item: whole-JSON parsing/sanitization, deterministic layout, Hershey lettering,
+//! and Fountain pen synthesis. Sketches are stored parametrically (`CompanionBody::Sketch`) and
+//! synthesized deterministically on load or playback via [`synthesize_sketch`].
 mod clusters;
+mod edit;
 mod frames;
 mod geometry;
 mod glyphs;
@@ -14,17 +16,17 @@ mod reader;
 mod tests;
 
 pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
+pub use edit::{SketchChange, edit_sketch};
 pub use pen::ink_pause_ms;
-pub use prompt::{FrozenInk, ink_prompt, ink_schema};
+pub use prompt::{FrozenInk, ink_marks_prompt, ink_marks_schema, ink_prompt, ink_schema};
 
 use crate::{
-    Brush, BrushFamily, BrushSize, CompanionBody, CompanionItemView, CoreResult, InkColour,
-    MAX_SKETCH_STROKES, MarkId, Oklch, PenFeel, SketchPart, SketchPartKind, SketchStep,
+    Brush, BrushFamily, BrushSize, CompanionBody, CoreResult, InkColour, MarkId, Oklch, PenFeel,
     encode_samples, error::invalid, new_id,
 };
 use geometry::{P, Rect};
 use layout::{Element, Layout};
-use reader::{ReadEvent, Reader, Skeleton};
+use reader::{MAX_ITEM_BYTES, ParsedItem, Skeleton};
 use std::sync::{Arc, Mutex};
 
 /// The accent (`mac-theme.json`, #d39999) as an ink, for everything a callout draws.
@@ -34,7 +36,7 @@ const ACCENT: Oklch = Oklch {
     h: 18.87,
 };
 /// Room between the anchored text and the top of the drawing.
-const BELOW_ANCHOR: f64 = 40.0;
+pub(crate) const BELOW_ANCHOR: f64 = 40.0;
 
 /// The stroke feel: the pen has already shaped each path, so the mesh adds no smoothing (its 20 ms default spans a
 /// whole letter at the quick hand), and letters get no mesh taper, which is as long as they are.
@@ -46,13 +48,14 @@ fn feel(lettering: bool) -> Option<PenFeel> {
     })
 }
 
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchRect {
     pub x: f32,
     pub y: f32,
     pub width: f32,
     pub height: f32,
 }
+
 /// Where a sketch goes, in the sheet's canvas units.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SketchRequest {
@@ -72,20 +75,27 @@ pub struct SketchRequest {
     #[uniffi(default = [])]
     pub clusters: Vec<StrokeCluster>,
 }
-/// One stroke, ready for `MarkMutation::AddStroke`.
+
+/// One stroke synthesized by the pen.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SketchStroke {
     pub mark_id: MarkId,
     /// SYNS bytes; times start at 0.
     pub samples: Vec<u8>,
     pub brush: Brush,
-    /// 1-based.
+    /// 1-based step index.
     pub step: u32,
-    /// Its index in the record's `parts`.
+    /// Its part index within the sketch.
     pub part: u32,
     /// The pause before it, when playing.
     pub delay_ms: u32,
+    /// Its place in what the record draws with no edits. With `piece` it names the stroke for as long as the record
+    /// is unchanged; `mark_id` is new at every synthesis.
+    pub index: u32,
+    /// Its number among the pieces the eraser left of stroke `index`; none for a whole stroke.
+    pub piece: Option<u32>,
 }
+
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum SketchEvent {
     /// The layout is fixed from here: nothing moves.
@@ -100,8 +110,8 @@ pub enum SketchEvent {
         step: u32,
         strokes: Vec<SketchStroke>,
     },
-    /// The item is whole: `strokes` draws what no step named, and `record` is the `CompanionBody::Sketch` to
-    /// store with the strokes, in one `Marks` command.
+    /// The item is whole: `strokes` draws any remaining elements, and `record` is the parametric
+    /// `CompanionBody::Sketch` to store in one `SetCompanionItem` mutation.
     Done {
         strokes: Vec<SketchStroke>,
         record: CompanionBody,
@@ -110,18 +120,13 @@ pub enum SketchEvent {
     Refused { reason: String },
 }
 
-struct Sketch {
-    request: SketchRequest,
-    reader: Reader,
-    layout: Option<Layout>,
-    parts: Vec<SketchPart>,
-    steps: Vec<SketchStep>,
-    drawn: Vec<String>,
-    callouts: usize,
-    strokes: u32,
-    /// Where the pen last left the paper.
-    pen: Option<P>,
-    refused: bool,
+/// Deterministic strokes and bounds synthesized from a stored parametric `CompanionBody::Sketch`.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct SynthesizedSketch {
+    pub bounds: SketchRect,
+    pub strokes: Vec<SketchStroke>,
+    pub captions: Vec<String>,
+    pub pinned: bool,
 }
 
 fn rect(r: &SketchRect) -> Rect {
@@ -142,7 +147,7 @@ fn sketch_rect(r: Rect) -> SketchRect {
     }
 }
 
-/// Every element's final place, which is under the anchored text except for marks on handwriting.
+/// Every element's final place, under the anchored text except for marks on handwriting.
 fn lay_out(skeleton: &Skeleton, r: &SketchRequest) -> Result<Layout, String> {
     let obstacles: Vec<Rect> = r.obstacles.iter().map(rect).collect();
     let (left, width) = (r.column_x.into(), r.column_width.into());
@@ -156,243 +161,54 @@ fn lay_out(skeleton: &Skeleton, r: &SketchRequest) -> Result<Layout, String> {
     })
 }
 
-#[derive(uniffi::Object)]
-pub struct InkSketcher(Mutex<Sketch>);
+struct Synth {
+    seed: u32,
+    layout: Layout,
+    drawn: Vec<String>,
+    part_count: u32,
+    stroke_count: u32,
+    pen: Option<P>,
+    step_started: Vec<bool>,
+}
 
-#[uniffi::export]
-impl InkSketcher {
-    #[uniffi::constructor]
-    pub fn new(request: SketchRequest) -> CoreResult<Arc<Self>> {
-        let finite = [request.column_x, request.column_width, request.anchor_y]
-            .into_iter()
-            .chain(
-                request
-                    .obstacles
-                    .iter()
-                    .chain(request.clusters.iter().map(|c| &c.bounds))
-                    .flat_map(|r| [r.x, r.y, r.width, r.height]),
-            )
-            .all(f32::is_finite);
-        if !finite || request.column_width <= 0.0 {
-            return Err(invalid(
-                "Sketch column, obstacles and clusters must be finite",
-            ));
-        }
-        Ok(Arc::new(Self(Mutex::new(Sketch {
-            request,
-            reader: Reader::default(),
-            layout: None,
-            parts: vec![],
-            steps: vec![],
+impl Synth {
+    fn new(seed: u32, layout: Layout, steps: usize) -> Self {
+        Self {
+            seed,
+            layout,
             drawn: vec![],
-            callouts: 0,
-            strokes: 0,
+            part_count: 0,
+            stroke_count: 0,
             pen: None,
-            refused: false,
-        }))))
-    }
-
-    /// The next bytes of the item, however they are cut.
-    pub fn feed(&self, bytes: Vec<u8>) -> Vec<SketchEvent> {
-        let mut sketch = crate::lock(&self.0);
-        let events = sketch.reader.feed(&bytes);
-        sketch.take(events)
-    }
-
-    /// The stream ended.
-    pub fn finish(&self) -> Vec<SketchEvent> {
-        let mut sketch = crate::lock(&self.0);
-        let events = sketch.reader.finish();
-        sketch.take(events)
-    }
-}
-
-/// Where a sketch's anchored text sits now: the column's left edge and the bottom of the anchored paragraph, in the
-/// layout as it is (without the room kept for the sketch itself).
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct AnchorPlace {
-    pub anchor_id: MarkId,
-    pub x: f32,
-    pub y: f32,
-}
-/// The translation a stroke of a sketch is drawn and hit-tested through.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct StrokeShift {
-    pub mark_id: MarkId,
-    pub dx: f32,
-    pub dy: f32,
-}
-
-/// Whether a sketch marks the owner's handwriting (`canvas_anchor`): it is pinned to the canvas, takes no shift and
-/// needs no room under a paragraph. Its record says so by holding callouts (`k…`) and nothing else.
-#[uniffi::export]
-pub fn sketch_pinned(body: CompanionBody) -> bool {
-    matches!(&body, CompanionBody::Sketch { parts, .. }
-        if !parts.is_empty() && parts.iter().all(|p| p.element.starts_with('k')))
-}
-
-/// How far each live sketch's strokes are drawn from where they are stored, so the sketch follows its text (U4):
-/// `anchor now + offset - origin`. Strokes are never rewritten for it; apps recompute this only when the text's layout
-/// changes. A sketch whose anchor is not placed is drawn where it is stored, and so is a pinned one.
-#[uniffi::export]
-pub fn sketch_shifts(items: Vec<CompanionItemView>, anchors: Vec<AnchorPlace>) -> Vec<StrokeShift> {
-    let mut out = vec![];
-    for item in items
-        .iter()
-        .filter(|i| !i.tombstone && !sketch_pinned(i.body.clone()))
-    {
-        let CompanionBody::Sketch {
-            anchor_id,
-            origin_x,
-            origin_y,
-            offset_x,
-            offset_y,
-            parts,
-            ..
-        } = &item.body
-        else {
-            continue;
-        };
-        let Some(place) = anchors.iter().find(|a| a.anchor_id == *anchor_id) else {
-            continue;
-        };
-        let (dx, dy) = (place.x + offset_x - origin_x, place.y + offset_y - origin_y);
-        for mark_id in parts.iter().flat_map(|p| &p.strokes) {
-            out.push(StrokeShift {
-                mark_id: mark_id.clone(),
-                dx,
-                dy,
-            });
+            step_started: vec![false; steps.max(1)],
         }
     }
-    out
-}
 
-impl Sketch {
-    fn take(&mut self, events: Vec<ReadEvent>) -> Vec<SketchEvent> {
-        let mut out = vec![];
-        for event in events {
-            if self.refused {
-                break;
-            }
-            match self.event(event) {
-                Ok(event) => out.push(event),
-                Err(reason) => {
-                    self.refused = true;
-                    out.push(SketchEvent::Refused { reason });
-                }
-            }
-        }
-        out
-    }
-
-    fn event(&mut self, event: ReadEvent) -> Result<SketchEvent, String> {
-        Ok(match event {
-            ReadEvent::Refused(reason) => return Err(reason),
-            ReadEvent::SkeletonReady(skeleton) => {
-                let layout = lay_out(&skeleton, &self.request)?;
-                let b = layout.bounds;
-                self.layout = Some(layout);
-                SketchEvent::SkeletonReady {
-                    bounds: sketch_rect(b),
-                }
-            }
-            ReadEvent::Step(step) => {
-                self.steps.push(SketchStep {
-                    caption: step.caption.clone(),
-                    parts: vec![],
-                });
-                let number = self.steps.len();
-                let strokes = self.show(&step.show, number)?;
-                SketchEvent::Step {
-                    step: number as u32,
-                    caption: step.caption,
-                    strokes,
-                }
-            }
-            ReadEvent::Callout(c) => {
-                // A callout may point at what no step has drawn yet.
-                let mut strokes = self.show(&c.of, c.step)?;
-                let index = self.callouts;
-                self.callouts += 1;
-                let layout = self.layout.as_mut().ok_or("The skeleton is missing")?;
-                let element = layout.callout(index, c.kind, &c.of, &c.label)?;
-                let wash = c.kind == reader::CalloutKind::Wash;
-                strokes.extend(self.draw(&element, SketchPartKind::Callout, c.step, wash)?);
-                SketchEvent::Callout {
-                    step: c.step as u32,
-                    strokes,
-                }
-            }
-            ReadEvent::Done => {
-                let layout = self.layout.as_ref().ok_or("The skeleton is missing")?;
-                let all: Vec<String> = layout.elements.iter().map(|e| e.name.clone()).collect();
-                if self.steps.is_empty() {
-                    self.steps.push(SketchStep {
-                        caption: String::new(),
-                        parts: vec![],
-                    });
-                }
-                let strokes = self.show(&all, self.steps.len())?;
-                // Marks on handwriting with no callout: an empty drawing is not kept.
-                if self.strokes == 0 {
-                    return Err("Nothing to draw: answer in words".into());
-                }
-                let origin = [
-                    self.request.column_x,
-                    self.request.anchor_y + BELOW_ANCHOR as f32,
-                ];
-                SketchEvent::Done {
-                    strokes,
-                    record: CompanionBody::Sketch {
-                        anchor_id: self.request.anchor_id.clone(),
-                        origin_x: origin[0],
-                        origin_y: origin[1],
-                        offset_x: 0.0,
-                        offset_y: BELOW_ANCHOR as f32,
-                        parts: std::mem::take(&mut self.parts),
-                        steps: std::mem::take(&mut self.steps),
-                    },
-                }
-            }
-        })
-    }
-
-    /// Draws those of the named elements that are not drawn yet, in the order named, after the frame.
     fn show(&mut self, names: &[String], step: usize) -> Result<Vec<SketchStroke>, String> {
-        let layout = self.layout.as_ref().ok_or("The skeleton is missing")?;
-        let frame: Vec<String> = layout.frame.iter().map(|e| e.name.clone()).collect();
+        let frame: Vec<String> = self.layout.frame.iter().map(|e| e.name.clone()).collect();
         let mut out = vec![];
         for name in frame.iter().chain(names) {
             if self.drawn.contains(name) {
                 continue;
             }
-            let layout = self.layout.as_ref().ok_or("The skeleton is missing")?;
-            let Some(element) = layout.element(name).cloned() else {
+            let Some(element) = self.layout.element(name).cloned() else {
                 continue;
             };
             self.drawn.push(name.clone());
-            let kind = if name.starts_with(['c', 'e', 'f']) {
-                SketchPartKind::Edge
-            } else {
-                SketchPartKind::Node
-            };
-            out.extend(self.draw(&element, kind, step, false)?);
+            out.extend(self.draw(&element, false, step, false)?);
         }
         Ok(out)
     }
 
-    /// An element's lines, then its lettering, each a part of its own in step `step`.
     fn draw(
         &mut self,
         element: &Element,
-        kind: SketchPartKind,
+        is_callout: bool,
         step: usize,
         wash: bool,
     ) -> Result<Vec<SketchStroke>, String> {
-        // Emphasis is in the accent: callouts, and a region's hatching.
-        let accent = kind == SketchPartKind::Callout || element.name.starts_with('r');
-        let shrunk = self.layout.as_ref().is_some_and(|l| l.scale < 0.7);
+        let accent = is_callout || element.name.starts_with('r');
+        let shrunk = self.layout.scale < 0.7;
         let size = if shrunk {
             BrushSize::Small
         } else {
@@ -413,7 +229,7 @@ impl Sketch {
             .iter()
             .map(|p| (p.points.clone(), p.smooth))
             .collect();
-        self.part(&element.name, kind, step, paths, false, &line, &mut out)?;
+        self.part(step, paths, false, &line, &mut out)?;
         if let Some(label) = &element.label {
             let (width, lines) = glyphs::write(&label.text, label.cap);
             let c = label.rect.centre();
@@ -427,25 +243,13 @@ impl Sketch {
                     (placed, 1)
                 })
                 .collect();
-            self.part(
-                &element.name,
-                SketchPartKind::Label,
-                step,
-                paths,
-                true,
-                &ink,
-                &mut out,
-            )?;
+            self.part(step, paths, true, &ink, &mut out)?;
         }
         Ok(out)
     }
 
-    // One part's worth of inputs, each from a different source.
-    #[allow(clippy::too_many_arguments)]
     fn part(
         &mut self,
-        element: &str,
-        kind: SketchPartKind,
         step: usize,
         paths: Vec<(Vec<P>, usize)>,
         lettering: bool,
@@ -455,18 +259,14 @@ impl Sketch {
         if paths.is_empty() {
             return Ok(());
         }
-        let part = self.parts.len() as u32;
-        let new_step = self.steps[step - 1].parts.is_empty() && self.pen.is_some();
-        let mut ids = vec![];
+        let part = self.part_count;
+        self.part_count += 1;
+        let step_idx = step.saturating_sub(1);
+        let new_step = !self.step_started[step_idx] && self.pen.is_some();
+        self.step_started[step_idx] = true;
         for (index, (points, smooth)) in paths.into_iter().enumerate() {
-            self.strokes += 1;
-            if self.strokes as usize > MAX_SKETCH_STROKES {
-                return Err("The drawing needs more strokes than one sketch holds".into());
-            }
-            let seed = self
-                .request
-                .seed
-                .wrapping_add(self.strokes.wrapping_mul(131));
+            self.stroke_count += 1;
+            let seed = self.seed.wrapping_add(self.stroke_count.wrapping_mul(131));
             let samples = pen::stroke(&points, smooth, lettering, seed);
             let from = [samples.x[0], samples.y[0]];
             let delay_ms = self.pen.map_or(0, |p| {
@@ -481,23 +281,264 @@ impl Sketch {
             });
             let n = samples.x.len() - 1;
             self.pen = Some([samples.x[n].into(), samples.y[n].into()]);
-            let mark_id = MarkId::from(new_id());
-            ids.push(mark_id.clone());
             out.push(SketchStroke {
-                mark_id,
+                mark_id: MarkId::from(new_id()),
                 samples: encode_samples(samples).map_err(|_| "A stroke could not be stored")?,
                 brush: brush.clone(),
                 step: step as u32,
                 part,
                 delay_ms,
+                index: self.stroke_count - 1,
+                piece: None,
             });
         }
-        self.parts.push(SketchPart {
-            kind,
-            element: element.into(),
-            strokes: ids,
-        });
-        self.steps[step - 1].parts.push(part);
         Ok(())
     }
+}
+
+/// Synthesizes all events (and final parametric record) from a parsed item and request.
+fn build_events(parsed: ParsedItem, request: &SketchRequest) -> Result<Vec<SketchEvent>, String> {
+    let is_marks = matches!(parsed.skeleton, Skeleton::Marks(_));
+    let layout = lay_out(&parsed.skeleton, request)?;
+    let mut bounds = layout.bounds;
+    let step_count = parsed.steps.len().max(1);
+    let mut synth = Synth::new(request.seed, layout, step_count);
+    let mut events = vec![SketchEvent::SkeletonReady {
+        bounds: sketch_rect(bounds),
+    }];
+    let mut captions = Vec::with_capacity(parsed.steps.len());
+
+    for (i, step) in parsed.steps.iter().enumerate() {
+        let number = i + 1;
+        captions.push(step.caption.clone());
+        let strokes = synth.show(&step.show, number)?;
+        events.push(SketchEvent::Step {
+            step: number as u32,
+            caption: step.caption.clone(),
+            strokes,
+        });
+    }
+
+    for (index, c) in parsed.callouts.iter().enumerate() {
+        let mut strokes = synth.show(&c.of, c.step)?;
+        let element = synth.layout.callout(index, c.kind, &c.of, &c.label)?;
+        bounds = bounds.union(element.rect);
+        let wash = c.kind == reader::CalloutKind::Wash;
+        strokes.extend(synth.draw(&element, true, c.step, wash)?);
+        events.push(SketchEvent::Callout {
+            step: c.step as u32,
+            strokes,
+        });
+    }
+
+    let all: Vec<String> = synth
+        .layout
+        .elements
+        .iter()
+        .map(|e| e.name.clone())
+        .collect();
+    let tail_strokes = synth.show(&all, step_count)?;
+    if synth.stroke_count == 0 {
+        return Err("Nothing to draw: answer in words".into());
+    }
+    if let Some(SketchEvent::SkeletonReady { bounds: b }) = events.first_mut() {
+        *b = sketch_rect(bounds);
+    }
+
+    let record = CompanionBody::Sketch {
+        anchor_id: request.anchor_id.clone(),
+        item_json: parsed.normalized_json,
+        seed: request.seed,
+        column_width: request.column_width,
+        offset_x: 0.0,
+        offset_y: 0.0,
+        clusters: if is_marks {
+            request.clusters.clone()
+        } else {
+            vec![]
+        },
+        captions,
+        edits: vec![],
+    };
+    events.push(SketchEvent::Done {
+        strokes: tail_strokes,
+        record,
+    });
+    Ok(events)
+}
+
+struct SketchBuffer {
+    request: SketchRequest,
+    bytes: Vec<u8>,
+    done: bool,
+}
+
+#[derive(uniffi::Object)]
+pub struct InkSketcher(Mutex<SketchBuffer>);
+
+#[uniffi::export]
+impl InkSketcher {
+    #[uniffi::constructor]
+    pub fn new(request: SketchRequest) -> CoreResult<Arc<Self>> {
+        let finite = [request.column_x, request.column_width, request.anchor_y]
+            .into_iter()
+            .chain(
+                request
+                    .obstacles
+                    .iter()
+                    .chain(request.clusters.iter().map(|c| &c.bounds))
+                    .flat_map(|r| [r.x, r.y, r.width, r.height]),
+            )
+            .all(f32::is_finite);
+        if !finite || request.column_width <= 0.0 {
+            return Err(invalid(
+                "Sketch column, obstacles and clusters must be finite",
+            ));
+        }
+        Ok(Arc::new(Self(Mutex::new(SketchBuffer {
+            request,
+            bytes: Vec::new(),
+            done: false,
+        }))))
+    }
+
+    /// Buffers incoming bytes of the ink item. Returns `Refused` immediately if the payload exceeds budget.
+    pub fn feed(&self, bytes: Vec<u8>) -> Vec<SketchEvent> {
+        let mut buf = crate::lock(&self.0);
+        if buf.done {
+            return vec![];
+        }
+        if buf.bytes.len().saturating_add(bytes.len()) > MAX_ITEM_BYTES {
+            buf.done = true;
+            return vec![SketchEvent::Refused {
+                reason: "The item is longer than an ink item may be".into(),
+            }];
+        }
+        buf.bytes.extend_from_slice(&bytes);
+        vec![]
+    }
+
+    /// Parses the buffered ink item in one shot and emits its synthesized events (or `Refused`).
+    pub fn finish(&self) -> Vec<SketchEvent> {
+        let mut buf = crate::lock(&self.0);
+        if buf.done {
+            return vec![];
+        }
+        buf.done = true;
+        match reader::parse_item(&buf.bytes).and_then(|item| build_events(item, &buf.request)) {
+            Ok(events) => events,
+            Err(reason) => vec![SketchEvent::Refused { reason }],
+        }
+    }
+}
+
+/// Whether a sketch marks the owner's handwriting (`canvas_anchor`): pinned to the canvas, keeping no room
+/// under a paragraph.
+#[uniffi::export]
+pub fn sketch_pinned(body: CompanionBody) -> bool {
+    match &body {
+        CompanionBody::Sketch {
+            clusters,
+            item_json,
+            ..
+        } => !clusters.is_empty() || item_json.contains("\"canvas_anchor\""),
+        _ => false,
+    }
+}
+
+/// Deterministically synthesizes a stored parametric `CompanionBody::Sketch` into strokes and bounds at
+/// `(column_x + offset_x, anchor_y + offset_y)` (or at its stored clusters + offset when pinned).
+///
+/// Hosts can call this once with `(0.0, 0.0)` to cache anchor-relative GPU meshes and draw them translated
+/// by the live paragraph position, or pass the live `(column_x, anchor_y)` directly for replay or copying
+/// into ink. A pinned sketch ignores both. The owner's edits are applied, and `bounds` also holds every edited
+/// stroke, so a part dragged lower makes the room under the paragraph taller; erasing never makes it smaller.
+#[uniffi::export]
+pub fn synthesize_sketch(
+    body: CompanionBody,
+    column_x: f32,
+    anchor_y: f32,
+) -> CoreResult<SynthesizedSketch> {
+    if !column_x.is_finite() || !anchor_y.is_finite() {
+        return Err(invalid("Sketch anchor coordinates must be finite"));
+    }
+    let CompanionBody::Sketch {
+        anchor_id,
+        item_json,
+        seed,
+        column_width,
+        offset_x,
+        offset_y,
+        clusters,
+        edits,
+        ..
+    } = body
+    else {
+        return Err(invalid("Expected a CompanionBody::Sketch"));
+    };
+    let parsed = reader::parse_item(item_json.as_bytes()).map_err(|e| invalid(&e))?;
+    let pinned = matches!(parsed.skeleton, Skeleton::Marks(_));
+    // A pinned note is placed against the column, so it must not move with whatever a host passes.
+    let (column_x, anchor_y) = if pinned {
+        (0.0, 0.0)
+    } else {
+        (column_x, anchor_y)
+    };
+    let shifted_clusters: Vec<StrokeCluster> = if pinned && (offset_x != 0.0 || offset_y != 0.0) {
+        clusters
+            .into_iter()
+            .map(|mut c| {
+                c.bounds.x += offset_x;
+                c.bounds.y += offset_y;
+                c.tag.x += offset_x;
+                c.tag.y += offset_y;
+                c
+            })
+            .collect()
+    } else {
+        clusters
+    };
+    let request = SketchRequest {
+        seed,
+        anchor_id,
+        column_x: column_x + offset_x,
+        column_width: column_width.max(300.0),
+        anchor_y: anchor_y + offset_y,
+        obstacles: vec![],
+        clusters: shifted_clusters,
+    };
+    let events = build_events(parsed, &request).map_err(|e| invalid(&e))?;
+    let mut bounds = SketchRect {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+    let mut strokes = vec![];
+    let mut captions = vec![];
+    for event in events {
+        match event {
+            SketchEvent::SkeletonReady { bounds: b } => bounds = b,
+            SketchEvent::Step {
+                caption,
+                strokes: s,
+                ..
+            } => {
+                captions.push(caption);
+                strokes.extend(s);
+            }
+            SketchEvent::Callout { strokes: s, .. } | SketchEvent::Done { strokes: s, .. } => {
+                strokes.extend(s);
+            }
+            SketchEvent::Refused { reason } => return Err(invalid(&reason)),
+        }
+    }
+    let origin = edit::origin(column_x, anchor_y, offset_x, offset_y);
+    let strokes = edit::apply(strokes, &edits, origin, &mut bounds);
+    Ok(SynthesizedSketch {
+        bounds,
+        strokes,
+        captions,
+        pinned,
+    })
 }

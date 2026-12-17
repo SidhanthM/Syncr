@@ -7,9 +7,14 @@ import dev.syncr.core.Brush
 import dev.syncr.core.ChangePage
 import dev.syncr.core.Command
 import dev.syncr.core.CommandBody
+import dev.syncr.core.CoreException
 import dev.syncr.core.MarkMutation
 import dev.syncr.core.SampleChannels
+import dev.syncr.core.SketchChange
+import dev.syncr.core.SketchStroke
 import dev.syncr.core.StrokeView
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Edits to the open note. Staging runs on the caller's thread and only appends an immutable
@@ -120,7 +125,7 @@ internal class OpenNoteEditor(
             message("Wait a moment. Your last changes are still saving.")
             return false
         }
-        if (edit.ids.size > MAX_GESTURE_STROKES) {
+        if (storedMarks(edit) > MAX_GESTURE_STROKES) {
             message("That's too many strokes at once (1,024 at most). Nothing changed.")
             return false
         }
@@ -128,7 +133,8 @@ internal class OpenNoteEditor(
         if (state.closing) return false
         val strokes = snapshot.strokes.filter { it.id in edit.ids && !it.tombstone }
         val texts = snapshot.textBlocks.filter { it.id in edit.ids && !it.tombstone }
-        if (strokes.size + texts.size != edit.ids.size) return false
+        val sketched = edit.ids.filter { sketchOf(it, edit) != null }.toSet()
+        if (strokes.size + texts.size + sketched.size != edit.ids.size) return false
         val change = (edit as? MarkEdit.Style)?.change
 
         val transforms = mutableMapOf<String, Affine>()
@@ -139,8 +145,7 @@ internal class OpenNoteEditor(
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
                     val (px, py) = edit.placement[stroke.sheetId] ?: (0f to 0f)
-                    val (sx, sy) = edit.shifts[stroke.id] ?: (0f to 0f)
-                    val next = compose(localGesture(edit.gesture, (px + sx) to (py + sy)), stroke.transform)
+                    val next = compose(localGesture(edit.gesture, px to py), stroke.transform)
                     if (!isValidTransform(next)) {
                         message("That move couldn't be applied, so nothing changed.")
                         return false
@@ -179,12 +184,56 @@ internal class OpenNoteEditor(
             }
             changed += block.head.operationId to mutation
         }
-        if (changed.isEmpty()) return false
+        val sketchWrites = sketchWrites(snapshot, edit) ?: return false
+        if (changed.isEmpty() && sketchWrites.isEmpty()) return false
 
-        val dependencies = changed.map { it.first }.distinct().sorted()
-        val command = Command(newId(), dependencies, CommandBody.Marks(changed.map { it.second }))
-        stage(PendingEdit(command.operationId, command, transforms = transforms, restyles = restyles))
+        val dependencies = (changed.map { it.first } + sketchWrites.flatMap { it.dependencies }).distinct().sorted()
+        val command = Command(newId(), dependencies, CommandBody.Marks(changed.map { it.second } + sketchWrites.map { it.mark }))
+        stage(PendingEdit(command.operationId, command, transforms = transforms, restyles = restyles,
+            sketches = sketchWrites.associate { it.id to it.body }))
         return true
+    }
+
+    private fun sketchOf(id: String, edit: MarkEdit): String? = id.substringBeforeLast(':', "").takeIf { it in edit.sketches }
+
+    /** The marks a gesture names one by one; a sketch's strokes go as one record write, so its limit leaves them out. */
+    private fun storedMarks(edit: MarkEdit): Int = edit.ids.count { sketchOf(it, edit) == null }
+
+    /** The record writes [edit] makes to the sketches it touches; null, with a message, when one cannot be written now. */
+    private fun sketchWrites(snapshot: NoteSnapshot, edit: MarkEdit): List<SketchWrite>? {
+        if (edit.sketches.isEmpty()) return emptyList()
+        val sheet = snapshot.sheets.firstOrNull()?.id ?: return null
+        return edit.sketches.mapNotNull { (sketchId, place) ->
+            if (session.current.pending.any { sketchId in it.sketches }) {
+                message("Wait a moment. Your last changes are still saving.")
+                return null
+            }
+            try {
+                SketchCommands.edit(snapshot, sketchId, place) { sketchChanges(edit, sheet, sketchStrokeId(sketchId, it), it) }
+            } catch (e: CoreException) {
+                message("That change couldn't be applied, so nothing changed.")
+                return null
+            }
+        }
+    }
+
+    /** What [edit] does to the sketch stroke [stroke], known as [id]. */
+    private fun sketchChanges(edit: MarkEdit, sheet: String, id: String, stroke: SketchStroke): List<SketchChange> {
+        if (id !in edit.ids) return emptyList()
+        fun restyle(change: StyleChange) = StyleRules.brush(stroke.brush, change).let { brush ->
+            if (brush == stroke.brush) emptyList() else listOf(SketchChange.Restyle(stroke.index, stroke.piece, brush))
+        }
+        return when (edit) {
+            is MarkEdit.Delete -> listOf(SketchChange.Replace(stroke.index, stroke.piece, emptyList()))
+            is MarkEdit.Style -> restyle(edit.change)
+            is MarkEdit.Transform -> {
+                val local = localGesture(edit.gesture, edit.placement[sheet] ?: (0f to 0f))
+                // The record's transform moves points only, so a resize also steps the nib.
+                val factor = sqrt(abs(local.a * local.d - local.b * local.c)).toFloat()
+                listOf(SketchChange.Transform(stroke.index, stroke.piece, local)) + restyle(StyleChange.Scale(factor))
+            }
+            is MarkEdit.Add -> emptyList()
+        }
     }
 
     /** Pastes or duplicates: copies with fresh ids, added by one command (two when some were moved or turned), one undo step. */
@@ -223,15 +272,16 @@ internal class OpenNoteEditor(
         val state = session.current
         val snapshot = state.snapshot ?: return false
         if (state.closing) return false
-        if (edit.ids.size > MAX_GESTURE_STROKES) {
+        if (storedMarks(edit) > MAX_GESTURE_STROKES) {
             message("That's too many strokes at once (1,024 at most). Nothing changed.")
             return false
         }
         val saved = snapshot.strokes.associateBy { it.id }
         val words = snapshot.textBlocks.associateBy { it.id }
         // Never delete twice: skip strokes a pending edit already hides or the core already tombstoned.
-        val targets = edit.ids.filterNot { id -> state.pending.any { id in it.hidden } || saved[id]?.tombstone == true || words[id]?.tombstone == true }
-        if (targets.isEmpty()) return true
+        val sketched = edit.ids.filter { sketchOf(it, edit) != null }.toSet()
+        val targets = edit.ids.filterNot { id -> id in sketched || state.pending.any { id in it.hidden } || saved[id]?.tombstone == true || words[id]?.tombstone == true }
+        if (targets.isEmpty() && sketched.isEmpty()) return true
         val mutations = mutableListOf<MarkMutation>()
         val dependencies = sortedSetOf<String>()
         for (id in targets) {
@@ -249,9 +299,13 @@ internal class OpenNoteEditor(
             message("Too many unsaved changes. Retry saving, export a copy or discard them before writing more.")
             return false
         }
+        val sketchWrites = sketchWrites(snapshot, edit) ?: return false
+        mutations += sketchWrites.map { it.mark }
+        dependencies += sketchWrites.flatMap { it.dependencies }
+        if (mutations.isEmpty()) return true
         val command = Command(newId(), dependencies.toList(), CommandBody.Marks(mutations))
         edit.gesture?.let { gestures[command.operationId] = it }
-        stage(PendingEdit(command.operationId, command, hidden = targets.toSet()))
+        stage(PendingEdit(command.operationId, command, hidden = targets.toSet(), sketches = sketchWrites.associate { it.id to it.body }))
         return true
     }
 

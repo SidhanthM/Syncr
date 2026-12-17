@@ -130,7 +130,7 @@ class TabletPadView(
     /** The note under the pen: the phone's own copy, drawn by the notes screen's renderer. */
     private val noteLayer: PadNoteLayer = PadNoteLayer(context, ::invalidate, hidden = { id -> handover.hidesCopy(id) || eraseHide.hides(id) })
     /** The strokes the Eraser has touched in the gesture, hidden until the Mac's erase reaches the copy (or the bound passes). */
-    private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.liveStrokeIds.orEmpty() })
+    private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.let { it.liveStrokeIds + noteLayer.sketchStrokeIds }.orEmpty() })
     /** The Eraser's pad pixels in the shown note's canvas units, frozen at pen-down like the path's own mapping; null: nothing is hidden. */
     private var eraseSource: CanvasRect? = null
     /** The notes screen's wet layer: the pen's stroke under the pen, on the front buffer, until Ink hands it over. */

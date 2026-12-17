@@ -34,22 +34,19 @@ import SyncrCore
     /// The stored items on screen changed.
     package var onItemsChanged: () -> Void = {}
     package init(editor: DocumentEditor) { documentEditor = editor }
-    /// How far below its anchor point a stored sketch reaches (its offset and its strokes), from the strokes in the drawing; nil until
-    /// they are loaded.
-    var sketchExtent: (CompanionBody) -> CGFloat? = { _ in nil }
-    /// Where each sketch's strokes are drawn now, by stroke ID: worked out by the core from where each anchored paragraph ends.
-    package var onSketchShifts: ([String: SIMD2<Float>]) -> Void = { _ in }
+    /// How far below its anchor point a stored parametric sketch reaches, by sketch item ID.
+    package var sketchExtent: (String) -> CGFloat? = { _ in nil }
+    /// Live anchor offset `(columnLeft, paragraphBottom)` for each text-anchored parametric sketch, keyed by sketch item ID.
+    package var onSketchOffsets: ([String: SIMD2<Float>]) -> Void = { _ in }
     /// The sketch being drawn: its record's ID, the UTF-16 offset of its passage's end, how far below the anchor it reaches, and the
     /// caption of the step being drawn. Its room is kept under the paragraph from the moment its size is known.
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? { didSet { refresh() } }
     /// Marks being drawn on handwriting: the box they are about (canvas units) and their step's caption. No room is kept for them.
     package var pendingMarks: (record: String, box: CGRect, caption: String)? { didSet { refresh() } }
-    /// The bottom of a stored sketch's strokes (canvas units); nil until they are loaded.
-    var sketchBottom: (CompanionBody) -> CGFloat? = { _ in nil }
-    /// The strokes the companion drew: not the owner's handwriting.
-    var companionStrokes: Set<String> {
-        Set((lastShown?.items ?? []).flatMap { item -> [String] in if case .sketch(_, _, _, _, _, let parts, _) = item.body { return parts.flatMap(\.strokes) }; return [] })
-    }
+    /// The bottom of a stored pinned sketch (canvas units), by sketch item ID.
+    var sketchBottom: (String) -> CGFloat? = { _ in nil }
+    /// Parametric sketches live outside `s.strokes`, so no stroke in `drawing.strokes` is owned by a sketch.
+    var companionStrokes: Set<String> { [] }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
     /// The room stored sketches take under each paragraph (by its start), as last laid out: a new sketch goes under them.
@@ -184,7 +181,7 @@ import SyncrCore
             if let t = arrivedAt[id], Dither.freeze != nil || now - t < Motion.reveal { arrivals.append((view, now - t)) }
         }
         guard !items.isEmpty || !images.isEmpty || pendingSketch != nil || pendingMarks != nil else {
-            companionGaps = [:]; sketchRoom = [:]; sketchRoomAll = [:]; applyGaps(); onSketchShifts([:])
+            companionGaps = [:]; sketchRoom = [:]; sketchRoomAll = [:]; applyGaps(); onSketchOffsets([:])
             documentEditor.textView.passages = []
             onReposition()
             return
@@ -205,12 +202,12 @@ import SyncrCore
             sketchSpots.append((id, anchor, at, room[start] ?? 0, height, caption)); room[start, default: 0] += taken; gaps[at, default: 0] += taken
         }
         let sketches = items.compactMap { item -> (CompanionItemView, String, UInt32)? in
-            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
+            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
             return (item, a, end)
         }.sorted { $0.1 < $1.1 }
         for (item, a, end) in sketches {
-            guard case .sketch(_, _, _, _, let offsetY, _, let steps) = item.body else { continue }
-            addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.body) ?? sketchHeights[item.id] ?? CGFloat(offsetY), steps.last?.caption ?? "")
+            guard case .sketch(_, _, _, _, _, let offsetY, _, let captions, _) = item.body else { continue }
+            addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.id) ?? sketchHeights[item.id] ?? CGFloat(offsetY + 240), captions.last ?? "")
         }
         sketchRoom = room
         if let p = pendingSketch, !items.contains(where: { $0.id == p.record }) { addSketch(nil, "", p.at, p.height, p.caption) }
@@ -305,10 +302,10 @@ import SyncrCore
             }
         }
         if let card = streamAnswer, streamGap == nil, let streamSpot { card.frame.origin = streamSpot }
-        var places: [AnchorPlace] = []
+        var offsets: [String: SIMD2<Float>] = [:]
         for spot in sketchSpots {
             let top = paragraphBottom(spot.at, lines: lines, text: text) + spot.below
-            if spot.id != nil { places.append(AnchorPlace(anchorId: spot.anchor, x: Float(documentEditor.columnLeft), y: Float(top))) }
+            if let id = spot.id { offsets[id] = SIMD2(Float(documentEditor.columnLeft), Float(top)) }
             let caption = SketchCaption(spot.caption, width: documentEditor.textWidth, replay: spot.id.map { id in { [weak controller] in controller?.replaySketch(id) } },
                                         remove: spot.id.map { id in { [weak controller] in controller?.removeSketch(id) } })
             companionOverlay.addSubview(caption)
@@ -323,13 +320,13 @@ import SyncrCore
             companionCards.append((view, box.minX, max(box.maxY, bottom ?? box.maxY) + SketchCaption.gap, width, view.fittedHeight))
         }
         for item in items where !item.tombstone {
-            guard case .sketch(let a, _, _, _, _, _, let steps) = item.body, let anchor = itemByID[a], !anchor.tombstone,
+            guard case .sketch(let a, _, _, _, _, _, _, let captions, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
                   case .anchor(.canvas(_, let x, let y, let w, let h)) = anchor.body else { continue }
-            under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.body), caption: steps.last?.caption ?? "", id: item.id)
+            under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.id), caption: captions.last ?? "", id: item.id)
         }
         if let p = pendingMarks, !items.contains(where: { $0.id == p.record }) { under(p.box, bottom: nil, caption: p.caption, id: nil) }
         if let card = streamAnswer, let g = streamGap { card.frame.origin.y = paragraphBottom(g.offset, lines: lines, text: text) + underSketches(g.offset) + 16 }
-        onSketchShifts(Dictionary(sketchShifts(items: items, anchors: places).map { ($0.markId, SIMD2($0.dx, $0.dy)) }, uniquingKeysWith: { a, _ in a }))
+        onSketchOffsets(offsets)
         for (card, at) in answerSpots {
             companionOverlay.addSubview(card); companionCards.append((card, documentEditor.columnLeft, paragraphBottom(at, lines: lines, text: text) + underSketches(at) + 16, documentEditor.textWidth, card.fittedHeight))
         }

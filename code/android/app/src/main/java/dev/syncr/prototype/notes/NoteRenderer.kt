@@ -48,6 +48,8 @@ internal interface NoteOverlay {
     fun restyled(drawn: InkPreview): InkPreview = drawn
     /** A stroke the editing view draws elsewhere (erased under the pen, still on a wet layer). */
     fun hidden(id: String): Boolean = false
+    /** A parametric sketch temporarily hidden (e.g. while replaying in SketchLayer). */
+    fun sketchHidden(id: String): Boolean = false
     /** Where the stroke [id] is drawn: [affine] (its canvas transform), moved by a selection gesture in progress. */
     fun placed(id: String, affine: Affine): Affine = affine
     /** The strokes a selection gesture is moving (empty: none); the renderer may draw them as one recorded layer moved by [movingBy]. */
@@ -126,6 +128,7 @@ internal class NoteRenderer(
                 scene.strokeHandoffs.forEach { handoff ->
                     if (dry.previews.none { it.id == handoff.id }) drawStroke(this, handoff, m.scale, overlay)
                 }
+                drawSketches(this, m.scale, overlay)
             }
             overlay.drawLive(this, m.scale)
             drawMoving(this, overlay)
@@ -166,6 +169,7 @@ internal class NoteRenderer(
             scene.strokeHandoffs.forEach { handoff ->
                 if (previews.none { it.id == handoff.id }) drawStroke(canvas, handoff, m.scale, overlay)
             }
+            drawSketches(canvas, m.scale, overlay)
         }
         overlay.drawLive(canvas, m.scale)
         drawMoving(canvas, overlay)
@@ -186,7 +190,7 @@ internal class NoteRenderer(
         fun strokes(): List<InkPreview> {
             val out = previews.filter { it.id in ids }
             val have = out.mapTo(HashSet()) { it.id }
-            return out + handoffs.filter { it.id in ids && it.id !in have }
+            return out + handoffs.filter { it.id in ids && it.id !in have } + scene.sketches.flatMap { it.strokes }.filter { it.id in ids }
         }
         layer.ensure(ids, scale, listOf(previews, handoffs, dry.dark),
             bounds = {
@@ -222,5 +226,13 @@ internal class NoteRenderer(
         val affine = overlay.placed(id, scene.canvasTransformOf(id, preview.sheetId))
         if (!dry.isVisible(preview, affine, viewRect)) return
         dry.draw(canvas, preview, affine, scale)
+    }
+
+    private fun drawSketches(canvas: Canvas, scale: Float, overlay: NoteOverlay) {
+        for (sketch in scene.sketches) {
+            if (overlay.sketchHidden(sketch.id)) continue
+            // Each stroke is placed, hidden and moved as ink is: the eraser and the selection take sketch strokes too.
+            for (stroke in sketch.strokes) drawStroke(canvas, stroke, scale, overlay)
+        }
     }
 }

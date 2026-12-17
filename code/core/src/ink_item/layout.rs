@@ -209,9 +209,10 @@ fn longest_paths(graph: &Graph) -> Vec<usize> {
     level
 }
 
-fn ring(sizes: &[(f64, f64)]) -> Vec<P> {
+fn ring(sizes: &[(f64, f64)], label_pad: f64) -> Vec<P> {
     let n = sizes.len();
-    let mut radius = 110.0;
+    let pad = 24.0 + label_pad * 0.45;
+    let mut radius = (110.0_f64).max(80.0 + label_pad * 0.65);
     loop {
         let centres: Vec<P> = (0..n)
             .map(|i| {
@@ -220,7 +221,7 @@ fn ring(sizes: &[(f64, f64)]) -> Vec<P> {
             })
             .collect();
         let boxes: Vec<Rect> = (0..n)
-            .map(|i| Rect::centred(centres[i], sizes[i].0, sizes[i].1).grown(24.0))
+            .map(|i| Rect::centred(centres[i], sizes[i].0, sizes[i].1).grown(pad))
             .collect();
         let clear = (0..n).all(|a| (0..a).all(|b| boxes[a].overlap(&boxes[b]) == 0.0));
         if clear || radius > 4000.0 {
@@ -234,12 +235,16 @@ fn centres(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> Vec<P> {
     // An edge's label needs room along the edge.
     let labels = graph.edges.iter().filter(|e| !e.label.is_empty());
     let widest = labels
+        .clone()
         .map(|e| label_size(&e.label, CAP))
         .map(|(w, h)| if flat { w } else { h })
         .fold(0.0, f64::max);
+    let max_label_w = labels
+        .map(|e| label_size(&e.label, CAP).0)
+        .fold(0.0, f64::max);
     let gap = GAP_ALONG.max(widest + 48.0);
     match graph.shape {
-        Shape::Ring => ring(sizes),
+        Shape::Ring => ring(sizes, max_label_w),
         Shape::Tree => {
             let (level, across) = forest(graph, sizes, flat);
             ranked(sizes, &level, &across, flat, gap)
@@ -541,13 +546,40 @@ impl Layout {
             }
             CalloutKind::Note => {}
             CalloutKind::Circle => {
-                let ring = Rect::centred(
-                    u.centre(),
-                    u.width() * 1.2 + 28.0 * s,
-                    u.height() * 1.25 + 24.0 * s,
-                );
-                paths.push(path(oval_path(ring)));
-                anchor = ring;
+                // If circling multiple non-adjacent targets would engulf unrelated elements (e.g. two duplicate
+                // calls on different ranks of a tree), circle each target individually instead of one huge union.
+                let engulfs_other = targets.len() > 1
+                    && self.elements.iter().any(|e| {
+                        !targets.iter().any(|t| t.name == e.name)
+                            && !e.name.starts_with('e')
+                            && e.rect.overlap(&u) > 0.0
+                    });
+                if engulfs_other {
+                    let mut rings = vec![];
+                    for t in &targets {
+                        let r = aim(t);
+                        let ring = Rect::centred(
+                            r.centre(),
+                            r.width() * 1.2 + 28.0 * s,
+                            r.height() * 1.25 + 24.0 * s,
+                        );
+                        paths.push(path(oval_path(ring)));
+                        rings.push(ring);
+                    }
+                    // Anchor the shared label beside the target closest to the diagram's outer edge.
+                    anchor = rings
+                        .into_iter()
+                        .max_by(|a, b| a.x1.total_cmp(&b.x1))
+                        .unwrap_or(u);
+                } else {
+                    let ring = Rect::centred(
+                        u.centre(),
+                        u.width() * 1.2 + 28.0 * s,
+                        u.height() * 1.25 + 24.0 * s,
+                    );
+                    paths.push(path(oval_path(ring)));
+                    anchor = ring;
+                }
             }
             CalloutKind::Underline => {
                 let y = u.y1 + 12.0 * s;

@@ -117,3 +117,9 @@ public struct InkEvent: Sendable {
 - Trace fact `ink_frame`: `graph`, `grid`, `axes` or `canvas_anchor`.
 - `CodexProvider.carriesInk` no longer says no to Web asks, so they may end with a sketch brief.
 
+## Split prompts & parallel Ask+Sketch (companion ink v1 refactor)
+
+- `InkSupport` gains optional `marksPrompt: Data?` and `marksSchema: Data?` (default `nil`): when `!input.clusters.isEmpty`, `StreamRequest` sends the lean `canvas_anchor` prompt and schema instead of the full diagram prompt.
+- `CompanionProvider.supportsConcurrentStreams` (default `false`; `true` on `OpenAIProvider`, `ClaudeProvider`, `AntigravityProvider`): when the Ask model emits a line-1 `{"type":"sketch","about":"..."}` brief, `CompanionEngine` launches the ink request concurrently while words continue streaming (and warms `models.ink` immediately on serial providers).
+- `SchemaSplice` is removed: `OpenAIProvider` and `ClaudeProvider` embed parsed JSON Schema objects directly (stripping `minItems`/`maxItems` structurally on Claude).
+

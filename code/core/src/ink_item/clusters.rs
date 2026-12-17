@@ -27,7 +27,7 @@ pub struct ClusterStroke {
     /// The box round it as drawn, in the sheet's canvas units.
     pub bounds: SketchRect,
 }
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct StrokeCluster {
     /// From 1, in reading order. The item calls it `m` and this number.
     pub number: u32,

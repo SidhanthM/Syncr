@@ -30,8 +30,8 @@ import SyncrCore
     private var clock: Double = 0
     private var lastTick: CFTimeInterval?
     private var timer: Timer?
-    /// Strokes kept on the wet layer after playing, until the note's own drawing holds them.
-    private var waitingFor: Set<String>?
+    /// Parametric sketch ID kept on the wet layer after playing, until the note's own drawing holds it.
+    private var waitingFor: String?
     package private(set) var active = false
 
     package init(device: MTLDevice?) {
@@ -69,12 +69,11 @@ import SyncrCore
     }
     /// Whether every stroke handed over is down.
     package var caughtUp: Bool { timeline.at(clock).done == strokes.count }
-    /// The played strokes stay until `drawing` holds them all (the stored sketch was read back), then go.
-    package func handOver(_ ids: Set<String>) { stop(); tip.isHidden = true; waitingFor = ids }
+    /// The played strokes stay until `drawing` holds the stored parametric sketch, then go.
+    package func handOver(_ sketchID: String) { stop(); tip.isHidden = true; waitingFor = sketchID }
     package func drawingChanged(_ drawing: Drawing?) {
-        guard let ids = waitingFor else { return }
-        let held = Set(drawing?.strokes.compactMap(\.markId) ?? [])
-        if ids.isSubset(of: held) { clear(); onHandedOver() }
+        guard let id = waitingFor else { return }
+        if drawing?.sketches[id] != nil { clear(); onHandedOver() }
     }
     /// Drops everything: nothing of the sketch is left on screen.
     package func clear() {

@@ -141,11 +141,35 @@ public actor CompanionEngine {
                 input.instruction = "Asked directly: answer in margin items of at most 150 words each, kind explanation; split a longer walkthrough into several in order. " + input.instruction
             }
             // A read-along note stays words, and a refused sketch gets no second try.
-            let answered = try await answer(input, reading: reading, ink: reading || sketching ? nil : ink, id: id)
-            // The words are out; now the drawing they asked for, in the same pass.
+            let answerInk = reading || sketching ? nil : ink
+            var parallelSketch: Task<Result<Bool, Error>, Never>?
+            let answered = try await answer(input, reading: reading, ink: answerInk, id: id) { about in
+                guard let ink = answerInk, parallelSketch == nil else { return }
+                if self.provider.supportsConcurrentStreams {
+                    guard !self.budget.reached || confirmedBudget else { return }
+                    var asked = original; asked.instruction = about
+                    parallelSketch = Task {
+                        do { return .success(try await self.draw(asked, ink: ink, id: id)) }
+                        catch { return .failure(error) }
+                    }
+                } else {
+                    self.provider.warmUp(model: self.models.ink)
+                }
+            }
+            // Collect a parallel sketch (started when line 1 emitted the brief), or run it sequentially on serial providers.
             if let about = answered.about, let ink {
                 var drew = false
-                if !budget.reached || confirmedBudget {
+                if let running = parallelSketch {
+                    switch await running.value {
+                    case .success(let ok): drew = ok
+                    case .failure(let error):
+                        if error is CancellationError { throw CancellationError() }
+                        guard answered.words else { throw error }
+                        try emit(.ink(item: 0, event: InkEvent(.refused("The follow-up sketch failed."))), id: id)
+                        drew = false
+                    }
+                    pass?.fact("ink_fallback", drew ? "0" : "1")
+                } else if !budget.reached || confirmedBudget {
                     var asked = original; asked.instruction = about
                     do {
                         drew = try await draw(asked, ink: ink, id: id)
@@ -178,7 +202,7 @@ public actor CompanionEngine {
     private static let wordsOnly = " Words only: no drawing made of characters."
     /// What an answer has given: whether it showed any words, and the brief for a drawing it ended with.
     private struct Answered { var margins = 0; var words = false; var about: String? }
-    private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID) async throws -> Answered {
+    private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID, onBrief: (String) -> Void = { _ in }) async throws -> Answered {
         var request = try StreamRequest(model: models.answer, input: input, ink: ink)
         var briefs = ink != nil && !input.isInkOnly
         if briefs && !provider.carriesInk(request) { briefs = false; request = try StreamRequest(model: models.answer, input: input) }
@@ -192,18 +216,18 @@ public actor CompanionEngine {
             do { try parser.append(text) { parsed.append($0) } }
             catch {
                 // Preserve all complete items from this very chunk before reporting malformed trailing input.
-                try consume(parsed, id: id, reading: reading, state: &state)
+                try consume(parsed, id: id, reading: reading, state: &state, onBrief: onBrief)
                 throw error
             }
-            try consume(parsed, id: id, reading: reading, state: &state)
+            try consume(parsed, id: id, reading: reading, state: &state, onBrief: onBrief)
             return true
         }
         var final: [ParsedStreamEvent] = []
         try parser.finish { final.append($0) }
-        try consume(final, id: id, reading: reading, state: &state)
+        try consume(final, id: id, reading: reading, state: &state, onBrief: onBrief)
         return state
     }
-    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, state: inout Answered) throws {
+    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, state: inout Answered, onBrief: (String) -> Void) throws {
         for value in parsed {
             switch value {
             case .textPreview(let preview): if preview != nil { try self.step(.writing, id: id) }; try emit(.textPreview(preview), id: id)
@@ -213,7 +237,7 @@ public actor CompanionEngine {
                     try emit(.item(item), id: id)
                     if item.isMargin { state.margins += 1 }
                 }
-            case .sketch(let about): if state.about == nil { state.about = about; pass?.mark(.sketchBrief) }
+            case .sketch(let about): if state.about == nil { state.about = about; pass?.mark(.sketchBrief); onBrief(about) }
             }
         }
     }
@@ -259,7 +283,9 @@ public actor CompanionEngine {
             return !refused
         }
         if !refused { refused = try forward(reader.finish(), id: id) }
-        if refused { await provider.cancelStream(); try alive(id) }   // the words must not wait for, or collide with, the rest of the item
+        // The words must not wait for, or collide with, the rest of the item. A route that runs asks side by side ends this one when
+        // its stream is dropped, and `cancelStream` there would end the answer being written too.
+        if refused && !provider.supportsConcurrentStreams { await provider.cancelStream(); try alive(id) }
         return !refused
     }
     /// Passes a reader's events on. True when the item was refused.
