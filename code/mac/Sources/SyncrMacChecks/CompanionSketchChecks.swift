@@ -12,6 +12,7 @@ import SyncrCheckKit
     Check("sketch.edit", "sketch") { try sketchEditChecks() },
     Check("sketch.timeline", "sketch") { try sketchTimelineChecks() },
     Check("sketch.pen-captions-and-rings", "sketch") { try sketchPenChecks() },
+    Check("sketch.pace", "sketch") { try sketchPaceChecks() },
     Check("sketch.caption-order", "sketch") { try sketchCaptionOrderChecks() },
     Check("sketch.attempts", "sketch") { try sketchAttemptChecks() },
     Check("sketch.follows-text", "sketch") { try sketchFollowsTextChecks() },
@@ -20,7 +21,7 @@ import SyncrCheckKit
 ]
 
 @MainActor private func request(anchor: String = newId(), y: Float = 600) -> SketchRequest {
-    SketchRequest(seed: 7, anchorId: anchor, columnX: 100, columnWidth: 2100, anchorY: y, obstacles: [])
+    SketchRequest(seed: 7, anchorId: anchor, columnX: 100, columnWidth: 2100, anchorY: y, obstacles: [], style: .boxed)
 }
 /// The canned item fed in `chunk`-byte pieces, as a stream cuts it.
 @MainActor private func feed(_ item: String, chunk: Int, into stage: SketchStage) -> [SketchEvent] {
@@ -41,9 +42,11 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
 @MainActor func sketchStageChecks() throws {
     let stage = try SketchStage(request: request())
     let events = feed(CannedSketch.item, chunk: 7, into: stage)
-    guard case .skeletonReady = events.first, case .done(_, let record)? = events.last else { throw CheckFailure(description: "stage: skeleton first, done last") }
+    // Headers name the sketch before its skeleton is ready.
+    let drawn = events.filter { if case .header = $0 { return false }; return true }
+    guard drawn.count < events.count, case .skeletonReady = drawn.first, case .done(_, let record)? = events.last else { throw CheckFailure(description: "stage: skeleton first, done last") }
     try check(stage.strokes.map(\.markId) == strokes(events).map(\.markId) && !stage.strokes.isEmpty, "stage: every stroke given is staged, in order")
-    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _, _, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
+    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _, _, _, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
     try check(anchor == stage.request.anchorId && captions.count == 3 && itemJson.contains("\"graph\""), "stage: the parametric record holds the item and captions")
     // The same item, cut another way, draws the same strokes (the seed is the request's).
     let again = try SketchStage(request: request())
@@ -271,7 +274,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     func busiest(_ t: SketchTimeline) -> Int {
         (0...Int(t.end)).map { ms in three.indices.filter { i in switch t.at(i, Double(ms)) { case .lifting, .drawing: true; default: false } }.count }.max() ?? 0
     }
-    var one = SketchTimeline(pens: 1), many = SketchTimeline(pens: 3)
+    var one = SketchTimeline(pace: SketchPace(pens: 1, byStep: true)), many = SketchTimeline(pace: SketchPace(pens: 3, byStep: true))
     one.append(three, now: 0); many.append(three, now: 0)
     try check(busiest(one) == 1 && one.starts == [0, 210, 420] && one.end == 630, "timeline: one pen draws one after another (\(one.starts))")
     try check(busiest(many) == 3 && many.end < one.end, "timeline: three lanes overlap with three pens (\(many.starts))")
@@ -323,6 +326,27 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     pen.advance(1000)
     try check(pen.heads.allSatisfy(\.isHidden) && captions.count == 2, "rings: each leaves when its hand has nothing more")
     pen.clear()
+}
+
+/// The header's frame sets the pace: a diagram has one pen and its captions, a drawing three pens and none, and the `companionPens`
+/// default replaces only the number of pens.
+@MainActor func sketchPaceChecks() throws {
+    let was = UserDefaults.standard.object(forKey: "companionPens"), motion = AppPreferences.shared.values.reduceMotion
+    try AppPreferences.shared.update { $0.reduceMotion = false }
+    defer { UserDefaults.standard.set(was, forKey: "companionPens"); try? AppPreferences.shared.update { $0.reduceMotion = motion } }
+    for (chosen, frame, pens, captioned) in [(0, "graph", 1, true), (0, "freehand", 3, false), (2, "graph", 2, true), (2, "freehand", 2, false)] as [(Int, String, UInt32, Bool)] {
+        UserDefaults.standard.set(chosen, forKey: "companionPens")
+        let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
+        var captions: [String] = []
+        pen.onCaption = { captions.append($0) }
+        pen.begin(at: .zero)
+        pen.setFrame(frame)
+        try check(pen.pace.pens == pens && pen.pace.byStep == captioned, "pace: \(frame) with \(chosen) chosen is \(pen.pace)")
+        pen.add([try stroke(0, lane: 0)], caption: (1, "first"))
+        pen.advance(500)
+        if !AppPreferences.shared.reducedMotion { try check(captions == (captioned ? ["first"] : []), "pace: \(frame) captions \(captions)") }
+        pen.clear()
+    }
 }
 
 /// A freehand item's steps need not arrive in number order, and a step may draw nothing: the caption is that of the highest step
@@ -395,7 +419,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     layer.onSketchOffsets = { offsets = $0 }
     let end = UInt32("A passage to sketch.".utf8.count)
     let place = layer.sketchAnchor(passageEnd: "A passage to sketch.".utf16.count)
-    let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: []))
+    let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: [], style: .boxed))
     _ = feed(CannedSketch.item, chunk: 64, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "follows: staged") }
     func item(_ id: String, _ body: CompanionBody) -> CompanionItemView {
@@ -430,9 +454,9 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     editor.show(document: MemoryTextDocument(baseText), title: "Sketch", width: 1600)
     let p1EndA = UInt32("First half.".utf8.count), p1EndB = UInt32("First half. Second half.".utf8.count)
     let p2Start = UInt32("First half. Second half.\n\n".utf8.count), p2End = UInt32(baseText.utf8.count)
-    let stA = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: []))
-    let stB = try SketchStage(request: SketchRequest(seed: 2, anchorId: "a2", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: []))
-    let stC = try SketchStage(request: SketchRequest(seed: 3, anchorId: "a3", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: []))
+    let stA = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
+    let stB = try SketchStage(request: SketchRequest(seed: 2, anchorId: "a2", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
+    let stC = try SketchStage(request: SketchRequest(seed: 3, anchorId: "a3", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
     _ = feed(CannedSketch.item, chunk: 64, into: stA); _ = feed(CannedSketch.item, chunk: 64, into: stB); _ = feed(CannedSketch.item, chunk: 64, into: stC)
     let a = stA.staged!, b = stB.staged!, c = stC.staged!
     let oneGap = [

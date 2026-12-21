@@ -2,11 +2,11 @@
 //! K2). Each is first measured at full size, then shrunk to the column as one and centred in it. `canvas_anchor` has
 //! nothing to lay out: its elements are where the owner's writing is.
 use super::{
-    StrokeCluster,
+    SketchStyle, StrokeCluster,
     geometry::{P, Rect, on_ellipse},
     layout::{
-        CAP, Element, Label, Layout, Path, arrow_head, box_path, label_size, labelled, oval_path,
-        path, usable,
+        CAP, Element, Label, Layout, Path, Role, arrow_head, box_path, label_size, labelled,
+        oval_path, path, usable,
     },
     place::{ABOVE, BELOW, Scene},
     reader::{Axes, Cells, Curve, CurveKind, Lanes},
@@ -93,9 +93,10 @@ pub(super) fn finished(
     }
 }
 
-/// Even cells, ruled; cell `n` is the n-th in reading order.
+/// Even cells, ruled, or in the quiet look with only a line under the first row; cell `n` is the n-th in reading order.
 pub(crate) fn cells(
     grid: &Cells,
+    style: SketchStyle,
     column_left: f64,
     column_width: f64,
     top: f64,
@@ -107,15 +108,20 @@ pub(crate) fn cells(
     let (width, height) = (cell * cols as f64, ROW * rows as f64);
     let fit = Fit::new(width, column_left, column_width, top);
     let table = fit.rect(0.0, 0.0, width, height);
-    let across = (0..=rows).map(|i| {
+    let (rules, bars) = match style {
+        SketchStyle::Boxed => (0..rows + 1, 0..cols + 1),
+        SketchStyle::Quiet => (1..rows.min(2), 0..0),
+    };
+    let across = rules.map(|i| {
         let y = i as f64 * ROW;
         ruled(fit.at(0.0, y), fit.at(width, y))
     });
-    let down = (0..=cols).map(|i| {
+    let down = bars.map(|i| {
         let x = i as f64 * cell;
         ruled(fit.at(x, 0.0), fit.at(x, height))
     });
     let ruling = Element {
+        role: Role::Plain,
         name: "f0".into(),
         paths: across.chain(down).collect(),
         label: None,
@@ -127,6 +133,7 @@ pub(crate) fn cells(
             let rect = fit.rect(x, y, x + cell, y + ROW);
             let text = grid.cells.get(i).map_or("", String::as_str);
             Element {
+                role: Role::Plain,
                 name: format!("n{i}"),
                 paths: vec![],
                 label: labelled(text, rect.centre(), CAP * fit.scale),
@@ -142,6 +149,7 @@ pub(crate) fn cells(
 /// Headed lifelines side by side, and the messages between them from top to bottom.
 pub(crate) fn lanes(
     sequence: &Lanes,
+    style: SketchStyle,
     column_left: f64,
     column_width: f64,
     top: f64,
@@ -184,11 +192,15 @@ pub(crate) fn lanes(
         .map(|(i, text)| {
             let rect = fit.rect(lane(i) - head / 2.0, 0.0, lane(i) + head / 2.0, ROW);
             Element {
+                // A lifeline only holds its messages up.
+                role: Role::Whisper,
                 name: format!("n{i}"),
-                paths: vec![
-                    path(box_path(rect)),
-                    ruled(fit.at(lane(i), ROW), fit.at(lane(i), height)),
-                ],
+                paths: style
+                    .is_boxed()
+                    .then(|| path(box_path(rect)))
+                    .into_iter()
+                    .chain([ruled(fit.at(lane(i), ROW), fit.at(lane(i), height))])
+                    .collect(),
                 label: labelled(text, rect.centre(), CAP * fit.scale),
                 rect,
             }
@@ -220,6 +232,7 @@ pub(crate) fn lanes(
         let before = line.points[line.points.len() - 2];
         let arrow = arrow_head(&[before, before, end], 20.0 * fit.scale);
         elements.push(Element {
+            role: Role::Spine,
             name: format!("e{i}"),
             rect: Rect::around(&line.points),
             paths: vec![line, arrow],
@@ -400,6 +413,7 @@ pub(crate) fn axes(
         scene.take_path(&line.points);
         scene.taken.extend(label.as_ref().map(|l| l.rect));
         frame.push(Element {
+            role: Role::Plain,
             name: format!("f{i}"),
             rect: Rect::around(&line.points),
             paths: vec![line, arrow],
@@ -415,6 +429,7 @@ pub(crate) fn axes(
             let points: Vec<P> = unit.iter().map(|p| at(p[0], p[1])).collect();
             scene.take_path(&points);
             Element {
+                role: Role::Plain,
                 name: format!("c{i}"),
                 rect: Rect::around(&points),
                 paths: vec![Path { points, smooth }],
@@ -473,6 +488,7 @@ pub(crate) fn axes(
         .zip(&dots)
         .enumerate()
         .map(|(i, (point, dot))| Element {
+            role: Role::Plain,
             name: format!("n{i}"),
             paths: vec![path(oval_path(*dot))],
             label: written(&point.label, *dot, ABOVE),
@@ -488,6 +504,7 @@ pub(crate) fn axes(
             // Its name goes under the axis, below the stretch it covers.
             let stretch = Rect::around(&[at(region.x0, 0.0), at(region.x1, 0.0)]);
             Element {
+                role: Role::Plain,
                 name: format!("r{i}"),
                 paths,
                 label: written(&region.label, stretch, BELOW),
@@ -517,6 +534,7 @@ pub(crate) fn marks(
         .map(|m| {
             let cluster = clusters.iter().find(|c| c.number as usize == *m);
             cluster.map(|c| Element {
+                role: Role::Plain,
                 name: format!("m{m}"),
                 paths: vec![],
                 label: None,

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -343,7 +344,11 @@ class NotesRepository(
 
     // ---- Sketches ----
 
-    private class SketchRun(val key: String, val job: Job, val played: CompletableDeferred<Unit> = CompletableDeferred())
+    private class SketchRun(val key: String, val job: Job, val again: suspend (String) -> Unit,
+        val played: CompletableDeferred<Unit> = CompletableDeferred()) {
+        /** A redirect came too late: said once the sketch is in the note. */
+        @Volatile var tooLate = false
+    }
 
     private val playing = MutableStateFlow<PlayingSketch?>(null)
     /** What the companion's pen is playing on the open note. */
@@ -354,16 +359,19 @@ class NotesRepository(
      * Draws one sketch. [source] hands over the ink item's bytes as they arrive and returns when the stream ended whole;
      * the pen plays the strokes as they are made; once the item is whole and has been played ([sketchPlayed]) it is
      * stored by one companion command. A cancel or a failure leaves nothing in the note. When the core refuses the item,
-     * [inWords] answers instead, with the pen still waiting at the passage.
+     * [inWords] answers instead, with the pen still waiting at the passage. [again] starts this sketch over with what
+     * the owner typed under Change… ([redirectSketch]).
      */
-    suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {}) = coroutineScope {
+    suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {},
+        again: suspend (String) -> Unit = {}) = coroutineScope {
         if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
         cancelSketch()
         InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
-            val mine = SketchRun(draft.key, coroutineContext.job)
+            val mine = SketchRun(draft.key, coroutineContext.job, again)
             run = mine
             playing.value = draft.sketch
-            fun publish() = playing.update { if (it?.key == draft.key) draft.sketch else it }
+            fun publish() = playing.update { if (it?.key == draft.key) draft.sketch.copy(held = it.held) else it }
+            suspend fun released() { playing.first { it?.key != draft.key || !it.held } }
             try {
                 try {
                     withContext(Dispatchers.Default) {
@@ -372,18 +380,26 @@ class NotesRepository(
                         publish()
                     }
                 } catch (refused: InkRefused) {
-                    playing.update { if (it?.key == draft.key) PlayingSketch(draft.key, target.noteId, it.anchor) else it }
+                    playing.update { if (it?.key == draft.key)
+                        PlayingSketch(draft.key, target.noteId, it.anchor, slot = it.slot, held = it.held, refused = true) else it }
+                    released()
                     inWords(refused.reason)
                     return@use
                 }
                 mine.played.await()
-                state.first { !it.unsaved && !it.busy }
+                // One step against holdSketch, so the redirect field is never open over a sketch being stored.
+                do { released(); state.first { !it.unsaved && !it.busy } }
+                while (playing.getAndUpdate { if (it == null || it.held) it else it.copy(storing = true) }?.held == true)
                 if (editor.stageContent(target.noteId, agent = true) { SketchCommands.keep(it, draft, id) }) {
                     retry()
                     state.first { !it.unsaved || it.error != null } // the pen's strokes stay on screen until the note holds them or saving fails
+                    if (mine.tooLate && !state.value.unsaved) message("The sketch was already saved.")
                 } else message("The sketch was not kept: this note is in read mode.")
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message(e.message ?: "The sketch did not complete. Nothing was saved.") }
+            catch (e: Exception) {
+                released() // the open redirect field keeps what was typed; the failure is said once it closes
+                message(e.message ?: "The sketch did not complete. Nothing was saved.")
+            }
             finally {
                 playing.update { if (it?.key == draft.key) null else it }
                 if (run === mine) run = null
@@ -396,6 +412,21 @@ class NotesRepository(
         val live = run
         if (live?.key == key) live.played.complete(Unit) else playing.update { if (it?.key == key) null else it }
     }
+
+    /** Opens or closes the redirect field over the sketch being drawn: while open nothing draws and nothing is stored. */
+    fun holdSketch(held: Boolean) = playing.update { if (it != null && it.replayOf == null && !it.storing) it.copy(held = held) else it }
+
+    /** Drops the sketch being drawn, strokes and all, and asks for a new one of the same thing with [instruction]. */
+    suspend fun redirectSketch(instruction: String) {
+        val live = run ?: return
+        // Not said now: a message would end the wait for the save, and could cover its failure.
+        if (playing.value?.storing == true) { live.tooLate = true; return }
+        cancelSketch()
+        live.again(instruction)
+    }
+
+    /** The owner's Stop. Nothing once the sketch is being stored: cancelling then could leave its command unsaved. */
+    fun stopSketch() { if (playing.value?.storing != true) cancelSketch() }
 
     /** Stops the pen: a sketch not yet stored is dropped whole. */
     fun cancelSketch() {
@@ -416,7 +447,8 @@ class NotesRepository(
         if (strokes.isEmpty()) return
         val first = strokes.first().ink.channels
         playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, body.captions,
-            complete = true, replayOf = sketchId)
+            complete = true, replayOf = sketchId,
+            frame = runCatching { org.json.JSONObject(body.itemJson).getString("frame") }.getOrDefault(""))
     }
 
     /** Removes a sketch as one undoable step. */

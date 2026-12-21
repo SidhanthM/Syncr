@@ -203,6 +203,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     LaunchedEffect(tools.brush) { link.usePen(tools.brush) }
     val fanUi = remember { PenFanUi() }
     val sketch by repo.sketch.collectAsState()
+    var sketchSlot by remember { mutableStateOf<android.graphics.PointF?>(null) }
     Box(Modifier.fillMaxSize()) {
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
@@ -231,6 +232,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 onError = repo::message,
                 onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
                 onSketchPlayed = repo::sketchPlayed,
+                onSketchSlot = { sketchSlot = it },
                 onSelection = { editor.selected = it },
                 onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
                 onPasteOffer = { editor.paste = it },
@@ -260,6 +262,13 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.play(sketch)
         })
     PenFanOverlay(fanUi, InkTool.of(inkPrefs.penLook).head())
+    // Only an explicit Sketch of this note has a strip: a replay and the companion's quiet passes have none.
+    val planned = sketch?.takeIf { it.replayOf == null && it.noteId == state.snapshot?.noteId }
+    val at = sketchSlot
+    if (planned != null && at != null) androidx.compose.runtime.key(planned.key) {
+        SketchStrip(planned, at, onStop = repo::stopSketch, onHold = repo::holdSketch,
+            onRedirect = { words -> vm.run { repo.redirectSketch(words) } })
+    }
     }
 }
 
@@ -283,7 +292,7 @@ private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardContro
         CardAction.MORE -> { editor.contentId = control.id; editor.response = true }
         CardAction.REPLAY -> repo.replaySketch(control.id)
         CardAction.REMOVE -> vm.run { repo.removeSketch(note.noteId, control.id) }
-        CardAction.STOP -> if (control.id == repo.asking.value?.key) repo.cancelAsk() else repo.cancelSketch()
+        CardAction.STOP -> if (control.id == repo.asking.value?.key) repo.cancelAsk() else repo.stopSketch()
         CardAction.FOLD, CardAction.ASK -> Unit // the view's own
     }
 }

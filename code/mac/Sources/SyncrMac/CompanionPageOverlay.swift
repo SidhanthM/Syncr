@@ -34,6 +34,14 @@ package struct CompanionInkChoice: Equatable {
     private var block: CGRect?
     package private(set) var pill: CompanionPill!
     package let ring = GutterRing()
+    /// The sketch being waited for: its plan strip and the line under its passage, shown whether or not anything may be asked now.
+    package var wait: SketchWait? { didSet { if wait != oldValue { placeWait() } } }
+    package let strip = SketchStrip()
+    package let underline = PassageUnderline()
+    /// Where the strip goes, here: its top left corner and the width there is. Nil until the note has a place for it.
+    var stripSlot: () -> CGRect? = { nil }
+    /// The strip's height in points (0: none), for the note to keep room for it.
+    var onStripHeight: (CGFloat) -> Void = { _ in }
     /// A drag in the text is under way: the pill waits for it to end.
     var selecting = false { didSet { refresh() } }
     /// The selection the pill was used on or put away for; it returns when the selection changes.
@@ -56,7 +64,8 @@ package struct CompanionInkChoice: Equatable {
             if let hovered = self.hovered { self.choose(paragraph: hovered) }
             else if let block = self.block { self.choose(handwriting: block, strokes: self.strokes().filter { block.contains($0.box) }.map(\.id), text: nil) }
         }
-        addSubview(ring); addSubview(pill)
+        strip.isHidden = true; underline.isHidden = true
+        addSubview(underline); addSubview(ring); addSubview(pill); addSubview(strip)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -76,7 +85,7 @@ package struct CompanionInkChoice: Equatable {
             MainActor.assumeIsolated {
                 guard let self, event.window === self.window, !self.lassoArmed else { return }
                 let at = self.convert(event.locationInWindow, from: nil)
-                if !([self.pill, self.ring] as [NSView]).contains(where: { !$0.isHidden && $0.frame.contains(at) }) { self.ink = nil; self.refresh() }
+                if !([self.strip, self.pill, self.ring] as [NSView]).contains(where: { !$0.isHidden && $0.frame.contains(at) }) { self.ink = nil; self.refresh() }
             }
             return event
         }
@@ -84,23 +93,46 @@ package struct CompanionInkChoice: Equatable {
     /// Another note is shown.
     func reset() { ink = nil; block = nil; blocks = nil; spent = nil; hovered = nil; looped = nil; lassoArmed = false; ring.isHidden = true; pill.isHidden = true }
 
+    private func placeWait() {
+        guard let wait, !editor.isHidden else {
+            if self.wait == nil { strip.closeField() }
+            strip.isHidden = true; underline.isHidden = true; onStripHeight(0); return
+        }
+        underline.frame = bounds
+        if wait.plan.inWords { underline.isHidden = true }
+        else { underline.show(wait.box.map { [toView($0)] } ?? wait.passage.map { lines(of: $0).map(here) } ?? [], for: wait.id) }
+        // The first fit is what asks for the room; its place follows from that.
+        strip.fit(wait.plan, width: min(520, max(280, stripSlot()?.width ?? 520)))
+        onStripHeight(strip.frame.height)
+        if let slot = stripSlot() {
+            strip.setFrameOrigin(CGPoint(x: slot.minX, y: slot.minY))
+            strip.isHidden = false
+        } else { strip.isHidden = true }
+    }
+
     private var usable: Bool { window != nil && !editor.isHidden && available() }
 
     /// A rectangle of the text view's own units, here.
     private func here(_ rect: CGRect) -> CGRect { convert(rect, from: editor.textView) }
     private func box(of range: NSRange) -> CGRect? {
+        let box = lines(of: range).reduce(CGRect.null) { $0.union($1) }
+        return box.isNull ? nil : box
+    }
+    /// The range's rectangle on each of its lines, in the text view's units.
+    private func lines(of range: NSRange) -> [CGRect] {
         let view = editor.textView
-        guard let layout = view.layoutManager, let container = view.textContainer, NSMaxRange(range) <= view.string.utf16.count else { return nil }
+        guard let layout = view.layoutManager, let container = view.textContainer, NSMaxRange(range) <= view.string.utf16.count else { return [] }
         let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-        var box = CGRect.null
+        var rects: [CGRect] = []
         layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
-            box = box.union(rect)
+            rects.append(rect.offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y))
         }
-        return box.isNull ? nil : box.offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        return rects
     }
 
     /// Puts the pill and the ring where the text is now.
     package func refresh() {
+        placeWait()
         guard usable else { ink = nil; pill.isHidden = true; ring.isHidden = true; lassoArmed = false; return }
         let selected = editor.textView.selectedRange()
         if selected != spent { spent = nil }
@@ -257,7 +289,7 @@ package struct CompanionInkChoice: Equatable {
 
     package override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        for view in [pill, ring] as [NSView] where !view.isHidden && view.frame.contains(local) { return view.hitTest(local) }
+        for view in [strip, pill, ring] as [NSView] where !view.isHidden && view.frame.contains(local) { return view.hitTest(local) }
         return lassoArmed && bounds.contains(local) ? self : nil
     }
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

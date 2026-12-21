@@ -678,6 +678,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         drawLassoAndSelection(canvas, m)
         drawRing(canvas, m)
         showPill(m)
+        reportSlot(m)
         mode?.drawMinimap(canvas, width, height, m, dark)
     }
 
@@ -894,6 +895,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (frame == null) { reportBox(null, false, null); return }
         selectionPaint.draw(canvas, frame, contentDark)
         reportBox(selectionPaint.bounds(frame, boxScratch), frame.dragging, selection.ink)
+    }
+
+    private var reportedSlot: Pt? = null
+    /** Tells the screen where the plan strip stands, once per change and after this draw. */
+    private fun reportSlot(mapping: SheetMapping) {
+        val at = sketches.slot?.let { mapping.toScreen(it.first, it.second) }
+        if (at == reportedSlot) return
+        reportedSlot = at
+        post { callbacks.onSketchSlot(at?.let { android.graphics.PointF(it.first, it.second) }) }
     }
 
     /** Tells the screen where the box is, once per change and after this draw (it is Compose state). */

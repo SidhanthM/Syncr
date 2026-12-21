@@ -12,6 +12,11 @@ fn event(event: SketchEvent) -> Value {
     let drawn =
         |kind: &str, strokes: &[SketchStroke]| json!({"kind": kind, "strokes": strokes.len()});
     match event {
+        SketchEvent::Header {
+            frame,
+            label,
+            parts,
+        } => json!({"kind": "header", "frame": frame, "label": label, "parts": parts}),
         SketchEvent::SkeletonReady { .. } => json!({"kind": "skeletonReady"}),
         SketchEvent::Step { strokes, .. } => drawn("step", &strokes),
         SketchEvent::Callout { strokes, .. } => drawn("callout", &strokes),
@@ -36,6 +41,7 @@ fn main() {
         anchor_y: 0.0,
         obstacles: vec![],
         clusters: vec![],
+        style: syncr_core::SketchStyle::Boxed,
     })
     .expect("a finite column");
     for line in std::io::stdin().lock().lines() {

@@ -7,8 +7,8 @@
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt::Write as _, fs, path::Path, process::Command};
 use syncr_core::{
-    InkSketcher, MarkId, SketchBeat, SketchEvent, SketchRequest, SketchStroke, decode_samples,
-    new_id, sketch_pens, sketch_starts,
+    InkSketcher, MarkId, SketchBeat, SketchEvent, SketchPace, SketchRequest, SketchStroke,
+    decode_samples, new_id, sketch_pens, sketch_starts,
 };
 
 type P = [f64; 2];
@@ -306,6 +306,7 @@ fn draw(item: &str) -> Result<Drawn, String> {
         anchor_y: 0.0,
         obstacles: vec![],
         clusters: vec![],
+        style: syncr_core::SketchStyle::Boxed,
     })
     .map_err(|e| e.to_string())?;
     let mut events: Vec<_> = item
@@ -321,7 +322,7 @@ fn draw(item: &str) -> Result<Drawn, String> {
             | SketchEvent::Callout { strokes: s, .. }
             | SketchEvent::Done { strokes: s, .. } => strokes.extend(s),
             SketchEvent::Refused { reason } => return Err(reason),
-            SketchEvent::SkeletonReady { .. } => {}
+            SketchEvent::Header { .. } | SketchEvent::SkeletonReady { .. } => {}
         }
     }
     let (mut lines, mut beats) = (vec![], vec![]);
@@ -345,7 +346,11 @@ fn draw(item: &str) -> Result<Drawn, String> {
         lines.push((line, pressure, s.brush.custom_ink.is_some()));
     }
     let total = |pens| {
-        sketch_starts(beats.clone(), pens)
+        let pace = SketchPace {
+            pens,
+            by_step: true,
+        };
+        sketch_starts(beats.clone(), pace)
             .iter()
             .zip(&beats)
             .map(|(start, b)| start + b.delay_ms + b.duration_ms)

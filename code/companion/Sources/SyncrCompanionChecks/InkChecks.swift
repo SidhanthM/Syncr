@@ -509,7 +509,9 @@ private func inFlightBudgetChecks() async throws {
         let provider = Stalling([silent(), silent(), RecordedStreamPass(text: wordsLine)], sideBySide: sideBySide)
         let engine = CompanionEngine(provider: provider, models: models, budget: BudgetMeter(day: BudgetMeter.dayKey(), requestLimit: 1))
         await engine.setInkDeadlines(InkDeadlines(hedge: 0.05, firstByte: 0.2, stall: 0.2))
-        for await _ in try await engine.events(for: .sketch(sketchInput), at: 0, confirmedBudget: confirmed, ink: fakeInk()) {}
+        var out: [EngineOutput] = []
+        for await value in try await engine.events(for: .sketch(sketchInput), at: 0, confirmedBudget: confirmed, ink: fakeInk()) { out.append(value) }
+        try check(inkKinds(out).contains(.hedging) == (sideBySide && confirmed), "hedging said only when the second request starts: \(inkKinds(out))")
         let expected = confirmed ? ["fast", "gate", "big"] : ["fast"]
         try check(provider.inner.requestedModels == expected, "limit 1, side by side \(sideBySide), confirmed \(confirmed): \(provider.inner.requestedModels)")
     }
@@ -546,28 +548,28 @@ private func stallChecks(tmp: URL) async throws {
     let drawn: [InkEvent.Kind] = [.skeletonReady, .done]
 
     var r = try await run([silent(), chunks(fakeItem)], sideBySide: true)
-    try check(finished(r.out) && inkKinds(r.out) == drawn && r.provider.inner.requestedModels == ["fast", "gate"], "hedge wins: \(inkKinds(r.out)) \(r.provider.inner.requestedModels)")
+    try check(finished(r.out) && inkKinds(r.out) == [.hedging] + drawn && r.provider.inner.requestedModels == ["fast", "gate"], "hedge wins: \(inkKinds(r.out)) \(r.provider.inner.requestedModels)")
     try check(r.facts["ink_hedged"] == "1" && r.facts["ink_retry"] == "1" && r.facts["ink_stall"] == nil && r.requests == 2 && r.provider.cancels == 0, "hedge wins, traced and metered: \(r.facts) \(r.requests)")
 
     r = try await run([late(fakeItem, 0.2), silent()], sideBySide: true)
-    try check(finished(r.out) && inkKinds(r.out) == drawn && r.facts["ink_hedged"] == nil && r.facts["ink_retry"] == "1" && r.requests == 2, "hedge loses: \(r.facts)")
+    try check(finished(r.out) && inkKinds(r.out) == [.hedging] + drawn && r.facts["ink_hedged"] == nil && r.facts["ink_retry"] == "1" && r.requests == 2, "hedge loses: \(r.facts)")
 
     r = try await run([silent(), chunks(fakeItem)], sideBySide: false)
-    try check(finished(r.out) && inkKinds(r.out) == drawn && r.provider.inner.requestedModels == ["fast", "gate"] && r.provider.cancels == 1, "a serial route is cancelled, then asked again: \(r.provider.cancels)")
+    try check(finished(r.out) && inkKinds(r.out) == [.restart] + drawn && r.provider.inner.requestedModels == ["fast", "gate"] && r.provider.cancels == 1, "a serial route is cancelled, then asked again: \(r.provider.cancels)")
     try check(r.facts["ink_stall"] == "first_byte" && r.facts["ink_hedged"] == nil && r.facts["ink_retry"] == "1", "first-byte retry traced: \(r.facts)")
 
     // No byte from any attempt: two requests and no more, then words.
     for sideBySide in [true, false] {
         r = try await run([silent(), silent(), RecordedStreamPass(text: wordsLine)], sideBySide: sideBySide)
         try check(finished(r.out) && margins(r.out) == 1 && r.provider.inner.requestedModels == ["fast", "gate", "big"] && r.requests == 3, "attempts are capped: \(r.provider.inner.requestedModels)")
-        try check(inkKinds(r.out) == [.refused("The drawing took too long.")] && r.facts["ink_stall"] == "first_byte", "given up: \(inkKinds(r.out))")
+        try check(inkKinds(r.out) == [sideBySide ? .hedging : .restart, .refused("The drawing took too long.")] && r.facts["ink_stall"] == "first_byte", "given up: \(inkKinds(r.out))")
     }
     r = try await run([silent(), RecordedStreamPass(text: wordsLine)], sideBySide: true, deadlines: InkDeadlines(hedge: 0.1, firstByte: 0.2, stall: 0.2, attempts: 1))
     try check(finished(r.out) && r.provider.inner.requestedModels == ["fast", "big"] && r.facts["ink_retry"] == nil, "one attempt: \(r.provider.inner.requestedModels)")
 
-    // A stall before anything reached the host: asked again, quietly.
+    // A stall before anything reached the host: the host is still told it is asked again.
     r = try await run([silent(after: "{\"frame\""), chunks(fakeItem)], sideBySide: true)
-    try check(finished(r.out) && inkKinds(r.out) == drawn && r.facts["ink_stall"] == "mid" && r.requests == 2, "mid-stream stall before strokes: \(inkKinds(r.out)) \(r.facts)")
+    try check(finished(r.out) && inkKinds(r.out) == [.restart] + drawn && r.facts["ink_stall"] == "mid" && r.requests == 2, "mid-stream stall before strokes: \(inkKinds(r.out)) \(r.facts)")
     // After strokes: the host is told to start over.
     r = try await run([silent(after: skeleton), chunks(fakeItem)], sideBySide: false)
     try check(finished(r.out) && inkKinds(r.out) == [.skeletonReady, .restart, .skeletonReady, .done] && r.provider.cancels == 1, "mid-stream stall after strokes: \(inkKinds(r.out))")
@@ -590,7 +592,141 @@ private func stallChecks(tmp: URL) async throws {
     try check(try String(contentsOf: file, encoding: .utf8) == "{\"facts\":{},\"ms\":{\"ink_done\":3100,\"pen_done\":4200},\"purpose\":\"pen\",\"v\":1}\n", "a host's trace line")
 }
 
+private func hedgingChecks() async throws {
+    let limits = InkDeadlines(hedge: 0.3, firstByte: 2, stall: 2)
+    let engine = CompanionEngine(provider: Stalling([silent(), chunks(fakeItem)], sideBySide: true), models: models)
+    await engine.setInkDeadlines(limits)
+    let start = Date(); var at: Double?
+    for await value in try await engine.events(for: .sketch(sketchInput), at: 0, ink: fakeInk()) {
+        if case .ink(_, let e) = value, e.kind == .hedging { at = Date().timeIntervalSince(start) }
+    }
+    try check((at ?? 0) >= 0.29 && (at ?? 9) < 1.5, "hedging at the hedge deadline: \(String(describing: at))")
+    let prompt = CompanionEngine(provider: Stalling([late(fakeItem, 0.05)], sideBySide: true), models: models)
+    await prompt.setInkDeadlines(limits)
+    let out = try await outputs(prompt, .sketch(sketchInput), ink: fakeInk())
+    try check(inkKinds(out) == [.skeletonReady, .done], "a byte before the deadline says nothing: \(inkKinds(out))")
+}
+
+/// Cancelled before any byte: `.cancelled` is the last word.
+private func cancelWaitingChecks() async throws {
+    let provider = Stalling([silent(), silent()], sideBySide: true), engine = CompanionEngine(provider: provider, models: models)
+    await engine.setInkDeadlines(InkDeadlines(hedge: 0.3, firstByte: 0.6, stall: 0.6))
+    let stream = try await engine.events(for: .sketch(sketchInput), at: 0, ink: fakeInk())
+    let reader = Task { var seen: [EngineOutput] = []; for await value in stream { seen.append(value) }; return seen }
+    try await Task.sleep(nanoseconds: 100_000_000)
+    await engine.cancel()
+    let out = await reader.value
+    try check(out.last.map { if case .cancelled = $0 { return true }; return false } == true && inkKinds(out).isEmpty && provider.inner.attempts == 1, "cancelled mid-wait: \(inkKinds(out))")
+}
+
+/// Says what the item is in two steps before it draws.
+private final class HeaderReader: InkReader {
+    func feed(_ bytes: Data) -> [InkEvent] { [InkEvent(.header, payload: "graph"), InkEvent(.header, payload: "chain")] }
+    func finish() -> [InkEvent] { [InkEvent(.done)] }
+}
+
+private func headerChecks(tmp: URL) async throws {
+    let traceFile = tmp.appendingPathComponent("trace.jsonl")
+    let engine = CompanionEngine(provider: RecordedStreamProvider(passes: [RecordedStreamPass(text: fakeItem)]), models: models, trace: .file(traceFile))
+    let ink = InkSupport(prompt: Data("p".utf8), schema: Data(fakeSchema.utf8)) { _ in HeaderReader() }
+    let out = try await outputs(engine, .sketch(sketchInput), ink: ink)
+    try check(finished(out) && inkKinds(out) == [.header, .header, .done], "headers forwarded in order: \(inkKinds(out))")
+    try check(out.compactMap { if case .ink(_, let e) = $0 { return e.payload as? String }; return nil } == ["graph", "chain"], "the header's payload arrives untouched")
+    let line = try String(contentsOf: traceFile, encoding: .utf8)
+    try check(!line.contains("ink_strokes") && !line.contains("ink_skeleton"), "a header is not strokes: \(line)")
+}
+
+/// The brief is said once, before any ink, whether the route draws beside the words or after them.
+private func sketchBriefChecks() async throws {
+    func order(_ out: [EngineOutput]) -> [String] {
+        out.compactMap { value in switch value { case .sketchBrief(let about, let frame): "brief:\(about):\(frame)"; case .ink: "ink"; default: nil } }
+    }
+    let line = "{\"type\":\"sketch\",\"about\":\"A read.\",\"frame\":\"graph\"}\n"
+    // The last: a brief that was the whole answer, refused, so words are asked for again.
+    for answers in [[line + wordsLine, fakeItem], [line, emptyItem, wordsLine]] {
+        let engine = CompanionEngine(provider: RecordedStreamProvider(passes: answers.map(chunks)), models: models)
+        let said = order(try await outputs(engine, .ask(sketchInput), ink: fakeInk()))
+        try check(said.first == "brief:A read.:graph" && said.dropFirst().allSatisfy { $0 == "ink" } && said.count > 1, "brief once, then ink: \(said)")
+    }
+    let out = try await outputs(CompanionEngine(provider: ConcurrentBriefProvider(), models: models), .ask(sketchInput), ink: fakeInk())
+    try check(order(out) == ["brief:Cache lookup flow:", "ink", "ink"], "brief once beside the words: \(order(out))")
+}
+
+/// An Ask with a brief and two lines of words, and a drawing that starts (`head`) and then says nothing; counts the drawings
+/// asked for and the ones ended by their reader.
+private final class Dropped: CompanionProvider, @unchecked Sendable {
+    let supportsConcurrentStreams: Bool, head: String
+    private let lock = NSLock(); private var asked = 0, ended = 0
+    var inks: Int { lock.withLock { asked } }
+    var cancelledInks: Int { lock.withLock { ended } }
+    init(sideBySide: Bool, head: String) { supportsConcurrentStreams = sideBySide; self.head = head }
+    func signInState() async -> String { "" }
+    func models() async throws -> [ProviderModel] { [] }
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
+        let ink = request.purpose == .ink
+        if ink { lock.withLock { asked += 1 } }
+        return AsyncThrowingStream { continuation in
+            let task = Task { [head] in
+                do {
+                    if ink {
+                        if !head.isEmpty { continuation.yield(.text(head)) }
+                        try await Task.sleep(nanoseconds: 30_000_000_000)
+                    } else {
+                        continuation.yield(.text("{\"type\":\"sketch\",\"about\":\"A read.\"}\n"))
+                        for _ in 0..<2 { try await Task.sleep(nanoseconds: 200_000_000); continuation.yield(.text(wordsLine)) }
+                    }
+                    continuation.finish()
+                } catch { continuation.finish(throwing: error) }
+            }
+            continuation.onTermination = { [weak self] reason in
+                task.cancel()
+                if ink, case .cancelled = reason { self?.lock.withLock { self?.ended += 1 } }
+            }
+        }
+    }
+}
+
+/// `dropSketch`: the words all arrive and the pass finishes; the drawing is cancelled, or never asked for.
+private func dropSketchChecks() async throws {
+    for (sideBySide, midStream, afterWords) in [(true, false, false), (true, true, false), (false, false, false), (false, false, true), (false, true, true)] {
+        let what = "drop: side by side \(sideBySide), mid-stream \(midStream), after the words \(afterWords)"
+        let provider = Dropped(sideBySide: sideBySide, head: midStream ? String(fakeItem.prefix(75)) : "")
+        let engine = CompanionEngine(provider: provider, models: models)
+        await engine.dropSketch()   // nothing with no pass
+        var out: [EngineOutput] = [], dropped: Int?, words = 0
+        for await value in try await engine.events(for: .ask(sketchInput), at: 0, ink: fakeInk()) {
+            out.append(value)
+            if case .item = value { words += 1 }
+            // Side by side the drawing is running by the brief; serial, it is asked once both lines are in.
+            guard dropped == nil else { continue }
+            var now = false
+            if !afterWords, case .sketchBrief = value { now = true }
+            if afterWords && words == 2 {
+                while provider.inks == 0 { try await Task.sleep(nanoseconds: 10_000_000) }
+                now = true
+            }
+            guard now else { continue }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            // What the engine has already said is still to be read: its ink came before the drop.
+            await engine.dropSketch()
+            dropped = out.count
+        }
+        guard let dropped else { try check(false, "\(what): never dropped"); continue }
+        try check(finished(out) && margins(out) == 2, "\(what): the words and the end (\(margins(out)))")
+        try check(inkKinds(out) == (midStream ? [.skeletonReady] : []), "\(what): no ink after the drop \(inkKinds(out)) (dropped at \(dropped))")
+        let made = sideBySide || afterWords ? 1 : 0
+        try check(provider.inks == made && provider.cancelledInks == made, "\(what): asked \(provider.inks), cancelled \(provider.cancelledInks)")
+        let requests = await engine.meter().requests
+        try check(requests == 1 + made, "\(what): metered \(requests)")
+    }
+}
+
 let inkSuite: [AsyncCheck] = [
+    AsyncCheck("ink.drop-sketch") { try await dropSketchChecks() },
+    AsyncCheck("ink.hedging") { try await hedgingChecks() },
+    AsyncCheck("ink.cancel-waiting") { try await cancelWaitingChecks() },
+    AsyncCheck("ink.header") { try await withTempFolder { try await headerChecks(tmp: $0) } },
+    AsyncCheck("ink.sketch-brief") { try await sketchBriefChecks() },
     AsyncCheck("ink.query-builder") { try await builderChecks() },
     AsyncCheck("ink.ask-then-sketch") { try await askThenSketchChecks() },
     AsyncCheck("ink.abandoned") { try await abandonedSketchChecks() },

@@ -6,15 +6,20 @@ use super::{
     place::{ABOVE, BELOW, RIGHT, Scene, curve},
     reader::{CalloutKind, Graph, Shape},
 };
-use crate::CANVAS_PHONE_COLUMN;
+use crate::{CANVAS_PHONE_COLUMN, SketchStyle};
 use std::collections::VecDeque;
 
 /// Capital height of a label at full size; the note's 48-unit body type has capitals about this tall and a bit.
 pub(super) const CAP: f64 = 28.0;
 /// The margins the apps give a note's text inside the phone's column.
 const TEXT_MARGINS: f64 = 200.0;
-const GAP_ACROSS: f64 = 48.0;
-const GAP_ALONG: f64 = 80.0;
+/// The room between nodes: side by side, and from one rank to the next.
+fn gaps(style: SketchStyle) -> (f64, f64) {
+    match style {
+        SketchStyle::Boxed => (48.0, 80.0),
+        SketchStyle::Quiet => (120.0, 136.0),
+    }
+}
 
 /// A line for the pen: `smooth` is how many neighbours each side are averaged (0 keeps corners sharp).
 #[derive(Clone, Debug)]
@@ -31,10 +36,25 @@ pub(crate) struct Label {
     pub rect: Rect,
     pub cap: f64,
 }
+/// What a line is for. The quiet look gives each its own weight, so the eye finds the main way through first.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Role {
+    /// Structure, and what comes in from the side: thin and faint.
+    #[default]
+    Plain,
+    /// Things that combine: finer still, and as faint.
+    Whisper,
+    /// The next step: thin, in the page's own ink.
+    Spine,
+    /// What is used again later: the page's ink, in a line with a hand's weight.
+    Return,
+}
 /// One element as drawn: its lines, and its lettering if it has any.
 #[derive(Clone, Debug)]
 pub(crate) struct Element {
     pub name: String,
+    /// Which of its lines the quiet look draws how.
+    pub role: Role,
     pub paths: Vec<Path>,
     pub label: Option<Label>,
     /// The room it takes, which callouts aim at.
@@ -75,12 +95,15 @@ pub(super) fn labelled(text: &str, centre: P, cap: f64) -> Option<Label> {
     })
 }
 
-fn oval_node(shape: Shape, text: &str) -> bool {
-    matches!(shape, Shape::Tree | Shape::Ring) && text.chars().count() <= 6
+fn oval_node(style: SketchStyle, shape: Shape, text: &str) -> bool {
+    style.is_boxed() && matches!(shape, Shape::Tree | Shape::Ring) && text.chars().count() <= 6
 }
-fn node_size(shape: Shape, text: &str) -> (f64, f64) {
+fn node_size(style: SketchStyle, shape: Shape, text: &str) -> (f64, f64) {
+    if style == SketchStyle::Quiet {
+        return label_size(text, CAP);
+    }
     let width = glyphs::width(text, CAP);
-    if oval_node(shape, text) {
+    if oval_node(style, shape, text) {
         ((width / 0.85 + 30.0).max(92.0), 92.0)
     } else {
         ((width + 44.0).max(92.0), 80.0)
@@ -113,20 +136,16 @@ fn ranked(sizes: &[(f64, f64)], level: &[usize], across: &[f64], flat: bool, gap
 }
 
 /// Each rank's nodes side by side in index order, every rank centred on the same line.
-fn centred_ranks(sizes: &[(f64, f64)], level: &[usize], flat: bool) -> Vec<f64> {
+fn centred_ranks(sizes: &[(f64, f64)], level: &[usize], flat: bool, beside: f64) -> Vec<f64> {
     let breadth = |i: usize| if flat { sizes[i].1 } else { sizes[i].0 };
     let mut across = vec![0.0; sizes.len()];
     for rank in 0..sizes.len() {
         let members: Vec<usize> = (0..sizes.len()).filter(|i| level[*i] == rank).collect();
-        let total: f64 = members
-            .iter()
-            .map(|i| breadth(*i) + GAP_ACROSS)
-            .sum::<f64>()
-            - GAP_ACROSS;
+        let total: f64 = members.iter().map(|i| breadth(*i) + beside).sum::<f64>() - beside;
         let mut at = -total / 2.0;
         for i in members {
             across[i] = at + breadth(i) / 2.0;
-            at += breadth(i) + GAP_ACROSS;
+            at += breadth(i) + beside;
         }
     }
     across
@@ -134,7 +153,7 @@ fn centred_ranks(sizes: &[(f64, f64)], level: &[usize], flat: bool) -> Vec<f64> 
 
 /// A spanning forest from the nodes nothing points at: each node's depth, and its place across so that a parent
 /// sits over its children and no two subtrees touch.
-fn forest(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> (Vec<usize>, Vec<f64>) {
+fn forest(graph: &Graph, sizes: &[(f64, f64)], flat: bool, beside: f64) -> (Vec<usize>, Vec<f64>) {
     let n = graph.nodes.len();
     let mut children = vec![vec![]; n];
     let mut level = vec![0; n];
@@ -170,9 +189,8 @@ fn forest(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> (Vec<usize>, Vec<f
         roots.push(left);
     }
     let breadth = |i: usize| if flat { sizes[i].1 } else { sizes[i].0 };
-    let spread = |kids: &[usize], room: &[f64]| {
-        kids.iter().map(|k| room[*k] + GAP_ACROSS).sum::<f64>() - GAP_ACROSS
-    };
+    let spread =
+        |kids: &[usize], room: &[f64]| kids.iter().map(|k| room[*k] + beside).sum::<f64>() - beside;
     let mut room = vec![0.0; n];
     for &i in order.iter().rev() {
         room[i] = breadth(i).max(spread(&children[i], &room));
@@ -182,21 +200,21 @@ fn forest(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> (Vec<usize>, Vec<f
     let mut at = 0.0;
     for &r in &roots {
         start[r] = at;
-        at += room[r] + GAP_ACROSS;
+        at += room[r] + beside;
     }
     for &i in &order {
         across[i] = start[i] + room[i] / 2.0;
         let mut at = start[i] + (room[i] - spread(&children[i], &room)) / 2.0;
         for &k in &children[i] {
             start[k] = at;
-            at += room[k] + GAP_ACROSS;
+            at += room[k] + beside;
         }
     }
     (level, across)
 }
 
 /// Each node one rank past the furthest of those pointing at it.
-fn longest_paths(graph: &Graph) -> Vec<usize> {
+pub(super) fn longest_paths(graph: &Graph) -> Vec<usize> {
     let n = graph.nodes.len();
     let mut level = vec![0; n];
     for _ in 0..n {
@@ -231,7 +249,8 @@ fn ring(sizes: &[(f64, f64)], label_pad: f64) -> Vec<P> {
     }
 }
 
-fn centres(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> Vec<P> {
+fn centres(graph: &Graph, style: SketchStyle, sizes: &[(f64, f64)], flat: bool) -> Vec<P> {
+    let (beside, along) = gaps(style);
     // An edge's label needs room along the edge.
     let labels = graph.edges.iter().filter(|e| !e.label.is_empty());
     let widest = labels
@@ -242,11 +261,11 @@ fn centres(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> Vec<P> {
     let max_label_w = labels
         .map(|e| label_size(&e.label, CAP).0)
         .fold(0.0, f64::max);
-    let gap = GAP_ALONG.max(widest + 48.0);
+    let gap = along.max(widest + 48.0);
     match graph.shape {
         Shape::Ring => ring(sizes, max_label_w),
         Shape::Tree => {
-            let (level, across) = forest(graph, sizes, flat);
+            let (level, across) = forest(graph, sizes, flat, beside);
             ranked(sizes, &level, &across, flat, gap)
         }
         Shape::Chain | Shape::Layers => {
@@ -258,7 +277,7 @@ fn centres(graph: &Graph, sizes: &[(f64, f64)], flat: bool) -> Vec<P> {
             ranked(
                 sizes,
                 &level,
-                &centred_ranks(sizes, &level, flat),
+                &centred_ranks(sizes, &level, flat, beside),
                 flat,
                 gap,
             )
@@ -289,7 +308,7 @@ fn inside(shape_is_oval: bool, rect: &Rect, p: P) -> bool {
     }
 }
 /// The part of `c` outside both ends' shapes.
-fn trimmed(c: [P; 3], from: (bool, Rect), to: (bool, Rect)) -> [P; 3] {
+pub(super) fn trimmed(c: [P; 3], from: (bool, Rect), to: (bool, Rect)) -> [P; 3] {
     let t = |i: u32| f64::from(i) / 100.0;
     let start = (0..=100).find(|i| !inside(from.0, &from.1, quad(&c, t(*i))));
     let end = (0..=100)
@@ -332,9 +351,35 @@ pub(super) fn oval_path(rect: Rect) -> Vec<P> {
         .collect()
 }
 
+/// What an edge says, beside `middle` of its line, whose box is `rect`.
+pub(super) fn edge_label(
+    scene: &mut Scene,
+    text: &str,
+    cap: f64,
+    middle: P,
+    rect: Rect,
+) -> Option<Label> {
+    (!text.is_empty()).then(|| {
+        let (w, h) = label_size(text, cap * 0.85);
+        let prefer = if rect.width() > rect.height() {
+            ABOVE
+        } else {
+            RIGHT
+        };
+        let spot = scene.slot(w, h, Rect::centred(middle, 0.0, 0.0), prefer);
+        scene.taken.push(spot);
+        Label {
+            text: text.into(),
+            rect: spot,
+            cap: cap * 0.85,
+        }
+    })
+}
+
 /// Lays `graph` out centred in the column, its top at `top`, keeping curves and labels off `obstacles`.
 pub(crate) fn graph(
     graph: &Graph,
+    style: SketchStyle,
     column_left: f64,
     column_width: f64,
     top: f64,
@@ -344,15 +389,15 @@ pub(crate) fn graph(
     let sizes: Vec<(f64, f64)> = graph
         .nodes
         .iter()
-        .map(|t| node_size(graph.shape, t))
+        .map(|t| node_size(style, graph.shape, t))
         .collect();
     // A chain reads across and everything else down; the other way round when that has to shrink much less.
     let usual = graph.shape == Shape::Chain;
     let fit = |c: &[P]| (usable / bounds_of(&sizes, c).width()).min(1.0);
-    let mut at = centres(graph, &sizes, usual);
+    let mut at = centres(graph, style, &sizes, usual);
     let mut scale = fit(&at);
     if scale < 0.75 && graph.shape != Shape::Ring {
-        let other = centres(graph, &sizes, !usual);
+        let other = centres(graph, style, &sizes, !usual);
         if fit(&other) > scale {
             (scale, at) = (fit(&other), other);
         }
@@ -370,14 +415,15 @@ pub(crate) fn graph(
                 top + (at[i][1] - natural.y0) * scale,
             ];
             let rect = Rect::centred(centre, sizes[i].0 * scale, sizes[i].1 * scale);
-            let outline = if oval_node(graph.shape, text) {
-                oval_path(rect)
-            } else {
-                box_path(rect)
+            let outline = match style {
+                SketchStyle::Quiet => None,
+                _ if oval_node(style, graph.shape, text) => Some(oval_path(rect)),
+                SketchStyle::Boxed => Some(box_path(rect)),
             };
             Element {
+                role: Role::Plain,
                 name: format!("n{i}"),
-                paths: vec![path(outline)],
+                paths: outline.map(path).into_iter().collect(),
                 label: labelled(text, centre, cap),
                 rect,
             }
@@ -395,7 +441,7 @@ pub(crate) fn graph(
     let walls = scene.taken.clone();
     let shape_of = |i: usize| {
         (
-            oval_node(graph.shape, &graph.nodes[i]),
+            oval_node(style, graph.shape, &graph.nodes[i]),
             nodes[i].rect.grown(7.0 * scale),
         )
     };
@@ -422,35 +468,28 @@ pub(crate) fn graph(
     for c in &curves {
         scene.take_path(&quad_points(c, 16));
     }
+    let level = longest_paths(graph);
     let edges: Vec<Element> = graph
         .edges
         .iter()
         .zip(&curves)
         .enumerate()
         .map(|(i, (edge, c))| {
+            // A tree's lines are its structure; elsewhere the next step stands out from what reaches further.
+            let next = match graph.shape {
+                Shape::Tree => false,
+                Shape::Layers => !edge.curved && level[edge.to] == level[edge.from] + 1,
+                _ => true,
+            };
             let points = quad_points(c, 24);
             let rect = Rect::around(&points);
             let mut paths = vec![path(points)];
             if graph.shape != Shape::Tree {
                 paths.push(arrow_head(c, 20.0 * scale));
             }
-            let label = (!edge.label.is_empty()).then(|| {
-                let (w, h) = label_size(&edge.label, cap * 0.85);
-                let prefer = if rect.width() > rect.height() {
-                    ABOVE
-                } else {
-                    RIGHT
-                };
-                let at = Rect::centred(quad(c, 0.5), 0.0, 0.0);
-                let spot = scene.slot(w, h, at, prefer);
-                scene.taken.push(spot);
-                Label {
-                    text: edge.label.clone(),
-                    rect: spot,
-                    cap: cap * 0.85,
-                }
-            });
+            let label = edge_label(&mut scene, &edge.label, cap, quad(c, 0.5), rect);
             Element {
+                role: if next { Role::Spine } else { Role::Plain },
                 name: format!("e{i}"),
                 paths,
                 label,
@@ -644,6 +683,7 @@ impl Layout {
             .reduce(Rect::union)
             .unwrap_or(u);
         Ok(Element {
+            role: Role::Plain,
             name: format!("k{index}"),
             paths,
             label,

@@ -153,3 +153,17 @@ Changed:
 - A sketch makes up to two requests (README, "Ink"), each metered; requests in flight count when the second is decided.
 - A cancelled or failed pass cancels its parallel sketch at once.
 - `SYNCR_PI_STRICT=1` sends the ink schema on the pi-ai route (README, "Routes").
+
+## Sketch wait v1
+
+Added:
+
+- `EngineOutput.sketchBrief(about:frame:)`: an Ask or reply said a sketch follows and what of; once per pass, before the ink model is asked. `frame` is empty when none was asked for.
+- `InkEvent.Kind.header`: what the item is so far (the reader's payload, untouched), before `skeletonReady`; the newest replaces the others.
+- `InkEvent.Kind.hedging`: no byte at `InkDeadlines.hedge`, and a second request has just been started (never on a serial route or past the budget).
+- `CompanionEngine.dropSketch()`: the pass in flight keeps its words and draws nothing more. A drawing being asked for is cancelled (metered as any cancelled request), one not yet asked for is never asked, and no `.ink` event follows. An answer that was only a brief is still asked again in words. Nothing happens with no pass.
+
+Changed:
+
+- **`InkEvent.Kind.restart` is sent on every new attempt after a stall**, also when nothing had been shown. It means: drop every stroke and header of the item.
+- Exhaustive switches over `EngineOutput` and `InkEvent.Kind` no longer compile.

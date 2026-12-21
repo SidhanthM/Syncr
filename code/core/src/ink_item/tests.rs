@@ -25,6 +25,7 @@ fn request() -> SketchRequest {
         anchor_y: 600.0,
         obstacles: vec![],
         clusters: vec![],
+        style: SketchStyle::Boxed,
     }
 }
 fn run(item: &str, chunk: usize) -> Vec<SketchEvent> {
@@ -35,9 +36,14 @@ fn run_with(request: SketchRequest, item: &str, chunk: usize) -> Vec<SketchEvent
     let mut events: Vec<_> = item
         .as_bytes()
         .chunks(chunk)
-        .flat_map(|c| sketcher.feed(c.to_vec()))
+        .flat_map(|c| unnamed(sketcher.feed(c.to_vec())))
         .collect();
     events.extend(sketcher.finish());
+    events
+}
+/// What draws: `Header`s only name the item, and have tests of their own.
+fn unnamed(mut events: Vec<SketchEvent>) -> Vec<SketchEvent> {
+    events.retain(|e| !matches!(e, SketchEvent::Header { .. }));
     events
 }
 fn strokes(events: &[SketchEvent]) -> Vec<SketchStroke> {
@@ -1024,7 +1030,7 @@ fn a_sequence_has_headed_lifelines_and_messages_top_to_bottom() {
     let Skeleton::Lanes(l) = skeleton_of(&item("grid", SEQUENCE, &[], "[]")) else {
         panic!()
     };
-    let layout = frames::lanes(&l, 100.0, 1400.0, 600.0, &[]);
+    let layout = frames::lanes(&l, SketchStyle::Boxed, 100.0, 1400.0, 600.0, &[]);
     let messages = named(&layout, 'e');
     for pair in messages.windows(2) {
         assert!(pair[0].rect.y1 < pair[1].rect.y0);
@@ -1925,7 +1931,7 @@ fn a_freehand_drawing_draws_each_stroke_as_it_closes_and_is_stored_trimmed() {
     let mut events = vec![];
     let mut after = vec![];
     for (i, byte) in KITE.bytes().enumerate() {
-        for event in sketcher.feed(vec![byte]) {
+        for event in unnamed(sketcher.feed(vec![byte])) {
             after.push(KITE[..=i].matches(r#"{"part""#).count());
             events.push(event);
         }
@@ -2021,7 +2027,7 @@ fn a_freehand_drawing_over_budget_is_refused_whole() {
     // With the strokes ahead of the steps nothing draws early, and nothing is lost.
     let early = r#"{"frame":"freehand","strokes":[{"part":0,"pts":[0,0,100,100]}],"skeleton":{"parts":["a"]}}"#;
     let sketcher = InkSketcher::new(request()).unwrap();
-    assert!(sketcher.feed(early.into()).is_empty());
+    assert!(unnamed(sketcher.feed(early.into())).is_empty());
     assert_eq!(strokes(&sketcher.finish()).len(), 1);
 }
 
@@ -2133,6 +2139,7 @@ fn unversioned_sketch_json_deserializes_with_defaults() {
     };
     assert_eq!(*synth_version, 0);
     assert!(obstacles.is_empty());
+    assert_eq!(style_of(&body), SketchStyle::Boxed);
     let synth = synthesize_sketch(body, 100.0, 600.0).unwrap();
     assert!(!synth.strokes.is_empty());
 }
@@ -2153,7 +2160,11 @@ fn playback_ms(strokes: &[SketchStroke], pens: u32) -> u32 {
             arrived_ms: 0,
         })
         .collect();
-    sketch_starts(beats.clone(), pens)
+    let pace = SketchPace {
+        pens,
+        by_step: true,
+    };
+    sketch_starts(beats.clone(), pace)
         .iter()
         .zip(&beats)
         .map(|(start, b)| start + b.delay_ms + b.duration_ms)
@@ -2253,7 +2264,7 @@ fn circles_and_ellipses_are_one_stroke_each_and_stream_like_any_other() {
     let mut events = vec![];
     let mut after = vec![];
     for (i, byte) in item.bytes().enumerate() {
-        for event in sketcher.feed(vec![byte]) {
+        for event in unnamed(sketcher.feed(vec![byte])) {
             after.push(item[..=i].matches(r#"{"part""#).count());
             events.push(event);
         }
@@ -2337,4 +2348,484 @@ fn a_shape_with_no_size_or_off_the_page_refuses_the_drawing_and_the_rest_is_clam
     // Shapes count towards the stroke budget.
     let many = vec![r#"{"part":0,"circle":[50,50,5]}"#; 41].join(",");
     assert!(refusal(&with(&many)).contains("too many strokes"));
+}
+
+/// The headers sent for `item` fed `chunk` bytes at a time, none after `SkeletonReady` or `Refused`.
+fn headers(item: &[u8], chunk: usize) -> Vec<(String, String, Vec<String>)> {
+    let sketcher = InkSketcher::new(request()).unwrap();
+    let mut events: Vec<_> = item
+        .chunks(chunk)
+        .flat_map(|c| sketcher.feed(c.to_vec()))
+        .collect();
+    let fed = events.len();
+    events.extend(sketcher.finish());
+    let mut out = vec![];
+    let mut over = false;
+    for (i, event) in events.into_iter().enumerate() {
+        match event {
+            SketchEvent::Header {
+                frame,
+                label,
+                parts,
+            } => {
+                assert!(!over && i < fed, "a late header: {label} {parts:?}");
+                out.push((frame, label, parts));
+            }
+            SketchEvent::SkeletonReady { .. } | SketchEvent::Refused { .. } => over = true,
+            _ => {}
+        }
+    }
+    assert!(out.windows(2).all(|w| w[0] != w[1]), "repeated: {out:?}");
+    out
+}
+
+fn header(frame: &str, label: &str, parts: &[&str]) -> (String, String, Vec<String>) {
+    let parts = parts.iter().map(|p| p.to_string()).collect();
+    (frame.into(), label.into(), parts)
+}
+
+/// The last header of an item, the same however the item is cut.
+fn named_as(item: &str) -> Option<(String, String, Vec<String>)> {
+    let last = headers(item.as_bytes(), 1).pop();
+    for chunk in [2, 3, 7, 64, item.len()] {
+        assert_eq!(
+            headers(item.as_bytes(), chunk).pop(),
+            last,
+            "{chunk}: {item}"
+        );
+    }
+    last
+}
+
+#[test]
+fn every_prompt_example_is_named_before_it_is_drawn() {
+    let prompt = String::from_utf8(ink_prompt().bytes).unwrap();
+    let examples: Vec<&str> = prompt
+        .lines()
+        .filter(|l| l.starts_with("{\"frame\""))
+        .collect();
+    let want = [
+        header("graph", "Tree", &["f(3)", "f(2)", "f(1)", "f(1)", "f(0)"]),
+        header("grid", "Table", &["stack", "queue"]),
+        header("grid", "Sequence", &["browser", "server", "db"]),
+        header("axes", "Plot", &["items n", "work"]),
+        header("freehand", "Freehand sketch", &["canopy", "handle"]),
+        header("freehand", "Freehand sketch", &["body", "tail", "eye"]),
+    ];
+    assert_eq!(examples.len(), want.len());
+    for (example, want) in examples.iter().zip(want) {
+        assert_eq!(named_as(example), Some(want), "{example}");
+    }
+    // The names come one at a time, each once it is whole.
+    let grown: Vec<usize> = headers(examples[0].as_bytes(), 1)
+        .iter()
+        .map(|h| h.2.len())
+        .collect();
+    assert_eq!(grown, [0, 0, 1, 2, 3, 4, 5]);
+    for (frame, item) in full_items() {
+        let last = named_as(&item).unwrap_or_else(|| panic!("{frame} is not named"));
+        let count = match frame {
+            "graph" | "sequence" => 9,
+            "table" => 3,
+            "axes" => 2,
+            _ => 0,
+        };
+        assert_eq!(last.2.len(), count, "{frame}: {last:?}");
+    }
+}
+
+#[test]
+fn each_frame_and_shape_has_its_words() {
+    for (frame, skeleton, label) in [
+        ("graph", r#"{"nodes":[]}"#, "Diagram"),
+        ("graph", r#"{"shape":"layers"}"#, "Flow diagram"),
+        ("graph", r#"{"shape":"chain"}"#, "Flow diagram"),
+        ("graph", r#"{"shape":"tree"}"#, "Tree"),
+        ("graph", r#"{"shape":"ring"}"#, "Cycle"),
+        ("grid", r#"{"cols":2,"rows":2}"#, "Diagram"),
+        ("grid", r#"{"lanes":[],"messages":[]}"#, "Sequence"),
+        ("grid", r#"{"cols":2,"rows":2,"cells":[]}"#, "Table"),
+        ("axes", "{}", "Plot"),
+        ("freehand", r#"{"parts":[]}"#, "Freehand sketch"),
+        ("canvas_anchor", r#"{"marks":[1]}"#, "Marks on your writing"),
+    ] {
+        let item = format!(r#"{{"frame":"{frame}","skeleton":{skeleton}}}"#);
+        assert_eq!(named_as(&item), Some(header(frame, label, &[])), "{item}");
+    }
+}
+
+#[test]
+fn a_header_survives_any_cut_and_never_shows_half_a_name() {
+    let item = r#"{"frame":"graph","skeleton":{"shape":"chain","nodes":["a \"b\" π","","c\u00e9, ]}"],"edges":[[0,1]]}}"#;
+    let want = header("graph", "Flow diagram", &["a \"b\" π", "ce, ]}"]);
+    assert_eq!(named_as(item), Some(want.clone()));
+    for cut in 0..=item.len() {
+        let sketcher = InkSketcher::new(request()).unwrap();
+        for part in [&item.as_bytes()[..cut], &item.as_bytes()[cut..]] {
+            for event in sketcher.feed(part.to_vec()) {
+                let SketchEvent::Header { parts, .. } = event else {
+                    panic!("{cut}: {event:?}");
+                };
+                assert!(parts.iter().all(|p| want.2.contains(p)), "{cut}: {parts:?}");
+            }
+        }
+    }
+    // The frame may come last, after the skeleton has closed.
+    let late = r#"```json
+{"skeleton":{"cells":["","x","y","1"],"rows":2,"cols":3},"frame":"grid"}
+```"#;
+    assert_eq!(named_as(late), Some(header("grid", "Table", &["x", "y"])));
+    assert_eq!(headers(late.as_bytes(), 1).len(), 1);
+    // `cols` after `cells`: no names until it is whole.
+    let item = r#"{"frame":"grid","skeleton":{"cells":["","x","y","1"],"cols":3 ,"rows":2}}"#;
+    let sent = headers(item.as_bytes(), 1);
+    let parts: Vec<usize> = sent.iter().map(|h| h.2.len()).collect();
+    assert_eq!((sent[0].1.as_str(), parts), ("Diagram", vec![0, 0, 2]));
+    // Nothing follows the skeleton, not even a second one.
+    let item = r#"{"frame":"graph","skeleton":{"nodes":["a"]},"steps":[],"skeleton":{"shape":"tree","nodes":["b"]}}"#;
+    assert_eq!(named_as(item), Some(header("graph", "Diagram", &["a"])));
+}
+
+#[test]
+fn nothing_is_named_for_no_frame_junk_or_a_refused_item() {
+    for item in [
+        r#"{"frame":"none","skeleton":null,"steps":[],"callouts":[]}"#,
+        r#"{"skeleton":{"nodes":["a"]},"frame":"pie"}"#,
+        r#"{"refuse":true}"#,
+        r#"["frame","graph",{"frame":"graph"}]"#,
+        "sorry, I cannot \"draw\" that",
+        "}}]]\"\\",
+        "{\"frame\":",
+    ] {
+        assert_eq!(named_as(item), None, "{item}");
+    }
+    let junk: Vec<u8> = (0..=255).cycle().take(2000).collect();
+    for start in [
+        &b""[..],
+        b"{\"frame\":\"graph\",\"skeleton\":{\"nodes\":[\"",
+    ] {
+        let item = [start, &junk[..]].concat();
+        for chunk in [1, 7, item.len()] {
+            headers(&item, chunk);
+        }
+    }
+    let long = format!(r#"{{"frame":"graph"}}{}"#, " ".repeat(20_000));
+    assert_eq!(headers(long.as_bytes(), long.len()), []);
+    // Refused while still arriving: nothing more.
+    let parts = serde_json::to_string(&["p"; 11]).unwrap();
+    let item = format!(
+        r#"{{"frame":"freehand","skeleton":{{"parts":{parts}}},"steps":[],"strokes":[{{}}]}}"#
+    );
+    assert!(headers(item.as_bytes(), 1).iter().all(|h| h.2.len() <= 9));
+}
+
+#[test]
+fn a_sketch_asked_again_is_named_again() {
+    let first = headers(TREE.as_bytes(), 5);
+    assert!(first.len() > 2);
+    assert_eq!(headers(TREE.as_bytes(), 5), first);
+}
+
+/// FNV-1a over everything a stroke is drawn by, so the pinned number is the same on every device.
+fn fingerprint(events: &[SketchEvent]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for (samples, brush, step, part, delay, lane) in drawn(events) {
+        let rest = format!("{brush:?} {step} {part} {delay} {lane}");
+        for b in samples.iter().chain(rest.as_bytes()) {
+            hash = (hash ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash
+}
+
+/// The owner's edits name strokes by number, so the look stored sketches were made in may never change.
+#[test]
+fn boxed_diagrams_draw_exactly_the_strokes_they_always_did() {
+    let mut seen = vec![("tree", fingerprint(&run(TREE, 64)))];
+    for (name, item) in full_items() {
+        let mut request = request();
+        if name == "marks" {
+            request.clusters = maths();
+        }
+        seen.push((name, fingerprint(&run_with(request, &item, 64))));
+    }
+    assert_eq!(
+        seen,
+        [
+            ("tree", 5_146_843_027_369_040_382),
+            ("graph", 17_058_028_293_666_988_843),
+            ("table", 2_367_751_630_078_286_930),
+            ("sequence", 12_141_504_515_164_772_411),
+            ("axes", 18_015_493_443_288_593_044),
+            ("marks", 11_244_504_371_440_097_035),
+        ]
+    );
+}
+
+fn quiet() -> SketchRequest {
+    SketchRequest {
+        clusters: maths(),
+        style: SketchStyle::Quiet,
+        ..request()
+    }
+}
+fn style_of(record: &CompanionBody) -> SketchStyle {
+    match record {
+        CompanionBody::Sketch { style, .. } => *style,
+        other => panic!("not a sketch: {other:?}"),
+    }
+}
+
+#[test]
+fn a_quiet_diagram_has_no_outlines_and_its_lines_keep_clear_of_its_words() {
+    let shapes = ["tree", "chain", "ring", "layers"];
+    let items = shapes.map(|s| {
+        graph_item(
+            s,
+            &["Password", "Fresh salt", "Argon2id", "Stored hash", "ok"],
+            "[[0,2],[1,2],[2,3],[3,4]]",
+            "[]",
+        )
+    });
+    for (shape, item) in shapes.iter().zip(items) {
+        let parsed = parse_item(item.as_bytes()).unwrap();
+        let l = lay_out(&parsed.skeleton, &quiet(), &[]).unwrap();
+        let nodes = named(&l, 'n');
+        for (i, a) in nodes.iter().enumerate() {
+            assert!(a.paths.is_empty(), "{shape}: {} has an outline", a.name);
+            let words = a.label.as_ref().unwrap().rect;
+            for b in &nodes[..i] {
+                assert_eq!(words.overlap(&b.rect), 0.0, "{shape}: nodes touch");
+            }
+            for e in named(&l, 'e') {
+                for p in e.paths.iter().flat_map(|p| &p.points) {
+                    assert!(!words.contains(*p), "{shape}: {} crosses a word", e.name);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn quiet_lines_are_thin_and_faint_and_words_and_callouts_are_not() {
+    let events = run_with(quiet(), TREE, 64);
+    let all = strokes(&events);
+    let faint: Vec<_> = all
+        .iter()
+        .filter(|s| s.brush.custom_ink == Some(FAINT))
+        .collect();
+    assert_eq!(faint.len(), 4, "one line for each edge");
+    for s in &faint {
+        assert_eq!(s.brush.size, BrushSize::Small);
+        assert_eq!(s.brush.look, Some(PenLook::Fineliner));
+        assert!(!oklch_uses_theme_ink(FAINT), "it would draw as plain ink");
+    }
+    assert!(all.iter().any(|s| s.brush.custom_ink.is_none()));
+    assert!(all.iter().any(|s| s.brush.custom_ink == Some(ACCENT)));
+}
+
+#[test]
+fn a_sketch_keeps_the_look_it_was_made_in_through_storage_and_edits() {
+    for (name, item) in full_items() {
+        let events = run_with(quiet(), &item, 64);
+        let rec = record(&events);
+        let json = serde_json::to_string(&rec).unwrap();
+        // Marks have one look, so nothing says they were asked for in another.
+        let kept = if name == "marks" {
+            SketchStyle::Boxed
+        } else {
+            SketchStyle::Quiet
+        };
+        assert_eq!(style_of(&rec), kept, "{name}");
+        assert_eq!(json.contains("\"style\""), name != "marks", "{name}");
+        assert_eq!(serde_json::from_str::<CompanionBody>(&json).unwrap(), rec);
+        let again = synth_at(&rec, 100.0, 600.0);
+        let first = strokes(&events);
+        assert_eq!(again.strokes.len(), first.len(), "{name}");
+        for (a, b) in again.strokes.iter().zip(&first) {
+            assert_eq!((&a.samples, &a.brush), (&b.samples, &b.brush), "{name}");
+        }
+        let erase = vec![SketchChange::Replace {
+            index: 0,
+            piece: None,
+            pieces: vec![],
+        }];
+        let edited = edit_sketch(rec, 100.0, 600.0, erase).unwrap();
+        assert_eq!(style_of(&edited), kept, "{name}");
+        assert_eq!(
+            synth_at(&edited, 100.0, 600.0).strokes.len(),
+            first.len() - 1
+        );
+    }
+    // A boxed record is stored as it always was, so its operation keeps its bytes.
+    let boxed = serde_json::to_string(&record(&run(TREE, 64))).unwrap();
+    assert!(!boxed.contains("style"));
+}
+
+fn flowed(nodes: &[&str], edges: &str) -> layout::Layout {
+    let item = graph_item("layers", nodes, edges, "[]");
+    let parsed = parse_item(item.as_bytes()).unwrap();
+    lay_out(&parsed.skeleton, &quiet(), &[]).unwrap()
+}
+
+#[test]
+fn a_quiet_flow_says_what_each_line_is_by_its_shape() {
+    let l = flowed(
+        &[
+            "Password",
+            "Fresh salt",
+            "Argon2id",
+            "Stored hash",
+            "Typed password",
+            "Verify",
+        ],
+        "[[0,2],[1,2],[2,3],[3,5],[4,5]]",
+    );
+    let rect = |name: &str| l.element(name).unwrap().rect;
+    let paths = |name: &str| &l.element(name).unwrap().paths;
+    // What comes in partway sits under what came before, on the left, just above what uses it.
+    assert!(rect("n4").y0 > rect("n3").y1 && rect("n4").y1 < rect("n5").y0);
+    assert!((rect("n4").x0 - rect("n0").x0).abs() < 1.0);
+    // Two things that combine curve in with no head; the rest are arrows.
+    assert_eq!(
+        [0, 1, 2, 3, 4].map(|e| paths(&format!("e{e}")).len()),
+        [1, 1, 2, 2, 2]
+    );
+    // The next step goes straight down; the late one turns once, squarely.
+    assert!(rect("e2").width() < 1.0);
+    let turn = &paths("e4")[0].points;
+    assert_eq!(turn.len(), 3);
+    assert!(turn[0][0] == turn[1][0] && turn[1][1] == turn[2][1]);
+    // What is used again later goes round everything it passes.
+    assert!(rect("e3").x1 > rect("n4").x1.max(rect("n3").x1));
+}
+
+#[test]
+fn a_quiet_flow_gives_each_kind_of_line_its_own_weight_and_sweeps_round_by_hand() {
+    use layout::Role::{Plain, Return, Spine, Whisper};
+    let item = graph_item(
+        "layers",
+        &[
+            "Password",
+            "Fresh salt",
+            "Argon2id",
+            "Stored hash",
+            "Typed password",
+            "Verify",
+        ],
+        "[[0,2],[1,2],[2,3],[3,5],[4,5]]",
+        "[]",
+    );
+    let parsed = parse_item(item.as_bytes()).unwrap();
+    let laid = |seed| lay_out(&parsed.skeleton, &SketchRequest { seed, ..quiet() }, &[]).unwrap();
+    let l = laid(7);
+    let roles: Vec<_> = named(&l, 'e').iter().map(|e| e.role).collect();
+    assert_eq!(roles, [Whisper, Whisper, Spine, Return, Plain]);
+
+    // Two fine faint curves; a faint turn, a step in the page's ink and a sweep in the pen's line, each with a head.
+    let all = strokes(&run_with(quiet(), &item, 64));
+    let drawn = |look, ink| {
+        let same = |s: &&SketchStroke| s.brush.look == look && s.brush.custom_ink == ink;
+        all.iter().filter(same).count()
+    };
+    assert_eq!(drawn(None, Some(FAINT)), 2);
+    assert_eq!(drawn(Some(PenLook::Fineliner), Some(FAINT)), 2);
+    assert_eq!(drawn(Some(PenLook::Fineliner), None), 2);
+    assert_eq!(drawn(Some(PenLook::Ballpoint), None), 2);
+
+    // The sweep never turns back up once it is over its shoulder, is nowhere ruled upright, and is the same only
+    // for the same seed.
+    let sweep = |l: &layout::Layout| l.element("e3").unwrap().paths.clone();
+    let line = &sweep(&l)[0].points;
+    assert!(line[4..].windows(2).all(|w| w[1][1] > w[0][1]), "{line:?}");
+    assert!(line.windows(2).all(|w| w[1][0] != w[0][0]), "{line:?}");
+    assert_eq!(line, &sweep(&laid(7))[0].points);
+    assert_ne!(line, &sweep(&laid(8))[0].points);
+    // Its head is open, and one side is longer than the other.
+    let head = &sweep(&l)[1].points;
+    assert!(distance(head[0], head[1]) > distance(head[2], head[1]) + 1.0);
+}
+
+#[test]
+fn a_quiet_arrow_that_ends_a_bend_still_has_its_head() {
+    let l = flowed(
+        &["Seed", "Sprout", "Plant", "Fruit", "Water", "Pollen"],
+        "[[0,1],[1,2],[2,3],[4,2],[5,3]]",
+    );
+    for e in named(&l, 'e') {
+        let head = &e.paths[1].points;
+        assert!(distance(head[0], head[2]) > 10.0, "{}: {head:?}", e.name);
+    }
+    // A line that reaches a word does not run on into the one that leaves it.
+    let (into, out) = (l.element("e1").unwrap(), l.element("e2").unwrap());
+    let end = into.paths[0].points.last().unwrap();
+    assert!(out.paths[0].points[0][1] - end[1] > 10.0);
+}
+
+/// Every small graph a model might send: words never touch, and all of it fits the column.
+#[test]
+fn quiet_flows_of_any_shape_keep_their_words_apart_and_fit_the_column() {
+    let names = [
+        "Password",
+        "ok",
+        "Fresh salt",
+        "Argon2id",
+        "Typed password",
+        "Verify",
+        "log",
+    ];
+    let (mut state, mut flows, mut touches) = (1_u32, 0, 0);
+    let mut next = |below: u32| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 16) % below
+    };
+    for _ in 0..400 {
+        let n = 3 + next(5) as usize;
+        let mut edges = vec![];
+        for to in 1..n {
+            for from in 0..to {
+                if next(n as u32) < 2 {
+                    edges.push(format!("[{from},{to}]"));
+                }
+            }
+        }
+        let edges = format!("[{}]", edges.join(","));
+        let parsed =
+            parse_item(graph_item("layers", &names[..n], &edges, "[]").as_bytes()).unwrap();
+        let Skeleton::Graph(graph) = &parsed.skeleton else {
+            panic!()
+        };
+        let Some(l) = flow::flow(graph, 7, 100.0, 1400.0, 600.0, &[]) else {
+            continue;
+        };
+        flows += 1;
+        assert!(
+            l.bounds.x0 > 99.0 && l.bounds.x1 < 1501.0,
+            "{edges}: {:?}",
+            l.bounds
+        );
+        let nodes = named(&l, 'n');
+        for (i, a) in nodes.iter().enumerate() {
+            for b in &nodes[..i] {
+                assert_eq!(a.rect.overlap(&b.rect), 0.0, "{edges}: words touch");
+            }
+        }
+        // A line may only meet the words it joins.
+        let lines = named(&l, 'e');
+        let touched = lines.iter().zip(&graph.edges).any(|(line, edge)| {
+            let fine = line
+                .paths
+                .iter()
+                .flat_map(|p| (0..=64).map(|k| geometry::along(&p.points, f64::from(k) / 64.0)));
+            let others = (0..n).filter(|i| *i != edge.from && *i != edge.to);
+            fine.into_iter()
+                .any(|at| others.clone().any(|i| nodes[i].rect.contains(at)))
+        });
+        touches += usize::from(touched);
+    }
+    assert!(
+        touches <= 11,
+        "a line touched a word in {touches} of {flows}"
+    );
+    assert!(flows > 200, "only {flows} were laid out as flows");
 }

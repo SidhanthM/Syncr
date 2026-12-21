@@ -40,11 +40,16 @@ import SyncrCore
     private var waitingFor: String?
     package private(set) var active = false
 
-    /// How many hands draw: the `companionPens` default, 1 to 3, else the core's number.
-    static func pens(_ defaults: UserDefaults = .standard) -> UInt32 {
+    /// How a sketch of `frame` plays: the core's pace, with the `companionPens` default, 1 to 3, in place of its number of hands.
+    package static func pace(_ frame: String, _ defaults: UserDefaults = .standard) -> SketchPace {
+        var pace = sketchPace(frame: frame)
         let chosen = defaults.integer(forKey: "companionPens")
-        return (1...3).contains(chosen) ? UInt32(chosen) : sketchPens()
+        if (1...3).contains(chosen) { pace.pens = UInt32(chosen) }
+        return pace
     }
+    package private(set) var pace = SketchPen.pace("")
+    /// The owner is typing a redirect: the clock stands still.
+    package var held = false
 
     package init(device: MTLDevice?) {
         self.device = device
@@ -59,6 +64,11 @@ import SyncrCore
         heads.forEach(tip.addSublayer)
     }
 
+    /// What is being drawn, from its header: taken only before its first stroke.
+    package func setFrame(_ frame: String) {
+        guard strokes.isEmpty else { return }
+        pace = Self.pace(frame); timeline = SketchTimeline(pace: pace)
+    }
     /// The sketch was asked for: the first hand's tip arrives at `point` (canvas units) and waits there.
     package func begin(at point: CGPoint) {
         clear()
@@ -72,7 +82,7 @@ import SyncrCore
         // Reduced motion: nothing plays; the finished sketch appears when it is stored.
         guard active, !AppPreferences.shared.reducedMotion else { return }
         if last { complete = true }
-        if let caption, !caption.text.isEmpty { captions[caption.step] = caption.text }
+        if let caption, pace.byStep, !caption.text.isEmpty { captions[caption.step] = caption.text }
         var new = new
         // The first stroke's pause is the tip's way from where it waits, by the same rule as every other.
         if strokes.isEmpty, let first = new.first, first.delayMs == 0 {
@@ -99,7 +109,7 @@ import SyncrCore
     /// Drops everything: nothing of the sketch is left on screen.
     package func clear() {
         stop()
-        strokes = []; timeline = SketchTimeline(pens: Self.pens()); captions = [:]; shownStep = 0
+        strokes = []; pace = Self.pace(""); timeline = SketchTimeline(pace: pace); captions = [:]; shownStep = 0
         whole = []; down = []; partial = [:]; clock = 0; complete = false; waitingFor = nil; active = false
         tip.isHidden = true
         for head in heads { head.isHidden = true }
@@ -123,7 +133,7 @@ import SyncrCore
         defer { lastTick = now }
         // A stall (a busy main thread, a sleeping Mac) does not make the pen jump ahead.
         let dt = lastTick.map { min(100, (now - $0) * 1000) } ?? 0
-        if ownerDrawing() { return }
+        if ownerDrawing() || held { return }
         advance(dt)
     }
     /// Moves the pen's clock on by `dt` ms and draws what that reaches.

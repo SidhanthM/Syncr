@@ -41,10 +41,10 @@ const LETTER: Hand = Hand {
     corner: 1.1,
 };
 
-struct Random(u32);
+pub(super) struct Random(pub u32);
 impl Random {
     /// The next value in [0, 1).
-    fn next(&mut self) -> f64 {
+    pub(super) fn next(&mut self) -> f64 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         f64::from(self.0) / 4_294_967_296.0
     }
@@ -206,10 +206,29 @@ pub(crate) const PENS: u32 = 3;
 /// How much later each next hand starts a step, so three hands never begin on the same frame.
 const STAGGER_MS: u32 = 70;
 
-/// The number of pens the apps use unless told otherwise.
+/// The most hands a sketch is ever drawn with: how many pen heads a host needs.
 #[uniffi::export]
 pub fn sketch_pens() -> u32 {
     PENS
+}
+
+/// How a sketch plays unless told otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SketchPace {
+    /// How many hands draw it.
+    pub pens: u32,
+    /// Whether each step waits for the one before, so its caption can be read.
+    pub by_step: bool,
+}
+
+/// A freehand drawing is drawn by every hand, straight through; anything else by one, step by step.
+#[uniffi::export]
+pub fn sketch_pace(frame: String) -> SketchPace {
+    let freehand = frame == "freehand";
+    SketchPace {
+        pens: if freehand { PENS } else { 1 },
+        by_step: !freehand,
+    }
 }
 
 /// What playback needs to know of one stroke.
@@ -225,11 +244,12 @@ pub struct SketchBeat {
 }
 
 /// When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
-/// (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands
-/// for its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+/// (`lane % pace.pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands
+/// for its pause too, each a little after the last; with `by_step` false every beat counts as one step. A beat added
+/// at the end never moves an earlier one.
 #[uniffi::export]
-pub fn sketch_starts(beats: Vec<SketchBeat>, pens: u32) -> Vec<u32> {
-    let pens = pens.max(1);
+pub fn sketch_starts(beats: Vec<SketchBeat>, pace: SketchPace) -> Vec<u32> {
+    let pens = pace.pens.max(1);
     let mut free = BTreeMap::new();
     // The highest step so far, when its first pause is over, and when all strokes so far have ended.
     let (mut step, mut floor, mut last) = (0, 0_u32, 0);
@@ -238,7 +258,8 @@ pub fn sketch_starts(beats: Vec<SketchBeat>, pens: u32) -> Vec<u32> {
         .map(|beat| {
             let hand = beat.lane % pens;
             let free = free.entry(hand).or_insert(0);
-            let new_step = beat.step > step;
+            let at = if pace.by_step { beat.step } else { 1 };
+            let new_step = at > step;
             let earliest = if new_step {
                 last
             } else {
@@ -246,7 +267,7 @@ pub fn sketch_starts(beats: Vec<SketchBeat>, pens: u32) -> Vec<u32> {
             };
             let start = beat.arrived_ms.max(earliest).max(*free);
             if new_step {
-                (step, floor) = (beat.step, start.saturating_add(beat.delay_ms));
+                (step, floor) = (at, start.saturating_add(beat.delay_ms));
             }
             *free = start
                 .saturating_add(beat.delay_ms)
@@ -306,6 +327,37 @@ mod tests {
         }
     }
 
+    fn hands(pens: u32) -> SketchPace {
+        SketchPace {
+            pens,
+            by_step: true,
+        }
+    }
+
+    #[test]
+    fn freehand_is_drawn_by_three_hands_and_everything_else_step_by_step_by_one() {
+        let through = SketchPace {
+            pens: 3,
+            by_step: false,
+        };
+        assert_eq!(sketch_pace("freehand".into()), through);
+        for frame in ["graph", "grid", "axes", "canvas_anchor", "", "other"] {
+            assert_eq!(sketch_pace(frame.into()), hands(1), "{frame}");
+        }
+    }
+
+    #[test]
+    fn straight_through_a_later_step_does_not_wait_for_another_hand() {
+        let beats = vec![beat(0, 1, 0), beat(1, 2, 0), beat(2, 3, 0)];
+        assert_eq!(sketch_starts(beats.clone(), hands(3)), [0, 100, 200]);
+        let through = SketchPace {
+            pens: 3,
+            by_step: false,
+        };
+        // Only the first stroke's pause (10) and each hand's stagger.
+        assert_eq!(sketch_starts(beats, through), [0, 80, 150]);
+    }
+
     #[test]
     fn hands_draw_at_once_and_a_step_waits_for_the_one_before() {
         let beats = vec![
@@ -322,15 +374,18 @@ mod tests {
             // A callout of an earlier step still keeps behind the newest step's start.
             beat(1, 1, 0),
         ];
-        let starts = sketch_starts(beats.clone(), 3);
+        let starts = sketch_starts(beats.clone(), hands(3));
         assert_eq!(starts, [0, 80, 100, 200, 350, 900, 300]);
         for n in 0..beats.len() {
-            assert_eq!(sketch_starts(beats[..n].to_vec(), 3), starts[..n]);
+            assert_eq!(sketch_starts(beats[..n].to_vec(), hands(3)), starts[..n]);
         }
         assert_eq!(
-            sketch_starts(beats.clone(), 1),
+            sketch_starts(beats.clone(), hands(1)),
             [0, 100, 200, 300, 400, 900, 1000]
         );
-        assert_eq!(sketch_starts(beats.clone(), 0), sketch_starts(beats, 1));
+        assert_eq!(
+            sketch_starts(beats.clone(), hands(0)),
+            sketch_starts(beats, hands(1))
+        );
     }
 }

@@ -324,7 +324,7 @@ fn clamp_unit(v: f64) -> Option<f64> {
     v.is_finite().then(|| v.clamp(0.0, 1.0))
 }
 
-fn clean_label(text: &str) -> String {
+pub(super) fn clean_label(text: &str) -> String {
     glyphs::sanitize_label(text, MAX_LABEL_CHARS)
 }
 

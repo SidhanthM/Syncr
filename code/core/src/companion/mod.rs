@@ -618,6 +618,9 @@ pub enum CompanionBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[uniffi(default = [])]
         obstacles: Vec<crate::SketchRect>,
+        /// The look it was made in, kept for good: `edits` name the strokes of this one.
+        #[serde(default, skip_serializing_if = "crate::SketchStyle::is_boxed")]
+        style: crate::SketchStyle,
     },
 }
 fn is_zero(v: &u32) -> bool {

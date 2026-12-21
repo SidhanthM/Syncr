@@ -14,7 +14,8 @@ import java.util.IdentityHashMap
 
 /**
  * What the canvas shows of the companion's sketches besides their ink: the pens drawing one ([PlayingSketch]) with their
- * tips, and each sketch's caption under it, with the glyphs that replay and remove it (or stop it). Drawn in canvas units above
+ * tips, the line under the passage being sketched, and each stored sketch's caption with the glyphs that replay and remove it.
+ * Stop and Change… are on the screen's plan strip, at [slot]. Drawn in canvas units above
  * the dry ink and below the owner's pen. It asks for frames only while it plays; its clock stops while the owner's pen is busy.
  */
 internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int,
@@ -34,6 +35,11 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private var stored = emptyList<Pair<String, CompanionBody.Sketch>>()
     private var captions = emptyList<Caption>()
     private var boundsCache = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
+
+    /** Where the plan strip of a new sketch stands, as last drawn: under the passage, then under the drawing. */
+    var slot: Pt? = null
+        private set
+    private val rule = Paint().apply { color = accent; alpha = 180 }
 
     /** The glyphs beside the captions last drawn, for a finger tap. */
     val controls = ArrayList<CardControl>()
@@ -95,6 +101,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     fun draw(canvas: Canvas, scale: Float, noteId: String?, dark: Boolean, density: Float, penBusy: Boolean, reduced: Boolean,
         frame: () -> Unit, played: (String) -> Unit) {
         controls.clear()
+        slot = null
         still = reduced
         val playing = sketch?.takeIf { it.noteId == noteId }
         if (playing == null && captions.isEmpty()) return
@@ -104,9 +111,10 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
 
         val now = SystemClock.uptimeMillis()
         // A gap (the pen, the app in the background) is not made up for: the hand goes on from where it stopped.
-        val step = if (!reduced && !penBusy && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
-        if (!reduced) playback.advance(playing.strokes, step.toFloat())
-        lastFrame = if (penBusy) 0L else now
+        val stopped = penBusy || playing.held
+        val step = if (!reduced && !stopped && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
+        if (!reduced) playback.advance(playing.strokes, step.toFloat(), playing.frame, playing.held)
+        lastFrame = if (stopped) 0L else now
 
         val playOffset = if (playing.replayOf != null) {
             scene.sketches.firstOrNull { it.id == playing.replayOf }?.let(scene::sketchPlaceOf) ?: (0f to 0f)
@@ -123,9 +131,25 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         val under = playing.bounds?.let { Bounds(it.left + playOffset.first, it.top + playOffset.second, it.right + playOffset.first, it.bottom + playOffset.second) }
             ?: captions.firstOrNull { it.id == playing.replayOf }?.bounds
         val line = if (reduced) null else playback.caption(playing)
-        // A live sketch always has a line, with the glyph that stops it.
-        caption(canvas, playing.replayOf ?: playing.key, line?.takeIf { it.isNotBlank() } ?: "Sketching",
-            under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f), drawing = playing.replayOf == null)
+        // A new sketch shows only its own step captions (the strip says the rest); a replay always has a line for its glyphs.
+        val live = playing.replayOf == null
+        val words = line?.takeIf { it.isNotBlank() } ?: "Sketching".takeUnless { live }
+        if (words != null) caption(canvas, playing.replayOf ?: playing.key, words,
+            under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f), drawing = live)
+
+        var ruling = false
+        if (live) {
+            val x = playing.slot.first + playOffset.first
+            val y = playing.slot.second + playOffset.second
+            slot = x to maxOf(y, under?.let { it.bottom + CAPTION_ROOM } ?: y)
+            val asked = playing.askedNanos
+            if (playing.underline > 0f && !playing.refused && asked != null) {
+                val drawn = if (reduced) 1f else ((System.nanoTime() - asked) / 1e9f / UNDERLINE_S).coerceIn(0f, 1f)
+                rule.strokeWidth = 1.5f * density / scale
+                canvas.drawLine(x, y, x + playing.underline * drawn, y, rule)
+                ruling = drawn < 1f
+            }
+        }
 
         if (!reduced || !playing.complete) {
             val tips = if (reduced) listOf(anchor) else playback.tips(playing.strokes, anchor, playing.complete) { ink, i ->
@@ -134,7 +158,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             for (tip in tips) pen(canvas, tip, density / scale)
         }
 
-        val finished = playback.finished(playing, reduced)
+        val finished = !playing.held && playback.finished(playing, reduced)
         if (finished) {
             if (!told) {
                 told = true
@@ -143,7 +167,8 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
                     "sketch pen_done ms=${(System.nanoTime() - asked) / 1_000_000} strokes=${playing.strokes.size} pens=${playback.pens}")
                 played(playing.key)
             }
-        } else if (!reduced && (penBusy || !playback.allDone(playing.strokes))) frame()
+        } else if (!reduced && !playing.held && (penBusy || !playback.allDone(playing.strokes))) frame()
+        else if (ruling) frame()
     }
 
     /** A small nib whose point is at [at]; [dp] is one dp in canvas units. */
@@ -177,7 +202,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         val y = top + CAPTION_SIZE * 0.6f
         val first = left + CardControl.PITCH + l - CardControl.PITCH / 2
         val last = left + CardControl.PITCH + r + CardControl.PITCH / 2
-        for (control in if (drawing) listOf(CardControl(id, CardAction.STOP, last, y))
+        for (control in if (drawing) emptyList()
             else listOf(CardControl(id, CardAction.REPLAY, first, y), CardControl(id, CardAction.REMOVE, last, y))) {
             controls += control
             drawGlyph(canvas, control.art, control.x, control.y, CardControl.SIZE, glyph)
@@ -197,5 +222,6 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         const val CAPTION_WIDTH = 1300f
         const val CAPTION_GAP = 12f
         const val MAX_FRAME_MS = 50L
+        const val UNDERLINE_S = 1f
     }
 }

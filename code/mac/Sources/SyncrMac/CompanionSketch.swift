@@ -88,6 +88,7 @@ package enum CannedSketch {
             case .step(_, _, let s), .callout(_, let s): strokes += s
             case .done(let s, let r): strokes += s; record = r
             case .refused(let reason): strokes = []; record = nil; refusal = reason
+            case .header: break
             }
         }
         return events
@@ -109,6 +110,7 @@ package struct CoreInkReader: InkReader {
     package func finish() -> [SyncrCompanion.InkEvent] { sketcher.finish().map(Self.event) }
     static func event(_ e: SketchEvent) -> SyncrCompanion.InkEvent {
         let kind: SyncrCompanion.InkEvent.Kind = switch e {
+        case .header: .header
         case .skeletonReady: .skeletonReady
         case .step: .step
         case .callout: .callout
@@ -177,7 +179,7 @@ extension CompanionStore {
     /// Removes a parametric sketch as the owner, in one single-mutation undoable step.
     package static func removeSketch(_ id: String, note: Note) throws {
         let s = try note.snapshot()
-        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _) = item.body,
+        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _, _) = item.body,
               let anchor = s.companionItems.first(where: { $0.id == anchorID }) else { return }
         let mutation = MarkMutation.setCompanionItem(mutation: CompanionMutation(id: id, base: .operation(operationId: item.head.operationId), tombstone: true, body: item.body))
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [item.head.operationId, anchor.head.operationId], body: .marks(mutations: [mutation])))
@@ -200,7 +202,7 @@ package struct SketchInk {
         guard let sheet = snapshot.sheets.first else { return }
         let named = Set(ids.compactMap { id in id.firstIndex(of: ":").map { String(id[..<$0]) } })
         for item in snapshot.companionItems where named.contains(item.id) && !item.tombstone {
-            guard case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _) = item.body,
+            guard case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _, _) = item.body,
                   let anchor = snapshot.companionItems.first(where: { $0.id == anchorID }) else { continue }
             let place = places[item.id] ?? .zero
             let synth = try synthesizeSketch(body: item.body, columnX: Float(place.x), anchorY: Float(place.y))
@@ -283,20 +285,20 @@ package struct PenStroke: Sendable {
 package struct SketchTimeline {
     /// Where one stroke is at a time: not begun, the hand on its way to it, partly down, or whole.
     package enum State: Equatable { case waiting, lifting(fraction: Double), drawing(ms: Double), done }
-    package let pens: UInt32
+    package let pace: SketchPace
     private var beats: [SketchBeat] = []
     package private(set) var starts: [Double] = []
     /// When the last stroke given so far is whole.
     package private(set) var end: Double = 0
-    package init(pens: UInt32 = sketchPens()) { self.pens = max(1, pens) }
+    package init(pace: SketchPace = sketchPace(frame: "")) { self.pace = SketchPace(pens: max(1, pace.pens), byStep: pace.byStep) }
     /// Strokes that arrived at `now`. None of them starts before that, and earlier starts do not move.
     package mutating func append(_ strokes: [PenStroke], now: Double) {
         beats += strokes.map { SketchBeat(lane: $0.lane, step: $0.step, delayMs: $0.delayMs, durationMs: UInt32($0.durationMs), arrivedMs: UInt32(now.rounded(.up))) }
-        starts = sketchStarts(beats: beats, pens: pens).map(Double.init)
+        starts = sketchStarts(beats: beats, pace: pace).map(Double.init)
         end = zip(starts, beats).map { $0 + Double($1.delayMs) + Double($1.durationMs) }.max() ?? 0
     }
     /// Which hand draws stroke `i`.
-    package func hand(_ i: Int) -> Int { Int(beats[i].lane % pens) }
+    package func hand(_ i: Int) -> Int { Int(beats[i].lane % pace.pens) }
     package func at(_ i: Int, _ t: Double) -> State {
         let delay = Double(beats[i].delayMs), into = t - starts[i]
         if into < 0 { return .waiting }

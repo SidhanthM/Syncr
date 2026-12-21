@@ -75,6 +75,8 @@ data class CanvasCallbacks(
     /** Number of selected strokes; 0 when nothing is selected. */
     val onSelection: (Int) -> Unit = {},
     /** Hears the selection box's place on screen (null when nothing is selected) and whether a gesture is moving it. */
+    /** Where the plan strip of the sketch being drawn stands, in screen pixels; null when there is none. */
+    val onSketchSlot: (android.graphics.PointF?) -> Unit = {},
     val onSelectionBox: (android.graphics.RectF?, Boolean, Brush?) -> Unit = { _, _, _ -> },
     /** Hears what is chosen on the page and where it is on screen, for the Ask pill; nulls when there is nothing. */
     val onPill: (PillSubject?, android.graphics.RectF?) -> Unit = { _, _ -> },

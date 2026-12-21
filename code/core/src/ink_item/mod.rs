@@ -3,11 +3,14 @@
 //! synthesized deterministically on load or playback via [`synthesize_sketch`].
 mod clusters;
 mod edit;
+mod flow;
 mod frames;
 mod freehand;
 mod geometry;
 mod glyphs;
+mod header;
 mod hershey;
+mod json_scan;
 mod layout;
 mod pen;
 mod place;
@@ -15,22 +18,24 @@ mod prompt;
 mod reader;
 #[cfg(test)]
 mod tests;
+mod wait;
 
 pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
 pub use edit::{SketchChange, edit_sketch};
-pub use pen::{SketchBeat, ink_pause_ms, sketch_pens, sketch_starts};
+pub use pen::{SketchBeat, SketchPace, ink_pause_ms, sketch_pace, sketch_pens, sketch_starts};
 pub use prompt::{
     FrozenInk, SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query,
     ink_marks_prompt, ink_marks_schema, ink_prompt, ink_schema,
 };
+pub use wait::{SketchWaitInput, SketchWaitView, sketch_wait_view};
 
 use crate::{
     Brush, BrushFamily, BrushSize, CompanionBody, CoreResult, InkColour, MarkId, Oklch, PenFeel,
-    encode_samples, error::invalid, new_id,
+    PenLook, encode_samples, error::invalid, new_id,
 };
 use geometry::{P, Rect};
-use layout::{Element, Layout};
-use reader::{MAX_ITEM_BYTES, MAX_STROKES, ParsedItem, Skeleton};
+use layout::{Element, Layout, Role};
+use reader::{MAX_ITEM_BYTES, MAX_STROKES, ParsedItem, Shape, Skeleton};
 use std::sync::{Arc, Mutex};
 
 /// The accent (`mac-theme.json`, #d39999) as an ink, for everything a callout draws.
@@ -38,6 +43,12 @@ const ACCENT: Oklch = Oklch {
     l: 0.7385,
     c: 0.0699,
     h: 18.87,
+};
+/// The lines of a quiet diagram: a grey that is faint on the dark page and on the light one.
+const FAINT: Oklch = Oklch {
+    l: 0.56,
+    c: 0.008,
+    h: 85.0,
 };
 /// Room between the anchored text and the top of the drawing.
 pub(crate) const BELOW_ANCHOR: f64 = 40.0;
@@ -65,6 +76,26 @@ pub struct SketchRect {
     pub height: f32,
 }
 
+/// How a diagram looks. Freehand drawings and marks on handwriting have one look.
+///
+/// It is part of a sketch's record: the owner's edits name strokes by number, and another look draws other strokes.
+/// For the same reason a look may not change what it draws once sketches are stored in it.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Enum,
+)]
+pub enum SketchStyle {
+    /// Outlined nodes and ruled tables, all in one weight. Records without a style are in it.
+    #[default]
+    Boxed,
+    /// Words with no outlines, a thinner pen, faint lines and more room.
+    Quiet,
+}
+impl SketchStyle {
+    pub(crate) fn is_boxed(&self) -> bool {
+        *self == Self::Boxed
+    }
+}
+
 /// Where a sketch goes, in the sheet's canvas units.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct SketchRequest {
@@ -83,6 +114,8 @@ pub struct SketchRequest {
     /// `canvas_anchor` item may mark. Empty otherwise.
     #[uniffi(default = [])]
     pub clusters: Vec<StrokeCluster>,
+    /// The look a diagram is drawn and kept in.
+    pub style: SketchStyle,
 }
 
 /// One stroke synthesized by the pen.
@@ -109,6 +142,13 @@ pub struct SketchStroke {
 
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum SketchEvent {
+    /// What the arriving item is, as far as its bytes say so far. Sent from `feed`, before `SkeletonReady`, each time
+    /// more is known; each one holds everything known, so the newest replaces the ones before.
+    Header {
+        frame: String,
+        label: String,
+        parts: Vec<String>,
+    },
     /// The layout is fixed from here: nothing moves.
     SkeletonReady { bounds: SketchRect },
     /// A step's caption (companion text, not ink) and what it draws.
@@ -241,9 +281,13 @@ fn lay_out(
     let (left, width) = (r.column_x.into(), r.column_width.into());
     let top = f64::from(r.anchor_y) + BELOW_ANCHOR;
     Ok(match skeleton {
-        Skeleton::Graph(g) => layout::graph(g, left, width, top, &obstacles),
-        Skeleton::Cells(g) => frames::cells(g, left, width, top, &obstacles),
-        Skeleton::Lanes(g) => frames::lanes(g, left, width, top, &obstacles),
+        Skeleton::Graph(g) if r.style == SketchStyle::Quiet && g.shape == Shape::Layers => {
+            flow::flow(g, r.seed, left, width, top, &obstacles)
+                .unwrap_or_else(|| layout::graph(g, r.style, left, width, top, &obstacles))
+        }
+        Skeleton::Graph(g) => layout::graph(g, r.style, left, width, top, &obstacles),
+        Skeleton::Cells(g) => frames::cells(g, r.style, left, width, top, &obstacles),
+        Skeleton::Lanes(g) => frames::lanes(g, r.style, left, width, top, &obstacles),
         Skeleton::Axes(g) => frames::axes(g, left, width, top, &obstacles),
         Skeleton::Marks(m) => frames::marks(m, &r.clusters, left, width, &obstacles)?,
         Skeleton::Freehand(_) => return Err("A freehand drawing has no layout".into()),
@@ -263,6 +307,8 @@ struct Synth {
     step_started: Vec<bool>,
     /// How many lanes the step's elements take turns on.
     lanes: u32,
+    /// A quiet diagram: the first letters of the elements whose lines are faint.
+    quiet: Option<&'static [char]>,
 }
 
 impl Synth {
@@ -277,6 +323,7 @@ impl Synth {
             elements: vec![0; steps.max(1)],
             step_started: vec![false; steps.max(1)],
             lanes: pen::PENS,
+            quiet: None,
         }
     }
 
@@ -305,7 +352,9 @@ impl Synth {
     ) -> Result<Vec<SketchStroke>, String> {
         let accent = is_callout || element.name.starts_with('r');
         let shrunk = self.layout.scale < 0.7;
-        let size = if shrunk {
+        // A plot's curves are what it says, so they keep their weight.
+        let thin = self.quiet.is_some() && !element.name.starts_with('c');
+        let size = if shrunk || thin {
             BrushSize::Small
         } else {
             BrushSize::Medium
@@ -315,6 +364,23 @@ impl Synth {
         let mut line = ink.clone();
         ink.feel = feel(true);
         line.feel = feel(false);
+        if thin && element.name.starts_with('r') {
+            line.look = Some(PenLook::Fineliner);
+        }
+        if self.quiet.is_some_and(|q| element.name.starts_with(q)) {
+            // Faint or the page's ink, and an even line or the pen's own: no grey is brighter than `FAINT` on both
+            // the dark page and the light one.
+            (line.look, line.custom_ink) = match element.role {
+                Role::Plain => (Some(PenLook::Fineliner), Some(FAINT)),
+                Role::Whisper => (None, Some(FAINT)),
+                Role::Spine => (Some(PenLook::Fineliner), None),
+                Role::Return => (Some(PenLook::Ballpoint), None),
+            };
+            if element.name.starts_with('e') {
+                // What an arrow says is second to the words it joins.
+                ink.custom_ink = Some(FAINT);
+            }
+        }
         if wash {
             line.family = BrushFamily::Highlighter;
             line.size = BrushSize::Large;
@@ -440,6 +506,11 @@ fn sketch_record(
         edits: vec![],
         synth_version: SKETCH_SYNTH_VERSION,
         obstacles,
+        // What has one look keeps no style, so giving it another one later changes no stored sketch.
+        style: match parsed.skeleton {
+            Skeleton::Marks(_) | Skeleton::Freehand(_) => SketchStyle::Boxed,
+            _ => request.style,
+        },
     }
 }
 
@@ -483,6 +554,14 @@ fn build_events(parsed: ParsedItem, request: &SketchRequest) -> Result<Vec<Sketc
     // Marks on the owner's handwriting are one hand's.
     if matches!(parsed.skeleton, Skeleton::Marks(_)) {
         synth.lanes = 1;
+    }
+    if request.style == SketchStyle::Quiet {
+        synth.quiet = match parsed.skeleton {
+            Skeleton::Graph(_) => Some(&['e']),
+            Skeleton::Lanes(_) => Some(&['e', 'n']),
+            Skeleton::Cells(_) | Skeleton::Axes(_) => Some(&['f']),
+            Skeleton::Marks(_) | Skeleton::Freehand(_) => None,
+        };
     }
     let mut events = vec![SketchEvent::SkeletonReady {
         bounds: sketch_rect(bounds),
@@ -538,6 +617,7 @@ struct SketchBuffer {
     bytes: Vec<u8>,
     done: bool,
     scan: freehand::Scan,
+    header: header::HeaderScan,
     /// A freehand drawing being drawn as it arrives, and how many parts it has.
     live: Option<(freehand::Drawer, usize)>,
 }
@@ -615,12 +695,13 @@ impl InkSketcher {
             bytes: Vec::new(),
             done: false,
             scan: freehand::Scan::default(),
+            header: header::HeaderScan::default(),
             live: None,
         }))))
     }
 
     /// Buffers incoming bytes of the ink item. Returns `Refused` immediately if the payload exceeds budget.
-    // A freehand item also draws here, stroke by stroke as each one closes.
+    // It also names the item as it arrives (`Header`). A freehand item also draws here, stroke by stroke as each one closes.
     pub fn feed(&self, bytes: Vec<u8>) -> Vec<SketchEvent> {
         let mut buf = crate::lock(&self.0);
         if buf.done {
@@ -633,10 +714,19 @@ impl InkSketcher {
             }];
         }
         buf.bytes.extend_from_slice(&bytes);
-        buf.stream().unwrap_or_else(|reason| {
-            buf.done = true;
-            vec![SketchEvent::Refused { reason }]
-        })
+        let buf = &mut *buf;
+        match buf.stream() {
+            Ok(mut events) => {
+                if let Some(header) = buf.header.read(&buf.bytes) {
+                    events.insert(0, header);
+                }
+                events
+            }
+            Err(reason) => {
+                buf.done = true;
+                vec![SketchEvent::Refused { reason }]
+            }
+        }
     }
 
     /// Parses the buffered ink item in one shot and emits its synthesized events (or `Refused`).
@@ -693,6 +783,7 @@ pub fn synthesize_sketch(
         clusters,
         edits,
         obstacles,
+        style,
         ..
     } = body
     else {
@@ -746,6 +837,7 @@ pub fn synthesize_sketch(
         anchor_y: anchor_y + offset_y,
         obstacles: shifted_obstacles,
         clusters: shifted_clusters,
+        style,
     };
     let events = build_events(parsed, &request).map_err(|e| invalid(&e))?;
     let mut bounds = SketchRect {
@@ -757,6 +849,8 @@ pub fn synthesize_sketch(
     let mut strokes = vec![];
     for event in events {
         match event {
+            // Only `feed` names an item.
+            SketchEvent::Header { .. } => {}
             SketchEvent::SkeletonReady { bounds: b } => bounds = b,
             SketchEvent::Step { strokes: s, .. }
             | SketchEvent::Callout { strokes: s, .. }

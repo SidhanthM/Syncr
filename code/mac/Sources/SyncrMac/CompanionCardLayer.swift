@@ -41,6 +41,10 @@ import SyncrCore
     /// The sketch being drawn: its record's ID, the UTF-16 offset of its passage's end, how far below the anchor it reaches, and the
     /// caption of the step being drawn. Its room is kept under the paragraph from the moment its size is known.
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? { didSet { refresh() } }
+    /// Room kept below the passage ending at UTF-16 `at` for the plan strip, under the sketch being drawn there.
+    package var stripSlot: (at: Int, room: CGFloat)? { didSet { if stripSlot?.at != oldValue?.at || stripSlot?.room != oldValue?.room { refresh() } } }
+    /// Where that room begins (canvas units), once laid out.
+    package private(set) var stripTop: CGFloat?
     /// Marks being drawn on handwriting: the box they are about (canvas units) and their step's caption. No room is kept for them.
     package var pendingMarks: (record: String, box: CGRect, caption: String)? { didSet { refresh() } }
     /// The bottom of a stored pinned sketch (canvas units), by sketch item ID.
@@ -122,7 +126,7 @@ import SyncrCore
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
     /// The note's document went away: what was known about its cards goes too.
-    func forgetNote() { pendingMarks = nil; revealing = nil; folded = []; replies = [:]; streamSpot = nil; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil }
+    func forgetNote() { pendingMarks = nil; revealing = nil; folded = []; replies = [:]; streamSpot = nil; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil; stripTop = nil; stripSlot = nil }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
@@ -180,7 +184,8 @@ import SyncrCore
             if fresh { arrivedAt[id] = now }
             if let t = arrivedAt[id], Dither.freeze != nil || now - t < Motion.reveal { arrivals.append((view, now - t)) }
         }
-        guard !items.isEmpty || !images.isEmpty || pendingSketch != nil || pendingMarks != nil else {
+        stripTop = nil
+        guard !items.isEmpty || !images.isEmpty || pendingSketch != nil || pendingMarks != nil || stripSlot != nil else {
             companionGaps = [:]; sketchRoom = [:]; sketchRoomAll = [:]; applyGaps(); onSketchOffsets([:])
             documentEditor.textView.passages = []
             onReposition()
@@ -202,15 +207,20 @@ import SyncrCore
             sketchSpots.append((id, anchor, at, room[start] ?? 0, height, caption)); room[start, default: 0] += taken; gaps[at, default: 0] += taken
         }
         let sketches = items.compactMap { item -> (CompanionItemView, String, UInt32)? in
-            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
+            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
             return (item, a, end)
         }.sorted { $0.1 < $1.1 }
         for (item, a, end) in sketches {
-            guard case .sketch(_, _, _, _, _, let offsetY, _, let captions, _, _, _) = item.body else { continue }
+            guard case .sketch(_, _, _, _, _, let offsetY, _, let captions, _, _, _, _) = item.body else { continue }
             addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.id) ?? sketchHeights[item.id] ?? CGFloat(offsetY + 240), captions.last ?? "")
         }
         sketchRoom = room
         if let p = pendingSketch, !items.contains(where: { $0.id == p.record }) { addSketch(nil, "", p.at, p.height, p.caption) }
+        var stripSpot: (at: Int, below: CGFloat)?
+        if let slot = stripSlot {
+            let at = max(0, slot.at - 1), start = paragraphStart(at)
+            stripSpot = (at, room[start] ?? 0); room[start, default: 0] += slot.room; gaps[at, default: 0] += slot.room
+        }
         sketchRoomAll = room
         func underSketches(_ at: Int) -> CGFloat { room[paragraphStart(at)] ?? 0 }
         for image in images where !image.tombstone {
@@ -302,6 +312,7 @@ import SyncrCore
             }
         }
         if let card = streamAnswer, streamGap == nil, let streamSpot { card.frame.origin = streamSpot }
+        stripTop = stripSpot.map { paragraphBottom($0.at, lines: lines, text: text) + $0.below + SketchCaption.gap }
         var offsets: [String: SIMD2<Float>] = [:]
         for spot in sketchSpots {
             let top = paragraphBottom(spot.at, lines: lines, text: text) + spot.below
@@ -320,7 +331,7 @@ import SyncrCore
             companionCards.append((view, box.minX, max(box.maxY, bottom ?? box.maxY) + SketchCaption.gap, width, view.fittedHeight))
         }
         for item in items where !item.tombstone {
-            guard case .sketch(let a, _, _, _, _, _, _, let captions, _, _, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
+            guard case .sketch(let a, _, _, _, _, _, _, let captions, _, _, _, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
                   case .anchor(.canvas(_, let x, let y, let w, let h)) = anchor.body else { continue }
             under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.id), caption: captions.last ?? "", id: item.id)
         }

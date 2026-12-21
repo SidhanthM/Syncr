@@ -155,6 +155,21 @@ import SyncrCore
             return self.companionPage.convert(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), from: self.textLayer)
         }
         companionPage.toCanvas = { [weak self] point in self?.textToCanvas(point) ?? point }
+        companionPage.stripSlot = { [weak self] in
+            guard let self, let wait = self.companionPage.wait else { return nil }
+            if let box = wait.box {
+                let on = self.companionPage.toView(box)
+                return CGRect(x: on.minX, y: on.maxY + 16, width: on.width, height: 0)
+            }
+            guard let top = self.cards.stripTop else { return nil }
+            return self.companionPage.toView(CGRect(x: self.documentEditor.columnLeft, y: top, width: self.documentEditor.textWidth, height: 1))
+        }
+        companionPage.onStripHeight = { [weak self] height in
+            guard let self else { return }
+            guard height > 0, let wait = self.companionPage.wait, wait.box == nil, let passage = wait.passage else { self.cards.stripSlot = nil; return }
+            let unit = self.companionPage.toView(CGRect(x: 0, y: 0, width: 100, height: 100)).height / 100
+            self.cards.stripSlot = (at: NSMaxRange(passage), room: (height + 16) / max(unit, 0.01))
+        }
         cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
         cards.onSketchOffsets = { [weak self] offsets in
             guard let self else { return }
@@ -799,7 +814,7 @@ import SyncrCore
         let column = (x: documentEditor.columnLeft - geometry.origin(ofSheet: crop.sheetID).x, width: documentEditor.textWidth)
         // `anchorY` matters only if the model draws a diagram after all: it then goes below what was chosen.
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(column.x), columnWidth: Float(column.width),
-                             anchorY: Float(crop.chosen.maxY + 40), obstacles: crop.obstacles, clusters: crop.clusters)
+                             anchorY: Float(crop.chosen.maxY + 40), obstacles: crop.obstacles, clusters: crop.clusters, style: .boxed)
     }
     package func sketchRequest(anchorID: String, passageEnd: Int, seed: UInt32) -> SketchRequest {
         let at = cards.sketchAnchor(passageEnd: passageEnd)
@@ -813,7 +828,7 @@ import SyncrCore
             return SketchRect(x: Float(r.minX - page.x), y: Float(r.minY - page.y), width: Float(r.width), height: Float(r.height))
         }
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x - page.x), columnWidth: Float(documentEditor.textWidth),
-                             anchorY: Float(at.y - page.y), obstacles: obstacles)
+                             anchorY: Float(at.y - page.y), obstacles: obstacles, style: .boxed)
     }
     /// Where the sheet the sketch is stored on sits: the pen draws its strokes from there.
     package var sketchSheetOrigin: CGPoint { geometry.origin(ofSheet: model.drawing?.sheetId ?? "") }
@@ -821,6 +836,11 @@ import SyncrCore
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {
         get { cards.pendingSketch }
         set { cards.pendingSketch = newValue }
+    }
+    /// The sketch being waited for, on the page: its plan strip and the passage's underline.
+    package var sketchWait: SketchWait? {
+        get { companionPage.wait }
+        set { companionPage.wait = newValue }
     }
     /// Marks being drawn on handwriting, for the cards: their record, the box they are about (canvas units) and caption.
     package var pendingMarks: (record: String, box: CGRect, caption: String)? {

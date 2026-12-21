@@ -58,7 +58,11 @@ public protocol InkReader: Sendable {
 public struct InkEvent: Sendable {
     public enum Kind: Sendable, Equatable {
         case skeletonReady, step, callout, done, refused(String)
-        /// The request stalled and is being made again: drop every stroke of the item and wait for a new `skeletonReady`.
+        /// What the item is so far (the host reader's own payload). Arrives before `skeletonReady`; the newest replaces the others.
+        case header
+        /// No byte yet at `inkDeadlines.hedge`: a second request has just been started beside the first.
+        case hedging
+        /// The request stalled and is being made again: drop every stroke and header of the item and wait for new ones.
         case restart
     }
     public var kind: Kind

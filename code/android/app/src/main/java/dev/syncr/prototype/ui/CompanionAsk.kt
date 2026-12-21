@@ -316,7 +316,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
         repo.saveAsk(draft, passage, question, words)
-    })
+    }, again = { askForSketch(repo, client, target, title, draft, passage, it, answering) })
 }
 
 /**
@@ -330,7 +330,7 @@ internal suspend fun markHandwriting(repo: NotesRepository, client: Subscription
         client.sketch((client.inkModel ?: answering).id, input, crop.png) { feed(it.toByteArray()) }
     }, inWords = {
         answerRefusedMarks(repo, title, draft, passage, instruction) { client.ask(answering.id, it) }
-    })
+    }, again = { markHandwriting(repo, client, crop, title, draft, passage, it, answering) })
 }
 
 /**

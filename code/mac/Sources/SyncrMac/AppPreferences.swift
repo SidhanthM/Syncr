@@ -80,7 +80,9 @@ package struct AppPreferenceValues: Codable, Equatable {
         let factor = Self.scrollMultiplier(natural: values.naturalScroll, systemInverted: event.isDirectionInvertedFromDevice)
         return (Float(event.scrollingDeltaX) * factor, Float(event.scrollingDeltaY) * factor)
     }
-    package var reducedMotion: Bool { values.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The system's setting, which checks of moving things replace.
+    package var systemReducedMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    package var reducedMotion: Bool { values.reduceMotion || systemReducedMotion() }
 
     /// `quietly`: saved without telling the editors, for what changes nothing they show.
     package func update(quietly: Bool = false, _ change: (inout AppPreferenceValues) -> Void) throws {

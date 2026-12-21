@@ -360,11 +360,9 @@ impl Drawer {
 /// stroke in it.
 #[derive(Default)]
 pub(super) struct Scan {
-    at: usize,
+    scan: super::json_scan::JsonScan,
     depth: u32,
     start: usize,
-    string: Option<usize>,
-    escaped: bool,
     key: (usize, usize),
     in_strokes: bool,
     element: usize,
@@ -378,25 +376,11 @@ pub(super) enum Found {
 
 impl Scan {
     pub fn next(&mut self, bytes: &[u8]) -> Option<Found> {
-        while self.at < bytes.len() {
-            let (i, b) = (self.at, bytes[self.at]);
-            self.at += 1;
-            if let Some(from) = self.string {
-                if self.escaped {
-                    self.escaped = false;
-                } else if b == b'\\' {
-                    self.escaped = true;
-                } else if b == b'"' {
-                    self.string = None;
-                    if self.depth == 1 {
-                        self.key = (from, i);
-                    }
-                }
-                continue;
-            }
-            match b {
-                b'"' if self.depth > 0 => self.string = Some(i + 1),
-                b'{' | b'[' => {
+        use super::json_scan::JsonByte;
+        while let Some(token) = self.scan.next(bytes, self.depth > 0) {
+            match token {
+                JsonByte::String(from, to) if self.depth == 1 => self.key = (from + 1, to),
+                JsonByte::Open(i, b) => {
                     if self.depth == 0 {
                         self.start = i;
                     }
@@ -410,7 +394,7 @@ impl Scan {
                         self.element = i;
                     }
                 }
-                b'}' | b']' => {
+                JsonByte::Close(i, _) => {
                     let depth = self.depth;
                     self.depth = depth.saturating_sub(1);
                     if depth == 2 {

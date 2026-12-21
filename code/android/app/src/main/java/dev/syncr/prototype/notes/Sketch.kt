@@ -13,12 +13,14 @@ import dev.syncr.core.SampleChannels
 import dev.syncr.core.SketchBeat
 import dev.syncr.core.SketchChange
 import dev.syncr.core.SketchEvent
+import dev.syncr.core.SketchPace
 import dev.syncr.core.SketchRect
 import dev.syncr.core.SketchRequest
+import dev.syncr.core.SketchStyle
 import dev.syncr.core.SketchStroke
 import dev.syncr.core.decodeSamples
 import dev.syncr.core.editSketch
-import dev.syncr.core.sketchPens
+import dev.syncr.core.sketchPace
 import dev.syncr.core.sketchPinned
 import dev.syncr.core.sketchStarts
 import dev.syncr.core.synthesizeSketch
@@ -46,7 +48,7 @@ internal data class CachedSketch(
 )
 
 /** What a sketch's caption takes under it. */
-private const val CAPTION_ROOM = 160f
+internal const val CAPTION_ROOM = 160f
 
 /**
  * The room each stored parametric sketch keeps under its paragraph, directly from its synthesized bounds.
@@ -90,7 +92,21 @@ data class PlayingSketch(val key: String, val noteId: String, val anchor: Pt, va
     /** The room a new sketch takes under its paragraph, from the moment its size is known. */
     val room: SketchRoom? = null,
     /** When a new sketch was asked for, on [System.nanoTime]; null on a replay. */
-    val askedNanos: Long? = null)
+    val askedNanos: Long? = null,
+    /** What the item has said it is so far, for the plan strip; null until it has. */
+    val header: SketchEvent.Header? = null,
+    /** The frame that sets the pace; empty until known. */
+    val frame: String = "",
+    /** Where the passage ends and the strip first stands: the column's left, under the words. */
+    val slot: Pt = anchor,
+    /** How wide the line under the passage is; 0 when the sketch has no passage (marks on handwriting). */
+    val underline: Float = 0f,
+    /** The redirect field is open: nothing draws and nothing is stored. */
+    val held: Boolean = false,
+    /** The core refused the item and words are answering instead. */
+    val refused: Boolean = false,
+    /** Its command is on the way into the note: too late to stop or redirect. */
+    val storing: Boolean = false)
 
 /** The core refused the item: nothing of it is kept, and the ask is answered in words. */
 class InkRefused(val reason: String) : Exception(reason)
@@ -99,12 +115,13 @@ class InkRefused(val reason: String) : Exception(reason)
 internal class InkDraft(val target: SketchTarget, val key: String, val anchorId: String, seed: UInt,
     private val decode: (ByteArray) -> SampleChannels) : AutoCloseable {
     private val sketcher = InkSketcher(SketchRequest(seed, anchorId, target.columnX, target.columnWidth, target.anchorY,
-        target.obstacles.map { it.sketchRect() }, target.marks?.clusters.orEmpty()))
+        target.obstacles.map { it.sketchRect() }, target.marks?.clusters.orEmpty(), SketchStyle.BOXED))
     val stored = ArrayList<SketchStroke>()
     var record: CompanionBody? = null
         private set
     var sketch = PlayingSketch(key, target.noteId, target.marks?.chosen?.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
-        ?: (target.columnX to target.anchorY), askedNanos = System.nanoTime())
+        ?: (target.columnX to target.anchorY), askedNanos = System.nanoTime(), slot = target.columnX to target.anchorY,
+        underline = if (target.marks == null) target.columnWidth else 0f)
         private set
 
     /** The next bytes, however they are cut. Throws [InkRefused]. */
@@ -118,6 +135,7 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
 
     private fun take(events: List<SketchEvent>) {
         for (event in events) when (event) {
+            is SketchEvent.Header -> sketch = sketch.copy(header = event, frame = event.frame)
             is SketchEvent.SkeletonReady -> event.bounds.let {
                 sketch = sketch.copy(bounds = Bounds(it.x, it.y, it.x + it.width, it.y + it.height),
                     // Marks sit on what is written: no text makes room for them.
@@ -153,8 +171,13 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
  * times (both already twice a natural hand's). The view advances the clock by frame time and not at all while the
  * owner's pen is busy.
  */
-class PenPlayback(wanted: Int? = sketchPenOverride) {
-    val pens: UInt by lazy { wanted?.toUInt() ?: sketchPens() }
+class PenPlayback(private val wanted: Int? = sketchPenOverride) {
+    private var frame = ""
+    private var paced: SketchPace? = null
+    /** The core's pace for the frame last heard of; the debug pens replace only how many hands. */
+    private val pace: SketchPace get() = paced
+        ?: sketchPace(frame).let { if (wanted == null) it else it.copy(pens = wanted.toUInt()) }.also { paced = it }
+    val pens: UInt get() = pace.pens
     /** Milliseconds played. */
     private var clock = 0f
     /** Per stroke taken in so far: when it arrived on the clock, and when its pause begins. */
@@ -165,13 +188,15 @@ class PenPlayback(wanted: Int? = sketchPenOverride) {
     /** Strokes taken in so far. */
     val seen get() = arrived.size
 
-    /** Takes in the strokes that have arrived since the last call, then moves the clock on by [ms]. */
-    fun advance(strokes: List<PenStroke>, ms: Float) {
+    /** Takes in the strokes that have arrived since the last call, then moves the clock on by [ms]; neither while [held]. */
+    fun advance(strokes: List<PenStroke>, ms: Float, frame: String = "", held: Boolean = false) {
+        if (held) return
         if (strokes.size > seen) {
+            if (frame != this.frame) { this.frame = frame; paced = null }
             repeat(strokes.size - seen) { arrived += clock.toUInt() }
             starts = sketchStarts(strokes.mapIndexed { i, s ->
                 SketchBeat(s.lane.toUInt(), s.step.toUInt(), s.delayMs.toUInt(), s.ink.channels.elapsedMs.last(), arrived[i])
-            }, pens)
+            }, pace)
         }
         clock += ms
     }
@@ -232,6 +257,7 @@ class PenPlayback(wanted: Int? = sketchPenOverride) {
 
     /** The caption to show: that of the highest step any started stroke belongs to, or the last one shown until it arrives. */
     fun caption(sketch: PlayingSketch): String? {
+        if (!pace.byStep) return null
         val step = sketch.strokes.filterIndexed { i, _ -> started(i) }.maxOfOrNull { it.step } ?: return null
         sketch.captions.getOrNull(step - 1)?.let { line = it }
         return line
