@@ -1,10 +1,12 @@
 import Foundation
 import Security
 
-/// One provider's API key, kept as a device-only generic password.
+/// One secret (a provider's API key or pi-ai credential), kept as a device-only generic password.
 struct KeychainAPIKey {
     let service: String
-    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "api-key"] }
+    var account = "api-key"
+    var limit = 4096
+    private var query: [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account] }
     func read() throws -> String? {
         var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?; let status = SecItemCopyMatching(q as CFDictionary, &item)
@@ -13,7 +15,7 @@ struct KeychainAPIKey {
         return key
     }
     func set(_ key: String) throws {
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= 4096, !key.contains("\n") else { throw CompanionError.invalid("key") }
+        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= limit, !key.contains("\n") else { throw CompanionError.invalid("key") }
         let data = Data(key.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
@@ -94,12 +96,15 @@ public struct ClaudeProvider: CompanionProvider {
             content.append(["type": "image", "source": ["type": "base64", "media_type": image.mimeType, "data": preview ? image.summary : image.data.base64EncodedString()]])
         }
         var body: [String: Any] = ["model": r.model, "stream": true, "max_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000, "system": [block(r.system, cached: true)], "messages": [["role": "user", "content": content]]]
-        if r.purpose == .ink, let schemaData = r.schema {
-            let parsed = try JSONSerialization.jsonObject(with: schemaData)
-            body["output_config"] = ["format": ["type": "json_schema", "schema": stripSchemaArrayLimits(parsed)]]
-        }
+        let schema = r.purpose == .ink ? r.schema.map(cutSchemaArrayLimits) : nil
+        let effort = Effort.claude(r.model, r.purpose)
+        var output: [String: Any] = [:]
+        if let level = effort.effort { output["effort"] = level }
+        if schema != nil { output["format"] = ["type": "json_schema", "schema": SchemaSplice.placeholder] }
+        if !output.isEmpty { body["output_config"] = output }
+        if let off = effort.thinkingOff { body["thinking"] = ["type": off] }
         if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
-        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
+        return try SchemaSplice.data(body, schema: schema)
     }
     public var supportsConcurrentStreams: Bool { true }
 }

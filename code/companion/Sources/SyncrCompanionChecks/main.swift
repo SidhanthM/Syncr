@@ -129,6 +129,68 @@ private func claudeCaptureChecks() async throws {
     let onCount = await capture.count(); try check(onCount == 1, "transport capture actually records enabled attempts")
 }
 
+/// Answers each request with the next reply, the last one for good, and keeps what was asked.
+private final class Replies: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock(); private let replies: [String]; private var asked: [Data] = []
+    init(_ replies: [String]) { self.replies = replies }
+    var bodies: [Data] { lock.withLock { asked } }
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        lock.withLock { asked.append(request.httpBody ?? Data()); return (Data(replies[min(asked.count, replies.count) - 1].utf8), 200) }
+    }
+}
+
+/// A refusal and a cut-off answer each say which they are, and a paused Web search is carried on.
+private func claudeStopChecks() async throws {
+    func sse(_ events: [String]) -> String { events.map { "data: " + $0 + "\n\n" }.joined() }
+    func end(_ reason: String) -> [String] { ["{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"\(reason)\"},\"usage\":{\"output_tokens\":2}}", "{\"type\":\"message_stop\"}"] }
+    func start(_ block: String) -> String { "{\"type\":\"content_block_start\",\"content_block\":\(block)}" }
+    func delta(_ delta: String) -> String { "{\"type\":\"content_block_delta\",\"delta\":\(delta)}" }
+    let stop = "{\"type\":\"content_block_stop\"}", usage = "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":8}}}"
+    var input = RequestInput(markdown: "cache"); input.web = true
+    let request = try StreamRequest(model: "claude-sonnet-5-5", input: input)
+    func run(_ replies: Replies) async throws -> (text: String, usage: [Usage]) {
+        var text = "", usage: [Usage] = []
+        for try await event in ClaudeProvider(transport: replies, key: { "test-placeholder-not-a-credential" }).stream(request) {
+            switch event { case .text(let more): text += more; case .usage(let used): usage.append(used) }
+        }
+        return (text, usage)
+    }
+    for (reason, words) in [("refusal", "refused"), ("max_tokens", "cut off"), ("model_context_window_exceeded", "cut off")] {
+        try await expectError("\(reason) is not named", matching: { String(describing: $0).contains(words) }) { _ = try await run(Replies([sse([usage] + end(reason))])) }
+    }
+    let paused = sse([usage,
+        start("{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}"), delta("{\"type\":\"signature_delta\",\"signature\":\"sig\"}"), stop,
+        start("{\"type\":\"text\",\"text\":\"\"}"), delta("{\"type\":\"text_delta\",\"text\":\"half \"}"), stop,
+        start("{\"type\":\"server_tool_use\",\"id\":\"s1\",\"name\":\"web_search\",\"input\":{}}"),
+        delta("{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\"}"), delta("{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"lru\\\"}\"}"), stop,
+        "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"pause_turn\",\"container\":{\"id\":\"box\"}},\"usage\":{\"output_tokens\":5}}", "{\"type\":\"message_stop\"}"])
+    let replies = Replies([paused, sse([usage, delta("{\"type\":\"text_delta\",\"text\":\"whole\"}")] + end("end_turn"))])
+    let answered = try await run(replies)
+    try check(answered.text == "half whole" && answered.usage == [Usage(input: 16, output: 7)], "one answer and one usage across the pause: \(answered)")
+    let bodies = try replies.bodies.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    let messages = bodies.last??["messages"] as? [[String: Any]], blocks = messages?.last?["content"] as? [[String: Any]]
+    try check(bodies.count == 2 && messages?.count == 2 && messages?.last?["role"] as? String == "assistant" && bodies[1]?["container"] as? String == "box" && bodies[1]?["tools"] != nil, "the same request with the turn so far")
+    try check(blocks?.map { $0["type"] as? String } == ["thinking", "text", "server_tool_use"] && blocks?[0]["signature"] as? String == "sig" && blocks?[1]["text"] as? String == "half " && blocks?[2]["input"] as? [String: String] == ["query": "lru"], "its blocks, whole")
+    let stuck = Replies([paused])
+    try await expectError("a search that never ends", matching: { String(describing: $0).contains("paused too many times") }) { _ = try await run(stuck) }
+    try check(stuck.bodies.count == 6, "five continuations: \(stuck.bodies.count)")
+}
+
+/// Sonnet answers, Haiku gates and sketches, and a dearer tier is never filled in.
+private func claudeDefaultChecks() async throws {
+    let offered = ["claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5"].map { ProviderModel(id: $0, name: $0) }
+    try check(try ModelSettings.defaults(from: offered) == ModelSettings(gate: "claude-haiku-5-5", answer: "claude-sonnet-5-5", ink: "claude-haiku-5-5"), "Sonnet and Haiku by default")
+    try await expectError("Opus or Fable filled in unasked") { _ = try ModelSettings.defaults(from: Array(offered.prefix(3))) }
+    // Family names match whole tokens only: "mini" never matches "gemini" or "minimax", and newest compares model IDs before provider prefixes.
+    let mixed = ["google/gemini-2.5-pro", "minimax/minimax-m1", "openai/gpt-4o-mini"].map { ProviderModel(id: $0, name: $0) }
+    try check(try ModelSettings.defaults(from: mixed) == ModelSettings(gate: "openai/gpt-4o-mini", answer: "google/gemini-2.5-pro", ink: "openai/gpt-4o-mini"), "mini matches whole token only")
+    let noMini = ["google/gemini-2.5-pro", "minimax/minimax-m1", "anthropic/claude-sonnet-4-5", "z-provider/claude-sonnet-4-0"].map { ProviderModel(id: $0, name: $0) }
+    let picked = try ModelSettings.defaults(from: noMini)
+    try check(picked.answer == "google/gemini-2.5-pro", "pro beats sonnet")
+    let sonnets = ["anthropic/claude-sonnet-5-5", "z-provider/claude-sonnet-4-5"].map { ProviderModel(id: $0, name: $0) }
+    try check(try ModelSettings.defaults(from: sonnets).answer == "anthropic/claude-sonnet-5-5", "newest compares model id before provider name")
+}
+
 private func codexCatalogChecks(tmp: URL) async throws {
     try check(CodexProvider.newestSol([ProviderModel(id: "gpt-6-sol", name: ""), ProviderModel(id: "gpt-6.1-sol", name: ""), ProviderModel(id: "gpt-5.6-sol", name: "")]) == "gpt-6.1-sol", "newest discovered Sol")
     let script = tmp.appendingPathComponent("pi-rpc.py")
@@ -147,11 +209,13 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.triggers") { try await triggerChecks() },
     AsyncCheck("companion.budget-meter") { try await budgetMeterChecks() },
     AsyncCheck("companion.claude-off") { try await claudeCaptureChecks() },
+    AsyncCheck("companion.claude-stop") { try await claudeStopChecks() },
+    AsyncCheck("companion.claude-defaults") { try await claudeDefaultChecks() },
     AsyncCheck("companion.codex-catalog") { try await withTempFolder { try await codexCatalogChecks(tmp: $0) } },
 ]
 
 /// Every check, in the order a full run takes them. A group is the command-line flag that runs its checks.
-private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + antigravitySuite + inkSuite + [
+private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + antigravitySuite + inkSuite + piAISuite + [
     AsyncCheck("codex-idle", "codex-idle") { try await withTempFolder { try await codexIdleChecks(tmp: $0) } },
 ]
 

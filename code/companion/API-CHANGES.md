@@ -121,5 +121,35 @@ public struct InkEvent: Sendable {
 
 - `InkSupport` gains optional `marksPrompt: Data?` and `marksSchema: Data?` (default `nil`): when `!input.clusters.isEmpty`, `StreamRequest` sends the lean `canvas_anchor` prompt and schema instead of the full diagram prompt.
 - `CompanionProvider.supportsConcurrentStreams` (default `false`; `true` on `OpenAIProvider`, `ClaudeProvider`, `AntigravityProvider`): when the Ask model emits a line-1 `{"type":"sketch","about":"..."}` brief, `CompanionEngine` launches the ink request concurrently while words continue streaming (and warms `models.ink` immediately on serial providers).
-- `SchemaSplice` is removed: `OpenAIProvider` and `ClaudeProvider` embed parsed JSON Schema objects directly (stripping `minItems`/`maxItems` structurally on Claude).
+- `OpenAIProvider` and `ClaudeProvider` send the host's schema bytes unchanged (`SchemaSplice`), so property order is kept; Claude's copy has `minItems`/`maxItems` cut from the text.
+- A Claude turn that stops early says why (refused, or cut off at the length limit). `pause_turn` is continued up to five times, and `.usage` is sent once, summed.
 
+
+## pi-ai sign-in route
+
+- `PiAIProvider(store: any PiAICredentialStore = PiAIKeychain()): CompanionProvider`: any pi-ai provider through the Node helper. Make one per engine; they share one helper. Model IDs are `provider/model`; `supportsConcurrentStreams` is true.
+- Sign-in: `providers() async throws -> [PiAIProviderInfo]` (offered), `signedInProviders() throws -> [String]`, `signIn(provider:method:) -> AsyncStream<PiAISignInEvent>` (`openURL`, `deviceCode`, `prompt`, `promptClosed`, `message`, then `done` or `failed`; dropping the stream cancels), `answer(_:with:)`, `signOut(provider:) async throws`.
+- `signInState()` is "Signed in with pi-ai (…)", "Not signed in to any pi-ai provider", or why Node cannot be used.
+- `models()` lists only models that take pictures. `PiAIPrompt` and `PiAIPrompt.Option` have public initialisers, for a host's fake sign-in.
+- `PiAICredentialStore` (read, write, delete, list, deviceID) and `PiAIKeychain`. `PiAIProvider.locateHelper()`: the app's `Resources/companion-helper`, else the source tree's.
+- `CompanionEngine` no longer calls `cancelStream()` after a refused sketch on a route with `supportsConcurrentStreams`: dropping the sketch's stream ends it, and the call ended a parallel answer as well.
+
+## Draw v2 (companion draw v2)
+
+Added:
+
+- `RequestInput.noteTitle`, `RequestInput.preferredFrame`: `String`, default `""`, optional in old JSON; also the initializer's last two arguments.
+- `SketchQueryRequest { title, markdown: String; selection: ByteSpan?; clusters: [Int]; instruction, preferredFrame: String }` and its memberwise `init`.
+- `InkSupport.queryBuilder: (@Sendable (SketchQueryRequest) throws -> (context: String, changed: String))?`, default nil; also an `init` argument before `reader:`. `instruction` is trimmed and empty when it is blank or the default one. A throw is the refusal "Select some typed text to sketch.".
+- `InkDeadlines { hedge, firstByte, stall: Double; attempts: Int }` (6, 12, 12, 2), `CompanionEngine.inkDeadlines` (read) and `setInkDeadlines(_:)`.
+- `TraceSink.note(purpose: String, ms: [String: Double], facts: [String: String] = [:])`. All file sinks now share one lock.
+
+Changed:
+
+- **`InkEvent.Kind.restart`** is new: the host drops every stroke of the item and waits for a new `skeletonReady`. An exhaustive switch over `Kind` no longer compiles; code that only forwards the payload compiles and must still handle it (`restart` carries none).
+- `ParsedStreamEvent.sketch(about:)` is now `.sketch(about:frame:)`.
+- The sketch of a brief is asked `Draw: <about>` (on one line, 512 characters at most).
+- An Ask or reply with `InkSupport` warms the ink model as it starts.
+- A sketch makes up to two requests (README, "Ink"), each metered; requests in flight count when the second is decided.
+- A cancelled or failed pass cancels its parallel sketch at once.
+- `SYNCR_PI_STRICT=1` sends the ink schema on the pi-ai route (README, "Routes").

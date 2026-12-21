@@ -9901,6 +9901,87 @@ public func FfiConverterTypeSheetView_lower(_ value: SheetView) -> RustBuffer {
 
 
 /**
+ * What playback needs to know of one stroke.
+ */
+public struct SketchBeat: Equatable, Hashable {
+    /**
+     * `SketchStroke::lane` and `step`, `delay_ms` as given, and the last sample's time.
+     */
+    public var lane: UInt32
+    public var step: UInt32
+    public var delayMs: UInt32
+    public var durationMs: UInt32
+    /**
+     * When the stroke reached the app, on the playback clock; 0 for a stored sketch.
+     */
+    public var arrivedMs: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * `SketchStroke::lane` and `step`, `delay_ms` as given, and the last sample's time.
+         */lane: UInt32, step: UInt32, delayMs: UInt32, durationMs: UInt32, 
+        /**
+         * When the stroke reached the app, on the playback clock; 0 for a stored sketch.
+         */arrivedMs: UInt32) {
+        self.lane = lane
+        self.step = step
+        self.delayMs = delayMs
+        self.durationMs = durationMs
+        self.arrivedMs = arrivedMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchBeat: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchBeat: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchBeat {
+        return
+            try SketchBeat(
+                lane: FfiConverterUInt32.read(from: &buf), 
+                step: FfiConverterUInt32.read(from: &buf), 
+                delayMs: FfiConverterUInt32.read(from: &buf), 
+                durationMs: FfiConverterUInt32.read(from: &buf), 
+                arrivedMs: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchBeat, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.lane, into: &buf)
+        FfiConverterUInt32.write(value.step, into: &buf)
+        FfiConverterUInt32.write(value.delayMs, into: &buf)
+        FfiConverterUInt32.write(value.durationMs, into: &buf)
+        FfiConverterUInt32.write(value.arrivedMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchBeat_lift(_ buf: RustBuffer) throws -> SketchBeat {
+    return try FfiConverterTypeSketchBeat.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchBeat_lower(_ value: SketchBeat) -> RustBuffer {
+    return FfiConverterTypeSketchBeat.lower(value)
+}
+
+
+/**
  * What one drawn stroke of a sketch has become.
  */
 public struct SketchEdit: Equatable, Hashable {
@@ -10044,6 +10125,176 @@ public func FfiConverterTypeSketchPart_lift(_ buf: RustBuffer) throws -> SketchP
 #endif
 public func FfiConverterTypeSketchPart_lower(_ value: SketchPart) -> RustBuffer {
     return FfiConverterTypeSketchPart.lower(value)
+}
+
+
+/**
+ * Split context and subject blocks for a sketch request (`context` is background, `changed` is the primary target).
+ */
+public struct SketchQuery: Equatable, Hashable {
+    public var context: String
+    public var changed: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(context: String, changed: String) {
+        self.context = context
+        self.changed = changed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchQuery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchQuery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchQuery {
+        return
+            try SketchQuery(
+                context: FfiConverterString.read(from: &buf), 
+                changed: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchQuery, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.context, into: &buf)
+        FfiConverterString.write(value.changed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchQuery_lift(_ buf: RustBuffer) throws -> SketchQuery {
+    return try FfiConverterTypeSketchQuery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchQuery_lower(_ value: SketchQuery) -> RustBuffer {
+    return FfiConverterTypeSketchQuery.lower(value)
+}
+
+
+/**
+ * Inputs for building the user message of a companion sketch request (shared by Mac and phone).
+ */
+public struct SketchQueryInput: Equatable, Hashable {
+    /**
+     * Note title (empty when untitled).
+     */
+    public var title: String
+    /**
+     * Whole note markdown, used to extract heading path, preceding paragraph, and enclosing paragraph.
+     */
+    public var markdown: String
+    /**
+     * UTF-8 byte offsets of the selected/changed passage; `start == end` is a caret, or no selection when 0.
+     */
+    public var selectionStart: UInt32
+    public var selectionEnd: UInt32
+    /**
+     * Numbered handwriting clusters tagged in the attached crop (empty for text sketches).
+     */
+    public var clusters: [UInt32]
+    /**
+     * Optional user steer or Ask-generated sketch brief.
+     */
+    public var instruction: String
+    /**
+     * Optional frame hint (`graph`, `grid`, `axes`, `freehand`); anything else is ignored.
+     */
+    public var preferredFrame: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Note title (empty when untitled).
+         */title: String, 
+        /**
+         * Whole note markdown, used to extract heading path, preceding paragraph, and enclosing paragraph.
+         */markdown: String, 
+        /**
+         * UTF-8 byte offsets of the selected/changed passage; `start == end` is a caret, or no selection when 0.
+         */selectionStart: UInt32, selectionEnd: UInt32, 
+        /**
+         * Numbered handwriting clusters tagged in the attached crop (empty for text sketches).
+         */clusters: [UInt32] = [], 
+        /**
+         * Optional user steer or Ask-generated sketch brief.
+         */instruction: String = "", 
+        /**
+         * Optional frame hint (`graph`, `grid`, `axes`, `freehand`); anything else is ignored.
+         */preferredFrame: String = "") {
+        self.title = title
+        self.markdown = markdown
+        self.selectionStart = selectionStart
+        self.selectionEnd = selectionEnd
+        self.clusters = clusters
+        self.instruction = instruction
+        self.preferredFrame = preferredFrame
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SketchQueryInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSketchQueryInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchQueryInput {
+        return
+            try SketchQueryInput(
+                title: FfiConverterString.read(from: &buf), 
+                markdown: FfiConverterString.read(from: &buf), 
+                selectionStart: FfiConverterUInt32.read(from: &buf), 
+                selectionEnd: FfiConverterUInt32.read(from: &buf), 
+                clusters: FfiConverterSequenceUInt32.read(from: &buf), 
+                instruction: FfiConverterString.read(from: &buf), 
+                preferredFrame: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SketchQueryInput, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.markdown, into: &buf)
+        FfiConverterUInt32.write(value.selectionStart, into: &buf)
+        FfiConverterUInt32.write(value.selectionEnd, into: &buf)
+        FfiConverterSequenceUInt32.write(value.clusters, into: &buf)
+        FfiConverterString.write(value.instruction, into: &buf)
+        FfiConverterString.write(value.preferredFrame, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchQueryInput_lift(_ buf: RustBuffer) throws -> SketchQueryInput {
+    return try FfiConverterTypeSketchQueryInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSketchQueryInput_lower(_ value: SketchQueryInput) -> RustBuffer {
+    return FfiConverterTypeSketchQueryInput.lower(value)
 }
 
 
@@ -10243,9 +10494,13 @@ public struct SketchStroke: Equatable, Hashable {
      */
     public var part: UInt32
     /**
-     * The pause before it, when playing.
+     * The pause before it when playing, after the stroke before it in its lane.
      */
     public var delayMs: UInt32
+    /**
+     * Strokes of one lane are drawn in order by one hand; lanes draw at the same time. See `sketch_starts`.
+     */
+    public var lane: UInt32
     /**
      * Its place in what the record draws with no edits. With `piece` it names the stroke for as long as the record
      * is unchanged; `mark_id` is new at every synthesis.
@@ -10269,8 +10524,11 @@ public struct SketchStroke: Equatable, Hashable {
          * Its part index within the sketch.
          */part: UInt32, 
         /**
-         * The pause before it, when playing.
+         * The pause before it when playing, after the stroke before it in its lane.
          */delayMs: UInt32, 
+        /**
+         * Strokes of one lane are drawn in order by one hand; lanes draw at the same time. See `sketch_starts`.
+         */lane: UInt32, 
         /**
          * Its place in what the record draws with no edits. With `piece` it names the stroke for as long as the record
          * is unchanged; `mark_id` is new at every synthesis.
@@ -10284,6 +10542,7 @@ public struct SketchStroke: Equatable, Hashable {
         self.step = step
         self.part = part
         self.delayMs = delayMs
+        self.lane = lane
         self.index = index
         self.piece = piece
     }
@@ -10310,6 +10569,7 @@ public struct FfiConverterTypeSketchStroke: FfiConverterRustBuffer {
                 step: FfiConverterUInt32.read(from: &buf), 
                 part: FfiConverterUInt32.read(from: &buf), 
                 delayMs: FfiConverterUInt32.read(from: &buf), 
+                lane: FfiConverterUInt32.read(from: &buf), 
                 index: FfiConverterUInt32.read(from: &buf), 
                 piece: FfiConverterOptionUInt32.read(from: &buf)
         )
@@ -10322,6 +10582,7 @@ public struct FfiConverterTypeSketchStroke: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.step, into: &buf)
         FfiConverterUInt32.write(value.part, into: &buf)
         FfiConverterUInt32.write(value.delayMs, into: &buf)
+        FfiConverterUInt32.write(value.lane, into: &buf)
         FfiConverterUInt32.write(value.index, into: &buf)
         FfiConverterOptionUInt32.write(value.piece, into: &buf)
     }
@@ -12991,7 +13252,14 @@ public enum CompanionBody: Equatable, Hashable {
          */captions: [String], 
         /**
          * The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
-         */edits: [SketchEdit] = []
+         */edits: [SketchEdit] = [], 
+        /**
+         * Layout and pen synthesizer version that produced this sketch (0 on records written before versioning).
+         */synthVersion: UInt32 = UInt32(0), 
+        /**
+         * Nearby obstacles avoided at draw time (anchor-relative for text-anchored diagrams, canvas-relative for
+         * pinned marks), kept so re-synthesis reproduces the original layout deterministically.
+         */obstacles: [SketchRect] = []
     )
 
 
@@ -13026,7 +13294,7 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         case 4: return .picture(anchorId: try FfiConverterTypeMarkId.read(from: &buf), title: try FfiConverterString.read(from: &buf), svg: try FfiConverterString.read(from: &buf)
         )
         
-        case 5: return .sketch(anchorId: try FfiConverterTypeMarkId.read(from: &buf), itemJson: try FfiConverterString.read(from: &buf), seed: try FfiConverterUInt32.read(from: &buf), columnWidth: try FfiConverterFloat.read(from: &buf), offsetX: try FfiConverterFloat.read(from: &buf), offsetY: try FfiConverterFloat.read(from: &buf), clusters: try FfiConverterSequenceTypeStrokeCluster.read(from: &buf), captions: try FfiConverterSequenceString.read(from: &buf), edits: try FfiConverterSequenceTypeSketchEdit.read(from: &buf)
+        case 5: return .sketch(anchorId: try FfiConverterTypeMarkId.read(from: &buf), itemJson: try FfiConverterString.read(from: &buf), seed: try FfiConverterUInt32.read(from: &buf), columnWidth: try FfiConverterFloat.read(from: &buf), offsetX: try FfiConverterFloat.read(from: &buf), offsetY: try FfiConverterFloat.read(from: &buf), clusters: try FfiConverterSequenceTypeStrokeCluster.read(from: &buf), captions: try FfiConverterSequenceString.read(from: &buf), edits: try FfiConverterSequenceTypeSketchEdit.read(from: &buf), synthVersion: try FfiConverterUInt32.read(from: &buf), obstacles: try FfiConverterSequenceTypeSketchRect.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -13068,7 +13336,7 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
             FfiConverterString.write(svg, into: &buf)
             
         
-        case let .sketch(anchorId,itemJson,seed,columnWidth,offsetX,offsetY,clusters,captions,edits):
+        case let .sketch(anchorId,itemJson,seed,columnWidth,offsetX,offsetY,clusters,captions,edits,synthVersion,obstacles):
             writeInt(&buf, Int32(5))
             FfiConverterTypeMarkId.write(anchorId, into: &buf)
             FfiConverterString.write(itemJson, into: &buf)
@@ -13079,6 +13347,8 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
             FfiConverterSequenceTypeStrokeCluster.write(clusters, into: &buf)
             FfiConverterSequenceString.write(captions, into: &buf)
             FfiConverterSequenceTypeSketchEdit.write(edits, into: &buf)
+            FfiConverterUInt32.write(synthVersion, into: &buf)
+            FfiConverterSequenceTypeSketchRect.write(obstacles, into: &buf)
             
         }
     }
@@ -19404,6 +19674,31 @@ fileprivate struct FfiConverterSequenceTypeSheetView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeSketchBeat: FfiConverterRustBuffer {
+    typealias SwiftType = [SketchBeat]
+
+    public static func write(_ value: [SketchBeat], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeSketchBeat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SketchBeat] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [SketchBeat]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeSketchBeat.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeSketchEdit: FfiConverterRustBuffer {
     typealias SwiftType = [SketchEdit]
 
@@ -20576,8 +20871,8 @@ public func editSketch(body: CompanionBody, columnX: Float, anchorY: Float, chan
 })
 }
 /**
- * The pen's time off the paper before a stroke: a base gap plus the hop from where the last stroke ended, longer
- * at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
+ * The pen's time off the paper before a stroke: a base gap plus the hop from where the same hand last ended,
+ * longer at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
  */
 public func inkPauseMs(fromX: Float, fromY: Float, toX: Float, toY: Float, sameLabel: Bool, newStep: Bool) -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
@@ -20589,6 +20884,52 @@ public func inkPauseMs(fromX: Float, fromY: Float, toX: Float, toY: Float, sameL
         FfiConverterFloat.lower(toY),
         FfiConverterBool.lower(sameLabel),
         FfiConverterBool.lower(newStep),uniffiCallStatus
+    )
+})
+}
+/**
+ * The number of pens the apps use unless told otherwise.
+ */
+public func sketchPens() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_pens(uniffiCallStatus
+    )
+})
+}
+/**
+ * When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
+ * (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands
+ * for its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+ */
+public func sketchStarts(beats: [SketchBeat], pens: UInt32) -> [UInt32]  {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_starts(
+        FfiConverterSequenceTypeSketchBeat.lower(beats),
+        FfiConverterUInt32.lower(pens),uniffiCallStatus
+    )
+})
+}
+/**
+ * Convenience helper returning the combined user prompt text (`context` + `changed`) for single-message hosts.
+ */
+public func buildSketchPromptText(input: SketchQueryInput)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_build_sketch_prompt_text(
+        FfiConverterTypeSketchQueryInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * Builds the shared Mac/Phone user-message context and subject for a sketch pass.
+ */
+public func buildSketchQuery(input: SketchQueryInput)throws  -> SketchQuery  {
+    return try  FfiConverterTypeSketchQuery_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_build_sketch_query(
+        FfiConverterTypeSketchQueryInput_lower(input),uniffiCallStatus
     )
 })
 }
@@ -20613,7 +20954,7 @@ public func inkMarksSchema() -> FrozenInk  {
 })
 }
 /**
- * Lean system prompt for diagram sketches (`graph`, `grid`, `axes`).
+ * Lean system prompt for diagram sketches (`graph`, `grid`, `axes`, `freehand`).
  */
 public func inkPrompt() -> FrozenInk  {
     return try!  FfiConverterTypeFrozenInk_lift(try! rustCall() {
@@ -20623,7 +20964,7 @@ public func inkPrompt() -> FrozenInk  {
 })
 }
 /**
- * JSON Schema for diagram sketches (`graph`, `grid`, `axes`, or `none`).
+ * JSON Schema for diagram sketches (`graph`, `grid`, `axes`, `freehand`, or `none`).
  */
 public func inkSchema() -> FrozenInk  {
     return try!  FfiConverterTypeFrozenInk_lift(try! rustCall() {
@@ -20958,7 +21299,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_edit_sketch() != 29143) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 28381) {
+    if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 18594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_pens() != 63021) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_starts() != 24267) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_build_sketch_prompt_text() != 37741) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_build_sketch_query() != 47055) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_marks_prompt() != 13251) {
@@ -20967,10 +21320,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_ink_marks_schema() != 33586) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_prompt() != 65202) {
+    if (uniffi_syncr_core_checksum_func_ink_prompt() != 4506) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_schema() != 1112) {
+    if (uniffi_syncr_core_checksum_func_ink_schema() != 50752) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {

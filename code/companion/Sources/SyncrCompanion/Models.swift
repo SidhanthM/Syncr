@@ -92,15 +92,19 @@ public struct RequestInput: Codable, Sendable {
     public var clusters: [Int] = []
     /// A direct ask that carries its own thread: the answer comes as `reply` items on this thread ID (long form), not as margin items.
     public var askThreadID: String? = nil
+    /// For a sketch: the note's title, and the frame a brief asked for (`graph`, `grid`, `axes`, `freehand`). Empty when there is none.
+    /// Only the host's query builder reads them.
+    public var noteTitle: String = ""
+    public var preferredFrame: String = ""
     public var attachments: [NoteImage] { images + (pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []) }
     /// Handwriting with nothing to quote: the page picture is all there is, so margin notes point at a region of it.
     public var isInkOnly: Bool { markdown.isEmpty && pagePNG != nil }
     public static let defaultInstruction = "Ask a question that sharpens this thought."
-    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = RequestInput.defaultInstruction, web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil) {
-        self.askThreadID = askThreadID
+    public init(tell: String = "", reader: Reader = Reader.starters[0], markdown: String, changed: ByteSpan? = nil, selection: ByteSpan? = nil, threads: [Conversation] = [], instruction: String = RequestInput.defaultInstruction, web: Bool = false, pagePNG: Data? = nil, images: [NoteImage] = [], askThreadID: String? = nil, noteTitle: String = "", preferredFrame: String = "") {
+        self.askThreadID = askThreadID; self.noteTitle = noteTitle; self.preferredFrame = preferredFrame
         self.tell = tell; self.reader = reader; self.markdown = markdown; self.changed = changed; self.selection = selection; self.threads = threads; self.instruction = instruction; self.web = web; self.pagePNG = pagePNG; self.images = images
     }
-    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, clusters }
+    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, clusters, noteTitle, preferredFrame }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tell = try c.decodeIfPresent(String.self, forKey: .tell) ?? ""
@@ -114,6 +118,8 @@ public struct RequestInput: Codable, Sendable {
         images = try c.decodeIfPresent([NoteImage].self, forKey: .images) ?? []
         askThreadID = try c.decodeIfPresent(String.self, forKey: .askThreadID)
         clusters = try c.decodeIfPresent([Int].self, forKey: .clusters) ?? []
+        noteTitle = try c.decodeIfPresent(String.self, forKey: .noteTitle) ?? ""
+        preferredFrame = try c.decodeIfPresent(String.self, forKey: .preferredFrame) ?? ""
     }
     /// The size and image limits every request obeys.
     public func validate() throws {
@@ -123,7 +129,7 @@ public struct RequestInput: Codable, Sendable {
         let sent = attachments
         guard sent.count <= 4, sent.reduce(0, { $0 + $1.data.count }) <= 12 * 1024 * 1024,
               sent.allSatisfy({ ["image/png", "image/jpeg"].contains($0.mimeType) && !$0.data.isEmpty && $0.id.utf8.count <= 128 }) else { throw CompanionError.invalid("request images") }
-        let size: Int = markdown.utf8.count + tell.utf8.count + instruction.utf8.count + reader.description.utf8.count + threads.reduce(0) { $0 + $1.id.utf8.count + $1.quote.utf8.count + $1.text.utf8.count + $1.messages.reduce(0) { $0 + $1.text.utf8.count + 32 } + 64 }
+        let size: Int = markdown.utf8.count + noteTitle.utf8.count + preferredFrame.utf8.count + tell.utf8.count + instruction.utf8.count + reader.description.utf8.count + threads.reduce(0) { $0 + $1.id.utf8.count + $1.quote.utf8.count + $1.text.utf8.count + $1.messages.reduce(0) { $0 + $1.text.utf8.count + 32 } + 64 }
         guard size <= 2 * 1024 * 1024 else { throw CompanionError.invalid("request context limit") }
     }
 }

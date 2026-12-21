@@ -213,11 +213,14 @@ import SyncrCore
             let found = detail.window?.contentView.flatMap(find)
             say(found?.accessibilityPerformPress() == true ? "ack press \(label)" : "press found nothing: \(label)")
         case "sketch-canned", "sketch-refused":
-            // sketch-canned [chunk] [delay-ms] [graph|table|sequence|axes|marks]: a canned ink item fed in chunks of `chunk` bytes,
+            // sketch-canned [chunk] [delay-ms] [graph|table|sequence|axes|freehand|marks]: a canned ink item fed in chunks of `chunk` bytes,
             // `delay` ms apart (marks needs handwriting chosen first); the refused one fails after its steps were drawn.
-            let named = ["table": CannedSketch.table, "sequence": CannedSketch.sequence, "axes": CannedSketch.axes, "marks": CannedSketch.marks]
+            let named = ["table": CannedSketch.table, "sequence": CannedSketch.sequence, "axes": CannedSketch.axes, "freehand": CannedSketch.freehand, "marks": CannedSketch.marks]
             let item = words[0] == "sketch-refused" ? CannedSketch.refused : words.count > 3 ? named[words[3]] ?? CannedSketch.item : CannedSketch.item
             companion.sketch(source: CannedSketchSource(item, chunk: words.count > 1 ? Int(words[1]) ?? 24 : 24, delayMs: words.count > 2 ? Int(words[2]) ?? 30 : 30)); say("ack \(words[0])")
+        case "sketch-pens":
+            // sketch-pens <n>: how many hands the next sketch or replay is drawn with (1 to 3; anything else is the core's number)
+            if words.count == 2, let pens = Int(words[1]) { UserDefaults.standard.set(pens, forKey: "companionPens"); say("ack sketch-pens \(SketchPen.pens())") }
         case "sketch-replay", "sketch-remove":
             if words.count == 2 { if words[0] == "sketch-replay" { companion.replaySketch(words[1]) } else { companion.removeSketch(words[1]) } }
             say("ack \(words[0])")

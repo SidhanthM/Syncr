@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Syncr brand generator: the handwritten mark, the signature and the icons, from three centrelines.
 
-A port of the design page's script (tasks/design/handwritten/review-final.html: sample, ribbon, strands, pencil, box,
+A port of the design page's script (tasks/_shared/design/handwritten/review-final.html: sample, ribbon, strands, pencil, box,
 framed, sig). Every line is a centreline plus a half-width, tapered at both ends; the pencil is seeded strands in the
 tool-head recipe. Same seeds, same art, every run. Palette: black ground, bone line, salmon pencil, black only.
 

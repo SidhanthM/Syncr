@@ -94,6 +94,7 @@ internal fun choose(choice: PillChoice, subject: PillSubject, vm: NotesViewModel
     val repo = vm.repository
     val view = editor.view ?: return
     vm.run {
+        if (!repo.companionEnabled()) { repo.message("Companion is off for this note."); return@run }
         if (editor.typingText && editor.flush?.invoke() == false) return@run
         val passage = subject.passage
         val marking = subject.ink != null && (choice == PillChoice.SKETCH || passage == null)

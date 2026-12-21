@@ -50,6 +50,9 @@ public final class PassTrace: @unchecked Sendable {
     /// One JSON line: `{"v":1,"purpose":"ask","ms":{...},"facts":{...}}`, times in milliseconds since `ask`.
     public func line() -> String {
         lock.lock(); let marks = marks, facts = facts; lock.unlock()
+        return Self.line(purpose: purpose, ms: marks, facts: facts)
+    }
+    static func line(purpose: String, ms marks: [String: Double], facts: [String: String]) -> String {
         let rounded = marks.mapValues { ($0 * 10).rounded() / 10 }
         let object: [String: Any] = ["v": 1, "purpose": purpose, "ms": rounded, "facts": facts]
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
@@ -68,10 +71,16 @@ public struct TraceLeg: Sendable {
 public struct TraceSink: Sendable {
     public let write: @Sendable (String) -> Void
     public init(_ write: @escaping @Sendable (String) -> Void) { self.write = write }
+    /// One lock for every file sink: a host's lines and the engine's go to the same file.
+    private static let fileLock = NSLock()
+    /// A line of the host's own, after a pass: what the engine cannot know, such as when the pen finished.
+    /// The trace's rule holds: fixed names and numbers only, never note, prompt or answer text.
+    public func note(purpose: String, ms: [String: Double], facts: [String: String] = [:]) {
+        write(PassTrace.line(purpose: purpose, ms: ms.filter { $0.value.isFinite }, facts: facts.mapValues { String($0.prefix(32)) }))
+    }
     public static func file(_ url: URL) -> TraceSink {
-        let lock = NSLock()
-        return TraceSink { line in
-            lock.lock(); defer { lock.unlock() }
+        TraceSink { line in
+            fileLock.lock(); defer { fileLock.unlock() }
             guard let data = (line + "\n").data(using: .utf8) else { return }
             if let handle = try? FileHandle(forWritingTo: url) { defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: data) }
             else { try? data.write(to: url) }

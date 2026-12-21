@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.os.SystemClock
+import android.util.Log
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -12,11 +13,12 @@ import dev.syncr.core.CompanionBody
 import java.util.IdentityHashMap
 
 /**
- * What the canvas shows of the companion's sketches besides their ink: the pen drawing one ([PlayingSketch]) with its
- * tip, and each sketch's caption under it, with the glyphs that replay and remove it (or stop it). Drawn in canvas units above
+ * What the canvas shows of the companion's sketches besides their ink: the pens drawing one ([PlayingSketch]) with their
+ * tips, and each sketch's caption under it, with the glyphs that replay and remove it (or stop it). Drawn in canvas units above
  * the dry ink and below the owner's pen. It asks for frames only while it plays; its clock stops while the owner's pen is busy.
  */
-internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int) {
+internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int,
+    private val debuggable: Boolean) {
     /** [stroke] is one of the sketch's own: while the pen is drawing it, the pen's caption is shown instead. */
     private class Caption(val id: String, val stroke: String, val text: String, val bounds: Bounds)
 
@@ -65,7 +67,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     /** False when [next] is what is already playing, so a recomposition redraws nothing. */
     fun play(next: PlayingSketch?): Boolean {
         if (next === sketch) return false
-        if (next == null || next.key != sketch?.key || next.strokes.size < playback.drawn) { playback = PenPlayback(); lastFrame = 0L; told = false }
+        if (next == null || next.key != sketch?.key || next.strokes.size < playback.seen) { playback = PenPlayback(); lastFrame = 0L; told = false }
         sketch = next
         ids = next?.strokes?.withIndex()?.associate { it.value.ink.id to it.index }.orEmpty()
         return true
@@ -102,7 +104,8 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
 
         val now = SystemClock.uptimeMillis()
         // A gap (the pen, the app in the background) is not made up for: the hand goes on from where it stopped.
-        if (!reduced && !penBusy && lastFrame != 0L) playback.advance(playing.strokes, (now - lastFrame).coerceAtMost(MAX_FRAME_MS).toFloat())
+        val step = if (!reduced && !penBusy && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
+        if (!reduced) playback.advance(playing.strokes, step.toFloat())
         lastFrame = if (penBusy) 0L else now
 
         val playOffset = if (playing.replayOf != null) {
@@ -113,8 +116,8 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             return canvasTransform(IDENTITY, (sheet.first + playOffset.first) to (sheet.second + playOffset.second))
         }
         if (!reduced) {
-            for (k in 0 until minOf(playback.drawn, playing.strokes.size)) playing.strokes[k].ink.let { dry.draw(canvas, it, playTransform(it), scale) }
-            playback.partial(playing.strokes)?.let { dry.drawLive(canvas, it.channels, it.brush, scale, playTransform(it)) }
+            playing.strokes.forEachIndexed { k, s -> if (playback.done(playing.strokes, k)) dry.draw(canvas, s.ink, playTransform(s.ink), scale) }
+            for (part in playback.partials(playing.strokes)) dry.drawLive(canvas, part.channels, part.brush, scale, playTransform(part))
         }
         val anchor = (playing.anchor.first + playOffset.first) to (playing.anchor.second + playOffset.second)
         val under = playing.bounds?.let { Bounds(it.left + playOffset.first, it.top + playOffset.second, it.right + playOffset.first, it.bottom + playOffset.second) }
@@ -125,16 +128,22 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f), drawing = playing.replayOf == null)
 
         if (!reduced || !playing.complete) {
-            val tip = if (reduced) anchor else playback.tip(playing.strokes, anchor) { ink, i ->
+            val tips = if (reduced) listOf(anchor) else playback.tips(playing.strokes, anchor, playing.complete) { ink, i ->
                 transformedPoint(ink.channels.x[i], ink.channels.y[i], playTransform(ink))
             }
-            pen(canvas, tip, density / scale)
+            for (tip in tips) pen(canvas, tip, density / scale)
         }
 
         val finished = playback.finished(playing, reduced)
         if (finished) {
-            if (!told) { told = true; played(playing.key) }
-        } else if (!reduced && (penBusy || playback.drawn < playing.strokes.size)) frame()
+            if (!told) {
+                told = true
+                val asked = playing.askedNanos
+                if (debuggable && asked != null) Log.i("SyncrAsk",
+                    "sketch pen_done ms=${(System.nanoTime() - asked) / 1_000_000} strokes=${playing.strokes.size} pens=${playback.pens}")
+                played(playing.key)
+            }
+        } else if (!reduced && (penBusy || !playback.allDone(playing.strokes))) frame()
     }
 
     /** A small nib whose point is at [at]; [dp] is one dp in canvas units. */

@@ -72,11 +72,13 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     guard let ledger = options.ledger, options.maxCalls > 0, let tracePath = ProcessInfo.processInfo.environment["SYNCR_COMPANION_TRACE"], !tracePath.isEmpty
     else { stop("--asks needs --ledger <file>, --max-calls N and SYNCR_COMPANION_TRACE=<file>", 2) }
     func lines(_ path: String) -> [Substring] { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(separator: "\n") }
-    let agy = options.route == "antigravity", tool = agy ? "agy" : "pi"
-    guard FileManager.default.isExecutableFile(atPath: executable) else { stop("\(tool) not found; no call made.", 3) }
-    let provider: any CompanionProvider = agy ? AntigravityProvider(executable: executable) : CodexProvider(executable: executable)
+    let agy = options.route == "antigravity", piAI = options.route == "pi-ai", tool = agy ? "agy" : piAI ? "pi-ai" : "pi"
+    guard piAI || FileManager.default.isExecutableFile(atPath: executable) else { stop("\(tool) not found; no call made.", 3) }
+    // pi-ai reads the sign-ins the Mac app stored (macOS asks before letting this tool read them). Faked, it is pi-ai's own fake provider.
+    let provider: any CompanionProvider = agy ? AntigravityProvider(executable: executable) : !piAI ? CodexProvider(executable: executable)
+        : !options.fake ? PiAIProvider() : PiAIProvider(helper: PiAIHelper(store: PiAIMemoryStore(["faux": "{\"type\":\"api_key\",\"key\":\"fake\"}"]), arguments: ["--faux"]))
     let state = await provider.signInState()
-    guard state == (agy ? "Signed in with Antigravity" : "Signed in with Codex (pi)") else { stop("not signed in (\(state)); no call made.", 3) }
+    guard piAI ? state.hasPrefix("Signed in with pi-ai") : state == (agy ? "Signed in with Antigravity" : "Signed in with Codex (pi)") else { stop("not signed in (\(state)); no call made.", 3) }
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
     let known = options.reader == nil ? ["ask", "explain"] : ["ask", "explain", "draw"], picked = options.only?.split(separator: ",").map(String.init)
     // The plot, table and sequence cases are sketch-only, so they sit apart from the judgment set and its recorded answers.
@@ -137,7 +139,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
         return String(format: "%.0f (%.0f–%.0f) n=%d", middle, v[0], v[v.count - 1], v.count)
     }
     let levels = Dictionary(grouping: rows, by: { $0.facts["answer.thinking"] ?? $0.facts["ink.thinking"] ?? "unknown" }).map { "\($0.key) on \($0.value.count)" }.sorted().joined(separator: ", ")
-    let asked = agy ? AntigravityProvider.effort : ProcessInfo.processInfo.environment["SYNCR_CODEX_THINKING"] ?? "low (default)"
+    let asked = piAI ? "low for words, the lowest for ink" : agy ? AntigravityProvider.effort : ProcessInfo.processInfo.environment["SYNCR_CODEX_THINKING"] ?? "low (default)"
     print("\nanswer model \(models.answer), ink model \(models.ink); thinking requested \(asked); \(tool) reports in effect: \(levels)")
     print("ms since ask, median (range). Successful passes only. \(lines(ledger).count) calls in the ledger. Trace kept at \(tracePath)\n")
     print("| Kind | ok/run | cold/warm | first token | first text | skeleton | item done | done | prompt bytes | input tokens | cached tokens |\n|---|---|---|---|---|---|---|---|---|---|---|")

@@ -10,6 +10,7 @@ import dev.syncr.core.InkSketcher
 import dev.syncr.core.MarkMutation
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.SampleChannels
+import dev.syncr.core.SketchBeat
 import dev.syncr.core.SketchChange
 import dev.syncr.core.SketchEvent
 import dev.syncr.core.SketchRect
@@ -17,7 +18,9 @@ import dev.syncr.core.SketchRequest
 import dev.syncr.core.SketchStroke
 import dev.syncr.core.decodeSamples
 import dev.syncr.core.editSketch
+import dev.syncr.core.sketchPens
 import dev.syncr.core.sketchPinned
+import dev.syncr.core.sketchStarts
 import dev.syncr.core.synthesizeSketch
 
 /** Room under a paragraph for the sketch hanging from anchor [id]: [height] below the words ending at [end] of [blockId]. */
@@ -74,17 +77,20 @@ data class SketchTarget(val noteId: String, val sheetId: String, val blockId: St
     }
 }
 
-/** One stroke the pen plays: the pause before it, then its samples at their own times. [step] counts from 1. */
-data class PenStroke(val ink: InkPreview, val delayMs: Int, val step: Int)
+/** One stroke a pen plays: the pause before it, then its samples at their own times. [step] counts from 1; [lane] picks its hand. */
+data class PenStroke(val ink: InkPreview, val delayMs: Int, val step: Int, val lane: Int = 0)
 
 /**
  * The sketch the pen is playing. A new one ([replayOf] null) is staged here only: none of it is in the note until the
  * item is whole and has been played. A replay plays strokes the note already holds.
  */
 data class PlayingSketch(val key: String, val noteId: String, val anchor: Pt, val strokes: List<PenStroke> = emptyList(),
-    val captions: List<String> = emptyList(), val bounds: Bounds? = null, val complete: Boolean = false, val replayOf: String? = null,
+    /** By step, the first at 0; null where a step's caption has not arrived. */
+    val captions: List<String?> = emptyList(), val bounds: Bounds? = null, val complete: Boolean = false, val replayOf: String? = null,
     /** The room a new sketch takes under its paragraph, from the moment its size is known. */
-    val room: SketchRoom? = null)
+    val room: SketchRoom? = null,
+    /** When a new sketch was asked for, on [System.nanoTime]; null on a replay. */
+    val askedNanos: Long? = null)
 
 /** The core refused the item: nothing of it is kept, and the ask is answered in words. */
 class InkRefused(val reason: String) : Exception(reason)
@@ -98,7 +104,7 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
     var record: CompanionBody? = null
         private set
     var sketch = PlayingSketch(key, target.noteId, target.marks?.chosen?.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
-        ?: (target.columnX to target.anchorY))
+        ?: (target.columnX to target.anchorY), askedNanos = System.nanoTime())
         private set
 
     /** The next bytes, however they are cut. Throws [InkRefused]. */
@@ -117,7 +123,12 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
                     // Marks sit on what is written: no text makes room for them.
                     room = if (target.marks != null) null else SketchRoom(anchorId, target.blockId, target.end, it.y + it.height - target.anchorY + CAPTION_ROOM))
             }
-            is SketchEvent.Step -> { sketch = sketch.copy(captions = sketch.captions + event.caption); add(event.strokes) }
+            is SketchEvent.Step -> {
+                // Steps arrive in any order.
+                val at = event.step.toInt() - 1
+                sketch = sketch.copy(captions = List(maxOf(sketch.captions.size, at + 1)) { if (it == at) event.caption else sketch.captions.getOrNull(it) })
+                add(event.strokes)
+            }
             is SketchEvent.Callout -> add(event.strokes)
             is SketchEvent.Done -> { record = event.record; add(event.strokes); sketch = sketch.copy(complete = true) }
             is SketchEvent.Refused -> throw InkRefused(event.reason)
@@ -127,71 +138,107 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
     private fun add(strokes: List<SketchStroke>) {
         stored += strokes
         sketch = sketch.copy(strokes = sketch.strokes + strokes.map {
-            PenStroke(InkPreview(it.markId, target.sheetId, decode(it.samples), it.brush), it.delayMs.toInt(), it.step.toInt())
+            PenStroke(InkPreview(it.markId, target.sheetId, decode(it.samples), it.brush), it.delayMs.toInt(), it.step.toInt(), it.lane.toInt())
         })
     }
 
     override fun close() = sketcher.close()
 }
 
+/** Pens for sketches that start playing from now on, 1 to 3; null takes the core's. Set only by the debug hook. */
+@Volatile internal var sketchPenOverride: Int? = null
+
 /**
- * The quick hand: strokes in order, each after its pause and at its own sample times (both already twice a natural
- * hand's, from the core). Pure; the view advances it by frame time and not at all while the owner's pen is busy.
+ * The quick hands: each stroke's pause begins when the core says ([sketchStarts]), then it is drawn at its own sample
+ * times (both already twice a natural hand's). The view advances the clock by frame time and not at all while the
+ * owner's pen is busy.
  */
-class PenPlayback {
-    /** Strokes wholly drawn. */
-    var drawn = 0
-        private set
-    /** Milliseconds into stroke [drawn], its pause included. */
-    private var into = 0f
+class PenPlayback(wanted: Int? = sketchPenOverride) {
+    val pens: UInt by lazy { wanted?.toUInt() ?: sketchPens() }
+    /** Milliseconds played. */
+    private var clock = 0f
+    /** Per stroke taken in so far: when it arrived on the clock, and when its pause begins. */
+    private val arrived = ArrayList<UInt>()
+    private var starts = emptyList<UInt>()
+    /** The caption last shown. */
+    private var line: String? = null
+    /** Strokes taken in so far. */
+    val seen get() = arrived.size
 
+    /** Takes in the strokes that have arrived since the last call, then moves the clock on by [ms]. */
     fun advance(strokes: List<PenStroke>, ms: Float) {
-        var left = ms
-        while (drawn < strokes.size) {
-            val total = strokes[drawn].delayMs + strokes[drawn].ink.channels.elapsedMs.last().toFloat()
-            if (into + left < total) { into += left; return }
-            left -= total - into
-            into = 0f
-            drawn++
+        if (strokes.size > seen) {
+            repeat(strokes.size - seen) { arrived += clock.toUInt() }
+            starts = sketchStarts(strokes.mapIndexed { i, s ->
+                SketchBeat(s.lane.toUInt(), s.step.toUInt(), s.delayMs.toUInt(), s.ink.channels.elapsedMs.last(), arrived[i])
+            }, pens)
         }
+        clock += ms
     }
 
-    /** Samples of stroke [drawn] under the pen so far; 0 while it is in the air or there is no such stroke. */
-    private fun reached(strokes: List<PenStroke>): Int {
-        val next = strokes.getOrNull(drawn) ?: return 0
-        val at = into - next.delayMs
-        return if (at < 0) 0 else next.ink.channels.elapsedMs.count { it.toFloat() <= at }.coerceAtLeast(1)
+    private fun started(i: Int) = i < seen && clock >= starts[i].toFloat()
+
+    /** Stroke [i] is wholly drawn. The done ones are not always the first ones. */
+    fun done(strokes: List<PenStroke>, i: Int) =
+        i < seen && clock >= starts[i].toFloat() + strokes[i].delayMs + strokes[i].ink.channels.elapsedMs.last().toFloat()
+
+    fun allDone(strokes: List<PenStroke>) = strokes.indices.all { done(strokes, it) }
+
+    /** Samples of started stroke [i] under its pen so far; 0 during its pause. */
+    private fun reached(stroke: PenStroke, i: Int): Int {
+        val at = clock - starts[i].toFloat() - stroke.delayMs
+        return if (at < 0) 0 else stroke.ink.channels.elapsedMs.count { it.toFloat() <= at }.coerceAtLeast(1)
     }
 
-    /** The part of the stroke under the pen drawn so far, or null while the pen is in the air. */
-    fun partial(strokes: List<PenStroke>): InkPreview? {
-        val n = reached(strokes)
-        if (n == 0) return null
-        val ink = strokes[drawn].ink
+    /** The parts drawn so far of the strokes under a pen now. */
+    fun partials(strokes: List<PenStroke>): List<InkPreview> = strokes.indices.mapNotNull { i ->
+        if (!started(i) || done(strokes, i)) return@mapNotNull null
+        val n = reached(strokes[i], i)
+        if (n == 0) return@mapNotNull null
+        val ink = strokes[i].ink
         val c = ink.channels
-        return ink.copy(channels = SampleChannels(c.x.subList(0, n), c.y.subList(0, n), c.pressure.subList(0, n),
+        ink.copy(channels = SampleChannels(c.x.subList(0, n), c.y.subList(0, n), c.pressure.subList(0, n),
             c.elapsedMs.subList(0, n), c.tilt?.subList(0, n), c.orientation?.subList(0, n)))
     }
 
-    /** Where the pen tip is, in canvas units: leading the line, or crossing from the last stroke (or [anchor]) to the next. */
-    fun tip(strokes: List<PenStroke>, anchor: Pt, place: (InkPreview, Int) -> Pt): Pt {
-        val rest = strokes.getOrNull(drawn - 1)?.let { place(it.ink, it.ink.channels.x.lastIndex) } ?: anchor
-        val next = strokes.getOrNull(drawn) ?: return rest
-        val n = reached(strokes)
-        if (n > 0) return place(next.ink, n - 1)
-        val to = place(next.ink, 0)
-        val f = if (next.delayMs > 0) into / next.delayMs else 1f
-        return (rest.first + (to.first - rest.first) * f) to (rest.second + (to.second - rest.second) * f)
+    /**
+     * Where each busy hand's tip is, in canvas units: leading its line, crossing to the next one during its pause, or
+     * resting where its last one ended. While more may arrive ([complete] false) a hand with nothing to do rests too.
+     * Before any stroke, one tip waits at [anchor].
+     */
+    fun tips(strokes: List<PenStroke>, anchor: Pt, complete: Boolean, place: (InkPreview, Int) -> Pt): List<Pt> {
+        fun hand(i: Int) = strokes[i].lane % pens.toInt()
+        fun end(ink: InkPreview) = place(ink, ink.channels.x.lastIndex)
+        // Each hand's latest started stroke, and the one before it.
+        val now = LinkedHashMap<Int, Int>()
+        val before = HashMap<Int, Int>()
+        for (i in strokes.indices) if (started(i)) now.put(hand(i), i)?.let { before[hand(i)] = it }
+        if (now.isEmpty()) return listOf(anchor)
+        val busy = if (complete) strokes.indices.filterNot { done(strokes, it) }.mapTo(HashSet(), ::hand) else null
+        return now.filterKeys { busy == null || it in busy }.map { (h, i) ->
+            val stroke = strokes[i]
+            val n = reached(stroke, i)
+            if (done(strokes, i)) end(stroke.ink)
+            else if (n > 0) place(stroke.ink, n - 1)
+            else {
+                val to = place(stroke.ink, 0)
+                // The first hand sets out from the anchor; another appears where its first line starts.
+                val from = before[h]?.let { end(strokes[it].ink) } ?: if (i == 0) anchor else to
+                val f = if (stroke.delayMs > 0) (clock - starts[i].toFloat()) / stroke.delayMs else 1f
+                (from.first + (to.first - from.first) * f) to (from.second + (to.second - from.second) * f)
+            }
+        }
     }
 
-    /** The caption to show: that of the furthest step the pen has reached (a late callout does not turn it back). */
+    /** The caption to show: that of the highest step any started stroke belongs to, or the last one shown until it arrives. */
     fun caption(sketch: PlayingSketch): String? {
-        val step = sketch.strokes.take(drawn + 1).maxOfOrNull { it.step } ?: return null
-        return sketch.captions.getOrNull(step - 1)
+        val step = sketch.strokes.filterIndexed { i, _ -> started(i) }.maxOfOrNull { it.step } ?: return null
+        sketch.captions.getOrNull(step - 1)?.let { line = it }
+        return line
     }
 
     /** Under reduced motion nothing is played: the whole sketch appears as soon as it is whole. */
-    fun finished(sketch: PlayingSketch, reduced: Boolean = false) = sketch.complete && (reduced || drawn >= sketch.strokes.size)
+    fun finished(sketch: PlayingSketch, reduced: Boolean = false) = sketch.complete && (reduced || allDone(sketch.strokes))
 }
 
 internal object SketchCommands {
@@ -273,7 +320,7 @@ internal object SketchCommands {
         decode: (ByteArray) -> SampleChannels = ::decodeSamples): List<PenStroke> {
         val synth = runCatching { synthesizeSketch(body, place.first, place.second) }.getOrNull() ?: return emptyList()
         return synth.strokes.map { s ->
-            PenStroke(InkPreview(s.markId, sheetId, decode(s.samples), s.brush), s.delayMs.toInt(), s.step.toInt())
+            PenStroke(InkPreview(s.markId, sheetId, decode(s.samples), s.brush), s.delayMs.toInt(), s.step.toInt(), s.lane.toInt())
         }
     }
 }

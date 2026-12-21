@@ -5,6 +5,7 @@
 //! Ported from the prototype's `synth` with its lengths tripled into canvas units, played at the quick hand.
 use super::geometry::{P, distance};
 use crate::SampleChannels;
+use std::collections::BTreeMap;
 
 /// Playback is twice the prototype's natural speed, strokes and pauses alike.
 const QUICK: f64 = 2.0;
@@ -182,8 +183,8 @@ pub(crate) fn stroke(path: &[P], smooth: usize, lettering: bool, seed: u32) -> S
     out
 }
 
-/// The pen's time off the paper before a stroke: a base gap plus the hop from where the last stroke ended, longer
-/// at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
+/// The pen's time off the paper before a stroke: a base gap plus the hop from where the same hand last ended,
+/// longer at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
 #[uniffi::export]
 pub fn ink_pause_ms(
     from_x: f32,
@@ -194,9 +195,66 @@ pub fn ink_pause_ms(
     new_step: bool,
 ) -> u32 {
     let hop = distance([from_x.into(), from_y.into()], [to_x.into(), to_y.into()]);
-    let base = if same_label { 0.03 } else { 0.08 };
-    let step = if new_step { 0.34 } else { 0.0 };
-    ((base + hop / 3300.0 + step) * 1000.0 / QUICK).round() as u32
+    let base = if same_label { 0.01 } else { 0.03 };
+    let step = if new_step { 0.22 } else { 0.0 };
+    ((base + (hop / 8000.0).min(0.07) + step) * 1000.0 / QUICK).round() as u32
+}
+
+/// How many hands draw a sketch at once, and so how many lanes its strokes are shared between.
+pub(crate) const PENS: u32 = 3;
+
+/// How much later each next hand starts a step, so three hands never begin on the same frame.
+const STAGGER_MS: u32 = 70;
+
+/// The number of pens the apps use unless told otherwise.
+#[uniffi::export]
+pub fn sketch_pens() -> u32 {
+    PENS
+}
+
+/// What playback needs to know of one stroke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct SketchBeat {
+    /// `SketchStroke::lane` and `step`, `delay_ms` as given, and the last sample's time.
+    pub lane: u32,
+    pub step: u32,
+    pub delay_ms: u32,
+    pub duration_ms: u32,
+    /// When the stroke reached the app, on the playback clock; 0 for a stored sketch.
+    pub arrived_ms: u32,
+}
+
+/// When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
+/// (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands
+/// for its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+#[uniffi::export]
+pub fn sketch_starts(beats: Vec<SketchBeat>, pens: u32) -> Vec<u32> {
+    let pens = pens.max(1);
+    let mut free = BTreeMap::new();
+    // The highest step so far, when its first pause is over, and when all strokes so far have ended.
+    let (mut step, mut floor, mut last) = (0, 0_u32, 0);
+    beats
+        .iter()
+        .map(|beat| {
+            let hand = beat.lane % pens;
+            let free = free.entry(hand).or_insert(0);
+            let new_step = beat.step > step;
+            let earliest = if new_step {
+                last
+            } else {
+                floor.saturating_add(STAGGER_MS.saturating_mul(hand))
+            };
+            let start = beat.arrived_ms.max(earliest).max(*free);
+            if new_step {
+                (step, floor) = (beat.step, start.saturating_add(beat.delay_ms));
+            }
+            *free = start
+                .saturating_add(beat.delay_ms)
+                .saturating_add(beat.duration_ms);
+            last = last.max(*free);
+            start
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -231,8 +289,48 @@ mod tests {
 
     #[test]
     fn pauses_grow_with_the_hop() {
-        assert_eq!(ink_pause_ms(0.0, 0.0, 0.0, 0.0, true, false), 15);
-        assert_eq!(ink_pause_ms(0.0, 0.0, 0.0, 0.0, false, false), 40);
-        assert_eq!(ink_pause_ms(0.0, 0.0, 330.0, 0.0, false, true), 260);
+        assert_eq!(ink_pause_ms(0.0, 0.0, 0.0, 0.0, true, false), 5);
+        assert_eq!(ink_pause_ms(0.0, 0.0, 0.0, 0.0, false, false), 15);
+        assert_eq!(ink_pause_ms(0.0, 0.0, 400.0, 0.0, false, true), 150);
+        // A long hop stops costing more.
+        assert_eq!(ink_pause_ms(0.0, 0.0, 9000.0, 0.0, false, false), 50);
+    }
+
+    fn beat(lane: u32, step: u32, arrived_ms: u32) -> SketchBeat {
+        SketchBeat {
+            lane,
+            step,
+            delay_ms: 10,
+            duration_ms: 90,
+            arrived_ms,
+        }
+    }
+
+    #[test]
+    fn hands_draw_at_once_and_a_step_waits_for_the_one_before() {
+        let beats = vec![
+            beat(0, 1, 0),
+            // After the first stroke's pause (10), and its own stagger.
+            beat(1, 1, 0),
+            beat(0, 1, 0),
+            // Step 2: its hand is free at 100, but the other is not until 200.
+            beat(1, 2, 0),
+            // It waits out the step's pause (210), and its own stagger.
+            beat(2, 2, 0),
+            // Arrives late.
+            beat(2, 2, 900),
+            // A callout of an earlier step still keeps behind the newest step's start.
+            beat(1, 1, 0),
+        ];
+        let starts = sketch_starts(beats.clone(), 3);
+        assert_eq!(starts, [0, 80, 100, 200, 350, 900, 300]);
+        for n in 0..beats.len() {
+            assert_eq!(sketch_starts(beats[..n].to_vec(), 3), starts[..n]);
+        }
+        assert_eq!(
+            sketch_starts(beats.clone(), 1),
+            [0, 100, 200, 300, 400, 900, 1000]
+        );
+        assert_eq!(sketch_starts(beats.clone(), 0), sketch_starts(beats, 1));
     }
 }

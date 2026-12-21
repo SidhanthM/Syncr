@@ -4,13 +4,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PhoneCompanionTest {
-    @Test fun aSketchSendsThePassageAndItsParagraphOnly() {
-        val text = "Secret first line.\nf(3) calls f(2) and f(1). Then more.\nLast line."
-        val start = text.indexOf("calls")
-        val input = PhoneCompanion.sketchInput(text, PhoneCompanion.Span(start, start + 5), "  ")
-        assertEquals("Passage:\n<<<\ncalls\n>>>\nIts paragraph:\n<<<\nf(3) calls f(2) and f(1). Then more.\n>>>\n", input)
-        assertTrue(PhoneCompanion.sketchInput(text, PhoneCompanion.Span(0, 6), "Why?").endsWith("Question: Why?\n"))
+    @Test fun offsetsForTheCoreCountUtf8Bytes() {
+        val text = "😀 café then"
+        assertEquals(0u, PhoneCompanion.utf8Offset(text, 0))
+        assertEquals(11u, PhoneCompanion.utf8Offset(text, text.indexOf("then"))) // 4 + 1 + 5 + 1
     }
+
     private val note = "# Lagrangians\n\nL = T - V, then vary the action.\n\n\nWhy is the sign of V negative here?\n"
 
     private fun passage(start: Int, end: Int = start) = PhoneCompanion.passage(note, start, end)?.let { note.substring(it.start, it.end) }

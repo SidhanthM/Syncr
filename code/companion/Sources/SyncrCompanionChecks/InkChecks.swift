@@ -174,7 +174,7 @@ private func briefChecks() async throws {
         try check(order == ["token", "words", "skeletonReady", "done", "end"] && finished(out), "one stream, words first: \(order)")
         try check(provider.requestedModels == ["big", "fast"] && log.readers == 1 && log.fed == fakeItem, "the ink model draws the brief")
         let sent = await engine.lastRequest ?? ""
-        try check(sent.contains("system:\nINK RULES") && sent.contains("Passage (data):\nThen the database.\nUser request: The order of a read.") && !sent.contains("secret"), "the brief and the trimmed context")
+        try check(sent.contains("system:\nINK RULES") && sent.contains("Passage (data):\nThen the database.\nUser request: Draw: The order of a read.") && !sent.contains("secret"), "the brief and the trimmed context")
     }
     // The text model gets one sentence and never the ink prompt.
     let asked = try StreamRequest(model: "m", input: ask, ink: fakeInk())
@@ -222,6 +222,12 @@ private func prepareSketchChecks() async throws {
     try check(!spy.warmed.contains("fast"), "no ink process is started by itself")
     await engine.prepareSketch()
     try check(spy.warmed.last == "fast", "started when a sketch looks likely")
+    // An Ask that may end with a brief starts the ink process beside the words; without ink support it does not.
+    for (ink, warms) in [(nil, false), (fakeInk(), true)] as [(InkSupport?, Bool)] {
+        let asked = WarmSpy(), other = CompanionEngine(provider: asked, models: models)
+        _ = try await outputs(other, .ask(sketchInput), ink: ink)
+        try check(asked.warmed.contains("fast") == warms, "ink warm-up on an Ask: \(asked.warmed)")
+    }
     await engine.configure(mode: .off, unpinnedNotes: 0)
     let before = spy.warmed.count; await engine.prepareSketch()
     try check(spy.warmed.count == before, "Off starts nothing")
@@ -289,6 +295,14 @@ private func constrainedBodyChecks() async throws {
         let source = try JSONSerialization.jsonObject(with: real.schema!) as! NSDictionary
         try check(try sent(OpenAIProvider.streamingBody(real), "text") == source && closed(source), "OpenAI: \(schemaFile) whole, every object closed and required")
         try check(try sent(ClaudeProvider.streamingBody(real), "output_config") == without(source) as? NSDictionary, "Claude: \(schemaFile) without the count limits")
+        // The order, which the parsed comparisons above cannot see: a model writes properties as the schema lists them.
+        let open = String(decoding: try OpenAIProvider.streamingBody(real), as: UTF8.self), own = String(decoding: real.schema!, as: UTF8.self)
+        try check(open.contains(own), "OpenAI: \(schemaFile) is the core's bytes")
+        for body in [open, String(decoding: try ClaudeProvider.streamingBody(real), as: UTF8.self)] {
+            let keys = schemaFile == "ink_schema.json" ? ["frame", "skeleton", "steps", "callouts", "strokes"] : ["frame", "skeleton", "steps", "callouts"]
+            let at = keys.compactMap { body.range(of: "\"\($0)\":{")?.lowerBound }
+            try check(at.count == keys.count && at == at.sorted(), "\(schemaFile): \(keys.joined(separator: ", ")), in that order")
+        }
     }
     try check(((claude?["output_config"] as? [String: Any])?["format"] as? [String: Any])?["type"] as? String == "json_schema" && claude?["thinking"] == nil, "Claude ink body")
     for plain in [try StreamRequest(model: "m", input: sketchInput), try StreamRequest(model: "m", input: sketchInput, ink: fakeInk())] {
@@ -301,7 +315,28 @@ private func gateCapChecks() async throws {
     let gate = try StreamRequest(model: "m", input: sketchInput, purpose: .gate)
     let claude = try JSONSerialization.jsonObject(with: ClaudeProvider.streamingBody(gate)) as? [String: Any]
     let open = try JSONSerialization.jsonObject(with: OpenAIProvider.streamingBody(gate)) as? [String: Any]
-    try check(claude?["max_tokens"] as? Int == 4096 && open?["max_output_tokens"] as? Int == 4096 && claude?["thinking"] == nil && claude?["output_config"] == nil && open?["reasoning"] == nil, "a thinking gate has room, and no effort is sent")
+    try check(claude?["max_tokens"] as? Int == 4096 && open?["max_output_tokens"] as? Int == 4096 && claude?["thinking"] == nil && claude?["output_config"] == nil && open?["reasoning"] == nil, "a thinking gate has room, and an unlisted model is told nothing of effort")
+}
+
+/// What each key route is told about effort, by model and purpose.
+private func effortChecks() async throws {
+    func body(_ data: Data) throws -> [String: Any] { try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:] }
+    for purpose in [StreamPurpose.gate, .ink, .answer] {
+        let words = purpose == .answer
+        func request(_ model: String) throws -> StreamRequest { try StreamRequest(model: model, input: sketchInput, purpose: purpose, ink: fakeInk()) }
+        for (model, effort, off) in [("claude-haiku-5-5", "low", "disabled"), ("claude-sonnet-5-5", "low", "between_tools"), ("claude-sonnet-5", "low", "disabled"),
+                                     ("claude-opus-5-5", "low", nil), ("claude-fable-5-2", "low", nil), ("claude-haiku-4-5-20251001", nil, nil)] as [(String, String?, String?)] {
+            let sent = try body(ClaudeProvider.streamingBody(request(model)))
+            let output = sent["output_config"] as? [String: Any]
+            try check(output?["effort"] as? String == effort && (sent["thinking"] as? [String: String])?["type"] == (words ? nil : off), "Claude \(model), \(purpose)")
+            try check((output?["format"] != nil) == (purpose == .ink), "Claude \(model): effort leaves the schema where it was")
+        }
+        for (model, quiet, spoken) in [("gpt-6-luna", "none", "low"), ("gpt-6.1-terra", "none", "low"), ("gpt-6.2-sol", "low", "low"),
+                                       ("gpt-4.1-nano", nil, nil), ("gpt-5-chat-latest", nil, nil), ("gpt-5.2-pro", nil, nil)] as [(String, String?, String?)] {
+            let sent = try body(OpenAIProvider.streamingBody(request(model)))
+            try check((sent["reasoning"] as? [String: String])?["effort"] == (words ? spoken : quiet), "OpenAI \(model), \(purpose)")
+        }
+    }
 }
 
 private final class ConcurrentBriefProvider: CompanionProvider, @unchecked Sendable {
@@ -364,8 +399,205 @@ private func parallelSketchChecks() async throws {
     try check(finished(second) && margins(second) == 1 && refusing.cancels == 0, "a refused parallel sketch leaves the answer alone")
 }
 
+/// What the builder was asked, call by call.
+private final class Queries: @unchecked Sendable {
+    private let lock = NSLock(); private var values: [SketchQueryRequest] = []
+    var seen: [SketchQueryRequest] { lock.withLock { values } }
+    func add(_ value: SketchQueryRequest) { lock.withLock { values.append(value) } }
+}
+private func built(_ queries: Queries, fails: Bool = false) -> InkSupport {
+    var ink = fakeInk()
+    ink.queryBuilder = { request in
+        queries.add(request)
+        if fails { throw CompanionError.invalid("core") }
+        return ("BUILT CONTEXT", "BUILT REQUEST \(request.instruction)")
+    }
+    return ink
+}
+
+private func builderChecks() async throws {
+    var input = sketchInput; input.noteTitle = "Storage"; input.preferredFrame = "axes"; input.instruction = RequestInput.defaultInstruction
+    let queries = Queries()
+    let request = try StreamRequest(model: "m", input: input, purpose: .ink, ink: built(queries))
+    try check(request.context == "BUILT CONTEXT" && request.changed == "BUILT REQUEST ", "the built message is sent: \(request.prompt)")
+    let seen = queries.seen[0]
+    try check(seen.title == "Storage" && seen.markdown == note && seen.selection == input.selection && seen.preferredFrame == "axes" && seen.clusters.isEmpty && seen.instruction.isEmpty, "what the builder is told")
+    input.instruction = "  Show the order. "
+    _ = try StreamRequest(model: "m", input: input, purpose: .ink, ink: built(queries))
+    try check(queries.seen[1].instruction == "Show the order.", "the user's words reach the builder")
+    try await expectError("a builder that throws", matching: { String(describing: $0) == "Select some typed text to sketch." }) {
+        _ = try StreamRequest(model: "m", input: input, purpose: .ink, ink: built(queries, fails: true))
+    }
+    let decoded = try JSONDecoder().decode(RequestInput.self, from: JSONEncoder().encode(input))
+    let old = try JSONDecoder().decode(RequestInput.self, from: Data("{\"markdown\":\"a\"}".utf8))
+    try check(decoded.noteTitle == "Storage" && decoded.preferredFrame == "axes" && old.noteTitle.isEmpty && old.preferredFrame.isEmpty, "title and frame code, and are optional")
+}
+
+/// A brief's sketch is asked `Draw: <about>` with its frame, and nothing of the request's own instruction, which is the host's
+/// wording for the text model.
+private func askThenSketchChecks() async throws {
+    func brief(_ extra: String, about: String = "A\\nread.") -> String { "{\"type\":\"sketch\",\"about\":\"\(about)\"\(extra)}\n" }
+    let wording = "Answer the owner's question in the selected passage on thread_id t, using reply."
+    func drawn(_ line: String) async throws -> (query: SketchQueryRequest?, sent: String) {
+        let queries = Queries(), provider = RecordedStreamProvider(passes: [chunks(wordsLine + line), chunks(fakeItem)])
+        var ask = sketchInput; ask.instruction = wording; ask.askThreadID = "t"
+        let engine = CompanionEngine(provider: provider, models: models)
+        _ = try await outputs(engine, .ask(ask), ink: built(queries))
+        return (queries.seen.first, await engine.lastRequest ?? "")
+    }
+    let asked = try await drawn(brief(",\"frame\":\"graph\""))
+    try check(asked.query?.instruction == "Draw: A read." && asked.query?.preferredFrame == "graph", "brief and frame: \(String(describing: asked.query))")
+    try check(asked.sent.contains("INK RULES") && asked.sent.contains("BUILT REQUEST Draw: A read.") && !asked.sent.contains("thread_id") && !asked.sent.contains("owner's question"), "nothing of the instruction reaches the ink request: \(asked.sent)")
+    let bad = try await drawn(brief(",\"frame\":\"spiral\""))
+    try check(bad.query?.instruction == "Draw: A read." && bad.query?.preferredFrame == "", "a bad frame is dropped and the brief kept: \(String(describing: bad.query))")
+    let extra = try await drawn(brief(",\"size\":2"))
+    try check(extra.query == nil, "a brief with any other key is passed over")
+    let long = try await drawn(brief("", about: String(repeating: "a", count: 512)))
+    try check(long.query?.instruction.count == 512 && long.query?.instruction.hasPrefix("Draw: aaa") == true, "capped at 512")
+}
+
+/// A side-by-side route whose `cancelStream` does nothing, as the key routes': the answer opens with a brief, the ink stream is
+/// silent, and every stream still running is counted.
+private final class Silent: CompanionProvider, @unchecked Sendable {
+    enum Answer { case goesOn, ends, throwsLater }
+    let answer: Answer
+    private let lock = NSLock(); private var running = 0, inks = 0
+    var live: Int { lock.withLock { running } }
+    var sketches: Int { lock.withLock { inks } }
+    var supportsConcurrentStreams: Bool { true }
+    init(_ answer: Answer) { self.answer = answer }
+    func signInState() async -> String { "" }
+    func models() async throws -> [ProviderModel] { [] }
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
+        lock.withLock { running += 1; if request.purpose == .ink { inks += 1 } }
+        return AsyncThrowingStream { continuation in
+            let task = Task { [answer] in
+                do {
+                    if request.purpose != .ink {
+                        continuation.yield(.text("{\"type\":\"sketch\",\"about\":\"A read.\"}\n"))
+                        if answer == .ends { continuation.yield(.text(wordsLine)); return continuation.finish() }
+                        if answer == .throwsLater { try await Task.sleep(nanoseconds: 300_000_000); throw CompanionError.unavailable("The answer died.") }
+                    }
+                    try await Task.sleep(nanoseconds: 30_000_000_000)
+                    continuation.finish()
+                } catch { continuation.finish(throwing: error) }
+            }
+            continuation.onTermination = { [weak self] _ in task.cancel(); self?.lock.withLock { self?.running -= 1 } }
+        }
+    }
+}
+
+/// A cancelled or failed Ask takes its sketch with it, at once: not at the next byte or deadline.
+private func abandonedSketchChecks() async throws {
+    for answer in [Silent.Answer.goesOn, .ends, .throwsLater] {
+        let provider = Silent(answer), engine = CompanionEngine(provider: provider, models: models)
+        let stream = try await engine.events(for: .ask(sketchInput), at: 0, ink: fakeInk())
+        let reader = Task { var seen: [EngineOutput] = []; for await value in stream { seen.append(value) }; return seen }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try check(provider.sketches == 1, "\(answer): the sketch is running")
+        if answer != .throwsLater { try check(provider.live > 0, "\(answer): still live"); await engine.cancel() }
+        try await Task.sleep(nanoseconds: 200_000_000)
+        try check(provider.live == 0 && provider.sketches == 1, "\(answer): \(provider.live) streams live, \(provider.sketches) sketches")
+        let out = await reader.value
+        if answer == .throwsLater { try check(has(out) { if case .failed = $0 { return true }; return false }, "the failure is reported") }
+    }
+}
+
+/// A request still in flight is already in the budget when a hedge or a retry is decided.
+private func inFlightBudgetChecks() async throws {
+    for (sideBySide, confirmed) in [(true, false), (false, false), (true, true), (false, true)] {
+        let provider = Stalling([silent(), silent(), RecordedStreamPass(text: wordsLine)], sideBySide: sideBySide)
+        let engine = CompanionEngine(provider: provider, models: models, budget: BudgetMeter(day: BudgetMeter.dayKey(), requestLimit: 1))
+        await engine.setInkDeadlines(InkDeadlines(hedge: 0.05, firstByte: 0.2, stall: 0.2))
+        for await _ in try await engine.events(for: .sketch(sketchInput), at: 0, confirmedBudget: confirmed, ink: fakeInk()) {}
+        let expected = confirmed ? ["fast", "gate", "big"] : ["fast"]
+        try check(provider.inner.requestedModels == expected, "limit 1, side by side \(sideBySide), confirmed \(confirmed): \(provider.inner.requestedModels)")
+    }
+}
+
+/// A provider whose passes are recorded, run one at a time or side by side, counting the times it is told to cancel everything.
+private final class Stalling: CompanionProvider, @unchecked Sendable {
+    let inner: RecordedStreamProvider; let supportsConcurrentStreams: Bool
+    private let lock = NSLock(); private var cancelled = 0
+    var cancels: Int { lock.withLock { cancelled } }
+    init(_ passes: [RecordedStreamPass], sideBySide: Bool) { inner = RecordedStreamProvider(passes: passes); supportsConcurrentStreams = sideBySide }
+    func signInState() async -> String { "" }
+    func models() async throws -> [ProviderModel] { [] }
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> { inner.stream(request) }
+    func cancelStream() async { lock.withLock { cancelled += 1 } }
+}
+/// `text` at once, then silence for longer than any deadline here.
+private func silent(after text: String = "") -> RecordedStreamPass {
+    RecordedStreamPass(frames: (text.isEmpty ? [] : [RecordedStreamFrame(.text(text))]) + [RecordedStreamFrame(.text(" "), afterNanoseconds: 30_000_000_000)])
+}
+private func late(_ text: String, _ seconds: Double) -> RecordedStreamPass { RecordedStreamPass(frames: [RecordedStreamFrame(.text(text), afterNanoseconds: UInt64(seconds * 1e9))]) }
+
+private func stallChecks(tmp: URL) async throws {
+    let fast = InkDeadlines(hedge: 0.1, firstByte: 0.4, stall: 0.4)
+    let skeleton = String(fakeItem.prefix(75))
+    func run(_ passes: [RecordedStreamPass], sideBySide: Bool, deadlines: InkDeadlines = fast) async throws -> (out: [EngineOutput], provider: Stalling, facts: [String: String], requests: Int) {
+        let provider = Stalling(passes, sideBySide: sideBySide), lines = TraceLines()
+        let engine = CompanionEngine(provider: provider, models: models, trace: lines.sink)
+        await engine.setInkDeadlines(deadlines)
+        let out = try await outputs(engine, .sketch(sketchInput), ink: fakeInk())
+        let line = (try JSONSerialization.jsonObject(with: Data((lines.lines.first ?? "{}").utf8))) as? [String: Any]
+        return (out, provider, line?["facts"] as? [String: String] ?? [:], await engine.meter().requests)
+    }
+    let drawn: [InkEvent.Kind] = [.skeletonReady, .done]
+
+    var r = try await run([silent(), chunks(fakeItem)], sideBySide: true)
+    try check(finished(r.out) && inkKinds(r.out) == drawn && r.provider.inner.requestedModels == ["fast", "gate"], "hedge wins: \(inkKinds(r.out)) \(r.provider.inner.requestedModels)")
+    try check(r.facts["ink_hedged"] == "1" && r.facts["ink_retry"] == "1" && r.facts["ink_stall"] == nil && r.requests == 2 && r.provider.cancels == 0, "hedge wins, traced and metered: \(r.facts) \(r.requests)")
+
+    r = try await run([late(fakeItem, 0.2), silent()], sideBySide: true)
+    try check(finished(r.out) && inkKinds(r.out) == drawn && r.facts["ink_hedged"] == nil && r.facts["ink_retry"] == "1" && r.requests == 2, "hedge loses: \(r.facts)")
+
+    r = try await run([silent(), chunks(fakeItem)], sideBySide: false)
+    try check(finished(r.out) && inkKinds(r.out) == drawn && r.provider.inner.requestedModels == ["fast", "gate"] && r.provider.cancels == 1, "a serial route is cancelled, then asked again: \(r.provider.cancels)")
+    try check(r.facts["ink_stall"] == "first_byte" && r.facts["ink_hedged"] == nil && r.facts["ink_retry"] == "1", "first-byte retry traced: \(r.facts)")
+
+    // No byte from any attempt: two requests and no more, then words.
+    for sideBySide in [true, false] {
+        r = try await run([silent(), silent(), RecordedStreamPass(text: wordsLine)], sideBySide: sideBySide)
+        try check(finished(r.out) && margins(r.out) == 1 && r.provider.inner.requestedModels == ["fast", "gate", "big"] && r.requests == 3, "attempts are capped: \(r.provider.inner.requestedModels)")
+        try check(inkKinds(r.out) == [.refused("The drawing took too long.")] && r.facts["ink_stall"] == "first_byte", "given up: \(inkKinds(r.out))")
+    }
+    r = try await run([silent(), RecordedStreamPass(text: wordsLine)], sideBySide: true, deadlines: InkDeadlines(hedge: 0.1, firstByte: 0.2, stall: 0.2, attempts: 1))
+    try check(finished(r.out) && r.provider.inner.requestedModels == ["fast", "big"] && r.facts["ink_retry"] == nil, "one attempt: \(r.provider.inner.requestedModels)")
+
+    // A stall before anything reached the host: asked again, quietly.
+    r = try await run([silent(after: "{\"frame\""), chunks(fakeItem)], sideBySide: true)
+    try check(finished(r.out) && inkKinds(r.out) == drawn && r.facts["ink_stall"] == "mid" && r.requests == 2, "mid-stream stall before strokes: \(inkKinds(r.out)) \(r.facts)")
+    // After strokes: the host is told to start over.
+    r = try await run([silent(after: skeleton), chunks(fakeItem)], sideBySide: false)
+    try check(finished(r.out) && inkKinds(r.out) == [.skeletonReady, .restart, .skeletonReady, .done] && r.provider.cancels == 1, "mid-stream stall after strokes: \(inkKinds(r.out))")
+    r = try await run([silent(after: skeleton), silent(after: skeleton), RecordedStreamPass(text: wordsLine)], sideBySide: true)
+    try check(finished(r.out) && margins(r.out) == 1 && inkKinds(r.out) == [.skeletonReady, .restart, .skeletonReady, .refused("The drawing took too long.")], "no attempt left after strokes: \(inkKinds(r.out))")
+    // A whole item whose stream never ends is kept.
+    r = try await run([silent(after: fakeItem)], sideBySide: true)
+    try check(finished(r.out) && inkKinds(r.out) == drawn && r.requests == 1, "a whole item is not asked for again: \(inkKinds(r.out))")
+
+    // Words being written beside a sketch that stalls are left alone.
+    let beside = Stalling([RecordedStreamPass(frames: [RecordedStreamFrame(.text("{\"type\":\"sketch\",\"about\":\"A read.\"}\n")), RecordedStreamFrame(.text(wordsLine), afterNanoseconds: 1_500_000_000)]), silent(), silent()], sideBySide: true)
+    let engine = CompanionEngine(provider: beside, models: models)
+    await engine.setInkDeadlines(fast)
+    let out = try await outputs(engine, .ask(sketchInput), ink: fakeInk())
+    try check(finished(out) && margins(out) == 1 && beside.cancels == 0 && beside.inner.requestedModels == ["big", "fast", "gate"], "words are not cancelled: \(beside.cancels) \(beside.inner.requestedModels)")
+
+    // A host's own line in the same file, numbers and names only.
+    let file = tmp.appendingPathComponent("trace.jsonl")
+    TraceSink.file(file).note(purpose: "pen", ms: ["pen_done": 4200.04, "ink_done": 3100], facts: [:])
+    try check(try String(contentsOf: file, encoding: .utf8) == "{\"facts\":{},\"ms\":{\"ink_done\":3100,\"pen_done\":4200},\"purpose\":\"pen\",\"v\":1}\n", "a host's trace line")
+}
+
 let inkSuite: [AsyncCheck] = [
+    AsyncCheck("ink.query-builder") { try await builderChecks() },
+    AsyncCheck("ink.ask-then-sketch") { try await askThenSketchChecks() },
+    AsyncCheck("ink.abandoned") { try await abandonedSketchChecks() },
+    AsyncCheck("ink.budget-in-flight") { try await inFlightBudgetChecks() },
+    AsyncCheck("ink.stalls") { try await withTempFolder { try await stallChecks(tmp: $0) } },
     AsyncCheck("ink.gate-cap") { try await gateCapChecks() },
+    AsyncCheck("ink.effort") { try await effortChecks() },
     AsyncCheck("ink.constrained-output") { try await constrainedBodyChecks() },
     AsyncCheck("ink.brief") { try await briefChecks() },
     AsyncCheck("ink.parallel") { try await parallelSketchChecks() },

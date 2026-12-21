@@ -4,6 +4,7 @@
 mod clusters;
 mod edit;
 mod frames;
+mod freehand;
 mod geometry;
 mod glyphs;
 mod hershey;
@@ -17,8 +18,11 @@ mod tests;
 
 pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
 pub use edit::{SketchChange, edit_sketch};
-pub use pen::ink_pause_ms;
-pub use prompt::{FrozenInk, ink_marks_prompt, ink_marks_schema, ink_prompt, ink_schema};
+pub use pen::{SketchBeat, ink_pause_ms, sketch_pens, sketch_starts};
+pub use prompt::{
+    FrozenInk, SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query,
+    ink_marks_prompt, ink_marks_schema, ink_prompt, ink_schema,
+};
 
 use crate::{
     Brush, BrushFamily, BrushSize, CompanionBody, CoreResult, InkColour, MarkId, Oklch, PenFeel,
@@ -26,7 +30,7 @@ use crate::{
 };
 use geometry::{P, Rect};
 use layout::{Element, Layout};
-use reader::{MAX_ITEM_BYTES, ParsedItem, Skeleton};
+use reader::{MAX_ITEM_BYTES, MAX_STROKES, ParsedItem, Skeleton};
 use std::sync::{Arc, Mutex};
 
 /// The accent (`mac-theme.json`, #d39999) as an ink, for everything a callout draws.
@@ -37,6 +41,11 @@ const ACCENT: Oklch = Oklch {
 };
 /// Room between the anchored text and the top of the drawing.
 pub(crate) const BELOW_ANCHOR: f64 = 40.0;
+/// Layout and pen synthesizer version stamped on newly created `CompanionBody::Sketch` records.
+// 2: freehand ends join the strokes before them, so an older record draws slightly differently, stroke for stroke.
+pub const SKETCH_SYNTH_VERSION: u32 = 2;
+/// Most nearby obstacles kept on one sketch record so re-synthesis matches initial placement without bloating storage.
+pub(crate) const MAX_SKETCH_OBSTACLES: usize = 128;
 
 /// The stroke feel: the pen has already shaped each path, so the mesh adds no smoothing (its 20 ms default spans a
 /// whole letter at the quick hand), and letters get no mesh taper, which is as long as they are.
@@ -87,8 +96,10 @@ pub struct SketchStroke {
     pub step: u32,
     /// Its part index within the sketch.
     pub part: u32,
-    /// The pause before it, when playing.
+    /// The pause before it when playing, after the stroke before it in its lane.
     pub delay_ms: u32,
+    /// Strokes of one lane are drawn in order by one hand; lanes draw at the same time. See `sketch_starts`.
+    pub lane: u32,
     /// Its place in what the record draws with no edits. With `piece` it names the stroke for as long as the record
     /// is unchanged; `mark_id` is new at every synthesis.
     pub index: u32,
@@ -147,9 +158,86 @@ fn sketch_rect(r: Rect) -> SketchRect {
     }
 }
 
+/// Bounds `request.obstacles` to at most `MAX_SKETCH_OBSTACLES` nearest to the sketch's focus, preserving order.
+fn capped_obstacles(skeleton: &Skeleton, r: &SketchRequest) -> Vec<SketchRect> {
+    if matches!(skeleton, Skeleton::Freehand(_)) {
+        return vec![];
+    }
+    if r.obstacles.len() <= MAX_SKETCH_OBSTACLES {
+        return r.obstacles.clone();
+    }
+    let focus = if matches!(skeleton, Skeleton::Marks(_)) && !r.clusters.is_empty() {
+        let n = r.clusters.len() as f64;
+        let sx: f64 = r.clusters.iter().map(|c| rect(&c.bounds).centre()[0]).sum();
+        let sy: f64 = r.clusters.iter().map(|c| rect(&c.bounds).centre()[1]).sum();
+        [sx / n, sy / n]
+    } else {
+        [
+            f64::from(r.column_x) + f64::from(r.column_width) * 0.5,
+            f64::from(r.anchor_y) + BELOW_ANCHOR + 250.0,
+        ]
+    };
+    let mut ranked: Vec<(usize, f64)> = r
+        .obstacles
+        .iter()
+        .enumerate()
+        .map(|(i, o)| {
+            let c = rect(o).centre();
+            let dx = c[0] - focus[0];
+            let dy = c[1] - focus[1];
+            (i, dx * dx + dy * dy)
+        })
+        .collect();
+    ranked.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+    ranked.truncate(MAX_SKETCH_OBSTACLES);
+    ranked.sort_by_key(|(i, _)| *i);
+    ranked
+        .into_iter()
+        .map(|(i, _)| r.obstacles[i].clone())
+        .collect()
+}
+
+/// Filters `active` obstacles to those near `bounds` and normalises them for storage (anchor-relative for
+/// text-anchored diagrams, canvas-relative for pinned marks).
+fn stored_obstacles(
+    skeleton: &Skeleton,
+    r: &SketchRequest,
+    active: &[SketchRect],
+    bounds: Rect,
+) -> Vec<SketchRect> {
+    if matches!(skeleton, Skeleton::Freehand(_)) || active.is_empty() {
+        return vec![];
+    }
+    let region = bounds.grown(400.0);
+    let pinned = matches!(skeleton, Skeleton::Marks(_));
+    active
+        .iter()
+        .filter(|o| {
+            let ro = rect(o);
+            ro.x0 <= region.x1 && ro.x1 >= region.x0 && ro.y0 <= region.y1 && ro.y1 >= region.y0
+        })
+        .map(|o| {
+            if pinned {
+                o.clone()
+            } else {
+                SketchRect {
+                    x: o.x - r.column_x,
+                    y: o.y - r.anchor_y,
+                    width: o.width,
+                    height: o.height,
+                }
+            }
+        })
+        .collect()
+}
+
 /// Every element's final place, under the anchored text except for marks on handwriting.
-fn lay_out(skeleton: &Skeleton, r: &SketchRequest) -> Result<Layout, String> {
-    let obstacles: Vec<Rect> = r.obstacles.iter().map(rect).collect();
+fn lay_out(
+    skeleton: &Skeleton,
+    r: &SketchRequest,
+    active: &[SketchRect],
+) -> Result<Layout, String> {
+    let obstacles: Vec<Rect> = active.iter().map(rect).collect();
     let (left, width) = (r.column_x.into(), r.column_width.into());
     let top = f64::from(r.anchor_y) + BELOW_ANCHOR;
     Ok(match skeleton {
@@ -158,6 +246,7 @@ fn lay_out(skeleton: &Skeleton, r: &SketchRequest) -> Result<Layout, String> {
         Skeleton::Lanes(g) => frames::lanes(g, left, width, top, &obstacles),
         Skeleton::Axes(g) => frames::axes(g, left, width, top, &obstacles),
         Skeleton::Marks(m) => frames::marks(m, &r.clusters, left, width, &obstacles)?,
+        Skeleton::Freehand(_) => return Err("A freehand drawing has no layout".into()),
     })
 }
 
@@ -167,8 +256,13 @@ struct Synth {
     drawn: Vec<String>,
     part_count: u32,
     stroke_count: u32,
-    pen: Option<P>,
+    /// Where each lane's pen last was.
+    pens: [Option<P>; pen::PENS as usize],
+    /// How many elements each step has drawn.
+    elements: Vec<u32>,
     step_started: Vec<bool>,
+    /// How many lanes the step's elements take turns on.
+    lanes: u32,
 }
 
 impl Synth {
@@ -179,8 +273,10 @@ impl Synth {
             drawn: vec![],
             part_count: 0,
             stroke_count: 0,
-            pen: None,
+            pens: [None; pen::PENS as usize],
+            elements: vec![0; steps.max(1)],
             step_started: vec![false; steps.max(1)],
+            lanes: pen::PENS,
         }
     }
 
@@ -229,7 +325,20 @@ impl Synth {
             .iter()
             .map(|p| (p.points.clone(), p.smooth))
             .collect();
-        self.part(step, paths, false, &line, &mut out)?;
+        // The whole element is one hand's work, except a table's ruling and a plot's hatching: many separate lines,
+        // which the hands share.
+        let shared = element.name.starts_with('r')
+            || (self.layout.table.is_some() && element.name.starts_with('f'));
+        let count = &mut self.elements[step.saturating_sub(1)];
+        let lane = *count % self.lanes;
+        *count += 1;
+        self.part(step, lane, paths, false, &line, &mut out)?;
+        if shared {
+            // Only the lane changes, so one pen plays it as before.
+            for (i, stroke) in (0..).zip(&mut out) {
+                stroke.lane = (lane + i) % self.lanes;
+            }
+        }
         if let Some(label) = &element.label {
             let (width, lines) = glyphs::write(&label.text, label.cap);
             let c = label.rect.centre();
@@ -243,14 +352,21 @@ impl Synth {
                     (placed, 1)
                 })
                 .collect();
-            self.part(step, paths, true, &ink, &mut out)?;
+            self.part(step, lane, paths, true, &ink, &mut out)?;
         }
         Ok(out)
+    }
+
+    /// The seed of the stroke after those drawn.
+    fn next_seed(&self) -> u32 {
+        self.seed
+            .wrapping_add(self.stroke_count.wrapping_add(1).wrapping_mul(131))
     }
 
     fn part(
         &mut self,
         step: usize,
+        lane: u32,
         paths: Vec<(Vec<P>, usize)>,
         lettering: bool,
         brush: &Brush,
@@ -261,26 +377,31 @@ impl Synth {
         }
         let part = self.part_count;
         self.part_count += 1;
-        let step_idx = step.saturating_sub(1);
-        let new_step = !self.step_started[step_idx] && self.pen.is_some();
+        let (step_idx, hand) = (step.saturating_sub(1), lane as usize);
+        let new_step = !self.step_started[step_idx] && self.stroke_count > 0;
         self.step_started[step_idx] = true;
         for (index, (points, smooth)) in paths.into_iter().enumerate() {
+            let changes_step = index == 0 && new_step;
+            let seed = self.next_seed();
             self.stroke_count += 1;
-            let seed = self.seed.wrapping_add(self.stroke_count.wrapping_mul(131));
             let samples = pen::stroke(&points, smooth, lettering, seed);
             let from = [samples.x[0], samples.y[0]];
-            let delay_ms = self.pen.map_or(0, |p| {
+            // Every stroke but the very first lifts the pen; a hand that has drawn nothing yet has no hop.
+            let was = self.pens[hand]
+                .map(|p| [p[0] as f32, p[1] as f32])
+                .or_else(|| (self.stroke_count > 1).then_some(from));
+            let delay_ms = was.map_or(0, |p| {
                 ink_pause_ms(
-                    p[0] as f32,
-                    p[1] as f32,
+                    p[0],
+                    p[1],
                     from[0],
                     from[1],
                     lettering && index > 0,
-                    new_step && index == 0,
+                    changes_step,
                 )
             });
             let n = samples.x.len() - 1;
-            self.pen = Some([samples.x[n].into(), samples.y[n].into()]);
+            self.pens[hand] = Some([samples.x[n].into(), samples.y[n].into()]);
             out.push(SketchStroke {
                 mark_id: MarkId::from(new_id()),
                 samples: encode_samples(samples).map_err(|_| "A stroke could not be stored")?,
@@ -288,6 +409,7 @@ impl Synth {
                 step: step as u32,
                 part,
                 delay_ms,
+                lane,
                 index: self.stroke_count - 1,
                 piece: None,
             });
@@ -296,21 +418,78 @@ impl Synth {
     }
 }
 
-/// Synthesizes all events (and final parametric record) from a parsed item and request.
+/// The parametric record of a whole item.
+fn sketch_record(
+    parsed: &ParsedItem,
+    request: &SketchRequest,
+    obstacles: Vec<SketchRect>,
+) -> CompanionBody {
+    CompanionBody::Sketch {
+        anchor_id: request.anchor_id.clone(),
+        item_json: parsed.normalized_json.clone(),
+        seed: request.seed,
+        column_width: request.column_width,
+        offset_x: 0.0,
+        offset_y: 0.0,
+        clusters: if matches!(parsed.skeleton, Skeleton::Marks(_)) {
+            request.clusters.clone()
+        } else {
+            vec![]
+        },
+        captions: captions(parsed),
+        edits: vec![],
+        synth_version: SKETCH_SYNTH_VERSION,
+        obstacles,
+    }
+}
+
+fn captions(parsed: &ParsedItem) -> Vec<String> {
+    parsed.steps.iter().map(|s| s.caption.clone()).collect()
+}
+
+/// What is left of a freehand item once it is whole: the strokes `pen` has not drawn, and the record.
+fn finish_freehand(
+    mut pen: freehand::Drawer,
+    parsed: &ParsedItem,
+    item: &reader::Freehand,
+    request: &SketchRequest,
+) -> Result<Vec<SketchEvent>, String> {
+    let mut events = vec![];
+    for stroke in item.strokes.iter().skip(pen.drawn()) {
+        events.push(pen.draw(stroke)?);
+    }
+    events.extend(pen.rest());
+    events.push(SketchEvent::Done {
+        strokes: vec![],
+        record: sketch_record(parsed, request, vec![]),
+    });
+    Ok(events)
+}
+
+/// Synthesizes all events (and final parametric record) from a parsed item and request. A freehand drawing is
+/// trimmed to what it draws.
 fn build_events(parsed: ParsedItem, request: &SketchRequest) -> Result<Vec<SketchEvent>, String> {
-    let is_marks = matches!(parsed.skeleton, Skeleton::Marks(_));
-    let layout = lay_out(&parsed.skeleton, request)?;
+    if let Skeleton::Freehand(item) = &parsed.skeleton {
+        let (pen, ready) = freehand::Drawer::trimmed(request, item, parsed.steps.clone())?;
+        let mut events = vec![ready];
+        events.extend(finish_freehand(pen, &parsed, item, request)?);
+        return Ok(events);
+    }
+    let active_obstacles = capped_obstacles(&parsed.skeleton, request);
+    let layout = lay_out(&parsed.skeleton, request, &active_obstacles)?;
     let mut bounds = layout.bounds;
     let step_count = parsed.steps.len().max(1);
     let mut synth = Synth::new(request.seed, layout, step_count);
+    // Marks on the owner's handwriting are one hand's.
+    if matches!(parsed.skeleton, Skeleton::Marks(_)) {
+        synth.lanes = 1;
+    }
     let mut events = vec![SketchEvent::SkeletonReady {
         bounds: sketch_rect(bounds),
     }];
-    let mut captions = Vec::with_capacity(parsed.steps.len());
 
     for (i, step) in parsed.steps.iter().enumerate() {
         let number = i + 1;
-        captions.push(step.caption.clone());
         let strokes = synth.show(&step.show, number)?;
         events.push(SketchEvent::Step {
             step: number as u32,
@@ -345,21 +524,8 @@ fn build_events(parsed: ParsedItem, request: &SketchRequest) -> Result<Vec<Sketc
         *b = sketch_rect(bounds);
     }
 
-    let record = CompanionBody::Sketch {
-        anchor_id: request.anchor_id.clone(),
-        item_json: parsed.normalized_json,
-        seed: request.seed,
-        column_width: request.column_width,
-        offset_x: 0.0,
-        offset_y: 0.0,
-        clusters: if is_marks {
-            request.clusters.clone()
-        } else {
-            vec![]
-        },
-        captions,
-        edits: vec![],
-    };
+    let kept_obstacles = stored_obstacles(&parsed.skeleton, request, &active_obstacles, bounds);
+    let record = sketch_record(&parsed, request, kept_obstacles);
     events.push(SketchEvent::Done {
         strokes: tail_strokes,
         record,
@@ -371,6 +537,55 @@ struct SketchBuffer {
     request: SketchRequest,
     bytes: Vec<u8>,
     done: bool,
+    scan: freehand::Scan,
+    /// A freehand drawing being drawn as it arrives, and how many parts it has.
+    live: Option<(freehand::Drawer, usize)>,
+}
+
+impl SketchBuffer {
+    /// Draws whatever strokes of a freehand item have closed since the last call.
+    fn stream(&mut self) -> Result<Vec<SketchEvent>, String> {
+        let mut events = vec![];
+        while let Some(found) = self.scan.next(&self.bytes) {
+            match found {
+                freehand::Found::Header(range) => {
+                    if let Some((parts, steps)) = reader::freehand_header(&self.bytes[range])? {
+                        let (pen, ready) = freehand::Drawer::live(&self.request, steps);
+                        self.live = Some((pen, parts));
+                        events.push(ready);
+                    }
+                }
+                freehand::Found::Stroke(range) => {
+                    let Some((pen, parts)) = &mut self.live else {
+                        continue;
+                    };
+                    if pen.drawn() >= MAX_STROKES {
+                        return Err("The drawing has too many strokes".into());
+                    }
+                    events.push(pen.draw(&reader::parse_stroke(&self.bytes[range], *parts)?)?);
+                }
+            }
+        }
+        Ok(events)
+    }
+
+    fn whole(&mut self) -> Result<Vec<SketchEvent>, String> {
+        let parsed = reader::parse_item(&self.bytes)?;
+        let Skeleton::Freehand(item) = &parsed.skeleton else {
+            return build_events(parsed, &self.request);
+        };
+        let mut events = vec![];
+        let pen = match self.live.take() {
+            Some((pen, _)) => pen,
+            None => {
+                let (pen, ready) = freehand::Drawer::live(&self.request, parsed.steps.clone());
+                events.push(ready);
+                pen
+            }
+        };
+        events.extend(finish_freehand(pen, &parsed, item, &self.request)?);
+        Ok(events)
+    }
 }
 
 #[derive(uniffi::Object)]
@@ -399,10 +614,13 @@ impl InkSketcher {
             request,
             bytes: Vec::new(),
             done: false,
+            scan: freehand::Scan::default(),
+            live: None,
         }))))
     }
 
     /// Buffers incoming bytes of the ink item. Returns `Refused` immediately if the payload exceeds budget.
+    // A freehand item also draws here, stroke by stroke as each one closes.
     pub fn feed(&self, bytes: Vec<u8>) -> Vec<SketchEvent> {
         let mut buf = crate::lock(&self.0);
         if buf.done {
@@ -415,7 +633,10 @@ impl InkSketcher {
             }];
         }
         buf.bytes.extend_from_slice(&bytes);
-        vec![]
+        buf.stream().unwrap_or_else(|reason| {
+            buf.done = true;
+            vec![SketchEvent::Refused { reason }]
+        })
     }
 
     /// Parses the buffered ink item in one shot and emits its synthesized events (or `Refused`).
@@ -425,7 +646,7 @@ impl InkSketcher {
             return vec![];
         }
         buf.done = true;
-        match reader::parse_item(&buf.bytes).and_then(|item| build_events(item, &buf.request)) {
+        match buf.whole() {
             Ok(events) => events,
             Err(reason) => vec![SketchEvent::Refused { reason }],
         }
@@ -471,12 +692,14 @@ pub fn synthesize_sketch(
         offset_y,
         clusters,
         edits,
+        obstacles,
         ..
     } = body
     else {
         return Err(invalid("Expected a CompanionBody::Sketch"));
     };
     let parsed = reader::parse_item(item_json.as_bytes()).map_err(|e| invalid(&e))?;
+    let captions = captions(&parsed);
     let pinned = matches!(parsed.skeleton, Skeleton::Marks(_));
     // A pinned note is placed against the column, so it must not move with whatever a host passes.
     let (column_x, anchor_y) = if pinned {
@@ -498,13 +721,30 @@ pub fn synthesize_sketch(
     } else {
         clusters
     };
+    let (obs_dx, obs_dy) = if pinned {
+        (offset_x, offset_y)
+    } else {
+        (column_x + offset_x, anchor_y + offset_y)
+    };
+    let shifted_obstacles: Vec<SketchRect> = if obs_dx != 0.0 || obs_dy != 0.0 {
+        obstacles
+            .into_iter()
+            .map(|mut o| {
+                o.x += obs_dx;
+                o.y += obs_dy;
+                o
+            })
+            .collect()
+    } else {
+        obstacles
+    };
     let request = SketchRequest {
         seed,
         anchor_id,
         column_x: column_x + offset_x,
         column_width: column_width.max(300.0),
         anchor_y: anchor_y + offset_y,
-        obstacles: vec![],
+        obstacles: shifted_obstacles,
         clusters: shifted_clusters,
     };
     let events = build_events(parsed, &request).map_err(|e| invalid(&e))?;
@@ -515,19 +755,12 @@ pub fn synthesize_sketch(
         height: 0.0,
     };
     let mut strokes = vec![];
-    let mut captions = vec![];
     for event in events {
         match event {
             SketchEvent::SkeletonReady { bounds: b } => bounds = b,
-            SketchEvent::Step {
-                caption,
-                strokes: s,
-                ..
-            } => {
-                captions.push(caption);
-                strokes.extend(s);
-            }
-            SketchEvent::Callout { strokes: s, .. } | SketchEvent::Done { strokes: s, .. } => {
+            SketchEvent::Step { strokes: s, .. }
+            | SketchEvent::Callout { strokes: s, .. }
+            | SketchEvent::Done { strokes: s, .. } => {
                 strokes.extend(s);
             }
             SketchEvent::Refused { reason } => return Err(invalid(&reason)),

@@ -1,0 +1,29 @@
+You draw simple line drawings with a pen on a square page by writing a short JavaScript program. The pen traces your strokes in the order you make them.
+
+Tools (globals):
+parts({labels})  names the parts of the object. Call it once, first; a part is referred to by its index in "labels", from 0.
+stroke({part, pts})  one pen line through the points [x0,y0,x1,y1,...]. A single point is a dot.
+circle({part, cx, cy, r})  one whole stroke.
+ellipse({part, cx, cy, rx, ry, deg})  one whole stroke; deg turns rx clockwise.
+
+The page is 0 to 100 in both directions, y DOWN, (0,0) top left. Plan first: name each part of the object. Then draw each part, with points on the page itself. Get sizes, positions and overlaps right; parts that join must touch. Use most of the page.
+Keep a part's strokes together, parts in the order of "labels". A smooth curve is drawn through a stroke's points and a sharp turn stays a corner: give a straight line by its two ends, a box by its corners, another round outline by at least 8 points. To close an outline, repeat its first point at the end.
+Wheels, eyes, heads, knobs: use circle or ellipse.
+Draw what makes the thing recognisable at a glance: clear outlines seen from the side or front, then the few details that identify it. No shading, hatching or filling.
+At most 10 parts, 40 strokes, 24 points (48 numbers) per stroke, labels of 18 characters or fewer.
+
+Use loops and helper functions freely for repeated or mirrored shapes. The program has 2 seconds and no imports, files, network or timers.
+Reply with raw JavaScript only: no code fence, no explanation.
+
+Example. "Draw an umbrella."
+parts({labels: ["canopy", "handle"]});
+stroke({part: 0, pts: [10,50,15,34,28,20,50,12,72,20,85,34,90,50]});
+stroke({part: 0, pts: [10,50,23,42,36,50,50,42,64,50,77,42,90,50]});
+stroke({part: 1, pts: [50,50,50,82]});
+stroke({part: 1, pts: [50,82,52,88,56,90,60,87,62,80]});
+
+Example. "Draw a fish."
+parts({labels: ["body", "tail", "eye"]});
+stroke({part: 0, pts: [10,50,19,38,35,30,53,33,72,50,53,67,35,70,19,62,10,50]});
+stroke({part: 1, pts: [70,50,92,32,86,50,92,68,70,50]});
+circle({part: 2, cx: 24, cy: 45, r: 3});

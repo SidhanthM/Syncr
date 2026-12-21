@@ -11,6 +11,9 @@ import SyncrCheckKit
     Check("sketch.store", "sketch") { try sketchStoreChecks() },
     Check("sketch.edit", "sketch") { try sketchEditChecks() },
     Check("sketch.timeline", "sketch") { try sketchTimelineChecks() },
+    Check("sketch.pen-captions-and-rings", "sketch") { try sketchPenChecks() },
+    Check("sketch.caption-order", "sketch") { try sketchCaptionOrderChecks() },
+    Check("sketch.attempts", "sketch") { try sketchAttemptChecks() },
     Check("sketch.follows-text", "sketch") { try sketchFollowsTextChecks() },
     Check("sketch.reduced-motion", "sketch") { try sketchReducedMotionChecks() },
     Check("sketch.engine", "sketch") { try sketchEngineChecks() },
@@ -40,7 +43,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let events = feed(CannedSketch.item, chunk: 7, into: stage)
     guard case .skeletonReady = events.first, case .done(_, let record)? = events.last else { throw CheckFailure(description: "stage: skeleton first, done last") }
     try check(stage.strokes.map(\.markId) == strokes(events).map(\.markId) && !stage.strokes.isEmpty, "stage: every stroke given is staged, in order")
-    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
+    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _, _, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
     try check(anchor == stage.request.anchorId && captions.count == 3 && itemJson.contains("\"graph\""), "stage: the parametric record holds the item and captions")
     // The same item, cut another way, draws the same strokes (the seed is the request's).
     let again = try SketchStage(request: request())
@@ -96,7 +99,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let replay = SketchReplay.strokes(record.body, at: CGPoint(x: 100, y: 600))
     try check(replay.count == staged.strokes.count, "replay: synthesizes every stroke in playing order")
     let kept = Array(zip(staged.strokes, replay).dropFirst().prefix(3))
-    try check(kept.allSatisfy { Double($0.0.delayMs) == $0.1.delayMs }, "replay: the pauses match the core")
+    try check(kept.allSatisfy { $0.0.delayMs == $0.1.delayMs }, "replay: the pauses match the core")
     // Removing it as the owner: one single-mutation step, and the owner's undo brings it back.
     s = try editAndWait(model, id) { note in try CompanionStore.removeSketch(staged.recordID, note: note) }
     try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == true, "remove: record goes")
@@ -254,22 +257,132 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     try check(item(s)?.body == staged.record && item(s)?.tombstone == false && s.strokes.filter { !$0.tombstone }.count == shown.count, "edit: one undo restores both")
 }
 
+/// A stroke along x from `x`, 200 ms long, after a 10 ms pause.
+private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStroke {
+    let samples = try encodeSamples(channels: SampleChannels(x: [x, x + 40, x + 80], y: [10, 10, 10], pressure: [0.5, 0.5, 0.5], elapsedMs: [0, 100, 200], tilt: nil, orientation: nil))
+    let s = SketchStroke(markId: "s\(x)", samples: samples, brush: Brush(family: .pen, size: .medium, colour: .ink), step: step, part: 0, delayMs: 10, lane: lane, index: 0, piece: nil)
+    guard let pen = PenStroke(s, transform: InkAffine.identity) else { throw CheckFailure(description: "pen: stroke") }
+    return pen
+}
+
 @MainActor func sketchTimelineChecks() throws {
-    var t = SketchTimeline()
-    t.append(delay: 100, duration: 200, now: 0)
-    t.append(delay: 50, duration: 100, now: 0)
-    try check(t.at(0).pen == .lifting(index: 0, fraction: 0) && t.at(50).pen == .lifting(index: 0, fraction: 0.5), "timeline: the pause before a stroke")
-    try check(t.at(150).pen == .drawing(index: 0, ms: 50) && t.at(150).done == 0, "timeline: drawing at the stroke's own times")
-    try check(t.at(320).pen == .lifting(index: 1, fraction: 0.4) && t.at(320).done == 1, "timeline: the next stroke's pause follows the last stroke's end")
-    try check(t.at(460).pen == .waiting(after: 2) && t.at(460).done == 2 && t.end == 450, "timeline: caught up, the pen waits")
-    // A stroke that arrives late starts its pause when it arrives, not in the past.
-    t.append(delay: 10, duration: 10, now: 1000)
-    try check(t.at(999).pen == .waiting(after: 2) && t.at(1005).pen == .lifting(index: 2, fraction: 0.5) && t.end == 1020, "timeline: a late stroke starts on arrival")
+    let three = try (0..<3).map { try stroke(Float($0) * 200, lane: UInt32($0)) }
+    /// The most strokes under a hand at any one time.
+    func busiest(_ t: SketchTimeline) -> Int {
+        (0...Int(t.end)).map { ms in three.indices.filter { i in switch t.at(i, Double(ms)) { case .lifting, .drawing: true; default: false } }.count }.max() ?? 0
+    }
+    var one = SketchTimeline(pens: 1), many = SketchTimeline(pens: 3)
+    one.append(three, now: 0); many.append(three, now: 0)
+    try check(busiest(one) == 1 && one.starts == [0, 210, 420] && one.end == 630, "timeline: one pen draws one after another (\(one.starts))")
+    try check(busiest(many) == 3 && many.end < one.end, "timeline: three lanes overlap with three pens (\(many.starts))")
+    try check(many.at(0, 5) == .lifting(fraction: 0.5) && many.at(0, 60) == .drawing(ms: 50) && many.at(0, 210) == .done && many.at(2, 0) == .waiting, "timeline: a stroke's states")
+    // A stroke that arrives late never starts before it arrived, and moves nothing earlier.
+    let before = many.starts
+    many.append([try stroke(600, lane: 1)], now: 1000.4)
+    try check(many.starts.prefix(3) == before.prefix(3) && many.starts[3] >= 1000.4 && many.at(3, 1000) == .waiting, "timeline: a late stroke starts on arrival (\(many.starts))")
     // A sample's time decides how much of a stroke is down.
+    let pen = three[0]
+    try check(pen.drawn(at: -1) == 1 && pen.drawn(at: 120) == 2 && pen.drawn(at: pen.durationMs) == 3, "pen: samples down by their time")
+}
+
+@MainActor func sketchPenChecks() throws {
+    let was = UserDefaults.standard.object(forKey: "companionPens")
+    defer { UserDefaults.standard.set(was, forKey: "companionPens") }
+    UserDefaults.standard.set(3, forKey: "companionPens")
+    let motion = AppPreferences.shared.values.reduceMotion
+    try AppPreferences.shared.update { $0.reduceMotion = false }
+    defer { try? AppPreferences.shared.update { $0.reduceMotion = motion } }
+    guard !AppPreferences.shared.reducedMotion else { return }
+    let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
+    var captions: [String] = [], caught = 0
+    pen.onCaption = { captions.append($0) }
+    pen.onCaughtUp = { caught += 1 }
+    func ring(_ hand: Int) -> CGPoint? {
+        let head = pen.heads[hand]
+        return head.isHidden ? nil : head.path.map { CGPoint(x: $0.boundingBox.midX, y: $0.boundingBox.midY) }
+    }
+    pen.begin(at: CGPoint(x: -500, y: 10))
+    try check(ring(0) == CGPoint(x: -500, y: 10) && ring(1) == nil && ring(2) == nil, "rings: one waits at the anchor")
+    pen.add([try stroke(0, lane: 0), try stroke(200, lane: 1)], caption: (1, "first"))
+    pen.advance(1)
+    try check(ring(0).map { $0.x > -500 && $0.x < 0 } == true && ring(1) == nil, "rings: the first travels, the next is not out yet")
+    pen.advance(99)
+    try check(ring(1).map { $0.x >= 200 } == true && ring(2) == nil, "rings: a hand appears where its first stroke starts")
+    try check(captions == ["first"], "caption: the step being drawn (\(captions))")
+    pen.advance(1000)
+    try check(pen.caughtUp && caught == 1 && ring(0) == CGPoint(x: 80, y: 10) && ring(1) == CGPoint(x: 280, y: 10), "rings: with more to come they rest where they are")
+    // Step 2 starts, then a callout of step 1 arrives: the caption stays with the highest step begun.
+    pen.add([try stroke(400, lane: 0, step: 2)], caption: (2, "second"))
+    pen.add([try stroke(600, lane: 1, step: 1)])
+    try check(captions == ["first"], "caption: not before its step starts")
+    pen.advance(20)
+    try check(captions == ["first", "second"], "caption: it follows the highest step begun (\(captions))")
+    pen.add([], last: true)
+    pen.advance(20)
+    try check(ring(0) != nil && ring(1) != nil, "rings: a hand with a stroke left keeps its ring")
+    pen.advance(1000)
+    try check(pen.heads.allSatisfy(\.isHidden) && captions.count == 2, "rings: each leaves when its hand has nothing more")
+    pen.clear()
+}
+
+/// A freehand item's steps need not arrive in number order, and a step may draw nothing: the caption is that of the highest step
+/// begun, and never goes back.
+@MainActor func sketchCaptionOrderChecks() throws {
+    let motion = AppPreferences.shared.values.reduceMotion
+    try AppPreferences.shared.update { $0.reduceMotion = false }
+    defer { try? AppPreferences.shared.update { $0.reduceMotion = motion } }
+    guard !AppPreferences.shared.reducedMotion else { return }
+    let cases: [(parts: [Int], shown: [String])] = [
+        ([0, 1, 2], ["ONE", "TWO", "THREE"]),
+        ([1, 0, 2], ["TWO", "THREE"]),
+        ([2, 0, 1], ["THREE"]),
+        ([0, 2], ["ONE", "THREE"]),
+        ([1, 2], ["TWO", "THREE"]),
+    ]
+    for (parts, shown) in cases {
+        let strokes = parts.map { #"{"part":\#($0),"pts":[10,\#(10 + 30 * $0),60,\#(10 + 30 * $0)]}"# }.joined(separator: ",")
+        let item = #"{"frame":"freehand","skeleton":{"parts":["a","b","c"]},"steps":[{"show":["p0"],"caption":"ONE"},{"show":["p1"],"caption":"TWO"},{"show":["p2"],"caption":"THREE"}],"strokes":[\#(strokes)]}"#
+        let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
+        var captions: [String] = []
+        pen.onCaption = { captions.append($0) }
+        pen.begin(at: .zero)
+        let stage = try SketchStage(request: request())
+        func play(_ events: [SketchEvent]) {
+            for event in events {
+                switch event {
+                case .step(let step, let caption, let s): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) }, caption: (step, caption))
+                case .callout(_, let s): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) })
+                case .done(let s, _): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) }, last: true)
+                default: break
+                }
+            }
+            pen.advance(20)
+        }
+        let bytes = Array(item.utf8)
+        for start in stride(from: 0, to: bytes.count, by: 16) { play(stage.feed(Data(bytes[start..<min(bytes.count, start + 16)]))) }
+        play(stage.finish())
+        for _ in 0..<500 { pen.advance(20) }
+        try check(stage.refusal == nil && captions == shown, "captions: parts \(parts) showed \(captions), not \(shown) \(stage.refusal ?? "")")
+        pen.clear()
+    }
+}
+
+/// Every attempt has a reader of its own, and the stage forgets what an abandoned one gave.
+@MainActor func sketchAttemptChecks() throws {
     let stage = try SketchStage(request: request())
-    _ = feed(CannedSketch.item, chunk: 64, into: stage)
-    let s = stage.strokes[0], pen = PenStroke(id: s.markId, samples: s.samples, brush: s.brush, transform: InkAffine.identity, delayMs: 0)!
-    try check(pen.drawn(at: -1) == 1 && pen.drawn(at: pen.durationMs) == pen.channels.x.count && pen.drawn(at: pen.durationMs / 2) < pen.channels.x.count, "pen: samples down by their time")
+    let support = CoreInkReader.support(stage.request), input = RequestInput(markdown: "x")
+    let item = Data(CannedSketch.freehand.utf8)
+    let first = try support.reader(input)
+    _ = first.feed(item.prefix(item.count / 2))
+    let second = try support.reader(input)
+    let events = second.feed(item) + second.finish()
+    try check(events.contains { $0.kind == .done }, "attempts: a second attempt reads the item from its start")
+    _ = feed(CannedSketch.freehand, chunk: 64, into: stage)
+    let drawn = stage.strokes
+    try stage.restart()
+    try check(stage.strokes.isEmpty && stage.bounds == nil && stage.record == nil && stage.staged == nil, "attempts: a restart drops the staging")
+    _ = feed(CannedSketch.freehand, chunk: 64, into: stage)
+    try check(stage.strokes.map(\.samples) == drawn.map(\.samples) && stage.staged != nil, "attempts: and the next draws the same, once")
 }
 
 /// The card layer keeps the sketch's room under its paragraph and works out its shift, which follows the text.
@@ -350,7 +463,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     pen.begin(at: .zero)
     let stage = try SketchStage(request: request())
     _ = feed(CannedSketch.item, chunk: 64, into: stage)
-    pen.add(stage.strokes.compactMap { PenStroke(id: $0.markId, samples: $0.samples, brush: $0.brush, transform: InkAffine.identity, delayMs: Double($0.delayMs)) })
+    pen.add(stage.strokes.compactMap { PenStroke($0, transform: InkAffine.identity) }, last: true)
     try check(pen.caughtUp && pen.overlay(nil) == nil && pen.tip.isHidden, "reduced motion: nothing plays; the sketch appears once stored")
     pen.clear()
     try check(!pen.active && redraws > 0 && pen.overlay(nil) == nil, "reduced motion: clearing leaves nothing")
@@ -365,7 +478,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
         let stage = try SketchStage(request: request())
         let provider = RecordedStreamProvider(passes: passes.map { RecordedStreamPass(frames: $0.map { RecordedStreamFrame(.text(String($0))) }) })
         let engine = CompanionEngine(provider: provider, models: ModelSettings(gate: "g", answer: "a", ink: "i"), trace: nil)
-        let ink = CoreInkReader.support(stage.sketcher)
+        let ink = CoreInkReader.support(stage.request)
         var out: [EngineOutput]?
         Task { var all: [EngineOutput] = []; if let stream = try? await engine.events(for: .sketch(input), at: 3, ink: ink) { for await o in stream { all.append(o) } }; out = all }
         try spinMainLoop("sketch pass", timeout: 15) { out != nil }
@@ -383,6 +496,6 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
 }
 /// The support hands the engine the core's frozen bytes, unchanged.
 @MainActor private func ink_prompt_sent() -> Bool {
-    let support = CoreInkReader.support(try! SketchStage(request: request()).sketcher)
+    let support = CoreInkReader.support(request())
     return support.prompt == inkPrompt().bytes && support.schema == inkSchema().bytes && !support.prompt.isEmpty
 }

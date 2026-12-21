@@ -51,6 +51,15 @@ import SyncrCheckKit
 
     companion.debugMode(0); settle()
     try check(!companion.readingAlong && companion.engineCount == 0, "turned off again: the engine and the timer are gone")
+    try check(companion.isCompanionOffForActiveNote, "active note reports companion off")
+
+    // The user-facing toggle flips the open note back on and off again without debug controls.
+    companion.toggleCompanionOff()
+    try check(companion.readingAlong && companion.engineCount == 1, "toggleCompanionOff turns the companion back on")
+    try spinMainLoop("toggled on stored", timeout: 10) { !companion.isCompanionOffForActiveNote }
+    companion.toggleCompanionOff(); settle()
+    try check(!companion.readingAlong && companion.engineCount == 0, "toggleCompanionOff turns the companion off again")
+    try spinMainLoop("toggled off stored", timeout: 10) { companion.isCompanionOffForActiveNote }
 
     // A note as it is made (When you ask) has what it always had.
     let other = try rig.workspace.newNote()

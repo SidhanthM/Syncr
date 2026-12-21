@@ -7,7 +7,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote, deleteFixedPages
     case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
-    case askSyncr, askAllReaders, sketchSelection, challengeSelection, choosePassage, aiLasso, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
+    case askSyncr, askAllReaders, sketchSelection, sketchWithInstruction, challengeSelection, choosePassage, aiLasso, toggleCompanionOff, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
     case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
@@ -27,9 +27,11 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .askSyncr: "Ask Syncr"
         case .askAllReaders: "Ask All Readers"
         case .sketchSelection: "Sketch This Selection"
+        case .sketchWithInstruction: "Sketch with Instruction…"
         case .challengeSelection: "Challenge Me on This Selection"
         case .choosePassage: "Choose This Paragraph for Syncr"
         case .aiLasso: "AI Lasso"
+        case .toggleCompanionOff: "Turn Companion Off for This Note"
         case .companionSettings: "Companion Settings…"
         case .lastCompanionRequest: "Last Companion Request…"
         case .undoCompanion: "Undo Companion"
@@ -90,7 +92,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
 
     /// Commands that would change the open note: refused in Reading view, wherever they come from.
     package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .renameNote, .moveNote,
-                                               .askSyncr, .askAllReaders, .sketchSelection, .challengeSelection, .choosePassage, .aiLasso, .undoCompanion, .redoCompanion]
+                                               .askSyncr, .askAllReaders, .sketchSelection, .sketchWithInstruction, .challengeSelection, .choosePassage, .aiLasso, .toggleCompanionOff, .undoCompanion, .redoCompanion]
 
     /// The tool a pad-tool command chooses.
     package var padTool: PadTool? {

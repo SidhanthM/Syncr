@@ -127,6 +127,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             clusters,
             captions,
             edits,
+            obstacles,
             ..
         } => {
             crate::model::validation::id(anchor_id.as_str())?;
@@ -135,7 +136,10 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
                 return Err(invalid("Sketch column width must be positive"));
             }
             bounded(item_json, 16384, false)?;
-            if clusters.len() > 24 || captions.len() > MAX_SKETCH_STEPS {
+            if clusters.len() > 24
+                || captions.len() > MAX_SKETCH_STEPS
+                || obstacles.len() > crate::ink_item::MAX_SKETCH_OBSTACLES
+            {
                 return Err(limit("Sketch exceeds limit"));
             }
             for c in clusters {
@@ -152,6 +156,9 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
                     ]
                     .map(f64::from),
                 )?;
+            }
+            for o in obstacles {
+                finite(&[o.x, o.y, o.width, o.height].map(f64::from))?;
             }
             for caption in captions {
                 bounded(caption, 360, true)?;
@@ -602,7 +609,19 @@ pub enum CompanionBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[uniffi(default = [])]
         edits: Vec<SketchEdit>,
+        /// Layout and pen synthesizer version that produced this sketch (0 on records written before versioning).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        #[uniffi(default = 0)]
+        synth_version: u32,
+        /// Nearby obstacles avoided at draw time (anchor-relative for text-anchored diagrams, canvas-relative for
+        /// pinned marks), kept so re-synthesis reproduces the original layout deterministically.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[uniffi(default = [])]
+        obstacles: Vec<crate::SketchRect>,
     },
+}
+fn is_zero(v: &u32) -> bool {
+    *v == 0
 }
 /// What one drawn stroke of a sketch has become.
 // shortcut: `index` names the same stroke only while the core pens an item the same way; keep every stroke's samples

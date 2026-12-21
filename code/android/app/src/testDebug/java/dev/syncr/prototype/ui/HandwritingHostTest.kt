@@ -115,7 +115,7 @@ class HandwritingHostTest {
             } + "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
             server.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody(events, 64))
             val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkMarksPrompt().bytes.decodeToString(), inkMarksSchema().bytes.decodeToString(),
-                PhoneCompanion.marksInput("", null, crop.clusters.map { it.number.toInt() }, ""), crop.png)
+                PhoneCompanion.marksInput("", "", null, crop.clusters.map { it.number.toInt() }, ""), crop.png)
             val request = okhttp3.Request.Builder().url(server.url("/responses")).post(body.toByteArray().toRequestBody()).build()
             val job = launch {
                 repo.drawSketch(SketchTarget.over(crop), source = { feed ->
@@ -181,10 +181,10 @@ class HandwritingHostTest {
     }
 
     @Test fun theRequestCarriesThePictureTheClusterLineAndTheFrozenBytes() {
-        val input = PhoneCompanion.marksInput("2x = 10\nnext", PhoneCompanion.Span(0, 7), listOf(1, 2, 3), PhoneCompanion.MARK_INSTRUCTION)
-        assertTrue("Passage:\n<<<\n2x = 10\n>>>" in input)
-        assertTrue("\nTagged clusters: m1, m2, m3\nQuestion: Explain this: mark what matters, and what is wrong if anything is.\n" in input)
-        assertEquals("Tagged clusters: m1\n", PhoneCompanion.marksInput("", null, listOf(1), ""))
+        val input = PhoneCompanion.marksInput("Algebra", "2x = 10\nnext", PhoneCompanion.Span(0, 7), listOf(1, 2, 3), PhoneCompanion.MARK_INSTRUCTION)
+        assertTrue("Passage (data):\n2x = 10\n" in input)
+        assertTrue("\nTagged clusters: m1, m2, m3\nUser request: Explain this: mark what matters, and what is wrong if anything is." in input)
+        assertEquals("Tagged clusters: m1", PhoneCompanion.marksInput("", "", null, listOf(1), ""))
         val schema = inkSchema().bytes.decodeToString()
         val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkPrompt().bytes.decodeToString(), schema, input, byteArrayOf(1, 2, 3))
         assertTrue(schema in body)

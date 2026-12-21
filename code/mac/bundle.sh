@@ -20,6 +20,15 @@ cp Info.plist "$out/Contents/Info.plist"
 # Stamp the one version before signing: editing the plist afterwards would break the seal.
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $build" "$out/Contents/Info.plist"
 cp Resources/Syncr.icns "$out/Contents/Resources/"
+if [ -d ../companion-helper ]; then
+  mkdir -p "$out/Contents/Resources/companion-helper"
+  cp ../companion-helper/main.ts ../companion-helper/helper.ts ../companion-helper/package.json ../companion-helper/package-lock.json "$out/Contents/Resources/companion-helper/"
+  if [ -d ../companion-helper/node_modules ]; then
+    cp -R ../companion-helper/node_modules "$out/Contents/Resources/companion-helper/node_modules"
+    # Development packages (the offline trial's) stay out: the bundle carries only what `npm ls --omit=dev` lists.
+    npm prune --prefix "$out/Contents/Resources/companion-helper" --omit=dev --offline --ignore-scripts --no-audit --no-fund
+  fi
+fi
 cp ".build/$config/SyncrMac" "$out/Contents/MacOS/"
 cp Native/libsyncr_core.dylib "$out/Contents/Frameworks/"
 # SwiftPM leaves rpaths into this checkout (`Native/`, the build folder) and the toolchain. Ahead of Frameworks, one makes the app load

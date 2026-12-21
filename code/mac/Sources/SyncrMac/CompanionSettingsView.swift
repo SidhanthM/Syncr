@@ -23,10 +23,21 @@ import SyncrCompanion
     private var readerEditors: [CompanionReaderEditor] = []
     private var addReader: ActionButton!
     private var models: [ProviderModel] = []
+    private let pi: PiAISignInModel
+    private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = NSPopUpButton()
+    private let piNote = SettingsUI.label("", size: 11.5, colour: Theme.muted)
+    private var piChoices: [PiAISignInModel.Choice] = []
+    private var piAdd = NSStackView()
+    /// The sheet of the sign-in under way.
+    package private(set) var signInPanel: NSPanel?
+    private var signInSheet: PiAISignInSheet?
 
-    package init(source: any CompanionSettingsSource) {
+    package init(source: any CompanionSettingsSource, pi: PiAISignInModel? = nil) {
         self.source = source
+        self.pi = pi ?? PiAISignInModel()
         super.init(frame: .zero)
+        self.pi.changed = { [weak self] in self?.renderPi() }
+        self.pi.accountsChanged = { [weak self] in self?.source?.refreshModels() }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 24
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
         NSLayoutConstraint.activate([
@@ -40,18 +51,21 @@ import SyncrCompanion
 
     package func present(sections visible: Set<SettingItem.ID>) {
         for (id, section) in sections { section.isHidden = !visible.contains(id) }
-        if !didRefresh { didRefresh = true; source?.refreshModels() }
+        if !didRefresh { didRefresh = true; refresh() }
     }
     /// Library changes reset this form; ordinary async catalog updates do not discard drafts.
     package func reloadFromSource() {
         guard let source else { return }
         key.stringValue = ""
+        pi.cancel()
         reloadPreferences()
         selectVoice(source.voicePreferences)
         rebuildReaders(source.readers)
         readerState.stringValue = ""; limitsState.stringValue = ""
         didRefresh = false
         update(models: source.settingsModels, state: source.settingsProviderState)
+        // Settings left open over another library is not presented again.
+        if usesPi, window != nil { pi.refresh() }
     }
     func reloadPreferences() {
         guard let source else { return }
@@ -65,6 +79,7 @@ import SyncrCompanion
     package func update(models: [ProviderModel], state: String) {
         self.models = models
         accountState.stringValue = state
+        renderPiNote()
         populateModels()
     }
     func clearSensitiveInput() { key.stringValue = "" }
@@ -72,22 +87,29 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today · \(meter.tokens.formatted()) tokens · \(meter.requests.formatted()) requests · \(meter.unmeteredRequests.formatted()) without reported usage"
     }
-    private static let providers = ["codex", "claude", "openai", "antigravity"]
+    private static let providers = ["codex", "claude", "openai", "antigravity", "pi-ai"]
     private var selectedProvider: String { Self.providers[max(0, provider.indexOfSelectedItem)] }
     /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
     private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
 
+    private var usesPi: Bool { selectedProvider == "pi-ai" }
+
+    private func refresh() {
+        source?.refreshModels()
+        if usesPi { pi.refresh() }
+    }
     private func showProviderControls() {
         keyControls.isHidden = !usesKey
-        accountActions.isHidden = usesKey
+        accountActions.isHidden = usesKey || usesPi
+        piControls.isHidden = !usesPi
         signInButton.title = selectedProvider == "antigravity" ? "Sign in with Antigravity…" : "Sign in with Codex…"
         key.placeholderString = provider.indexOfSelectedItem == 2 ? "OpenAI API key" : "Claude API key"
     }
 
     private func buildProvider() {
         configure(provider, label: "Companion provider", action: #selector(providerChanged))
-        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "Antigravity sign-in"])
-        let refresh = ActionButton(link: "Refresh models", size: 12) { [weak self] in self?.source?.refreshModels() }
+        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "Antigravity sign-in", "pi-ai sign-in"])
+        let refresh = ActionButton(link: "Refresh models", size: 12) { [weak self] in self?.refresh() }
         let header = horizontal([provider, NSView(), refresh])
         accountState.setAccessibilityLabel("Provider connection status")
         accountActions.orientation = .horizontal
@@ -105,7 +127,72 @@ import SyncrCompanion
         keyControls.addArrangedSubview(buttons)
         buttons.widthAnchor.constraint(equalTo: keyControls.widthAnchor).isActive = true
         keyControls.addArrangedSubview(SettingsUI.label("Stored in macOS Keychain. Your saved key is never displayed here.", size: 11, colour: Theme.muted))
-        addSection(.provider, title: "Connection", symbol: "network", rows: [padded([header, accountState, accountActions, keyControls])])
+        buildPi()
+        addSection(.provider, title: "Connection", symbol: "network", rows: [padded([header, accountState, accountActions, keyControls, piControls])])
+    }
+    private func buildPi() {
+        for stack in [piControls, piAccounts] { stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8 }
+        configure(piChoice, label: "pi-ai sign-in to add", action: nil)
+        piAdd = horizontal([piChoice, ActionButton("Sign in…") { [weak self] in self?.piSignIn() }])
+        for view in [piAccounts, piAdd, piNote, SettingsUI.label("Sign-ins are stored in macOS Keychain and never displayed here.", size: 11, colour: Theme.muted)] {
+            piControls.addArrangedSubview(view)
+        }
+        piAdd.widthAnchor.constraint(equalTo: piControls.widthAnchor).isActive = true
+        piAccounts.widthAnchor.constraint(equalTo: piControls.widthAnchor).isActive = true
+    }
+    private func renderPi() {
+        for view in piAccounts.arrangedSubviews { piAccounts.removeArrangedSubview(view); view.removeFromSuperview() }
+        for id in pi.signedIn {
+            let name = pi.name(id)
+            let out = ActionButton(link: "Sign out", size: 12) { [weak self] in self?.piSignOut(id) }
+            out.setAccessibilityLabel("Sign out of \(name)")
+            let row = horizontal([SettingsUI.label("\(name) · Signed in", size: 12.5), NSView(), out])
+            piAccounts.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: piAccounts.widthAnchor).isActive = true
+        }
+        piAccounts.isHidden = pi.signedIn.isEmpty
+        if piChoices != pi.choices {
+            let chosen = piChoices.indices.contains(piChoice.indexOfSelectedItem) ? piChoices[piChoice.indexOfSelectedItem] : nil
+            piChoices = pi.choices
+            piChoice.removeAllItems()
+            // Menu items, not titles: `addItem(withTitle:)` drops an earlier item of the same name.
+            for choice in piChoices { piChoice.menu?.addItem(NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")) }
+            piChoice.selectItem(at: chosen.flatMap(piChoices.firstIndex(of:)) ?? 0)
+        }
+        piAdd.isHidden = piChoices.isEmpty
+        renderPiNote()
+        renderSignIn()
+    }
+    private func renderPiNote() {
+        let loading = piChoices.isEmpty && pi.problem.isEmpty ? "Loading the sign-ins…" : ""
+        // The connection line may already say it (Node missing).
+        piNote.stringValue = pi.problem == accountState.stringValue ? "" : pi.problem.isEmpty ? loading : pi.problem
+        piNote.isHidden = piNote.stringValue.isEmpty
+    }
+    private func renderSignIn() {
+        guard let flow = pi.flow else {
+            if let panel = signInPanel { panel.sheetParent?.endSheet(panel) }
+            signInPanel = nil; signInSheet = nil
+            return
+        }
+        let sheet = signInSheet ?? PiAISignInSheet(model: pi)
+        signInSheet = sheet
+        sheet.show(flow)
+        if signInPanel == nil {
+            signInPanel = sheet.panel
+            window?.beginSheet(sheet.panel)
+        }
+    }
+    private func piSignIn() {
+        guard piChoices.indices.contains(piChoice.indexOfSelectedItem) else { return }
+        pi.signIn(piChoices[piChoice.indexOfSelectedItem])
+    }
+    private func piSignOut(_ id: String) {
+        guard let window else { return }
+        SheetDialog.confirm(over: window, title: "Sign out of \(pi.name(id))?", detail: "Syncr removes this sign-in from the Keychain.",
+                            ok: "Sign Out", destructive: true) { [weak self] ok in
+            if ok { self?.pi.signOut(id) }
+        }
     }
     private func buildModels() {
         configure(reading, label: "Reading model", action: #selector(modelsChanged))
@@ -163,7 +250,7 @@ import SyncrCompanion
         actions.widthAnchor.constraint(equalTo: readerStack.widthAnchor).isActive = true
         addSection(.readers, title: "Readers", symbol: "person.2", rows: [content])
     }
-    private func configure(_ popup: NSPopUpButton, label: String, action: Selector) {
+    private func configure(_ popup: NSPopUpButton, label: String, action: Selector?) {
         popup.font = Theme.font; popup.target = self; popup.action = action
         popup.setAccessibilityLabel(label)
         popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -236,6 +323,7 @@ import SyncrCompanion
         showProviderControls()
         source.savePreferences(p)
         reloadPreferences()
+        if usesPi { pi.refresh() } else { pi.cancel() }
     }
     @objc private func modelsChanged() {
         guard let source else { return }

@@ -14,6 +14,11 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
+# Dev only, for comparing companion drawings by eye; `test` so that `cargo test` runs its checks.
+[[example]]
+name = "sketch_trial"
+test = true
+
 # Timing printouts, not tests: `cargo bench --locked --bench <name>`.
 [[bench]]
 name = "ink_cost"

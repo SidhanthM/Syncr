@@ -11,13 +11,17 @@ import SyncrCompanion
 //                                  [--only name] [--json out.json]
 //   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl>               (real provider, at most 20 calls; see Live.swift)
 //   SYNCR_COMPANION_TRACE=<file> swift run SyncrCompanionReplay --asks --ledger <file> --max-calls N [--fake]
-//                                  [--route antigravity] [--model id] [--only kinds or case ids, comma-separated]                          (the latency sheet; see Live.swift)
+//                                  [--route antigravity|pi-ai] [--model id] [--only kinds or case ids, comma-separated]                          (the latency sheet; see Live.swift)
 //                                  [--reader <ink_read> [--ink-model id] [--ink-only] [--as-ask]]    (adds the draw cases as Sketch, and lets asks draw)
+
+//   swift run SyncrCompanionReplay --freehand-trial --arms <arms.json> --cases <cases.json> --out <dir> --model id --ledger <file>
+//                                  --max-calls N [--only-arms a,b] [--only case ids] [--sheet]   (real Antigravity calls; see FreehandTrial.swift)
+//                                  [--recorded <dir>]                                      (replays stored answers instead: no model, no ledger)
 
 struct Scenario: Decodable { var name, kind, markdown, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
 struct Fixtures: Decodable { var charsPerSecond: Double; var chunkChars: Int; var scenarios: [Scenario] }
 struct Options {
-    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?; var reader: String?; var inkModel: String?; var inkOnly = false, asAsk = false
+    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?; var reader: String?; var inkModel: String?; var inkOnly = false, asAsk = false; var trial = false, sheet = false; var arms: String?, cases: String?, recorded: String?, onlyArms: String?; var out: String?
     init() {
         var it = CommandLine.arguments.dropFirst().makeIterator()
         while let a = it.next() {
@@ -40,6 +44,13 @@ struct Options {
             case "--ink-model": inkModel = it.next()
             case "--ink-only": inkOnly = true
             case "--as-ask": asAsk = true
+            case "--freehand-trial": trial = true
+            case "--arms": arms = it.next()
+            case "--cases": cases = it.next()
+            case "--only-arms": onlyArms = it.next()
+            case "--recorded": recorded = it.next()
+            case "--sheet": sheet = true
+            case "--out": out = it.next()
             default: FileHandle.standardError.write(Data("unknown option \(a)\n".utf8)); exit(2)
             }
         }
@@ -135,6 +146,7 @@ actor Runner {
 }
 struct Row { var scenario, condition: String; var gap: Double; var text: [Sample] }
 let options = Options()
+if options.trial { await freehandTrial(options) }
 guard let fixtureURL = Bundle.module.url(forResource: "scenarios", withExtension: "json", subdirectory: "Fixtures"),
       let scriptURL = Bundle.module.url(forResource: "fake-pi", withExtension: "py", subdirectory: "Fixtures") else { fatalError("fixtures missing") }
 let fixtures = try JSONDecoder().decode(Fixtures.self, from: Data(contentsOf: fixtureURL))
@@ -152,7 +164,7 @@ if options.asks {
             "firstTokenSeconds": 0.05, "gateSeconds": 0, "chunkChars": fixtures.chunkChars, "charsPerSecond": fixtures.charsPerSecond, "providerScale": 0]).write(to: config)
         setenv("FAKE_PI_CONFIG", config.path, 1)
     }
-    guard ["codex", "antigravity"].contains(options.route) else { print("--route is codex or antigravity"); exit(2) }
+    guard ["codex", "antigravity", "pi-ai"].contains(options.route) else { print("--route is codex, antigravity or pi-ai"); exit(2) }
     var executable = options.fake ? script.path : CodexProvider.locatePi()
     if options.route == "antigravity" {
         let agy = work.appendingPathComponent("fake-agy.py")

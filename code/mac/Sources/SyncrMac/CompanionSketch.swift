@@ -21,6 +21,10 @@ package enum CannedSketch {
     package static let axes = #"""
     {"frame":"axes","skeleton":{"x":"items n","y":"work","curves":[{"kind":"line","params":[0,0.35],"points":[]},{"kind":"parabola","params":[0,0,0.95],"points":[]}],"points":[{"x":0.37,"y":0.13,"label":"cross"}],"regions":[{"x0":0.37,"x1":1,"under":1,"label":"too slow"}]},"steps":[{"show":["c0"],"caption":"Linear work grows in step with the input."},{"show":["c1","n0"],"caption":"Quadratic work starts lower, then overtakes it."},{"show":["r0"],"caption":"Past that point the quadratic method costs more every time."}],"callouts":[{"kind":"note","of":["c0"],"label":"n","step":1},{"kind":"note","of":["c1"],"label":"n^2","step":2}]}
     """#
+    /// A drawing of a thing, as a model wrote it.
+    package static let freehand = #"""
+    {"frame":"freehand","skeleton":{"parts":["head and body","long tail","legs","dewlap","dorsal crest","eye and cheek"]},"steps":[{"show":["p0","p1"],"caption":"Heavy body tapering into a long whip-like tail."},{"show":["p2"],"caption":"Sturdy splayed legs with long clawed toes."},{"show":["p3","p4"],"caption":"Signature throat dewlap and spiky dorsal crest."},{"show":["p5"],"caption":"Eye, mouth, and large round subtympanic cheek scale."}],"strokes":[{"part":0,"pts":[24,42,15,41,9,37,7,33,9,29,15,26,22,26,28,30,38,32,50,34,62,40,68,46]},{"part":0,"pts":[24,42,30,45,35,47,48,50,58,49,66,49]},{"part":1,"pts":[68,46,78,53,88,61,93,69,92,76,84,82,72,85,58,85,46,83,58,87,73,88,86,85,95,78,96,68,90,59,78,50,66,49]},{"part":1,"pts":[74,50,72,53]},{"part":1,"pts":[82,56,79,59]},{"part":1,"pts":[89,63,86,66]},{"part":1,"pts":[93,72,89,73]},{"part":2,"pts":[30,43,27,53,22,60,16,62]},{"part":2,"pts":[22,60,18,65]},{"part":2,"pts":[22,60,23,66]},{"part":2,"pts":[25,60,28,64]},{"part":2,"pts":[25,60,31,52,35,46]},{"part":2,"pts":[54,47,50,56,43,63,37,64]},{"part":2,"pts":[43,63,39,68]},{"part":2,"pts":[43,63,44,69]},{"part":2,"pts":[46,63,49,67]},{"part":2,"pts":[46,63,54,56,60,48]},{"part":3,"pts":[12,39,13,46,16,52,21,54,25,51,27,44]},{"part":3,"pts":[12,42,10,44,13,46,11,49,15,50,14,53,18,53]},{"part":4,"pts":[24,27,25,21,27,28,29,21,31,29,34,22,36,30,39,23,41,31,44,25,46,32,49,26,51,34,54,29,56,36,59,32,61,39,64,36,66,43]},{"part":5,"pts":[7,34,13,35,19,35]},{"part":5,"pts":[14,30,16,29,18,30,18,32,16,33,14,32,14,30]},{"part":5,"pts":[16,31,16,32]},{"part":5,"pts":[21,35,23,34,25,35,26,37,25,39,23,40,21,39,20,37,21,35]}]}
+    """#
     /// Marks on handwriting: needs a request that carries clusters 1 and 2.
     package static let marks = #"""
     {"frame":"canvas_anchor","skeleton":{"marks":[1,2]},"steps":[{"show":["m1"],"caption":"Start here."},{"show":["m2"],"caption":"This one is the slip."}],"callouts":[{"kind":"circle","of":["m1"],"label":"","step":1},{"kind":"strike","of":["m2"],"label":"","step":2},{"kind":"note","of":["m2"],"label":"4","step":2}]}
@@ -30,21 +34,27 @@ package enum CannedSketch {
 /// Where a sketch's bytes come from: a canned item now, the engine's reader session once slice 2 is in.
 @MainActor package protocol SketchSource: AnyObject {
     /// Feeds the item to `stage` as it arrives, handing each batch of events to `deliver`, and returns when the item is whole or refused.
-    func run(_ stage: SketchStage, deliver: @escaping @MainActor ([SketchEvent]) -> Void) async
+    /// `restart`: the item is being made again from the start; what was delivered is to be dropped.
+    func run(_ stage: SketchStage, deliver: @escaping @MainActor ([SketchEvent]) -> Void, restart: @escaping @MainActor () -> Void) async
 }
 
 /// A canned item fed in small chunks with a pause between them, as a stream would arrive.
 @MainActor package final class CannedSketchSource: SketchSource {
     let bytes: Data, chunk: Int, delay: Duration
-    package init(_ item: String, chunk: Int = 24, delayMs: Int = 30) { bytes = Data(item.utf8); self.chunk = max(1, chunk); delay = .milliseconds(delayMs) }
-    package func run(_ stage: SketchStage, deliver: @escaping @MainActor ([SketchEvent]) -> Void) async {
-        var at = 0
+    /// Starts over, once, as soon as this many strokes have been given: a stalled request that is made again.
+    let restartAfter: Int?
+    package init(_ item: String, chunk: Int = 24, delayMs: Int = 30, restartAfter: Int? = nil) {
+        bytes = Data(item.utf8); self.chunk = max(1, chunk); delay = .milliseconds(delayMs); self.restartAfter = restartAfter
+    }
+    package func run(_ stage: SketchStage, deliver: @escaping @MainActor ([SketchEvent]) -> Void, restart: @escaping @MainActor () -> Void) async {
+        var at = 0, again = restartAfter
         while at < bytes.count, stage.refusal == nil {
             if Task.isCancelled { return }
             let end = min(bytes.count, at + chunk)
             deliver(stage.feed(bytes.subdata(in: at..<end)))
             at = end
             try? await Task.sleep(for: delay)
+            if let strokes = again, stage.strokes.count >= strokes { again = nil; at = 0; restart() }
         }
         if stage.refusal == nil { deliver(stage.finish()) }
     }
@@ -56,14 +66,19 @@ package enum CannedSketch {
     package let request: SketchRequest
     /// The ID the sketch's record will be stored under.
     package let recordID = newId()
-    /// Fed here for a canned item, or by the engine through `CoreInkReader`; its events are then staged with `take`.
-    package let sketcher: InkSketcher
+    /// Reads a canned item. The engine's bytes have readers of their own (`CoreInkReader`), whose events are staged with `take`.
+    package private(set) var sketcher: InkSketcher
     package private(set) var bounds: SketchRect?
     package private(set) var strokes: [SketchStroke] = []
     package private(set) var record: CompanionBody?
     package private(set) var refusal: String?
     package init(request: SketchRequest) throws { self.request = request; sketcher = try InkSketcher(request: request) }
 
+    /// The item is being made again: nothing given so far is kept, and it is read from its first byte.
+    package func restart() throws {
+        sketcher = try InkSketcher(request: request)
+        bounds = nil; strokes = []; record = nil; refusal = nil
+    }
     package func feed(_ bytes: Data) -> [SketchEvent] { take(sketcher.feed(bytes: bytes)) }
     package func finish() -> [SketchEvent] { take(sketcher.finish()) }
     package func take(_ events: [SketchEvent]) -> [SketchEvent] {
@@ -102,11 +117,19 @@ package struct CoreInkReader: InkReader {
         }
         return SyncrCompanion.InkEvent(kind, payload: e)
     }
-    /// What the engine needs to draw into `sketcher`: the core's split diagram and marks prompts/schemas, and this reader.
-    package static func support(_ sketcher: InkSketcher) -> InkSupport {
+    /// What the engine needs to draw where `request` says: the core's split diagram and marks prompts/schemas, its builder of the
+    /// user message, and a new reader for each attempt, since a used one cannot read an item from the start.
+    package static func support(_ request: SketchRequest) -> InkSupport {
         InkSupport(prompt: inkPrompt().bytes, schema: inkSchema().bytes,
                    marksPrompt: inkMarksPrompt().bytes, marksSchema: inkMarksSchema().bytes,
-                   reader: { _ in CoreInkReader(sketcher) })
+                   queryBuilder: { try query($0) },
+                   reader: { _ in CoreInkReader(try InkSketcher(request: request)) })
+    }
+    private static func query(_ q: SketchQueryRequest) throws -> (context: String, changed: String) {
+        let built = try buildSketchQuery(input: SketchQueryInput(
+            title: q.title, markdown: q.markdown, selectionStart: UInt32(q.selection?.start ?? 0), selectionEnd: UInt32(q.selection?.end ?? 0),
+            clusters: q.clusters.map { UInt32($0) }, instruction: q.instruction, preferredFrame: q.preferredFrame))
+        return (built.context, built.changed)
     }
 }
 
@@ -154,7 +177,7 @@ extension CompanionStore {
     /// Removes a parametric sketch as the owner, in one single-mutation undoable step.
     package static func removeSketch(_ id: String, note: Note) throws {
         let s = try note.snapshot()
-        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _, _, _) = item.body,
+        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _) = item.body,
               let anchor = s.companionItems.first(where: { $0.id == anchorID }) else { return }
         let mutation = MarkMutation.setCompanionItem(mutation: CompanionMutation(id: id, base: .operation(operationId: item.head.operationId), tombstone: true, body: item.body))
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [item.head.operationId, anchor.head.operationId], body: .marks(mutations: [mutation])))
@@ -177,7 +200,7 @@ package struct SketchInk {
         guard let sheet = snapshot.sheets.first else { return }
         let named = Set(ids.compactMap { id in id.firstIndex(of: ":").map { String(id[..<$0]) } })
         for item in snapshot.companionItems where named.contains(item.id) && !item.tombstone {
-            guard case .sketch(let anchorID, _, _, _, _, _, _, _, _) = item.body,
+            guard case .sketch(let anchorID, _, _, _, _, _, _, _, _, _, _) = item.body,
                   let anchor = snapshot.companionItems.first(where: { $0.id == anchorID }) else { continue }
             let place = places[item.id] ?? .zero
             let synth = try synthesizeSketch(body: item.body, columnX: Float(place.x), anchorY: Float(place.y))
@@ -229,14 +252,16 @@ package struct SketchInk {
     }
 }
 
-/// One stroke as the pen plays it: SYNS samples (times from 0) drawn through `transform`, after `delayMs` off the paper.
+/// One stroke as the pen plays it: SYNS samples (times from 0) drawn through `transform`, by the hand of its `lane`, after `delayMs`
+/// off the paper, as part of `step`.
 package struct PenStroke: Sendable {
     package let id: String
     package let samples: Data
     package let channels: SampleChannels
     package let brush: Brush
     package let transform: Affine
-    package let delayMs: Double
+    package let lane: UInt32, step: UInt32
+    package var delayMs: UInt32
     package var durationMs: Double { Double(channels.elapsedMs.last ?? 0) }
     package func point(_ i: Int) -> CGPoint {
         let x = Double(channels.x[i]), y = Double(channels.y[i]), m = transform
@@ -244,42 +269,40 @@ package struct PenStroke: Sendable {
     }
     package var start: CGPoint { point(0) }
     package var end: CGPoint { point(channels.x.count - 1) }
-    package init?(id: String, samples: Data, brush: Brush, transform: Affine, delayMs: Double) {
-        guard let channels = try? decodeSamples(blob: samples), !channels.x.isEmpty, channels.x.count == channels.y.count else { return nil }
-        self.id = id; self.samples = samples; self.channels = channels; self.brush = brush; self.transform = transform; self.delayMs = delayMs
+    package init?(_ s: SketchStroke, transform: Affine) {
+        guard let channels = try? decodeSamples(blob: s.samples), !channels.x.isEmpty, channels.x.count == channels.y.count else { return nil }
+        id = s.markId; samples = s.samples; self.channels = channels; brush = s.brush; self.transform = transform
+        lane = s.lane; step = s.step; delayMs = s.delayMs
     }
-    /// A copy with another pause before it.
-    package func waiting(_ ms: Double) -> PenStroke { PenStroke(id: id, samples: samples, brush: brush, transform: transform, delayMs: ms)! }
     /// How many samples are down `ms` into the stroke (at least one).
     package func drawn(at ms: Double) -> Int { max(1, channels.elapsedMs.firstIndex { Double($0) > ms } ?? channels.elapsedMs.count) }
 }
 
-/// When each stroke of a sketch is drawn (M2): one after another, each at its own sample times and after the pause the core gave it.
-/// A stroke that has not arrived holds the pen where it is; when it comes, its pause starts then. Times in ms on the pen's own clock.
-package struct SketchTimeline: Equatable {
-    package struct Entry: Equatable { package let delay: Double, duration: Double, start: Double }
-    package enum Pen: Equatable {
-        /// Off the paper with nothing to draw: `after` strokes are down.
-        case waiting(after: Int)
-        /// Travelling to stroke `index`, `fraction` of the way.
-        case lifting(index: Int, fraction: Double)
-        /// `ms` into stroke `index`.
-        case drawing(index: Int, ms: Double)
+/// When each stroke of a sketch is drawn (M2). The core says when each stroke's pause begins (`sketchStarts`): the strokes of one
+/// hand follow each other, and several hands draw at once. Times in ms on the pen's own clock.
+package struct SketchTimeline {
+    /// Where one stroke is at a time: not begun, the hand on its way to it, partly down, or whole.
+    package enum State: Equatable { case waiting, lifting(fraction: Double), drawing(ms: Double), done }
+    package let pens: UInt32
+    private var beats: [SketchBeat] = []
+    package private(set) var starts: [Double] = []
+    /// When the last stroke given so far is whole.
+    package private(set) var end: Double = 0
+    package init(pens: UInt32 = sketchPens()) { self.pens = max(1, pens) }
+    /// Strokes that arrived at `now`. None of them starts before that, and earlier starts do not move.
+    package mutating func append(_ strokes: [PenStroke], now: Double) {
+        beats += strokes.map { SketchBeat(lane: $0.lane, step: $0.step, delayMs: $0.delayMs, durationMs: UInt32($0.durationMs), arrivedMs: UInt32(now.rounded(.up))) }
+        starts = sketchStarts(beats: beats, pens: pens).map(Double.init)
+        end = zip(starts, beats).map { $0 + Double($1.delayMs) + Double($1.durationMs) }.max() ?? 0
     }
-    package private(set) var entries: [Entry] = []
-    package init() {}
-    package var end: Double { entries.last.map { $0.start + $0.delay + $0.duration } ?? 0 }
-    package mutating func append(delay: Double, duration: Double, now: Double) {
-        entries.append(Entry(delay: delay, duration: duration, start: entries.isEmpty ? now : max(end, now)))
-    }
-    /// What the pen is doing at `t`, and how many strokes are whole.
-    package func at(_ t: Double) -> (done: Int, pen: Pen) {
-        for (i, e) in entries.enumerated() {
-            if t < e.start { return (i, .waiting(after: i)) }
-            if t < e.start + e.delay { return (i, .lifting(index: i, fraction: (t - e.start) / e.delay)) }
-            if t < e.start + e.delay + e.duration { return (i, .drawing(index: i, ms: t - e.start - e.delay)) }
-        }
-        return (entries.count, .waiting(after: entries.count))
+    /// Which hand draws stroke `i`.
+    package func hand(_ i: Int) -> Int { Int(beats[i].lane % pens) }
+    package func at(_ i: Int, _ t: Double) -> State {
+        let delay = Double(beats[i].delayMs), into = t - starts[i]
+        if into < 0 { return .waiting }
+        if into < delay { return .lifting(fraction: into / delay) }
+        if into < delay + Double(beats[i].durationMs) { return .drawing(ms: into - delay) }
+        return .done
     }
 }
 
@@ -288,8 +311,6 @@ package enum SketchReplay {
     package static func strokes(_ record: CompanionBody, at place: CGPoint, sheetOrigin: CGPoint = .zero) -> [PenStroke] {
         guard let synth = try? synthesizeSketch(body: record, columnX: Float(place.x), anchorY: Float(place.y)) else { return [] }
         let transform = InkAffine.translation(Double(sheetOrigin.x), Double(sheetOrigin.y))
-        return synth.strokes.compactMap { s in
-            PenStroke(id: s.markId, samples: s.samples, brush: s.brush, transform: transform, delayMs: Double(s.delayMs))
-        }
+        return synth.strokes.compactMap { PenStroke($0, transform: transform) }
     }
 }

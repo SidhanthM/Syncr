@@ -22,6 +22,7 @@ import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import dev.syncr.prototype.link.BLUETOOTH_INK_CHARACTERISTIC
+import dev.syncr.prototype.link.BleWriteWatchdog
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
 import dev.syncr.prototype.link.INK_PAYLOAD_HEAD
@@ -79,6 +80,21 @@ class BleInkCarrier(
     @Volatile private var phy = 1
     private var scanning = false
     private var mtuPayload = 20
+    private var watchdogTask: Runnable? = null
+    private val writeWatchdog = BleWriteWatchdog(
+        schedule = { delayMs, action ->
+            val r = Runnable { action() }
+            watchdogTask = r
+            handler.postDelayed(r, delayMs)
+        },
+        cancel = { watchdogTask?.let { handler.removeCallbacks(it); watchdogTask = null } },
+        onTimeout = {
+            if (!closed) {
+                log("bluetooth write callback timed out; resuming")
+                next()
+            }
+        },
+    )
 
     override val status: String
         get() = synchronized(lock) {
@@ -86,7 +102,7 @@ class BleInkCarrier(
             val secs = if (since > 0) (SystemClock.elapsedRealtimeNanos() - since) / 1e9 else 0.0
             val rate = if (secs > 1) " ${(bytes / secs / 1000).toInt()} KB/s" else ""
             "bluetooth $state$interval ${phy}M payload $payload writes $writes frames $frames$rate stale ${queue.stale} " +
-                "overflow ${queue.overflowed} refused $refusedFrames"
+                "overflow ${queue.overflowed} refused $refusedFrames timeouts ${writeWatchdog.timeouts}"
         }
 
     override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
@@ -111,7 +127,10 @@ class BleInkCarrier(
         }
         val ok = g != null && ch != null &&
             g.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-        if (ok) synchronized(lock) { writes++; frames += count; bytes += value.size; if (since == 0L) since = SystemClock.elapsedRealtimeNanos() }
+        if (ok) {
+            synchronized(lock) { writes++; frames += count; bytes += value.size; if (since == 0L) since = SystemClock.elapsedRealtimeNanos() }
+            writeWatchdog.arm(watchdogMs())
+        }
         // Refused (the stack's queue full, or the link going): those frames go by the other paths; try the next ones shortly.
         else { synchronized(lock) { refused++; refusedFrames += count }; handler.postDelayed({ next() }, 4) }
     }
@@ -120,6 +139,9 @@ class BleInkCarrier(
     private fun gatherNs(): Long =
         (if (intervalUnits > 0) intervalUnits * 625_000L else 7_500_000L).coerceIn(3_750_000L, 15_000_000L)
 
+    /** Watchdog for a lost `onCharacteristicWrite` callback: ~3 connection intervals (45 to 120 ms). */
+    private fun watchdogMs(): Long = (gatherNs() * 6 / 1_000_000L).coerceIn(45L, 120L)
+
     private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
 
     override fun close() {
@@ -127,6 +149,7 @@ class BleInkCarrier(
         closed = true
         payload = 0
         handler.post {
+            writeWatchdog.reset()
             stopScan()
             synchronized(lock) { gatt }?.let { runCatching { it.disconnect(); it.close() } }
             synchronized(lock) { gatt = null; data = null }
@@ -175,6 +198,7 @@ class BleInkCarrier(
     }
 
     private fun lost(why: String) {
+        writeWatchdog.reset()
         payload = 0
         val g = synchronized(lock) { gatt.also { gatt = null; data = null; busy = false; queue.clear() } }
         phy = 1
@@ -230,7 +254,9 @@ class BleInkCarrier(
             log("bluetooth ready: payload $payload")
         }
 
-        override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) = next()
+        override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
+            if (writeWatchdog.completed()) next()
+        }
     }
 
     private companion object {

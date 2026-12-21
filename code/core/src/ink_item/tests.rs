@@ -1,6 +1,6 @@
 use super::{
     frames,
-    geometry::{Rect, quad},
+    geometry::{Rect, distance, quad},
     glyphs,
     layout::{self, Element},
     reader::{CalloutKind, Skeleton, parse_item},
@@ -64,10 +64,10 @@ fn refusal(item: &str) -> String {
     }
 }
 /// Stroke bytes with the fresh IDs left out.
-fn drawn(events: &[SketchEvent]) -> Vec<(Vec<u8>, Brush, u32, u32, u32)> {
+fn drawn(events: &[SketchEvent]) -> Vec<(Vec<u8>, Brush, u32, u32, u32, u32)> {
     strokes(events)
         .into_iter()
-        .map(|s| (s.samples, s.brush, s.step, s.part, s.delay_ms))
+        .map(|s| (s.samples, s.brush, s.step, s.part, s.delay_ms, s.lane))
         .collect()
 }
 
@@ -130,6 +130,7 @@ fn every_stroke_is_valid_samples_and_parametric_synthesis_matches_playback() {
     assert!(!sketch_pinned(rec.clone()));
     assert_eq!(captions[1], "It asks for f(2) and f(1).");
     assert!(all.iter().any(|s| s.brush.custom_ink.is_some()));
+    // Only the very first stroke starts at once.
     assert!(all[1..].iter().all(|s| s.delay_ms > 0));
 
     // Synthesizing the stored parametric record at the same anchor gives identical strokes.
@@ -140,7 +141,7 @@ fn every_stroke_is_valid_samples_and_parametric_synthesis_matches_playback() {
     for (a, b) in synth.strokes.iter().zip(&all) {
         assert_eq!(a.samples, b.samples);
         assert_eq!(a.brush, b.brush);
-        assert_eq!(a.delay_ms, b.delay_ms);
+        assert_eq!((a.delay_ms, a.lane), (b.delay_ms, b.lane));
     }
 
     // Synthesizing at (0, 0) produces anchor-relative coordinates shifted cleanly by (-100, -600).
@@ -157,7 +158,7 @@ fn laid(item: &str, column: f64, obstacles: &[Rect]) -> layout::Layout {
         clusters: maths(),
         ..request()
     };
-    let mut layout = lay_out(&parsed.skeleton, &request).unwrap();
+    let mut layout = lay_out(&parsed.skeleton, &request, &request.obstacles).unwrap();
     for (i, c) in parsed.callouts.iter().enumerate() {
         layout.callout(i, c.kind, &c.of, &c.label).unwrap();
     }
@@ -429,13 +430,13 @@ fn explicit_refusals_and_broken_json_are_refused() {
 
 #[test]
 fn the_prompts_and_schemas_are_strict_and_every_example_draws() {
-    assert_eq!(ink_prompt().version, 3);
-    assert_eq!(ink_schema().version, 3);
+    assert_eq!(ink_prompt().version, 5);
+    assert_eq!(ink_schema().version, 5);
     assert_eq!(ink_marks_prompt().version, 3);
     assert_eq!(ink_marks_schema().version, 3);
-    // Lean prompts: diagram prompt well under 4.5 KiB, marks prompt well under 2 KiB.
+    // Lean prompts: sketch prompt under 6.2 KB, marks prompt well under 2 KiB.
     assert!(
-        ink_prompt().bytes.len() < 4500,
+        ink_prompt().bytes.len() < 6200,
         "{}",
         ink_prompt().bytes.len()
     );
@@ -456,7 +457,7 @@ fn the_prompts_and_schemas_are_strict_and_every_example_draws() {
         .lines()
         .filter(|l| l.starts_with("{\"frame\""))
         .collect();
-    assert_eq!(diag_examples.len(), 4);
+    assert_eq!(diag_examples.len(), 6);
     for example in diag_examples {
         record(&run(example, 17));
     }
@@ -1489,6 +1490,7 @@ fn a_record_draws_the_same_strokes_in_the_same_order_wherever_it_is() {
         item("grid", TABLE, &["n0", "n1"], "[]"),
         item("grid", SEQUENCE, &["e0"], "[]"),
         item("axes", PLOTTED, &["c0"], "[]"),
+        KITE.to_string(),
     ] {
         let rec = record(&run(&item, 64));
         let (a, b) = (synth_at(&rec, 0.0, 0.0), synth_at(&rec, 160.0, 2400.0));
@@ -1911,4 +1913,428 @@ fn the_companion_cannot_undo_the_owners_removal_or_move_an_edited_sketchs_anchor
     // Once the owner removes the sketch, the anchor holds nothing of theirs.
     note.submit(set(&sketch, edited, true)).unwrap();
     note.submit_agent(set(&anchor, target, true)).unwrap();
+}
+
+/// A freehand drawing with blank page above and below it.
+const KITE: &str = r#"{"frame":"freehand","skeleton":{"parts":["sail","string"]},"steps":[{"show":["p0"],"caption":"The sail."},{"show":["p1"],"caption":"The string."}],"strokes":[{"part":0,"pts":[50,30,70,45,50,60,30,45,50,30]},{"part":0,"pts":[50,30,50,60]},{"part":1,"pts":[50,60,56,66,48,70,54,74]}]}"#;
+
+#[test]
+fn a_freehand_drawing_draws_each_stroke_as_it_closes_and_is_stored_trimmed() {
+    // Cut anywhere, the plan arrives first and each stroke as soon as its object closes.
+    let sketcher = InkSketcher::new(request()).unwrap();
+    let mut events = vec![];
+    let mut after = vec![];
+    for (i, byte) in KITE.bytes().enumerate() {
+        for event in sketcher.feed(vec![byte]) {
+            after.push(KITE[..=i].matches(r#"{"part""#).count());
+            events.push(event);
+        }
+    }
+    assert!(matches!(events[0], SketchEvent::SkeletonReady { .. }));
+    assert_eq!(after, [0, 1, 2, 3]);
+    assert!(
+        matches!(&events[1], SketchEvent::Step { step: 1, caption, .. } if caption == "The sail.")
+    );
+    assert!(matches!(events[2], SketchEvent::Callout { step: 1, .. }));
+    assert!(matches!(events[3], SketchEvent::Step { step: 2, .. }));
+    events.extend(sketcher.finish());
+    let live = strokes(&events);
+    assert_eq!(live.iter().map(|s| s.part).collect::<Vec<_>>(), [0, 0, 1]);
+    assert_eq!(drawn(&run(KITE, KITE.len())), drawn(&events));
+    let SketchEvent::SkeletonReady { bounds: square } = events[0].clone() else {
+        panic!()
+    };
+    assert_eq!((square.width, square.height), (900.0, 900.0));
+
+    // The record draws the same strokes, moved up and centred, in a box no taller than they are.
+    let rec = record(&events);
+    let synth = synth_at(&rec, 100.0, 600.0);
+    assert_eq!(synth.captions, ["The sail.", "The string."]);
+    assert_eq!(synth.strokes.len(), live.len());
+    let (from, to) = (points(&live[0])[0], points(&synth.strokes[0])[0]);
+    let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+    assert!((dy + 270.0).abs() < 0.1, "{dy}");
+    for (a, b) in live.iter().zip(&synth.strokes) {
+        let (a, b) = (points(a), points(b));
+        assert_eq!(a.len(), b.len());
+        for (a, b) in a.iter().zip(&b) {
+            assert!((a[0] + dx - b[0]).abs() < 0.05 && (a[1] + dy - b[1]).abs() < 0.05);
+        }
+    }
+    let b = synth.bounds;
+    assert!((b.y - (600.0 + BELOW_ANCHOR as f32)).abs() < 0.1);
+    assert!((b.height - 396.0).abs() < 1.0, "{}", b.height);
+    assert!((b.x + b.width / 2.0 - 800.0).abs() < 0.1, "{b:?}");
+    for p in synth.strokes.iter().flat_map(points) {
+        assert!(p[1] > b.y - 3.0 && p[1] < b.y + b.height + 3.0, "{p:?}");
+    }
+
+    // The owner's edits are kept in the record as for any other sketch.
+    let moved = edit_sketch(
+        rec.clone(),
+        100.0,
+        600.0,
+        vec![SketchChange::Transform {
+            index: 2,
+            piece: None,
+            transform: by(0.0, 200.0),
+        }],
+    )
+    .unwrap();
+    let after = synth_at(&moved, 100.0, 600.0);
+    shifted(&synth.strokes[2], &after.strokes[2], 0.0, 200.0);
+    assert!(after.bounds.height > b.height);
+}
+
+#[test]
+fn a_freehand_drawing_over_budget_is_refused_whole() {
+    let kite = |from: &str, to: &str| KITE.replace(from, to);
+    let many = |one: &str, n: usize| vec![one; n].join(",");
+    let stroke = r#"{"part":1,"pts":[1,1,2,2]}"#;
+    let long = format!(r#"{{"part":1,"pts":[{}]}}"#, many("1,1", 25));
+    let first = r#"{"part":0,"pts":[50,30,50,60]}"#;
+    for (item, why) in [
+        (kite(first, r#"{"part":2,"pts":[1,1]}"#), "does not exist"),
+        (kite(first, r#"{"part":0,"pts":[1,1,2]}"#), "pair up"),
+        (kite(first, &long), "too many points"),
+        (kite(first, &many(stroke, 41)), "too many strokes"),
+        (
+            kite(r#""sail","string""#, &many(r#""a""#, 11)),
+            "too many parts",
+        ),
+    ] {
+        // Whole or as it arrives, the refusal ends it.
+        for chunk in [7, item.len()] {
+            let events = run(&item, chunk);
+            assert!(
+                matches!(events.last(), Some(SketchEvent::Refused { reason }) if reason.contains(why)),
+                "{why}: {:?}",
+                events.last()
+            );
+        }
+    }
+    let full = kite(first, &many(stroke, 38));
+    assert_eq!(strokes(&run(&full, 64)).len(), 40);
+    // Cut off, it is refused too, whatever it had drawn.
+    assert!(refusal(&KITE[..KITE.len() - 2]).contains("shape"));
+
+    // With the strokes ahead of the steps nothing draws early, and nothing is lost.
+    let early = r#"{"frame":"freehand","strokes":[{"part":0,"pts":[0,0,100,100]}],"skeleton":{"parts":["a"]}}"#;
+    let sketcher = InkSketcher::new(request()).unwrap();
+    assert!(sketcher.feed(early.into()).is_empty());
+    assert_eq!(strokes(&sketcher.finish()).len(), 1);
+}
+
+#[test]
+fn stored_obstacles_and_synth_version_reproduce_initial_layout() {
+    // First draw with no obstacles to find where the callout lands, then place an obstacle directly on it.
+    let item = r#"{"frame":"graph","skeleton":{"shape":"chain","nodes":["alpha","beta"],"edges":[[0,1]]},"steps":[{"show":["n0","e0","n1"],"caption":"Flow."}],"callouts":[{"kind":"note","of":["n0"],"label":"entry","step":1}]}"#;
+    let clear = run(item, item.len());
+    let clear_strokes = strokes(&clear);
+    let callout_samples = decode_samples(clear_strokes.last().unwrap().samples.clone()).unwrap();
+    let min_x = callout_samples
+        .x
+        .iter()
+        .copied()
+        .fold(f32::INFINITY, f32::min);
+    let max_x = callout_samples
+        .x
+        .iter()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    let min_y = callout_samples
+        .y
+        .iter()
+        .copied()
+        .fold(f32::INFINITY, f32::min);
+    let max_y = callout_samples
+        .y
+        .iter()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+
+    let mut req = request();
+    let wall = SketchRect {
+        x: min_x - 10.0,
+        y: min_y - 10.0,
+        width: (max_x - min_x) + 20.0,
+        height: (max_y - min_y) + 20.0,
+    };
+    let far = SketchRect {
+        x: 50_000.0,
+        y: 50_000.0,
+        width: 20.0,
+        height: 20.0,
+    };
+    req.obstacles = vec![wall.clone(), far];
+    let sketcher = InkSketcher::new(req.clone()).unwrap();
+    let mut events = sketcher.feed(item.as_bytes().to_vec());
+    events.extend(sketcher.finish());
+    let drawn = strokes(&events);
+    let rec = record(&events);
+
+    let CompanionBody::Sketch {
+        synth_version,
+        obstacles,
+        ..
+    } = &rec
+    else {
+        panic!()
+    };
+    assert_eq!(*synth_version, SKETCH_SYNTH_VERSION);
+    // Distant obstacles are filtered out; the nearby obstacle is stored anchor-relative.
+    assert_eq!(obstacles.len(), 1);
+    assert!((obstacles[0].x - (wall.x - req.column_x)).abs() < 1e-3);
+    assert!((obstacles[0].y - (wall.y - req.anchor_y)).abs() < 1e-3);
+
+    // Re-synthesizing at the original anchor reproduces every stroke identically (and differs from obstacle-free draw).
+    let synth = synthesize_sketch(rec.clone(), req.column_x, req.anchor_y).unwrap();
+    assert_eq!(synth.strokes.len(), drawn.len());
+    for (a, b) in synth.strokes.iter().zip(&drawn) {
+        assert_eq!(a.samples, b.samples);
+    }
+    assert_ne!(
+        synth.strokes.last().unwrap().samples,
+        clear_strokes.last().unwrap().samples
+    );
+
+    // Anchor-relative synthesis at (0, 0) shifts by (-column_x, -anchor_y) while keeping the exact same avoidance.
+    let rel = synthesize_sketch(rec, 0.0, 0.0).unwrap();
+    shifted(
+        rel.strokes.last().unwrap(),
+        drawn.last().unwrap(),
+        req.column_x,
+        req.anchor_y,
+    );
+}
+
+#[test]
+fn unversioned_sketch_json_deserializes_with_defaults() {
+    let legacy = serde_json::json!({
+        "Sketch": {
+            "anchor_id": "a1",
+            "item_json": r#"{"frame":"graph","skeleton":{"shape":"chain","nodes":["a"],"edges":[]},"steps":[{"show":["n0"],"caption":"One."}],"callouts":[]}"#,
+            "seed": 7,
+            "column_width": 1200.0,
+            "offset_x": 0.0,
+            "offset_y": 0.0,
+            "clusters": [],
+            "captions": ["One."]
+        }
+    });
+    let body: CompanionBody = serde_json::from_value(legacy).unwrap();
+    let CompanionBody::Sketch {
+        synth_version,
+        obstacles,
+        ..
+    } = &body
+    else {
+        panic!()
+    };
+    assert_eq!(*synth_version, 0);
+    assert!(obstacles.is_empty());
+    let synth = synthesize_sketch(body, 100.0, 600.0).unwrap();
+    assert!(!synth.strokes.is_empty());
+}
+
+/// How long a sketch takes to play with `pens`, in ms.
+fn playback_ms(strokes: &[SketchStroke], pens: u32) -> u32 {
+    let beats: Vec<SketchBeat> = strokes
+        .iter()
+        .map(|s| SketchBeat {
+            lane: s.lane,
+            step: s.step,
+            delay_ms: s.delay_ms,
+            duration_ms: *decode_samples(s.samples.clone())
+                .unwrap()
+                .elapsed_ms
+                .last()
+                .unwrap(),
+            arrived_ms: 0,
+        })
+        .collect();
+    sketch_starts(beats.clone(), pens)
+        .iter()
+        .zip(&beats)
+        .map(|(start, b)| start + b.delay_ms + b.duration_ms)
+        .max()
+        .unwrap_or(0)
+}
+
+#[test]
+fn the_prompts_diagrams_play_within_their_budgets() {
+    let prompt = String::from_utf8(ink_prompt().bytes).unwrap();
+    let examples: Vec<&str> = prompt
+        .lines()
+        .filter(|l| l.starts_with("{\"frame\"") && !l.contains("freehand"))
+        .collect();
+    // (one pen before the pauses were shortened, the most three pens may take)
+    let budgets = [
+        ("graph", 4047, 2200),
+        ("table", 5729, 2600),
+        ("sequence", 5834, 2800),
+        ("axes", 8341, 3800),
+    ];
+    assert_eq!(examples.len(), budgets.len());
+    for (example, (name, before, most)) in examples.into_iter().zip(budgets) {
+        let all = strokes(&run(example, 17));
+        let (one, three) = (playback_ms(&all, 1), playback_ms(&all, sketch_pens()));
+        println!("{name}: 1 pen {one} ms, 3 pens {three} ms (was {before})");
+        assert!(one * 100 <= before * 85, "{name}: {one}");
+        assert!(three <= most, "{name}: {three}");
+    }
+}
+
+#[test]
+fn elements_and_freehand_parts_keep_to_one_lane_and_marks_to_the_first() {
+    let lanes =
+        |events: &[SketchEvent]| -> Vec<u32> { strokes(events).iter().map(|s| s.lane).collect() };
+    let events = run(TREE, 64);
+    // One element (a node with its label) is one `part` pair, so lanes change only between parts.
+    for pair in strokes(&events).windows(2) {
+        assert!(pair[0].lane < 3);
+        if pair[0].part == pair[1].part {
+            assert_eq!(pair[0].lane, pair[1].lane);
+        }
+    }
+    let mut used = lanes(&events);
+    used.sort();
+    used.dedup();
+    assert_eq!(used, [0, 1, 2]);
+    assert_eq!(lanes(&run(KITE, 64)), [0, 0, 1]);
+    // A table's ruling and a plot's hatching are many separate lines: the hands take them in turn.
+    let ruled = lanes(&run(&item("grid", TABLE, &["n0"], "[]"), 64));
+    assert_eq!(ruled[..7], [0, 1, 2, 0, 1, 2, 0]);
+    let hatched: Vec<u32> = strokes(&run(&item("axes", PLOTTED, &["r0"], "[]"), 64))
+        .iter()
+        .filter(|s| s.brush.custom_ink.is_some() && s.part > 0)
+        .take(6)
+        .map(|s| s.lane)
+        .collect();
+    assert!(
+        hatched.windows(2).all(|pair| pair[1] == (pair[0] + 1) % 3),
+        "{hatched:?}"
+    );
+    let marked = SketchRequest {
+        clusters: maths(),
+        ..request()
+    };
+    let note = item(
+        "canvas_anchor",
+        r#"{"marks":[1]}"#,
+        &["m1"],
+        r#"[{"kind":"strike","of":["m1"],"label":"","step":1},{"kind":"note","of":["m1"],"label":"no","step":1}]"#,
+    );
+    assert!(lanes(&run_with(marked, &note, 64)).iter().all(|l| *l == 0));
+    // What the eraser leaves stays with its hand.
+    let rec = record(&run(TREE, 64));
+    let before = synth_at(&rec, 0.0, 0.0).strokes;
+    let n = before.iter().position(|s| s.lane == 2).unwrap();
+    let cut = edit_sketch(
+        rec,
+        0.0,
+        0.0,
+        vec![SketchChange::Replace {
+            index: n as u32,
+            piece: None,
+            pieces: halves(&before[n]),
+        }],
+    )
+    .unwrap();
+    let after = synth_at(&cut, 0.0, 0.0).strokes;
+    assert_eq!((after[n].lane, after[n + 1].lane), (2, 2));
+}
+
+#[test]
+fn circles_and_ellipses_are_one_stroke_each_and_stream_like_any_other() {
+    let item = r#"{"frame":"freehand","skeleton":{"parts":["wheel","rim","spoke"]},"steps":[],"strokes":[{"part":0,"circle":[30,60,20]},{"part":1,"ellipse":[70,60,20,10,30]},{"part":2,"pts":[30,39,70,20]}]}"#;
+    // No steps at all still draws each stroke as its object closes, and as one step.
+    let sketcher = InkSketcher::new(request()).unwrap();
+    let mut events = vec![];
+    let mut after = vec![];
+    for (i, byte) in item.bytes().enumerate() {
+        for event in sketcher.feed(vec![byte]) {
+            after.push(item[..=i].matches(r#"{"part""#).count());
+            events.push(event);
+        }
+    }
+    assert_eq!(after, [0, 1, 2, 3]);
+    events.extend(sketcher.finish());
+    let live = strokes(&events);
+    assert_eq!(live.len(), 3);
+    assert!(live.iter().all(|s| s.step == 1));
+    assert_eq!(live.iter().map(|s| s.lane).collect::<Vec<_>>(), [0, 1, 2]);
+    assert_eq!(drawn(&run(item, item.len())), drawn(&events));
+    // The wheel is 20 page units, 9 canvas units each, round its centre.
+    let wheel = Rect::around(
+        &points(&live[0])
+            .iter()
+            .map(|p| [p[0].into(), p[1].into()])
+            .collect::<Vec<_>>(),
+    );
+    assert!((wheel.width() - 360.0).abs() < 8.0 && (wheel.height() - 360.0).abs() < 8.0);
+    // The spoke starts a page unit off the wheel, and is drawn from the wheel itself.
+    let start = points(&live[2])[0];
+    let c = wheel.centre();
+    let from_rim = distance(c, [start[0].into(), start[1].into()]) - 180.0;
+    assert!(from_rim.abs() < 4.0, "{from_rim}");
+    // The record keeps the shapes and draws the same strokes.
+    let rec = record(&events);
+    let CompanionBody::Sketch {
+        item_json,
+        synth_version,
+        ..
+    } = &rec
+    else {
+        panic!()
+    };
+    assert_eq!(*synth_version, 2);
+    assert!(item_json.contains(r#"{"part":0,"circle":[30.0,60.0,20.0]}"#));
+    assert!(item_json.contains(r#"{"part":1,"ellipse":[70.0,60.0,20.0,10.0,30.0]}"#));
+    let synth = synth_at(&rec, 100.0, 600.0);
+    assert_eq!(synth.strokes.len(), 3);
+    for (a, b) in live.iter().zip(&synth.strokes) {
+        assert_eq!(points(a).len(), points(b).len());
+    }
+}
+
+#[test]
+fn a_shape_with_no_size_or_off_the_page_refuses_the_drawing_and_the_rest_is_clamped() {
+    let with = |stroke: &str| {
+        format!(
+            r#"{{"frame":"freehand","skeleton":{{"parts":["a"]}},"steps":[],"strokes":[{stroke}]}}"#
+        )
+    };
+    for (stroke, why) in [
+        (r#"{"part":0,"circle":[50,50,0]}"#, "no size"),
+        (r#"{"part":0,"circle":[50,50,-4]}"#, "no size"),
+        (r#"{"part":0,"circle":[130,50,20]}"#, "off the page"),
+        // Only their boxes reach the corner.
+        (r#"{"part":0,"circle":[-7,-7,8]}"#, "off the page"),
+        (r#"{"part":0,"ellipse":[-10,-10,20,2,135]}"#, "off the page"),
+        (r#"{"part":0,"ellipse":[50,-30,40,10,0]}"#, "off the page"),
+        (r#"{"part":0,"ellipse":[50,50,10,0,0]}"#, "no size"),
+        (r#"{"part":0,"circle":[50,50]}"#, "shape"),
+        (r#"{"part":0}"#, "shape"),
+        (r#"{"part":0,"pts":[1,1],"circle":[50,50,4]}"#, "shape"),
+    ] {
+        assert!(refusal(&with(stroke)).contains(why), "{stroke}");
+    }
+    // Pointed at the corner, or nearer to it, they reach the page.
+    for on in [
+        r#"{"part":0,"ellipse":[-10,-10,20,2,45]}"#,
+        r#"{"part":0,"circle":[-7,-7,10]}"#,
+    ] {
+        record(&run(&with(on), 9));
+    }
+    // Stood on end, the same ellipse reaches the page.
+    record(&run(&with(r#"{"part":0,"ellipse":[50,-30,40,10,90]}"#), 9));
+    let big = run(&with(r#"{"part":0,"circle":[104,50,900]}"#), 9);
+    let CompanionBody::Sketch { item_json, .. } = record(&big) else {
+        panic!()
+    };
+    assert!(item_json.contains("[100.0,50.0,50.0]"), "{item_json}");
+    // Shapes count towards the stroke budget.
+    let many = vec![r#"{"part":0,"circle":[50,50,5]}"#; 41].join(",");
+    assert!(refusal(&with(&many)).contains("too many strokes"));
 }

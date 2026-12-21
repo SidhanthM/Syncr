@@ -282,12 +282,31 @@ class NotesRepository(
     val asking: StateFlow<LiveAsk?> = asked
     @Volatile private var askRun: Job? = null
 
+    /** Whether the companion may read or act on [snapshot] (defaults to enabled when unset). */
+    fun companionEnabled(snapshot: dev.syncr.core.NoteSnapshot? = state.value.snapshot): Boolean =
+        snapshot?.companionSettings?.settings?.mode != dev.syncr.core.CompanionMode.OFF
+
+    /** Stores the note's companion mode (e.g. turning the companion off or back on for this note). */
+    suspend fun setCompanionMode(mode: dev.syncr.core.CompanionMode) {
+        val snap = state.value.snapshot ?: return
+        if (mode == dev.syncr.core.CompanionMode.OFF) { cancelAsk(); cancelSketch() }
+        val current = snap.companionSettings?.settings
+            ?: dev.syncr.core.CompanionSettings("", dev.syncr.core.CompanionMode.WHEN_ASKED, false, "staff-engineer", dev.syncr.core.InkColour.INK)
+        val next = current.copy(mode = mode)
+        val head = snap.companionSettings?.head?.operationId ?: snap.sheets.firstOrNull()?.creationOperationId ?: return
+        if (editor.stageContent(snap.noteId) {
+            dev.syncr.core.Command(id(), listOf(head), dev.syncr.core.CommandBody.SetCompanionSettings(next, dev.syncr.core.Base.Operation(head)))
+        }) retry()
+        check(!state.value.unsaved) { state.value.error ?: "The companion setting is queued but not yet saved." }
+    }
+
     /**
      * Asks about [span] of [draft] with the answer arriving on the page: [source] reports the words so far and returns the
      * whole answer, which is then stored under the passage as any ask is. A stop or a failure leaves nothing in the note.
      */
     suspend fun askInPlace(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span, question: String,
         source: suspend (onText: (String) -> Unit) -> String) = coroutineScope {
+        if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
         cancelAsk()
         val live = LiveAsk(id(), draft.noteId, requireNotNull(draft.blockId), draft.text.substring(span.start, span.end), span.start, question)
         askRun = coroutineContext.job
@@ -338,6 +357,7 @@ class NotesRepository(
      * [inWords] answers instead, with the pen still waiting at the passage.
      */
     suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {}) = coroutineScope {
+        if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
         cancelSketch()
         InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
             val mine = SketchRun(draft.key, coroutineContext.job)

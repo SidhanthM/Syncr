@@ -40,7 +40,7 @@ private func modelChecks(tmp: URL) async throws {
     let models = try await fake.provider().models()
     try check(models.map(\.id) == ["gemini-4-neon", "gemini-4-carbon", "gemini-4-hydrogen", "claude-opus-5-5"], "ids without their level, only those with low: \(models.map(\.id))")
     try check(models.first?.name == "Gemini 4 Neon", "name without its level")
-    try check(try ModelSettings.defaults(from: models) == ModelSettings(gate: "gemini-4-hydrogen", answer: "gemini-4-neon"), "small Gemini gates, strongest Gemini answers")
+    try check(try ModelSettings.defaults(from: models) == ModelSettings(gate: "gemini-4-hydrogen", answer: "gemini-4-neon", ink: "gemini-4-carbon"), "small Gemini gates, strongest Gemini answers, Carbon draws")
     let state = await fake.provider().signInState(); try check(state == "Signed in with Antigravity", state)
     let signedOut = try FakeAgy(tmp, name: "agy-signedout.py")
     let out = await signedOut.provider().signInState()

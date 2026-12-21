@@ -3,7 +3,11 @@
 //! Replaces the streaming byte scanner: items arrive in one ~200 ms burst and are parsed once with
 //! `serde_json` in any key order. Minor formatting slips (overlong labels, diacritics, out-of-range
 //! coordinates, stray callout refs) are normalized/clamped instead of discarding a valid diagram.
-use super::glyphs;
+use super::{
+    freehand::nearest,
+    geometry::{distance, on_ellipse},
+    glyphs,
+};
 use serde::{Deserialize, Serialize};
 
 pub(crate) const MAX_NODES: usize = 9;
@@ -12,7 +16,11 @@ pub(crate) const MAX_LABEL_CHARS: usize = 18;
 pub(crate) const MAX_STEPS: usize = 5;
 pub(crate) const MAX_CALLOUTS: usize = 4;
 pub(crate) const MAX_CAPTION_CHARS: usize = 90;
-/// A full item is under 2 KiB; allow ample headroom for model whitespace.
+/// The `freehand` frame's budgets: over any of them the item is refused whole.
+pub(crate) const MAX_PARTS: usize = 10;
+pub(crate) const MAX_STROKES: usize = 40;
+pub(crate) const MAX_POINTS: usize = 24;
+/// A diagram is under 2 KiB and a freehand drawing under 4; allow ample headroom for model whitespace.
 pub(crate) const MAX_ITEM_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -135,6 +143,32 @@ pub(crate) struct Axes {
     pub regions: Vec<Region>,
 }
 
+/// One pen stroke: the part it belongs to, and its shape on the 0 to 100 page square.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct FreeStroke {
+    pub part: usize,
+    #[serde(flatten)]
+    pub shape: FreeShape,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FreeShape {
+    /// `x, y` pairs.
+    Pts(Vec<u8>),
+    /// Centre and radius.
+    Circle([f64; 3]),
+    /// Centre, radii, and the degrees the first radius's axis is turned clockwise.
+    Ellipse([f64; 5]),
+}
+
+/// A drawing of a thing: its parts' names, and the strokes that draw them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Freehand {
+    pub parts: Vec<String>,
+    pub strokes: Vec<FreeStroke>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Skeleton {
     Graph(Graph),
@@ -143,6 +177,7 @@ pub(crate) enum Skeleton {
     Axes(Axes),
     /// The numbers of the clusters of handwriting it will mark.
     Marks(Vec<usize>),
+    Freehand(Freehand),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -218,6 +253,20 @@ struct RawMarks {
 }
 
 #[derive(Deserialize)]
+struct RawStroke {
+    part: usize,
+    pts: Option<Vec<f64>>,
+    circle: Option<[f64; 3]>,
+    ellipse: Option<[f64; 5]>,
+}
+
+#[derive(Deserialize)]
+struct RawParts {
+    #[serde(default)]
+    parts: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct RawItem {
     #[serde(default)]
     refuse: Option<bool>,
@@ -225,10 +274,14 @@ struct RawItem {
     frame: Option<String>,
     #[serde(default)]
     skeleton: Option<serde_json::Value>,
+    /// None when the key is absent: a drawing with `"steps":[]` still draws as it arrives.
     #[serde(default)]
-    steps: Vec<Step>,
+    steps: Option<Vec<Step>>,
     #[serde(default)]
     callouts: Vec<Callout>,
+    /// Kept as values: every frame but `freehand` ignores them.
+    #[serde(default)]
+    strokes: Vec<serde_json::Value>,
 }
 
 #[derive(Serialize)]
@@ -237,6 +290,8 @@ struct CanonicalItem<'a> {
     skeleton: serde_json::Value,
     steps: &'a [Step],
     callouts: &'a [Callout],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    strokes: &'a [FreeStroke],
 }
 
 #[derive(Default)]
@@ -245,6 +300,7 @@ struct Targets {
     e: usize,
     c: usize,
     r: usize,
+    p: usize,
     marks: Vec<usize>,
 }
 impl Targets {
@@ -257,6 +313,7 @@ impl Targets {
                 "e" => i < self.e,
                 "c" => i < self.c,
                 "r" => i < self.r,
+                "p" => i < self.p,
                 "m" => self.marks.contains(&i),
                 _ => false,
             })
@@ -284,6 +341,124 @@ fn strip_fences(raw: &[u8]) -> &[u8] {
         }
     }
     s
+}
+
+fn clean_steps(steps: Vec<Step>, targets: &Targets) -> Vec<Step> {
+    steps
+        .into_iter()
+        .take(MAX_STEPS)
+        .map(|s| Step {
+            show: s
+                .show
+                .into_iter()
+                .filter(|name| targets.contains(name))
+                .collect(),
+            caption: glyphs::sanitize_caption(&s.caption, MAX_CAPTION_CHARS),
+        })
+        .collect()
+}
+
+fn part_names(skeleton: serde_json::Value) -> Result<Vec<String>, String> {
+    let raw: RawParts =
+        serde_json::from_value(skeleton).map_err(|_| "The item is not in the ink item's shape")?;
+    if raw.parts.is_empty() {
+        return Err("Nothing to draw: answer in words".into());
+    }
+    if raw.parts.len() > MAX_PARTS {
+        return Err("The drawing has too many parts".into());
+    }
+    Ok(raw.parts.iter().map(|p| clean_label(p)).collect())
+}
+
+/// Whether an ellipse, turned by `cos` and `sin`, reaches the page. Where it is the unit circle the page is a
+/// parallelogram, which must hold its centre or come within 1 of it.
+fn reaches_page([cx, cy, rx, ry]: [f64; 4], [cos, sin]: [f64; 2]) -> bool {
+    let corners =
+        [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]].map(|[x, y]: [f64; 2]| {
+            let (dx, dy) = (x - cx, y - cy);
+            [(dx * cos + dy * sin) / rx, (dy * cos - dx * sin) / ry]
+        });
+    let centre = [0.0, 0.0];
+    (0.0..=100.0).contains(&cx) && (0.0..=100.0).contains(&cy)
+        || (0..4)
+            .any(|i| distance(centre, nearest(centre, corners[i], corners[(i + 1) % 4])) <= 1.0)
+}
+
+/// A round shape on the page. None for no radius, or for one wholly off the page; the rest is kept near it.
+fn round_shape([cx, cy, rx, ry, degrees]: [f64; 5]) -> Option<[f64; 5]> {
+    if rx <= 0.0 || ry <= 0.0 {
+        return None;
+    }
+    let turn = on_ellipse([0.0, 0.0], 1.0, 1.0, degrees / 360.0);
+    if !reaches_page([cx, cy, rx, ry], turn) {
+        return None;
+    }
+    Some([
+        cx.clamp(0.0, 100.0),
+        cy.clamp(0.0, 100.0),
+        rx.min(50.0),
+        ry.min(50.0),
+        degrees % 360.0,
+    ])
+}
+
+fn free_stroke(value: serde_json::Value, parts: usize) -> Result<FreeStroke, String> {
+    const SHAPE: &str = "The item is not in the ink item's shape";
+    let raw: RawStroke = serde_json::from_value(value).map_err(|_| SHAPE)?;
+    if raw.part >= parts {
+        return Err("A stroke names a part that does not exist".into());
+    }
+    let off = "A shape has no size or is off the page";
+    let shape = match (raw.pts, raw.circle, raw.ellipse) {
+        (Some(pts), None, None) => {
+            if pts.is_empty() || !pts.len().is_multiple_of(2) {
+                return Err("A stroke's points do not pair up".into());
+            }
+            if pts.len() > 2 * MAX_POINTS {
+                return Err("A stroke has too many points".into());
+            }
+            FreeShape::Pts(
+                pts.iter()
+                    .map(|v| v.clamp(0.0, 100.0).round() as u8)
+                    .collect(),
+            )
+        }
+        (None, Some([cx, cy, r]), None) => {
+            let [cx, cy, r, ..] = round_shape([cx, cy, r, r, 0.0]).ok_or(off)?;
+            FreeShape::Circle([cx, cy, r])
+        }
+        (None, None, Some(e)) => FreeShape::Ellipse(round_shape(e).ok_or(off)?),
+        _ => return Err(SHAPE.into()),
+    };
+    Ok(FreeStroke {
+        part: raw.part,
+        shape,
+    })
+}
+
+/// One stroke of an arriving drawing of `parts` parts.
+pub(crate) fn parse_stroke(bytes: &[u8], parts: usize) -> Result<FreeStroke, String> {
+    let value =
+        serde_json::from_slice(bytes).map_err(|_| "The item is not in the ink item's shape")?;
+    free_stroke(value, parts)
+}
+
+/// The number of parts and the steps of an arriving item, from its bytes up to the `[` of `strokes`. None when it is
+/// not a freehand drawing that can be drawn as it arrives; it is then read once it is whole.
+pub(crate) fn freehand_header(prefix: &[u8]) -> Result<Option<(usize, Vec<Step>)>, String> {
+    let Ok(raw) = serde_json::from_slice::<RawItem>(&[prefix, b"]}"].concat()) else {
+        return Ok(None);
+    };
+    let (Some("freehand"), Some(skeleton), Some(steps)) =
+        (raw.frame.as_deref(), raw.skeleton, raw.steps)
+    else {
+        return Ok(None);
+    };
+    let targets = Targets {
+        p: part_names(skeleton)?.len(),
+        ..Targets::default()
+    };
+    Ok(Some((targets.p, clean_steps(steps, &targets))))
 }
 
 /// Parses and normalizes a complete ink item JSON payload. Any key order is accepted.
@@ -489,22 +664,27 @@ pub(crate) fn parse_item(raw_bytes: &[u8]) -> Result<ParsedItem, String> {
             let v = serde_json::json!({ "marks": marks });
             (Skeleton::Marks(marks), v)
         }
+        "freehand" => {
+            let parts = part_names(skel_val)?;
+            if raw.strokes.is_empty() {
+                return Err("Nothing to draw: answer in words".into());
+            }
+            if raw.strokes.len() > MAX_STROKES {
+                return Err("The drawing has too many strokes".into());
+            }
+            let strokes = raw
+                .strokes
+                .into_iter()
+                .map(|s| free_stroke(s, parts.len()))
+                .collect::<Result<_, _>>()?;
+            targets.p = parts.len();
+            let v = serde_json::json!({ "parts": parts });
+            (Skeleton::Freehand(Freehand { parts, strokes }), v)
+        }
         _ => return Err("The item is not in the ink item's shape".into()),
     };
 
-    let steps: Vec<Step> = raw
-        .steps
-        .into_iter()
-        .take(MAX_STEPS)
-        .map(|s| Step {
-            show: s
-                .show
-                .into_iter()
-                .filter(|name| targets.contains(name))
-                .collect(),
-            caption: glyphs::sanitize_caption(&s.caption, MAX_CAPTION_CHARS),
-        })
-        .collect();
+    let steps = clean_steps(raw.steps.unwrap_or_default(), &targets);
     let max_step = steps.len().max(1);
 
     let callouts: Vec<Callout> = raw
@@ -533,6 +713,10 @@ pub(crate) fn parse_item(raw_bytes: &[u8]) -> Result<ParsedItem, String> {
         skeleton: canonical_skel,
         steps: &steps,
         callouts: &callouts,
+        strokes: match &skeleton {
+            Skeleton::Freehand(f) => &f.strokes,
+            _ => &[],
+        },
     };
     let normalized_json =
         serde_json::to_string(&canonical).map_err(|_| "Could not store ink item")?;

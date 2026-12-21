@@ -91,7 +91,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
             { editor.paste = null }, dark)
         over()
         val context = LocalContext.current
-        if (!reading) editor.pill?.let { (subject, box) -> CompanionPill(box, subject.passage != null) { choose(it, subject, vm, editor, context) } }
+        if (!reading && vm.repository.companionEnabled(snapshot)) editor.pill?.let { (subject, box) -> CompanionPill(box, subject.passage != null) { choose(it, subject, vm, editor, context) } }
         LaunchedEffect(editor.view) { vm.repository.asking.collect { editor.view?.stream(it) } }
         if (reading) {
             androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),

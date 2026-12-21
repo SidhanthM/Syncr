@@ -39,10 +39,11 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ink_item/reader.rs` | The item's incremental reader and its budgets |
 | `ink_item/layout.rs`, `place.rs`, `geometry.rs` | The `graph` frame and the callouts in canvas units; labels pick among 8 slots, curves bend off what is in the way |
 | `ink_item/frames.rs` | The `grid` (table or sequence) and `axes` frames, and the elements of `canvas_anchor` |
+| `ink_item/freehand.rs` | The `freehand` frame: the curve through a stroke's points, circles and ellipses, joining stroke ends, where the page lands, and reading an item as it arrives |
 | `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
 | `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces (acknowledgement in `ink_item/HERSHEY.md`) |
-| `ink_item/pen.rs` | A path to stored samples, the same on every device, and the pause rule between strokes |
-| `ink_item/prompt.rs` | The frozen diagram (`ink_prompt.txt`, `ink_schema.json`) and handwriting marks (`ink_marks_prompt.txt`, `ink_marks_schema.json`) prompts and schemas, each with a version |
+| `ink_item/pen.rs` | A path to stored samples, the same on every device, the pause rule between strokes, and `sketch_starts` (when several pens draw each stroke) |
+| `ink_item/prompt.rs` | `build_sketch_query`, the user message both apps send; and the frozen diagram (`ink_prompt.txt`, `ink_schema.json`) and handwriting marks (`ink_marks_prompt.txt`, `ink_marks_schema.json`) prompts and schemas, each with a version |
 | `ink/brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
 | `ink/mesh.rs` | Deterministic stroke tessellation |
 | `ink/oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
@@ -86,7 +87,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_sizes`, `match_size`, `page_rules`, `pull_thresholds`, `flip_decision`, `layout_pages`, `layout_note_pages`, `layout_canvas_cards`, `layout_margins` |
-| Companion ink | `ink_prompt`, `ink_schema`, `ink_marks_prompt`, `ink_marks_schema`, `ink_pause_ms`, `synthesize_sketch`, `edit_sketch`, `sketch_pinned`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `ink_schema`, `ink_marks_prompt`, `ink_marks_schema`, `build_sketch_query`, `build_sketch_prompt_text`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `synthesize_sketch`, `edit_sketch`, `sketch_pinned`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -167,7 +168,9 @@ Published note files are authoritative. A library made by an earlier core also h
 
 ## Companion ink
 
-`InkSketcher` buffers an ink item's bytes (accepting keys in any order and stripping markdown fences) and at `finish()` parses, sanitizes/clamps, lays out and emits `SkeletonReady`, `Step`, `Callout`, then `Done` with the compact parametric `CompanionBody::Sketch` record (`anchor_id`, `item_json`, `seed`, `column_width`, `offset_x`, `offset_y`, `clusters`, `captions`, and an empty `edits`), or `Refused`. The frames are `graph`, `grid` (a table of `cols`, `rows`, `cells`, or a sequence of `lanes` and `messages`), `axes` and `canvas_anchor`; the callouts are `circle`, `underline`, `strike`, `brace`, `wash`, `sweep` and `note`, each on any element. The host stores a finished sketch with one two-mutation `Marks` command (`SetCompanionItem` for the anchor and the parametric record, zero raw strokes in `s.strokes`), so removing it is a single undoable tombstone.
+Each `SketchStroke` has a `lane`: the strokes of a lane are drawn in order by one hand, lanes at the same time, and `delay_ms` is the pause after the stroke before it in the lane. Hosts give `sketch_starts` one `SketchBeat` for each stroke, in the order received, and play each from the time it returns; with one pen that is one after another. `cargo run --example sketch_trial -- --out DIR ARM_DIR...` (dev only) draws folders of items onto one sheet.
+
+`InkSketcher` buffers an ink item's bytes (accepting keys in any order and stripping markdown fences) and at `finish()` (a `freehand` item earlier, see below) parses, sanitizes/clamps, lays out and emits `SkeletonReady`, `Step`, `Callout`, then `Done` with the compact parametric `CompanionBody::Sketch` record (`anchor_id`, `item_json`, `seed`, `column_width`, `offset_x`, `offset_y`, `clusters`, `captions`, and an empty `edits`), or `Refused`. The frames are `graph`, `grid` (a table of `cols`, `rows`, `cells`, or a sequence of `lanes` and `messages`), `axes`, `freehand` and `canvas_anchor`; the callouts are `circle`, `underline`, `strike`, `brace`, `wash`, `sweep` and `note`, each on any element. The host stores a finished sketch with one two-mutation `Marks` command (`SetCompanionItem` for the anchor and the parametric record, zero raw strokes in `s.strokes`), so removing it is a single undoable tombstone.
 
 `submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. It neither writes sketch `edits` nor changes or removes a sketch that holds any.
 
@@ -176,6 +179,8 @@ Published note files are authoritative. A library made by an earlier core also h
 The owner's edits stay in the record, so an edited sketch still follows the text and keeps its room. Each `SketchStroke` carries `index` (its place with no edits) and `piece` (which part of a cut stroke), which name it while the record is unchanged; `mark_id` is new at every synthesis. `edit_sketch(body, column_x, anchor_y, changes)` returns the record with one gesture written in (`Replace` with the pieces the eraser left, or none; `Transform`; `Restyle`), in the coordinates that `column_x` and `anchor_y` were synthesized at, for one owner `SetCompanionItem` with the item's head as base. A record left drawing nothing should be removed instead. `bounds` holds every edited stroke as well as the layout, so it grows with a part dragged lower and does not shrink on erase. A `Transform` moves points and leaves the line width to the brush. A sketch record may be 1 MiB (what an operation carries); pieces' samples are base64 in its JSON, and `edit_sketch` refuses a gesture that would pass it. `submit_agent` refuses to change an item the owner removed, or to remove or retarget the anchor of a live sketch with edits.
 
 **Elements** are named by position: `n` a node, cell (reading order), lane or point; `e` an edge or message; `c` a curve; `r` a region (a stretch `x0..x1` of the axis, hatched in the accent up to curve `under`, or the whole height for `-1`); `m` a cluster of handwriting by its number.
+
+**Drawings of things** (`freehand`): `skeleton.parts` names the parts, and the top-level `strokes` give each pen stroke as `part` and `x, y` pairs on a 0 to 100 page square. Over 10 parts, 40 strokes or 24 points a stroke, or with a bad part index, the item is refused whole. With the keys in the order `frame`, `skeleton`, `steps`, `strokes`, `feed` draws each stroke as its object closes: `SkeletonReady` (the whole square), then each step's first stroke as `Step` and its others as `Callout`. A stroke's `part` is its index in `parts`. The stored sketch is trimmed to what was drawn, so `synthesize_sketch` gives the playing strokes moved up and centred.
 
 **Marks on handwriting** (`canvas_anchor`):
 

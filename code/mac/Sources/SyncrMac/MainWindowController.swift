@@ -383,6 +383,10 @@ import SyncrCore
         switch command {
         case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
         case .toggleReading: item.title = workspace.activeIsReading ? "Switch to Editing" : "Switch to Reading"
+        case .toggleCompanionOff:
+            let off = companion.isCompanionOffForActiveNote
+            item.title = off ? "Turn Companion On for This Note" : "Turn Companion Off for This Note"
+            item.state = off ? .on : .off
         default: break
         }
         if let link {

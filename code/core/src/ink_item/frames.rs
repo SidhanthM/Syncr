@@ -65,7 +65,7 @@ fn ruled(a: P, b: P) -> Path {
     }
 }
 
-fn finished(
+pub(super) fn finished(
     frame: Vec<Element>,
     elements: Vec<Element>,
     table: Option<Rect>,

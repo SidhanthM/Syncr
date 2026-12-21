@@ -2,73 +2,94 @@ import AppKit
 import Metal
 import SyncrCore
 
-/// The companion's pen on the note (M2): plays a sketch's strokes on the live-ink layer, in order, at their own sample times with the
-/// core's pauses between them, behind a small tip that leads the line. Its strokes are drawn as wet ink beside the owner's; while the
-/// owner's pen is down this pen stops where it is (its clock stands still and nothing is tessellated), so the owner's ink wins.
+/// The companion's pen on the note (M2): plays a sketch's strokes on the live-ink layer at their own sample times, with up to a few
+/// hands at once, as the core times them, each behind a small tip that leads its line. Its strokes are drawn as wet ink beside the
+/// owner's; while the owner's pen is down it stops where it is (its clock stands still and nothing is tessellated), so the owner's ink wins.
 @MainActor package final class SketchPen {
     private let device: MTLDevice?
     /// The owner's own stroke is on the live layer.
     package var ownerDrawing: () -> Bool = { false }
     /// The wet layer changed.
     package var redraw: () -> Void = {}
-    /// The caption of the step being drawn.
+    /// The caption of the latest step being drawn.
     package var onCaption: (String) -> Void = { _ in }
     /// Everything handed over so far is down.
     package var onCaughtUp: () -> Void = {}
     /// The stored strokes it waited for are in the drawing, and it let go of its own.
     package var onHandedOver: () -> Void = {}
-    /// The ring that leads the line, in canvas units; the note view puts it in its canvas overlay.
-    package let tip = CAShapeLayer()
+    /// Holds the rings, in canvas units; the note view puts it in its canvas overlay.
+    package let tip = CALayer()
+    /// The ring that leads each hand's line.
+    package let heads: [CAShapeLayer]
 
     private var strokes: [PenStroke] = []
     private var timeline = SketchTimeline()
-    private var captions: [(from: Int, text: String)] = []
-    private var shownCaption = -1
+    /// By step number: they need not arrive in that order.
+    private var captions: [UInt32: String] = [:]
+    private var shownStep: UInt32 = 0
     private var whole: [WetStroke] = []
-    private var partial: (index: Int, count: Int, stroke: WetStroke?)?
+    private var down = Set<Int>()
+    private var partial: [Int: (count: Int, stroke: WetStroke?)] = [:]
     private var rest = CGPoint.zero
     private var clock: Double = 0
     private var lastTick: CFTimeInterval?
     private var timer: Timer?
+    /// No more strokes are coming: a hand with none left takes its ring away.
+    private var complete = false
     /// Parametric sketch ID kept on the wet layer after playing, until the note's own drawing holds it.
     private var waitingFor: String?
     package private(set) var active = false
 
-    package init(device: MTLDevice?) {
-        self.device = device
-        tip.fillColor = nil; tip.lineWidth = 3.6; tip.isHidden = true
-        tip.actions = ["position": NSNull(), "path": NSNull(), "opacity": NSNull(), "hidden": NSNull()]
+    /// How many hands draw: the `companionPens` default, 1 to 3, else the core's number.
+    static func pens(_ defaults: UserDefaults = .standard) -> UInt32 {
+        let chosen = defaults.integer(forKey: "companionPens")
+        return (1...3).contains(chosen) ? UInt32(chosen) : sketchPens()
     }
 
-    /// The sketch was asked for: the tip arrives at `point` (canvas units) and waits there.
+    package init(device: MTLDevice?) {
+        self.device = device
+        heads = (0..<max(3, Int(sketchPens()))).map { _ in
+            let head = CAShapeLayer()
+            head.fillColor = nil; head.lineWidth = 3.6; head.isHidden = true
+            head.actions = ["position": NSNull(), "path": NSNull(), "opacity": NSNull(), "hidden": NSNull()]
+            return head
+        }
+        tip.isHidden = true
+        tip.actions = ["hidden": NSNull()]
+        heads.forEach(tip.addSublayer)
+    }
+
+    /// The sketch was asked for: the first hand's tip arrives at `point` (canvas units) and waits there.
     package func begin(at point: CGPoint) {
         clear()
         active = true; rest = point
-        tip.strokeColor = Theme.accent.cgColor
-        place(point, drawing: false)
+        for head in heads { head.strokeColor = Theme.accent.cgColor }
+        place(0, point, drawing: false)
         tip.isHidden = AppPreferences.shared.reducedMotion
     }
-    /// More strokes, with the caption of the step they start, if they start one.
-    package func add(_ new: [PenStroke], caption: String? = nil) {
+    /// More strokes, with the caption of a step, if they start one. `last`: the sketch is whole.
+    package func add(_ new: [PenStroke], caption: (step: UInt32, text: String)? = nil, last: Bool = false) {
         // Reduced motion: nothing plays; the finished sketch appears when it is stored.
         guard active, !AppPreferences.shared.reducedMotion else { return }
-        if let caption, !caption.isEmpty { captions.append((strokes.count, caption)) }
-        for var stroke in new {
-            // The first stroke's pause is the tip's way from where it waits, by the same rule as every other.
-            if strokes.isEmpty, stroke.delayMs == 0 {
-                stroke = stroke.waiting(Double(inkPauseMs(fromX: Float(rest.x), fromY: Float(rest.y), toX: Float(stroke.start.x), toY: Float(stroke.start.y), sameLabel: false, newStep: false)))
-            }
-            strokes.append(stroke)
-            timeline.append(delay: stroke.delayMs, duration: stroke.durationMs, now: clock)
+        if last { complete = true }
+        if let caption, !caption.text.isEmpty { captions[caption.step] = caption.text }
+        var new = new
+        // The first stroke's pause is the tip's way from where it waits, by the same rule as every other.
+        if strokes.isEmpty, let first = new.first, first.delayMs == 0 {
+            new[0].delayMs = inkPauseMs(fromX: Float(rest.x), fromY: Float(rest.y), toX: Float(first.start.x), toY: Float(first.start.y), sameLabel: false, newStep: false)
         }
+        strokes += new
+        timeline.append(new, now: clock)
         if timer == nil, !new.isEmpty {
             lastTick = nil
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
             RunLoop.main.add(t, forMode: .common); timer = t
+        } else if timer == nil, last || caption != nil {
+            render()
         }
     }
     /// Whether every stroke handed over is down.
-    package var caughtUp: Bool { timeline.at(clock).done == strokes.count }
+    package var caughtUp: Bool { clock >= timeline.end }
     /// The played strokes stay until `drawing` holds the stored parametric sketch, then go.
     package func handOver(_ sketchID: String) { stop(); tip.isHidden = true; waitingFor = sketchID }
     package func drawingChanged(_ drawing: Drawing?) {
@@ -78,18 +99,22 @@ import SyncrCore
     /// Drops everything: nothing of the sketch is left on screen.
     package func clear() {
         stop()
-        strokes = []; timeline = SketchTimeline(); captions = []; shownCaption = -1
-        whole = []; partial = nil; clock = 0; waitingFor = nil; active = false
+        strokes = []; timeline = SketchTimeline(pens: Self.pens()); captions = [:]; shownStep = 0
+        whole = []; down = []; partial = [:]; clock = 0; complete = false; waitingFor = nil; active = false
         tip.isHidden = true
+        for head in heads { head.isHidden = true }
         redraw()
     }
     private func stop() { timer?.invalidate(); timer = nil }
 
+    /// The wet strokes of the companion: the whole ones, then those being drawn.
+    package var wetStrokes: [WetStroke] { whole + partial.sorted { $0.key < $1.key }.compactMap(\.value.stroke) }
     /// The owner's wet frame with the companion's strokes under it.
     package func overlay(_ wet: WetFrame?) -> WetFrame? {
-        guard !whole.isEmpty || partial?.stroke != nil else { return wet }
+        let mine = wetStrokes
+        guard !mine.isEmpty else { return wet }
         var frame = wet ?? WetFrame()
-        frame.strokes = whole + [partial?.stroke].compactMap { $0 } + frame.strokes
+        frame.strokes = mine + frame.strokes
         return frame
     }
 
@@ -99,31 +124,48 @@ import SyncrCore
         // A stall (a busy main thread, a sleeping Mac) does not make the pen jump ahead.
         let dt = lastTick.map { min(100, (now - $0) * 1000) } ?? 0
         if ownerDrawing() { return }
+        advance(dt)
+    }
+    /// Moves the pen's clock on by `dt` ms and draws what that reaches.
+    package func advance(_ dt: Double) {
         clock += dt
         render()
         if caughtUp { stop(); onCaughtUp() }
     }
 
     private func render() {
-        let (done, pen) = timeline.at(clock)
-        while whole.count < done { whole.append(wet(strokes[whole.count], count: strokes[whole.count].channels.x.count)) }
-        var at = rest, drawing = false
-        switch pen {
-        case .waiting(let after):
-            partial = nil
-            if after > 0 { at = strokes[after - 1].end }
-        case .lifting(let i, let f):
-            partial = nil
-            let from = i > 0 ? strokes[i - 1].end : rest, to = strokes[i].start, m = f * f * (3 - 2 * f)
-            at = CGPoint(x: from.x + (to.x - from.x) * m, y: from.y + (to.y - from.y) * m)
-        case .drawing(let i, let ms):
-            let count = strokes[i].drawn(at: ms)
-            if partial?.index != i || partial?.count != count { partial = (i, count, count > 1 ? wet(strokes[i], count: count) : nil) }
-            at = strokes[i].point(count - 1); drawing = true
+        var step: UInt32 = 0
+        // For each hand: where its last whole stroke ended, and, once its first unfinished stroke is seen, where its ring is.
+        var ended = [CGPoint?](repeating: nil, count: heads.count)
+        var ring = [(at: CGPoint?, drawing: Bool)?](repeating: nil, count: heads.count)
+        let first = strokes.isEmpty ? 0 : timeline.hand(0)
+        for (i, stroke) in strokes.enumerated() {
+            let hand = timeline.hand(i), state = timeline.at(i, clock)
+            if state != .waiting { step = max(step, stroke.step) }
+            var at = ended[hand] ?? (hand == first ? rest : nil), drawing = false
+            switch state {
+            case .done:
+                if down.insert(i).inserted { partial[i] = nil; whole.append(wet(stroke, count: stroke.channels.x.count)) }
+                if ring[hand] == nil { ended[hand] = stroke.end }
+                continue
+            case .waiting: break
+            case .lifting(let f):
+                let from = at ?? stroke.start, to = stroke.start, m = f * f * (3 - 2 * f)
+                at = CGPoint(x: from.x + (to.x - from.x) * m, y: from.y + (to.y - from.y) * m)
+            case .drawing(let ms):
+                let count = stroke.drawn(at: ms)
+                if partial[i]?.count != count { partial[i] = (count, count > 1 ? wet(stroke, count: count) : nil) }
+                at = stroke.point(count - 1); drawing = true
+            }
+            if ring[hand] == nil { ring[hand] = (at, drawing) }
         }
-        let current: Int = switch pen { case .waiting(let n): n - 1; case .lifting(let i, _), .drawing(let i, _): i }
-        if let caption = captions.last(where: { $0.from <= current }), caption.from != shownCaption { shownCaption = caption.from; onCaption(caption.text) }
-        place(at, drawing: drawing)
+        for hand in heads.indices {
+            // Nothing left to draw: the ring rests where it is while more may come.
+            let idle = complete ? nil : ended[hand] ?? (hand == first && strokes.isEmpty ? rest : nil)
+            if let ring = ring[hand] { place(hand, ring.at, drawing: ring.drawing) } else { place(hand, idle, drawing: false) }
+        }
+        // The highest step begun only rises, so a caption never goes back; one that has not come leaves the last one up.
+        if step > shownStep, let caption = captions[step] { shownStep = step; onCaption(caption) }
         redraw()
     }
 
@@ -145,10 +187,13 @@ import SyncrCore
         return WetStroke(id: stroke.id, colour: stroke.brush.colour, highlighter: mesh.discardSelfOverlap, pieces: [piece], custom: stroke.brush.customInk)
     }
 
-    /// The prototype's tip: a small firm ring while drawing, a larger faint one in the air.
-    private func place(_ point: CGPoint, drawing: Bool) {
+    /// The prototype's tip: a small firm ring while drawing, a larger faint one in the air; none for a hand that has no place yet.
+    private func place(_ hand: Int, _ point: CGPoint?, drawing: Bool) {
+        let head = heads[hand]
+        head.isHidden = point == nil
+        guard let point else { return }
         let r: CGFloat = drawing ? 10 : 15
-        tip.path = CGPath(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r), transform: nil)
-        tip.opacity = drawing ? 0.95 : 0.4
+        head.path = CGPath(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r), transform: nil)
+        head.opacity = drawing ? 0.95 : 0.4
     }
 }

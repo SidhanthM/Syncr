@@ -42,6 +42,8 @@ import SyncrMacKit
 
     func ask(all: Bool) { calls.append("ask all=\(all)") }
     func sketch(source: (any SketchSource)?) { calls.append("sketch") }
+    func sketchWithInstruction() { calls.append("sketch-with-instruction") }
+    func toggleCompanionOff() { calls.append("toggle-companion-off") }
     func showSettings() { calls.append("companion-settings") }
     func lastRequest() { calls.append("last-request") }
     func undoAgent(redo: Bool) { calls.append("undo-agent redo=\(redo)") }
@@ -64,7 +66,9 @@ import SyncrMacKit
     let want: [AppCommand: [String]] = [
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
         .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"], .sketchSelection: ["sketch"],
+        .sketchWithInstruction: ["sketch-with-instruction"],
         .challengeSelection: ["challenge"], .choosePassage: ["choose-passage"], .aiLasso: ["ai-lasso"],
+        .toggleCompanionOff: ["toggle-companion-off"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],
         .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleReading: [],

@@ -29,6 +29,8 @@ import SyncrCompanion
     package private(set) var readers = Reader.starters
     package private(set) var preferences = CompanionPreferences()
     let voice = CompanionVoice()
+    /// Where the pen's own trace lines go: the engine's file, when tracing is on.
+    package var penTrace = TraceSink.fromEnvironment()
     let images = NoteImageStore()
     private(set) var voiceNotes: Set<String> = []
     package private(set) var voicePreferences = VoicePreferences()
@@ -53,6 +55,8 @@ import SyncrCompanion
     package var engineCount: Int { engines.count }
     package var readingAlong: Bool { timer != nil }
     package var passInFlight: Bool { pass != nil }
+    /// The strokes staged for the sketch being drawn.
+    package var sketchStrokeCount: Int { sketchRun?.stage.strokes.count ?? 0 }
     package private(set) var snapshotReads = 0
     private weak var settingsView: CompanionSettingsView?
     var onShowSettings: (() -> Void)?
@@ -71,7 +75,7 @@ import SyncrCompanion
     private var savedBudget: Data?
     private var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
     private let streamRefresh = Coalescer()
-    private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
+    package private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
     private(set) var lastTiming = "none"
     #if SYNCR_DEBUG_CONTROL
     /// A recorded provider in place of the settings' one: the debug control and the checks.
@@ -254,6 +258,15 @@ import SyncrCompanion
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
         edit(id) { try CompanionStore.saveSettings(settings, note: $0) }
     }
+    /// Whether the companion is turned off for the open note.
+    package var isCompanionOffForActiveNote: Bool { snapshot.map { CompanionStore.settings($0).mode == .off } ?? false }
+    /// Toggles the open note between Companion Off and When Asked, cancelling any pass in flight when turned off.
+    package func toggleCompanionOff() {
+        guard let s = snapshot, let id = noteID, model.isWritable(id) else { return }
+        var settings = CompanionStore.settings(s)
+        settings.mode = settings.mode == .off ? .whenAsked : .off
+        saveNoteSettings(settings)
+    }
 
     // MARK: Activity and reading along
 
@@ -364,6 +377,8 @@ import SyncrCompanion
             : CompanionRequestBuilder.pass(kind, text: text, selection: about, settings: settings, reader: reader,
                                            threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread ?? replyThread,
                                            namedReader: explicit != nil))
+        input.noteTitle = s.title
+        if case .sketch = kind { input.instruction = sketch?.instruction ?? "" }
         let state = CompanionPass(noteID: id, reader: reader, text: text, generation: requestGeneration, reading: reading)
         state.done = done
         state.asked = askThread
@@ -380,7 +395,7 @@ import SyncrCompanion
             state.sketch = makeSketchRun(id, text: text, span: span)
         }
         if let run = state.sketch { sketchRun = run; if kind == .sketch, !run.begun { beginSketchPen(run) } }
-        let ink = state.sketch.map { CoreInkReader.support($0.stage.sketcher) }
+        let ink = state.sketch.map { CoreInkReader.support($0.stage.request) }
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
         setStatus(reading ? "Deciding…" : "Thinking…"); state.step = reading ? "Deciding" : "Thinking"
         if state.askThread != nil { scheduleStreamRefresh(state) }
@@ -433,6 +448,7 @@ import SyncrCompanion
             // In line with the other engine calls, so that typing or Off from here on cancels the pass this starts.
             let started = await self.inOrder { [self] () -> Result<AsyncStream<EngineOutput>, any Error>? in
                 guard pass === state else { return nil }
+                state.sketch?.asked = ProcessInfo.processInfo.systemUptime
                 do { return .success(try await engine.events(for: request, at: state.start, confirmedBudget: confirmed, ink: ink)) }
                 catch { return .failure(error) }
             }.value
@@ -490,7 +506,12 @@ import SyncrCompanion
             setStatus(decision.speaks ? "Syncr has something to say" : "Syncr stayed quiet")
         case .usage: break
         case .ink(_, let event):
-            guard let run = state.sketch, sketchRun === run, let e = event.payload as? SketchEvent else { break }
+            guard let run = state.sketch, sketchRun === run else { break }
+            if event.kind == .restart { restartSketch(run); break }
+            // The engine's own refusal (a drawing that stalled for good) carries nothing of the core's.
+            var sketched = event.payload as? SketchEvent
+            if sketched == nil, case .refused(let reason) = event.kind { sketched = .refused(reason: reason) }
+            guard let e = sketched else { break }
             if !run.begun { beginSketchPen(run) }
             // A refusal here is answered in words by the same pass, which says nothing about it.
             sketchEvents(run.stage.take([e]), run, wordsFollow: true)
@@ -854,7 +875,7 @@ import SyncrCompanion
         }.joined(separator: ",")
         let live = Set(snapshot?.strokes.filter { !$0.tombstone }.map(\.id) ?? [])
         let sketches = items.compactMap { v -> String? in
-            guard case .sketch(_, _, _, _, _, _, _, let captions, _) = v.body else { return nil }
+            guard case .sketch(_, _, _, _, _, _, _, let captions, _, _, _) = v.body else { return nil }
             let count = model.drawing?.sketches[v.id]?.strokes.count ?? 0
             return "\(v.id):steps=\(captions.count):strokes=\(count)/\(count)"
         }.joined(separator: ",")
@@ -875,6 +896,8 @@ extension CompanionController: CompanionCardActions {}
     var instruction = ""
     var task: Task<Void, Never>?
     var storing = false
+    /// When the engine was asked and when its item was whole, for the trace; nil for a canned item.
+    var asked: Double?, inkDone: Double?
     /// The pen has been sent to the anchor; and the pass (or the canned feed) is over, so the sketch may be kept.
     var begun = false, finished = false
     init(noteID: String, text: String, span: ByteSpan, passageEnd: Int, stage: SketchStage) {
@@ -888,17 +911,52 @@ extension CompanionController {
     /// "Sketch This Selection" and `/sketch`: the companion draws under the passage with its pen, and the sketch is kept, as the
     /// companion's strokes, only once it is whole. It goes to the engine's ink pass (a refused drawing is answered in words);
     /// `source` feeds a canned item instead (the debug control).
-    package func sketch(source: (any SketchSource)? = nil) {
+    package func sketch(source: (any SketchSource)? = nil) { sketch("", typed: false, over: detail.companionPage.ink, source: source) }
+    /// "Sketch with Instruction…": the same, told in the owner's words what to draw.
+    package func sketchWithInstruction() {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
-        if let choice = detail.companionPage.ink { sketchMarks(choice, instruction: "", source: source); return }
-        guard sketchRun == nil, pass == nil, !detail.sketchPen.active, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { return }
+        guard let id = noteID else { return }
+        // A read-along pass does not stand in the way: it gives way when the sheet is answered.
+        guard pass?.reading ?? (sketchRun == nil) else { setStatus(Self.stillAnswering); return }
+        // A click in the sheet puts a handwriting choice away: it is kept from here.
+        let choice = detail.companionPage.ink
+        prepareSketch()
+        SheetDialog.prompt(over: detail.window, title: "Sketch with Instruction", initial: "", placeholder: "a sequence diagram, a side view…", ok: "Sketch") { [weak self] answer in
+            guard self?.noteID == id else { if answer != nil { self?.setStatus(Self.anotherNote) }; return }
+            self?.sketch(instructed: answer, over: choice)
+        }
+    }
+    /// The sheet's answer. Cancel, or nothing typed, does nothing.
+    package func sketch(instructed answer: String?, over choice: CompanionInkChoice?, source: (any SketchSource)? = nil) {
+        let words = answer?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !words.isEmpty { sketch(words, typed: true, over: choice, source: source) }
+    }
+    private static let stillAnswering = "The companion is still answering", anotherNote = "Another note is shown: nothing was sketched"
+    /// Whether a sketch of note `id` may start now. A one-tap Sketch that may not does nothing. Words the owner typed are never dropped
+    /// without saying why, and a read-along pass gives way to them; an ask or another sketch does not.
+    private func mayStart(_ id: String, typed: Bool) -> Bool {
+        if typed, noteID == id {
+            if let state = pass, state.reading { end(state, commit: false, cancelEngine: true) }
+            if sketchRun == nil { stopReplay() }
+        }
+        let why: String? = noteID != id ? Self.anotherNote
+            : !model.isWritable(id) || workspace.isReading(id) ? "This note cannot be changed now"
+            : pass != nil || sketchRun != nil || detail.sketchPen.active ? Self.stillAnswering : nil
+        if typed, let why { setStatus(why) }
+        return why == nil
+    }
+    private func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, source: (any SketchSource)?) {
+        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        if let choice { sketchMarks(choice, instruction: instruction, typed: typed, source: source); return }
+        guard let id = noteID, mayStart(id, typed: typed) else { return }
         if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Companion Settings"); showSettings(); return }
         if source == nil { prepareSketch() }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
-            guard let self, ok, self.noteID == id, self.sketchRun == nil, self.pass == nil else { return }
+            guard let self, ok, self.mayStart(id, typed: typed) else { return }
             let text = self.detail.documentEditor.textView.string
             guard !text.isEmpty, let span = self.selection(in: text), let run = self.makeSketchRun(id, text: text, span: span) else { self.setStatus("Select a passage to sketch"); return }
+            run.instruction = instruction
             self.sketchRun = run
             self.beginSketchPen(run)
             guard let source else {
@@ -906,13 +964,26 @@ extension CompanionController {
                 if self.pass == nil, self.sketchRun === run { self.endSketch(run) }
                 return
             }
-            self.setStatus("Sketching…")
-            run.task = Task { [weak self] in
-                await source.run(run.stage) { events in self?.sketchEvents(events, run) }
-                guard let self, self.sketchRun === run else { return }
-                run.finished = true; self.storeSketchIfWhole(run)
-            }
+            self.feed(source, into: run)
         }
+    }
+    /// A canned item in the engine's place.
+    private func feed(_ source: any SketchSource, into run: SketchRun) {
+        setStatus("Sketching…")
+        run.task = Task { [weak self] in
+            await source.run(run.stage, deliver: { self?.sketchEvents($0, run) }, restart: { self?.restartSketch(run) })
+            guard let self, self.sketchRun === run else { return }
+            run.finished = true; self.storeSketchIfWhole(run)
+        }
+    }
+    /// The request stalled and is being made again: every stroke given so far goes, from the staging and from the screen. The run and
+    /// the room kept under its paragraph stay, so the text below does not move until the next layout is known.
+    private func restartSketch(_ run: SketchRun) {
+        guard sketchRun === run, run.begun, !run.storing else { return }
+        do { try run.stage.restart() } catch { endSketch(run); return }
+        run.inkDone = nil
+        detail.pendingSketch?.caption = ""
+        beginSketchPen(run)
     }
     // MARK: Marks on handwriting (slice 5, on the page)
 
@@ -945,8 +1016,8 @@ extension CompanionController {
                           obstacles: hand.others + strokes.filter { !marked.contains($0.markId) }.map(\.bounds), heads: hand.heads, png: png)
     }
     /// Sketch (or Ask) over handwriting: marks on the owner's strokes, from the tagged crop. `source` feeds a canned item instead.
-    private func sketchMarks(_ choice: CompanionInkChoice, instruction: String, source: (any SketchSource)? = nil) {
-        guard sketchRun == nil, pass == nil, !detail.sketchPen.active, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { return }
+    private func sketchMarks(_ choice: CompanionInkChoice, instruction: String, typed: Bool = false, source: (any SketchSource)? = nil) {
+        guard let id = noteID, mayStart(id, typed: typed) else { return }
         if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Companion Settings"); showSettings(); return }
         // The pill is about to close, which throws the preparation away: take it first.
         let ready = preparedInk?.choice == choice ? preparedInk?.task : nil
@@ -958,7 +1029,7 @@ extension CompanionController {
                 guard let self else { return }
                 let crop: TaggedCrop?
                 if let ready { crop = await ready.value } else { crop = await self.taggedCrop(choice) }
-                guard self.noteID == id, self.sketchRun == nil, self.pass == nil else { return }
+                guard self.mayStart(id, typed: typed) else { return }
                 let text = self.detail.documentEditor.textView.string
                 guard let crop, let stage = try? SketchStage(request: self.detail.marksRequest(anchorID: newId(), seed: .random(in: 0 ... .max), crop: crop)) else {
                     self.setStatus("There is no handwriting there to mark"); return
@@ -973,12 +1044,7 @@ extension CompanionController {
                     if self.pass == nil, self.sketchRun === run { self.endSketch(run) }
                     return
                 }
-                self.setStatus("Sketching…")
-                run.task = Task { [weak self] in
-                    await source.run(run.stage) { events in self?.sketchEvents(events, run) }
-                    guard let self, self.sketchRun === run else { return }
-                    run.finished = true; self.storeSketchIfWhole(run)
-                }
+                self.feed(source, into: run)
             }
         }
     }
@@ -1009,7 +1075,7 @@ extension CompanionController {
             guard self?.sketchRun === run else { return }
             if run.crop == nil { self?.detail.pendingSketch?.caption = caption } else { self?.detail.pendingMarks?.caption = caption }
         }
-        detail.sketchPen.onCaughtUp = { [weak self] in self?.storeSketchIfWhole(run) }
+        detail.sketchPen.onCaughtUp = { [weak self] in self?.notePenDone(run); self?.storeSketchIfWhole(run) }
         detail.sketchPen.onHandedOver = { [weak self] in
             guard let self, self.sketchRun === run else { return }
             self.sketchRun = nil; self.detail.pendingSketch = nil; self.detail.pendingMarks = nil
@@ -1020,22 +1086,29 @@ extension CompanionController {
     private func sketchEvents(_ events: [SketchEvent], _ run: SketchRun, wordsFollow: Bool = false) {
         guard sketchRun === run, !run.storing else { return }
         let o = detail.sketchSheetOrigin, place = InkAffine.translation(Double(o.x), Double(o.y))
-        func pen(_ strokes: [SketchStroke]) -> [PenStroke] {
-            strokes.compactMap { PenStroke(id: $0.markId, samples: $0.samples, brush: $0.brush, transform: place, delayMs: Double($0.delayMs)) }
-        }
+        func pen(_ strokes: [SketchStroke]) -> [PenStroke] { strokes.compactMap { PenStroke($0, transform: place) } }
         for event in events {
             switch event {
             case .skeletonReady(let b):
                 // From here the sketch's size is fixed: the text below makes room for it. Marks on handwriting take none.
                 if run.crop == nil { detail.pendingSketch = (run.stage.recordID, run.passageEnd, CGFloat(b.y + b.height - run.stage.request.anchorY), "") }
-            case .step(_, let caption, let strokes): detail.sketchPen.add(pen(strokes), caption: caption)
+            case .step(let step, let caption, let strokes): detail.sketchPen.add(pen(strokes), caption: (step, caption))
             case .callout(_, let strokes): detail.sketchPen.add(pen(strokes))
-            case .done(let strokes, _): detail.sketchPen.add(pen(strokes))
+            case .done(let strokes, _):
+                run.inkDone = ProcessInfo.processInfo.systemUptime
+                detail.sketchPen.add(pen(strokes), last: true)
+                notePenDone(run)
             case .refused:
                 endSketch(run)
                 if !wordsFollow { setStatus("Syncr could not sketch that") }
             }
         }
+    }
+    /// One trace line when a live sketch's last stroke is down, in ms since the ask, beside when its item was whole. Only with tracing on.
+    private func notePenDone(_ run: SketchRun) {
+        guard let asked = run.asked, let inkDone = run.inkDone, detail.sketchPen.caughtUp, !AppPreferences.shared.reducedMotion else { return }
+        run.asked = nil
+        penTrace?.note(purpose: "pen", ms: ["pen_done": (ProcessInfo.processInfo.systemUptime - asked) * 1000, "ink_done": (inkDone - asked) * 1000])
     }
     /// Stores the sketch once the item is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
     private func storeSketchIfWhole(_ run: SketchRun) {
@@ -1089,7 +1162,7 @@ extension CompanionController {
         pen.begin(at: first.start)
         pen.onCaption = { _ in }; pen.onHandedOver = {}
         pen.onCaughtUp = { [weak self] in self?.stopReplay() }
-        pen.add(strokes)
+        pen.add(strokes, last: true)
     }
     /// Takes a sketch out of the note as the owner, in one step Undo brings back.
     package func removeSketch(_ id: String) {

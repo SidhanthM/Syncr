@@ -318,4 +318,30 @@ class SketchHostTest {
         assertEquals(0 to 0, repo.live())
         assertTrue(repo.state.value.error?.contains("read mode") == true)
     }
+
+    @Test fun companionOffBlocksAskAndSketch() = withNote { repo, target ->
+        assertTrue(repo.companionEnabled())
+        repo.setCompanionMode(dev.syncr.core.CompanionMode.OFF)
+        assertFalse(repo.companionEnabled())
+
+        var asked = 0
+        val draft = repo.textDraft()
+        repo.askInPlace(draft, dev.syncr.prototype.companion.PhoneCompanion.Span(0, passage.length), "Explain") {
+            asked++; "should not run"
+        }
+        assertEquals(0, asked)
+        assertEquals("Companion is off for this note.", repo.state.value.error)
+
+        var sketched = 0
+        var fallback = 0
+        repo.drawSketch(target, source = { sketched++ }, inWords = { fallback++ })
+        assertEquals(0, sketched)
+        assertEquals(0, fallback)
+        assertNull(repo.sketch.value)
+        assertEquals(0 to 0, repo.live())
+        assertEquals("Companion is off for this note.", repo.state.value.error)
+
+        repo.setCompanionMode(dev.syncr.core.CompanionMode.WHEN_ASKED)
+        assertTrue(repo.companionEnabled())
+    }
 }

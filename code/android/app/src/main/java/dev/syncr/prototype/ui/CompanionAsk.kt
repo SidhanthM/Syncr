@@ -192,9 +192,11 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     val reduced = Syncr.reducedMotion
     val presence = remember { Presence(reduced) }
     val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-    val canAsk = !busy && (model != null || recorded) && (question.isNotBlank() || (reply == null && passage != null))
+    val companionOff = !repo.companionEnabled()
+    val canAsk = !companionOff && !busy && (model != null || recorded) && (question.isNotBlank() || (reply == null && passage != null))
 
     fun ask() {
+        if (!repo.companionEnabled()) { status = "Companion is off for this note."; return }
         val using = model
         if (using == null && !recorded) return
         busy = true; status = ""
@@ -241,12 +243,13 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 if (reply == null) Chip("Sketch", selected = sketching, enabled = !busy,
                     description = if (sketching) "A diagram is drawn under the passage. Turn off" else "Draw a diagram of the passage instead") { sketching = !sketching }
                 Spacer(Modifier.weight(1f))
-                if (sketching) PrimaryAction("Sketch", enabled = !busy && model != null && passage != null) {
+                if (sketching) PrimaryAction("Sketch", enabled = !companionOff && !busy && model != null && passage != null) {
                     val using = model; val about = passage
                     if (using != null && about != null) { sketch(about, question, using); saved() }
                 }
                 else PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
             }
+            if (companionOff) Text("Companion is off for this note.", style = Syncr.type.caption, color = c.attention)
             if (sketching && model == null) Text("This phone can only sketch with a ChatGPT plan sign-in. Without one, sketch on the Mac: the drawing comes here by sync.",
                 style = Syncr.type.caption, color = c.attention)
             if (sketching && passage == null) Text("Write or select a passage to sketch first.", style = Syncr.type.caption, color = c.attention)
@@ -308,7 +311,7 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
 internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
     passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model) {
     repo.drawSketch(target, source = { feed ->
-        client.sketch((client.inkModel ?: answering).id, PhoneCompanion.sketchInput(draft.text, passage, question)) { feed(it.toByteArray()) }
+        client.sketch((client.inkModel ?: answering).id, PhoneCompanion.sketchInput(title, draft.text, passage, question)) { feed(it.toByteArray()) }
     }, inWords = {
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
@@ -323,7 +326,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
 internal suspend fun markHandwriting(repo: NotesRepository, client: SubscriptionClient, crop: TaggedCrop, title: String, draft: TextDraft?,
     passage: PhoneCompanion.Span?, instruction: String, answering: SubscriptionClient.Model) {
     repo.drawSketch(SketchTarget.over(crop), source = { feed ->
-        val input = PhoneCompanion.marksInput(draft?.text.orEmpty(), passage, crop.clusters.map { it.number.toInt() }, instruction)
+        val input = PhoneCompanion.marksInput(title, draft?.text.orEmpty(), passage, crop.clusters.map { it.number.toInt() }, instruction)
         client.sketch((client.inkModel ?: answering).id, input, crop.png) { feed(it.toByteArray()) }
     }, inWords = {
         answerRefusedMarks(repo, title, draft, passage, instruction) { client.ask(answering.id, it) }

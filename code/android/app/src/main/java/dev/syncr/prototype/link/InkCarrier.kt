@@ -133,3 +133,46 @@ class InkSendQueue(
         return Write(bytes, n)
     }
 }
+
+/**
+ * Guards a Bluetooth GATT write against a lost `onCharacteristicWrite` callback (ble-ink-v1): each accepted write arms a
+ * tokened timeout for a few connection intervals; a normal arrival cancels it, while a lost callback fires [onTimeout] once
+ * so the carrier resumes draining instead of stalling until disconnect. Single-threaded (the carrier's handler thread).
+ */
+class BleWriteWatchdog(
+    private val schedule: (delayMs: Long, action: () -> Unit) -> Unit,
+    private val cancel: () -> Unit,
+    private val onTimeout: () -> Unit,
+) {
+    private var token = 0L
+    private var armed = false
+    @Volatile var timeouts = 0L
+        private set
+
+    fun arm(delayMs: Long) {
+        val mine = ++token
+        armed = true
+        cancel()
+        schedule(delayMs) {
+            if (!armed || token != mine) return@schedule
+            armed = false
+            timeouts++
+            onTimeout()
+        }
+    }
+
+    /** Called when `onCharacteristicWrite` arrives. Returns true if it matched an armed write. */
+    fun completed(): Boolean {
+        if (!armed) return false
+        armed = false
+        token++
+        cancel()
+        return true
+    }
+
+    fun reset() {
+        armed = false
+        token++
+        cancel()
+    }
+}

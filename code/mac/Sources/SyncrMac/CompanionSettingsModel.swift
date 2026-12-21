@@ -27,11 +27,12 @@ package struct CompanionPreferences: Codable {
     /// A model is chosen for reading along and for asking: without both, nothing is sent.
     package var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
     package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: inkModel.isEmpty ? nil : inkModel) }
-    func makeProvider() -> any CompanionProvider {
+    package func makeProvider() -> any CompanionProvider {
         switch provider {
         case "claude": return ClaudeProvider()
         case "openai": return OpenAIProvider()
         case "antigravity": return AntigravityProvider()
+        case "pi-ai": return PiAIProvider()
         default: return CodexProvider()
         }
     }
@@ -119,7 +120,8 @@ package struct CompanionPreferences: Codable {
                 changed()
             } catch {
                 guard generation == asked, current() else { return }
-                state = signedIn + " · " + error.localizedDescription
+                // Without Node the provider says the same twice.
+                state = error.localizedDescription == signedIn ? signedIn : signedIn + " · " + error.localizedDescription
                 models = []
                 changed()
             }

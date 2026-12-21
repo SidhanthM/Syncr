@@ -254,7 +254,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         isHandedOff = { scene.hasStrokeHandoff(it) || sketches.holds(it) },
         invalidate = ::invalidate,
     )
-    private val sketches: SketchLayer by lazy { SketchLayer(scene, dry, accent) }
+    private val sketches: SketchLayer by lazy {
+        SketchLayer(scene, dry, accent, context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
+    }
     private var reducedMotion = false
 
     /** The sketch the companion's pen is playing, from the repository. */

@@ -1,5 +1,9 @@
 package dev.syncr.prototype.companion
 
+import dev.syncr.core.CoreException
+import dev.syncr.core.SketchQueryInput
+import dev.syncr.core.buildSketchPromptText
+
 /**
  * What the phone asks the model and how it reads the answer. Pure, so it is tested on the host. The answer's shape is
  * the Mac's direct-ask answer (`Streaming.swift`): words only, as short paragraphs, lists and fenced code.
@@ -23,26 +27,27 @@ Answer the question directly, about the passage when one is given. At most about
     /** A passage of the note's text, as UTF-16 offsets into it. */
     data class Span(val start: Int, val end: Int)
 
-    /** The user message of a sketch ask: the passage, its paragraph and any question, never the whole note. */
-    fun sketchInput(text: String, passage: Span, question: String): String {
-        val from = text.lastIndexOf('\n', passage.start - 1) + 1
-        val to = text.indexOf('\n', passage.end - 1).let { if (it < 0) text.length else it }
-        return buildString {
-            append("Passage:\n<<<\n").append(text.substring(passage.start, passage.end).take(MAX_NOTE_CHARS)).append("\n>>>\n")
-            append("Its paragraph:\n<<<\n").append(text.substring(from, maxOf(to, passage.end)).take(MAX_NOTE_CHARS)).append("\n>>>\n")
-            question.trim().takeIf { it.isNotEmpty() }?.let { append("Question: ").append(it.take(MAX_QUESTION)).append('\n') }
-        }
-    }
+    /**
+     * The user message of a sketch ask, built by the core so the phone and the Mac send the same words: the note's title,
+     * the headings over the passage, the paragraph before it, its own paragraph, the passage and any question.
+     */
+    fun sketchInput(title: String, text: String, passage: Span, question: String): String =
+        marksInput(title, text, passage, emptyList(), question)
 
     /**
-     * The words of a sketch over handwriting, beside its picture: the typed passage caught with it, if any, the line naming
-     * the picture's numbered clusters, in the core's form, and what was asked.
+     * The words of a sketch over handwriting, beside its picture: the typed passage caught with it, if any, the picture's
+     * numbered clusters and what was asked.
      */
-    fun marksInput(text: String, passage: Span?, clusters: List<Int>, instruction: String): String = buildString {
-        if (passage != null) append(sketchInput(text, passage, ""))
-        append("Tagged clusters: ").append(clusters.joinToString(", ") { "m$it" }).append('\n')
-        instruction.trim().takeIf { it.isNotEmpty() }?.let { append("Question: ").append(it.take(MAX_QUESTION)).append('\n') }
+    fun marksInput(title: String, text: String, passage: Span?, clusters: List<Int>, instruction: String): String = try {
+        buildSketchPromptText(SketchQueryInput(title, text,
+            passage?.let { utf8Offset(text, it.start) } ?: 0u, passage?.let { utf8Offset(text, it.end) } ?: 0u,
+            clusters.map { it.toUInt() }, instruction))
+    } catch (_: CoreException.InvalidInput) {
+        error("Write or select a passage to sketch first.")
     }
+
+    /** Where UTF-16 index [index] of [text] is in its UTF-8 bytes, which is how the core counts. */
+    fun utf8Offset(text: String, index: Int): UInt = text.substring(0, index).toByteArray().size.toUInt()
 
     /**
      * What an ask is about: the selection when there is one, else the paragraph the caret is in, else the nearest

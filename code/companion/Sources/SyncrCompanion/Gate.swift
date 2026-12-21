@@ -2,7 +2,7 @@ import Foundation
 
 public struct ModelSettings: Codable, Equatable, Sendable {
     public var gate: String; public var answer: String
-    /// Writes ink items. Found the way the gate's default is: a small fast model.
+    /// Writes ink items. Its default is Gemini Carbon where offered, else the gate's small fast model.
     public var ink: String
     public init(gate: String, answer: String, ink: String? = nil) { self.gate = gate; self.answer = answer; self.ink = ink ?? gate }
     public init(from decoder: Decoder) throws {
@@ -10,11 +10,20 @@ public struct ModelSettings: Codable, Equatable, Sendable {
         try self.init(gate: c.decode(String.self, forKey: .gate), answer: c.decode(String.self, forKey: .answer), ink: c.decodeIfPresent(String.self, forKey: .ink))
     }
     public static func defaults(from models: [ProviderModel]) throws -> ModelSettings {
-        let ids = models.map(\.id).filter { !$0.contains("embedding") && !$0.contains("audio") && !$0.contains("realtime") && !$0.contains("image") && !$0.contains("tts") && !$0.contains("transcribe") && !$0.contains("moderation") && !$0.contains("search") }
+        let ids = models.map(\.id).filter { !$0.contains("embedding") && !$0.contains("audio") && !$0.contains("realtime") && !$0.contains("image") && !$0.contains("tts") && !$0.contains("transcribe") && !$0.contains("moderation") && !$0.contains("search")
+            // The dearest Claude tiers are only ever the person's own pick.
+            && !$0.contains("opus") && !$0.contains("fable") && !$0.contains("mythos") }
         guard !ids.isEmpty else { throw CompanionError.unavailable("No text models offered by this provider.") }
-        func newest(_ values: [String]) -> String? { values.sorted { $0.compare($1, options: .numeric) == .orderedDescending }.first }
+        func modelName(_ id: String) -> String { id.split(separator: "/").last.map(String.init) ?? id }
+        func tokens(_ id: String) -> [String] { modelName(id).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+        func newest(_ values: [String]) -> String? {
+            values.sorted { a, b in
+                let cmp = modelName(a).compare(modelName(b), options: .numeric)
+                return cmp == .orderedSame ? a.compare(b, options: .numeric) == .orderedDescending : cmp == .orderedDescending
+            }.first
+        }
         func family(_ names: [String]) -> String? {
-            for name in names { if let found = newest(ids.filter { $0.lowercased().contains(name) }) { return found } }; return nil
+            for name in names { if let found = newest(ids.filter { tokens($0).contains(name) }) { return found } }; return nil
         }
         let priced = models.filter { ids.contains($0.id) && ($0.inputCost ?? 0) > 0 && ($0.outputCost ?? 0) > 0 }
         let cheapest = priced.sorted { a, b in
@@ -22,8 +31,10 @@ public struct ModelSettings: Codable, Equatable, Sendable {
             return ca == cb ? a.id.compare(b.id, options: .numeric) == .orderedDescending : ca < cb
         }.first?.id
         let gate = cheapest ?? family(["hydrogen", "nano", "haiku", "spark", "luna", "mini", "terra"]) ?? newest(ids)!
-        let answer = family(["neon", "carbon", "sol", "fable", "mythos", "opus", "pro", "astra", "sonnet"]) ?? newest(ids)!
-        return ModelSettings(gate: gate, answer: answer)
+        let answer = family(["neon", "carbon", "sol", "pro", "astra", "sonnet"]) ?? newest(ids)!
+        // Carbon drew best in the freehand trial; elsewhere the small model writes ink items.
+        let ink = newest(ids.filter { let t = tokens($0); return t.contains("carbon") && !t.contains("lite") })
+        return ModelSettings(gate: gate, answer: answer, ink: ink)
     }
 }
 public struct GateDecision: Codable, Equatable, Sendable {
