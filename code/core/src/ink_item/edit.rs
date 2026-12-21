@@ -3,10 +3,7 @@
 use super::{SketchRect, SketchStroke, geometry::Rect, rect, sketch_rect, synthesize_sketch};
 use crate::{
     Affine, Brush, CompanionBody, CoreResult, MarkId, SketchEdit, SketchPart, decode_samples,
-    encode_samples,
-    error::invalid,
-    new_id,
-    pages::plan::{apply as place, compose},
+    encode_samples, error::invalid, model::reducer::IDENTITY, new_id,
 };
 use std::collections::BTreeMap;
 
@@ -33,14 +30,23 @@ pub enum SketchChange {
     },
 }
 
-const IDENTITY: Affine = Affine {
-    a: 1.0,
-    b: 0.0,
-    c: 0.0,
-    d: 1.0,
-    tx: 0.0,
-    ty: 0.0,
-};
+/// `outer` after `inner`.
+fn compose(outer: &Affine, inner: &Affine) -> Affine {
+    Affine {
+        a: outer.a * inner.a + outer.c * inner.b,
+        b: outer.b * inner.a + outer.d * inner.b,
+        c: outer.a * inner.c + outer.c * inner.d,
+        d: outer.b * inner.c + outer.d * inner.d,
+        tx: outer.a * inner.tx + outer.c * inner.ty + outer.tx,
+        ty: outer.b * inner.tx + outer.d * inner.ty + outer.ty,
+    }
+}
+
+/// Where `t` puts the point `(x, y)`.
+fn place(t: &Affine, x: f64, y: f64) -> (f64, f64) {
+    (t.a * x + t.c * y + t.tx, t.b * x + t.d * y + t.ty)
+}
+
 fn translation((tx, ty): (f64, f64)) -> Affine {
     Affine { tx, ty, ..IDENTITY }
 }

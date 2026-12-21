@@ -6,9 +6,7 @@ import SyncrCheckKit
 /// Every themed sheet in light and dark, written as PNGs (`--sheet-shots <folder>`). Nothing goes on screen.
 @MainActor func sheetScreenshots(into folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let fixed = ["Meeting notes", "Sketchbook", "Dec 4th, 2026"]
     let shots: [(String, () -> NSView?)] = [
-        ("delete-fixed-pages", { SheetDialog.debugSurface(title: FixedPagesList.title(fixed.count), detail: FixedPagesList.detail(fixed), field: nil, ok: "Move to Recently Deleted", destructive: true) }),
         ("prompt-rename", { SheetDialog.debugSurface(title: "Rename note", detail: nil, field: "Basic note", ok: "Rename", destructive: false) }),
         ("confirm-delete", { SheetDialog.debugSurface(title: "Delete notebook “Daily”?", detail: "Its notes move to the Inbox.", field: nil, ok: "Delete Notebook", destructive: true) }),
     ]

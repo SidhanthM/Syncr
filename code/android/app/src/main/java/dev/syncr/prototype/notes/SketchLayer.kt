@@ -85,9 +85,8 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         if (scene.sketches.isEmpty()) { captions = emptyList(); boundsCache.clear(); return }
         captions = scene.sketches.map { s ->
             val place = scene.sketchPlaceOf(s)
-            val sheet = scene.offsetOf(s.sheetId)
-            val dx = sheet.first + place.first
-            val dy = sheet.second + place.second
+            val dx = place.first
+            val dy = place.second
             val box = Bounds(s.bounds.left + dx, s.bounds.top + dy, s.bounds.right + dx, s.bounds.bottom + dy)
             val text = s.captions.lastOrNull { it.isNotBlank() } ?: "Sketch"
             Caption(s.id, s.id, text, box)
@@ -120,8 +119,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             scene.sketches.firstOrNull { it.id == playing.replayOf }?.let(scene::sketchPlaceOf) ?: (0f to 0f)
         } else moved
         fun playTransform(ink: InkPreview): dev.syncr.core.Affine {
-            val sheet = scene.offsetOf(ink.sheetId)
-            return canvasTransform(IDENTITY, (sheet.first + playOffset.first) to (sheet.second + playOffset.second))
+            return translation(playOffset.first.toDouble(), playOffset.second.toDouble())
         }
         if (!reduced) {
             playing.strokes.forEachIndexed { k, s -> if (playback.done(playing.strokes, k)) dry.draw(canvas, s.ink, playTransform(s.ink), scale) }

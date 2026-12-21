@@ -1,5 +1,5 @@
 //! `Note::stroke_target` answers what a snapshot would, for a fraction of it: every field is compared with the snapshot of
-//! the same note, on a handle that has not taken one (the auto-height page's height is then read from the samples).
+//! the same note, on a handle that has not taken one.
 use crate::{
     test_support::{
         history_command,
@@ -22,40 +22,38 @@ fn stroke(note: &Note, sheet: &SheetView, y: f32) -> MarkId {
 }
 
 fn add_page(note: &Note) -> SheetId {
-    let plan = note
-        .plan_add_page(PageSlot::Last, None, new_id().into(), new_id().into())
-        .unwrap();
-    note.submit(plan.command).unwrap();
-    plan.sheet_id
+    let sheet_id: SheetId = new_id().into();
+    let first = note.snapshot().unwrap().sheets[0].clone();
+    note.submit(marks(
+        vec![MarkMutation::AddPage {
+            sheet_id: sheet_id.clone(),
+            after: None,
+            width: 1600.0,
+            height: 2262.9,
+        }],
+        vec![first.creation_operation_id],
+    ))
+    .unwrap();
+    sheet_id
 }
 
-/// Reopens the note and compares every field, asking for the pages first so nothing is already worked out.
+/// Reopens the note and compares every field, so nothing is already worked out.
 fn agrees(lib: &Arc<SyncrLibrary>, note_id: &NoteId, what: &str) {
     let note = lib.open_note(note_id.clone()).unwrap();
     let unknown: MarkId = new_id().into();
-    let with = note.stroke_target(unknown.clone(), true).unwrap();
-    let without = note.stroke_target(unknown, false).unwrap();
+    let target = note.stroke_target(unknown).unwrap();
     let snapshot = note.snapshot().unwrap();
-    assert!(!with.known && !without.known, "{what}");
-    assert_eq!(with.kind, snapshot.kind, "{what}");
-    assert_eq!(with.sheets, snapshot.sheets, "{what}");
-    assert_eq!(with.pages, snapshot.pages, "{what}");
-    assert_eq!(
-        (without.kind, &without.sheets, without.pages.len()),
-        (snapshot.kind, &snapshot.sheets, 0),
-        "{what}"
-    );
+    assert!(!target.known, "{what}");
+    assert_eq!(target.kind, snapshot.kind, "{what}");
+    assert_eq!(target.sheets, snapshot.sheets, "{what}");
     // Every stroke the note has, deleted ones too, is known; a text block's ID is not a stroke's.
     for s in &snapshot.strokes {
-        let known = note.stroke_target(s.id.clone(), true).unwrap();
-        assert!(
-            known.known && known.sheets.is_empty() && known.pages.is_empty(),
-            "{what}"
-        );
+        let known = note.stroke_target(s.id.clone()).unwrap();
+        assert!(known.known && known.sheets.is_empty(), "{what}");
     }
     for block in &snapshot.text_blocks {
         assert!(
-            !note.stroke_target(block.id.clone(), false).unwrap().known,
+            !note.stroke_target(block.id.clone()).unwrap().known,
             "{what}"
         );
     }

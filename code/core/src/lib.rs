@@ -26,9 +26,10 @@ mod test_support;
 mod types;
 
 pub use companion::{
-    AnchorTarget, CompanionBody, CompanionItemView, CompanionMode, CompanionMutation,
-    CompanionSettings, CompanionSettingsView, CompanionSource, MarginKind, MarginState, MessageWho,
-    SketchEdit, SketchPart,
+    AnchorTarget, AskThreadInput, CompanionBody, CompanionItemView, CompanionMode,
+    CompanionMutation, CompanionSettings, CompanionSettingsView, CompanionSource, CompanionWords,
+    MarginKind, MarginState, MessageWho, SketchEdit, SketchPart, ThreadMessageRow, ThreadView,
+    ask_thread_command, clip_ask_text, companion_threads, companion_words, margin_state_command,
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -83,14 +84,12 @@ pub use link::wire::{
     PadPathSpace, PadTool, PadToolMessage, TargetInfo, WireLimits, WireRect, decode_link_message,
     encode_link_message, encode_link_message_framed, wire_limits,
 };
-pub use pages::plan::*;
 pub use pages::{
     AUTO_PAGE_MIN_HEIGHT, AUTO_PAGE_PADDING, AUTO_PAGE_WIDTH, CanvasBackgroundView,
-    DEFAULT_CANVAS_PATTERN_COLOUR, DEFAULT_PAGE_GAP, DEFAULT_PAGE_PATTERN_COLOUR,
-    DEFAULT_PAGE_SPACING, MAX_PAGES, MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS,
-    MIN_PATTERN_SPACING, NoteKind, PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageSize, PageStyle,
-    PageStyleView, PageView, ResolvedPageStyle, Rgba, UNITS_PER_MM, Waypoint, WaypointsView,
-    match_size, page_sizes,
+    DEFAULT_CANVAS_PATTERN_COLOUR, DEFAULT_PAGE_GAP, DEFAULT_PAGE_SPACING, MAX_PAGES,
+    MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS, MIN_PATTERN_SPACING, NoteKind,
+    PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageStyle, PageStyleView, PageView, Rgba,
+    UNITS_PER_MM, Waypoint, WaypointsView,
 };
 pub use types::*;
 

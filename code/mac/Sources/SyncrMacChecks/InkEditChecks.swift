@@ -178,7 +178,8 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
     var hidden: Set<String> { labels(model.drawing?.overlay.hidden ?? []) }
     var moving: Set<String> { labels(model.drawing?.overlay.moving ?? []) }
     /// Canvas units of the first sheet's corner: sample coordinates are sheet-local.
-    var o: Pt { let p = model.drawing?.geometry.origin(ofSheet: model.drawing?.sheetId ?? "") ?? .zero; return Pt(Float(p.x), Float(p.y)) }
+    /// The page's corner: the origin, since a note is one page.
+    var o: Pt { Pt(0, 0) }
 
     init(_ strokes: [FixtureStroke], texts blocks: [(String, Float, Float)] = [], canvas: Bool = false) throws {
         model = LibraryModel(folder: dir)
@@ -637,7 +638,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
         let pasted = try r.snapshot().strokes.last!
         let ch = try r.samples(pasted.id)
         let ends = [InkAffine.apply(pasted.transform, ch.x.min()!, 0), InkAffine.apply(pasted.transform, ch.x.max()!, 0)]
-        try ok(try r.snapshot().strokes.count == n + 1 && near((ends[0].x + ends[1].x) / 2, 300 + r.o.x - (r.model.drawing?.geometry.origin(ofSheet: pasted.sheetId).x.f ?? 0), 1), "the Paste pill places the content centred on the tap")
+        try ok(try r.snapshot().strokes.count == n + 1 && near((ends[0].x + ends[1].x) / 2, 300 + r.o.x, 1), "the Paste pill places the content centred on the tap")
         InkClipboard.clip = nil
     }
 }

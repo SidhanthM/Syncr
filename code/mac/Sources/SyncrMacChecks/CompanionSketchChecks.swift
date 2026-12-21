@@ -422,10 +422,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: [], style: .boxed))
     _ = feed(CannedSketch.item, chunk: 64, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "follows: staged") }
-    func item(_ id: String, _ body: CompanionBody) -> CompanionItemView {
-        CompanionItemView(id: id, authorId: "c", head: EntityHead(operationId: "o", confirmedRevision: nil), tombstone: false, body: body)
-    }
-    let items = [item("a1", .anchor(target: .text(blockId: "b", start: 0, end: end, detached: false))), item(staged.recordID, staged.record)]
+    let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: end, detached: false))), companionItem(staged.recordID, staged.record)]
     let actions = RecordingCompanionActions()
     layer.show(items: items, colour: .systemRed, controller: actions)
     try check(offsets.count == 1 && abs((offsets[staged.recordID]?.y ?? 0) - Float(place.y)) < 1, "follows: one offset per sketch at paragraph bottom")
@@ -435,7 +432,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     text = "A new first paragraph that wraps onto more than one line, so that it pushes everything below it down the page by a clear amount.\n\n" + text
     editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
     let added = UInt32(text.utf8.count - "A passage to sketch.\n\nBelow it.".utf8.count)
-    let moved = [item("a1", .anchor(target: .text(blockId: "b", start: added, end: added + end, detached: false))), item(staged.recordID, staged.record)]
+    let moved = [companionItem("a1", .anchor(target: .text(blockId: "b", start: added, end: added + end, detached: false))), companionItem(staged.recordID, staged.record)]
     layer.show(items: moved, colour: .systemRed, controller: actions)
     let newBottom = layer.sketchAnchor(passageEnd: text.utf16.count - "\n\nBelow it.".utf16.count).y
     let kept = editor.imageGaps.values.reduce(0, +)
@@ -460,13 +457,13 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     _ = feed(CannedSketch.item, chunk: 64, into: stA); _ = feed(CannedSketch.item, chunk: 64, into: stB); _ = feed(CannedSketch.item, chunk: 64, into: stC)
     let a = stA.staged!, b = stB.staged!, c = stC.staged!
     let oneGap = [
-        item("a1", .anchor(target: .text(blockId: "b", start: 0, end: p1EndA, detached: false))), item(a.recordID, a.record),
-        item("a3", .anchor(target: .text(blockId: "b", start: p2Start, end: p2End, detached: false))), item(c.recordID, c.record),
+        companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: p1EndA, detached: false))), companionItem(a.recordID, a.record),
+        companionItem("a3", .anchor(target: .text(blockId: "b", start: p2Start, end: p2End, detached: false))), companionItem(c.recordID, c.record),
     ]
     layer.show(items: oneGap, colour: .systemRed, controller: actions)
     let cShiftOne = offsets[c.recordID]?.y ?? 0
     let twoGaps = oneGap + [
-        item("a2", .anchor(target: .text(blockId: "b", start: p1EndA + 1, end: p1EndB, detached: false))), item(b.recordID, b.record),
+        companionItem("a2", .anchor(target: .text(blockId: "b", start: p1EndA + 1, end: p1EndB, detached: false))), companionItem(b.recordID, b.record),
     ]
     layer.show(items: twoGaps, colour: .systemRed, controller: actions)
     let cShiftTwo = offsets[c.recordID]?.y ?? 0

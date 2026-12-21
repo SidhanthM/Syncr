@@ -75,7 +75,7 @@ package enum CompanionRequestBuilder {
         case .reply(let thread): instruction = "Reply to thread_id \(thread), using reply."
         case .pause: instruction = "Read along quietly. Only speak if it sharpens this thought; at most one margin note."
         case .sketch: instruction = ""  // the owner's own words; the Sketch command has none
-        case .challenge: instruction = CompanionStore.challengeQuestion + (askThread.map { " Ask it on thread_id \($0), using reply." } ?? "")
+        case .challenge: instruction = CompanionStore.words.challengeQuestion + (askThread.map { " Ask it on thread_id \($0), using reply." } ?? "")
         case .ask:
             if let askThread { instruction = "Answer the owner's question in the selected passage on thread_id \(askThread), using reply." }
             else if namedReader { instruction = "Return one margin note on the selected passage as this reader." }

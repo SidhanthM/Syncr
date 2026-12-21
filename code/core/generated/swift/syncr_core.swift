@@ -2285,30 +2285,13 @@ public protocol NoteProtocol: AnyObject, Sendable {
      */
     func mergeDelta(deltaPath: String) throws  -> DeltaMerge
     
-    /**
-     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
-     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
-     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
-     */
-    func planAddPage(slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId) throws  -> AddPagePlan
-    
-    /**
-     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
-     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
-     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
-     */
-    func planRotatePages(sheetIds: [SheetId], quarters: Int32, operationId: OperationId) throws  -> [Command]
-    
     func snapshot() throws  -> NoteSnapshot
     
     /**
      * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
-     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
-     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
-     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
-     * sheets and no pages.
+     * already (a deleted one too), and its kind and sheets. A stroke already in the note comes with no sheets.
      */
-    func strokeTarget(markId: MarkId, withPages: Bool) throws  -> StrokeTarget
+    func strokeTarget(markId: MarkId) throws  -> StrokeTarget
     
     func submit(command: Command) throws  -> Receipt
     
@@ -2510,41 +2493,6 @@ open func mergeDelta(deltaPath: String)throws  -> DeltaMerge  {
 })
 }
     
-    /**
-     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
-     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
-     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
-     */
-open func planAddPage(slot: PageSlot, size: PageDims?, operationId: OperationId, sheetId: SheetId)throws  -> AddPagePlan  {
-    return try  FfiConverterTypeAddPagePlan_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_note_plan_add_page(
-            self.uniffiCloneHandle(),
-        FfiConverterTypePageSlot_lower(slot),
-        FfiConverterOptionTypePageDims.lower(size),
-        FfiConverterTypeOperationId_lower(operationId),
-        FfiConverterTypeSheetId_lower(sheetId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
-     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
-     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
-     */
-open func planRotatePages(sheetIds: [SheetId], quarters: Int32, operationId: OperationId)throws  -> [Command]  {
-    return try  FfiConverterSequenceTypeCommand.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_note_plan_rotate_pages(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceTypeSheetId.lower(sheetIds),
-        FfiConverterInt32.lower(quarters),
-        FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
-    )
-})
-}
-    
 open func snapshot()throws  -> NoteSnapshot  {
     return try  FfiConverterTypeNoteSnapshot_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -2556,18 +2504,14 @@ open func snapshot()throws  -> NoteSnapshot  {
     
     /**
      * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
-     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
-     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
-     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
-     * sheets and no pages.
+     * already (a deleted one too), and its kind and sheets. A stroke already in the note comes with no sheets.
      */
-open func strokeTarget(markId: MarkId, withPages: Bool)throws  -> StrokeTarget  {
+open func strokeTarget(markId: MarkId)throws  -> StrokeTarget  {
     return try  FfiConverterTypeStrokeTarget_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_note_stroke_target(
             self.uniffiCloneHandle(),
-        FfiConverterTypeMarkId_lower(markId),
-        FfiConverterBool.lower(withPages),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(markId),uniffiCallStatus
     )
 })
 }
@@ -4189,63 +4133,6 @@ public func FfiConverterTypeSyncrLibrary_lower(_ value: SyncrLibrary) -> UInt64 
 
 
 
-/**
- * The command that adds a page, and the new page's sheet.
- */
-public struct AddPagePlan: Equatable, Hashable {
-    public var command: Command
-    public var sheetId: SheetId
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(command: Command, sheetId: SheetId) {
-        self.command = command
-        self.sheetId = sheetId
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension AddPagePlan: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeAddPagePlan: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AddPagePlan {
-        return
-            try AddPagePlan(
-                command: FfiConverterTypeCommand.read(from: &buf), 
-                sheetId: FfiConverterTypeSheetId.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: AddPagePlan, into buf: inout [UInt8]) {
-        FfiConverterTypeCommand.write(value.command, into: &buf)
-        FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeAddPagePlan_lift(_ buf: RustBuffer) throws -> AddPagePlan {
-    return try FfiConverterTypeAddPagePlan.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeAddPagePlan_lower(_ value: AddPagePlan) -> RustBuffer {
-    return FfiConverterTypeAddPagePlan.lower(value)
-}
-
-
 public struct Affine: Equatable, Hashable {
     public var a: Double
     public var b: Double
@@ -4313,6 +4200,96 @@ public func FfiConverterTypeAffine_lift(_ buf: RustBuffer) throws -> Affine {
 #endif
 public func FfiConverterTypeAffine_lower(_ value: Affine) -> RustBuffer {
     return FfiConverterTypeAffine.lower(value)
+}
+
+
+/**
+ * A direct ask to store: the passage (`start`..`end`, UTF-8 bytes of the block's text), the owner's words and, when the
+ * answer is already in hand, the answer.
+ */
+public struct AskThreadInput: Equatable, Hashable {
+    public var blockId: MarkId
+    /**
+     * The head operation of the block the passage is in.
+     */
+    public var blockHead: OperationId
+    public var start: UInt32
+    public var end: UInt32
+    /**
+     * The ID the thread's margin note takes (the caller needs it before the command is made).
+     */
+    public var threadId: MarkId
+    public var question: String
+    public var answer: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blockId: MarkId, 
+        /**
+         * The head operation of the block the passage is in.
+         */blockHead: OperationId, start: UInt32, end: UInt32, 
+        /**
+         * The ID the thread's margin note takes (the caller needs it before the command is made).
+         */threadId: MarkId, question: String, answer: String? = nil) {
+        self.blockId = blockId
+        self.blockHead = blockHead
+        self.start = start
+        self.end = end
+        self.threadId = threadId
+        self.question = question
+        self.answer = answer
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AskThreadInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAskThreadInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AskThreadInput {
+        return
+            try AskThreadInput(
+                blockId: FfiConverterTypeMarkId.read(from: &buf), 
+                blockHead: FfiConverterTypeOperationId.read(from: &buf), 
+                start: FfiConverterUInt32.read(from: &buf), 
+                end: FfiConverterUInt32.read(from: &buf), 
+                threadId: FfiConverterTypeMarkId.read(from: &buf), 
+                question: FfiConverterString.read(from: &buf), 
+                answer: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AskThreadInput, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.blockId, into: &buf)
+        FfiConverterTypeOperationId.write(value.blockHead, into: &buf)
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.end, into: &buf)
+        FfiConverterTypeMarkId.write(value.threadId, into: &buf)
+        FfiConverterString.write(value.question, into: &buf)
+        FfiConverterOptionString.write(value.answer, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskThreadInput_lift(_ buf: RustBuffer) throws -> AskThreadInput {
+    return try FfiConverterTypeAskThreadInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAskThreadInput_lower(_ value: AskThreadInput) -> RustBuffer {
+    return FfiConverterTypeAskThreadInput.lower(value)
 }
 
 
@@ -5494,6 +5471,83 @@ public func FfiConverterTypeCompanionSource_lift(_ buf: RustBuffer) throws -> Co
 #endif
 public func FfiConverterTypeCompanionSource_lower(_ value: CompanionSource) -> RustBuffer {
     return FfiConverterTypeCompanionSource.lower(value)
+}
+
+
+/**
+ * The fixed words and the default settings, so neither app keeps a copy.
+ */
+public struct CompanionWords: Equatable, Hashable {
+    /**
+     * Who an ask's parent note is read by.
+     */
+    public var askReader: String
+    public var challengeQuestion: String
+    public var markInstruction: String
+    /**
+     * What a note's settings are before the owner changes them.
+     */
+    public var defaultSettings: CompanionSettings
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Who an ask's parent note is read by.
+         */askReader: String, challengeQuestion: String, markInstruction: String, 
+        /**
+         * What a note's settings are before the owner changes them.
+         */defaultSettings: CompanionSettings) {
+        self.askReader = askReader
+        self.challengeQuestion = challengeQuestion
+        self.markInstruction = markInstruction
+        self.defaultSettings = defaultSettings
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CompanionWords: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCompanionWords: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CompanionWords {
+        return
+            try CompanionWords(
+                askReader: FfiConverterString.read(from: &buf), 
+                challengeQuestion: FfiConverterString.read(from: &buf), 
+                markInstruction: FfiConverterString.read(from: &buf), 
+                defaultSettings: FfiConverterTypeCompanionSettings.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CompanionWords, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.askReader, into: &buf)
+        FfiConverterString.write(value.challengeQuestion, into: &buf)
+        FfiConverterString.write(value.markInstruction, into: &buf)
+        FfiConverterTypeCompanionSettings.write(value.defaultSettings, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionWords_lift(_ buf: RustBuffer) throws -> CompanionWords {
+    return try FfiConverterTypeCompanionWords.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCompanionWords_lower(_ value: CompanionWords) -> RustBuffer {
+    return FfiConverterTypeCompanionWords.lower(value)
 }
 
 
@@ -7364,71 +7418,6 @@ public func FfiConverterTypeNoteEntry_lower(_ value: NoteEntry) -> RustBuffer {
 }
 
 
-/**
- * A live page's size and whether it is the auto-height page.
- */
-public struct NotePageExtent: Equatable, Hashable {
-    public var sheetId: String
-    public var width: Float
-    public var height: Float
-    public var autoHeight: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sheetId: String, width: Float, height: Float, autoHeight: Bool) {
-        self.sheetId = sheetId
-        self.width = width
-        self.height = height
-        self.autoHeight = autoHeight
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension NotePageExtent: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeNotePageExtent: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NotePageExtent {
-        return
-            try NotePageExtent(
-                sheetId: FfiConverterString.read(from: &buf), 
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf), 
-                autoHeight: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: NotePageExtent, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-        FfiConverterBool.write(value.autoHeight, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeNotePageExtent_lift(_ buf: RustBuffer) throws -> NotePageExtent {
-    return try FfiConverterTypeNotePageExtent.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeNotePageExtent_lower(_ value: NotePageExtent) -> RustBuffer {
-    return FfiConverterTypeNotePageExtent.lower(value)
-}
-
-
 public struct NoteSnapshot: Equatable, Hashable {
     public var noteId: NoteId
     public var title: String
@@ -7451,7 +7440,7 @@ public struct NoteSnapshot: Equatable, Hashable {
     public var companionSettings: CompanionSettingsView?
     public var images: [ImageMarkView]
     /**
-     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+     * A Note's pages in order, tombstoned ones included. A new
      * Note has one auto-height page, 4800 wide. Empty for a Canvas.
      */
     public var pages: [PageView]
@@ -7479,7 +7468,7 @@ public struct NoteSnapshot: Equatable, Hashable {
          * Metadata, like `notebook`; changed by SetArchived. Trailing with a default.
          */archived: Bool = false, textBlocks: [TextBlockView] = [], companionItems: [CompanionItemView] = [], companionSettings: CompanionSettingsView? = nil, images: [ImageMarkView] = [], 
         /**
-         * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+         * A Note's pages in order, tombstoned ones included. A new
          * Note has one auto-height page, 4800 wide. Empty for a Canvas.
          */pages: [PageView] = [], 
         /**
@@ -8175,211 +8164,9 @@ public func FfiConverterTypePadToolMessage_lower(_ value: PadToolMessage) -> Rus
 
 
 /**
- * A page size in note units.
- */
-public struct PageDims: Equatable, Hashable {
-    public var width: Float
-    public var height: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(width: Float, height: Float) {
-        self.width = width
-        self.height = height
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PageDims: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageDims: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageDims {
-        return
-            try PageDims(
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PageDims, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageDims_lift(_ buf: RustBuffer) throws -> PageDims {
-    return try FfiConverterTypePageDims.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageDims_lower(_ value: PageDims) -> RustBuffer {
-    return FfiConverterTypePageDims.lower(value)
-}
-
-
-/**
- * One live page's size. The caller leaves tombstoned pages out.
- */
-public struct PageExtent: Equatable, Hashable {
-    public var sheetId: String
-    public var width: Float
-    public var height: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sheetId: String, width: Float, height: Float) {
-        self.sheetId = sheetId
-        self.width = width
-        self.height = height
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PageExtent: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageExtent: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageExtent {
-        return
-            try PageExtent(
-                sheetId: FfiConverterString.read(from: &buf), 
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PageExtent, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageExtent_lift(_ buf: RustBuffer) throws -> PageExtent {
-    return try FfiConverterTypePageExtent.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageExtent_lower(_ value: PageExtent) -> RustBuffer {
-    return FfiConverterTypePageExtent.lower(value)
-}
-
-
-public struct PageRect: Equatable, Hashable {
-    public var sheetId: String
-    /**
-     * Row index, top to bottom.
-     */
-    public var row: UInt32
-    public var x: Float
-    public var y: Float
-    public var width: Float
-    public var height: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sheetId: String, 
-        /**
-         * Row index, top to bottom.
-         */row: UInt32, x: Float, y: Float, width: Float, height: Float) {
-        self.sheetId = sheetId
-        self.row = row
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PageRect: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageRect: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageRect {
-        return
-            try PageRect(
-                sheetId: FfiConverterString.read(from: &buf), 
-                row: FfiConverterUInt32.read(from: &buf), 
-                x: FfiConverterFloat.read(from: &buf), 
-                y: FfiConverterFloat.read(from: &buf), 
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PageRect, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sheetId, into: &buf)
-        FfiConverterUInt32.write(value.row, into: &buf)
-        FfiConverterFloat.write(value.x, into: &buf)
-        FfiConverterFloat.write(value.y, into: &buf)
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageRect_lift(_ buf: RustBuffer) throws -> PageRect {
-    return try FfiConverterTypePageRect.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageRect_lower(_ value: PageRect) -> RustBuffer {
-    return FfiConverterTypePageRect.lower(value)
-}
-
-
-/**
  * Every number a person meets in the page views, read once per app like `wire_limits()`.
  */
 public struct PageRules: Equatable, Hashable {
-    /**
-     * Between pages of a layout (16 xnotes px).
-     */
-    public var pageGap: Float
-    /**
-     * Between rows of a paginated strip.
-     */
-    public var flipGap: Float
     /**
      * Space the view may show left and right of the pages, and above and below them in scroll mode.
      */
@@ -8402,57 +8189,16 @@ public struct PageRules: Equatable, Hashable {
     public var canvasMinZoom: Float
     public var canvasMaxZoom: Float
     /**
-     * Page paper: how thick a ruled line is, and a dot's radius, in note units.
-     */
-    public var rulingWidth: Float
-    public var dotRadius: Float
-    /**
      * The auto-height page: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
     public var legacyWidth: Float
     public var legacyViewHeight: Float
     public var legacyPhoneColumn: Float
-    /**
-     * The size of a page added after the auto-height page (A4, portrait).
-     */
-    public var newPageWidth: Float
-    public var newPageHeight: Float
-    /**
-     * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
-     * (xnotes percent), the share that adds a page past the last row.
-     */
-    public var flipMinDp: Float
-    public var flipFraction: Float
-    public var flipBoostFrom: Float
-    public var flipBoostTo: Float
-    public var flipBoost: Float
-    public var addFraction: Float
-    /**
-     * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
-     * once the stretch reaches `trigger`.
-     */
-    public var resist: Float
-    public var maxStretch: Float
-    public var trigger: Float
-    /**
-     * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
-     * pull; a reversal of `veto_dp_per_s` cancels the flip.
-     */
-    public var flickDpPerS: Float
-    public var flickShare: Float
-    public var flickWindowMs: UInt32
-    public var vetoDpPerS: Float
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
-        /**
-         * Between pages of a layout (16 xnotes px).
-         */pageGap: Float, 
-        /**
-         * Between rows of a paginated strip.
-         */flipGap: Float, 
         /**
          * Space the view may show left and right of the pages, and above and below them in scroll mode.
          */sideMargin: Float, verticalMargin: Float, 
@@ -8466,29 +8212,9 @@ public struct PageRules: Equatable, Hashable {
          * A Canvas's zoom limits, as a factor of 100%.
          */canvasMinZoom: Float, canvasMaxZoom: Float, 
         /**
-         * Page paper: how thick a ruled line is, and a dot's radius, in note units.
-         */rulingWidth: Float, dotRadius: Float, 
-        /**
          * The auto-height page: one column this wide, this tall to start with, the phone showing
          * `legacy_phone_column` of it.
-         */legacyWidth: Float, legacyViewHeight: Float, legacyPhoneColumn: Float, 
-        /**
-         * The size of a page added after the auto-height page (A4, portrait).
-         */newPageWidth: Float, newPageHeight: Float, 
-        /**
-         * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
-         * (xnotes percent), the share that adds a page past the last row.
-         */flipMinDp: Float, flipFraction: Float, flipBoostFrom: Float, flipBoostTo: Float, flipBoost: Float, addFraction: Float, 
-        /**
-         * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
-         * once the stretch reaches `trigger`.
-         */resist: Float, maxStretch: Float, trigger: Float, 
-        /**
-         * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
-         * pull; a reversal of `veto_dp_per_s` cancels the flip.
-         */flickDpPerS: Float, flickShare: Float, flickWindowMs: UInt32, vetoDpPerS: Float) {
-        self.pageGap = pageGap
-        self.flipGap = flipGap
+         */legacyWidth: Float, legacyViewHeight: Float, legacyPhoneColumn: Float) {
         self.sideMargin = sideMargin
         self.verticalMargin = verticalMargin
         self.unitsPerXnotesPx = unitsPerXnotesPx
@@ -8498,26 +8224,9 @@ public struct PageRules: Equatable, Hashable {
         self.fitSnap = fitSnap
         self.canvasMinZoom = canvasMinZoom
         self.canvasMaxZoom = canvasMaxZoom
-        self.rulingWidth = rulingWidth
-        self.dotRadius = dotRadius
         self.legacyWidth = legacyWidth
         self.legacyViewHeight = legacyViewHeight
         self.legacyPhoneColumn = legacyPhoneColumn
-        self.newPageWidth = newPageWidth
-        self.newPageHeight = newPageHeight
-        self.flipMinDp = flipMinDp
-        self.flipFraction = flipFraction
-        self.flipBoostFrom = flipBoostFrom
-        self.flipBoostTo = flipBoostTo
-        self.flipBoost = flipBoost
-        self.addFraction = addFraction
-        self.resist = resist
-        self.maxStretch = maxStretch
-        self.trigger = trigger
-        self.flickDpPerS = flickDpPerS
-        self.flickShare = flickShare
-        self.flickWindowMs = flickWindowMs
-        self.vetoDpPerS = vetoDpPerS
     }
 
     
@@ -8536,8 +8245,6 @@ public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageRules {
         return
             try PageRules(
-                pageGap: FfiConverterFloat.read(from: &buf), 
-                flipGap: FfiConverterFloat.read(from: &buf), 
                 sideMargin: FfiConverterFloat.read(from: &buf), 
                 verticalMargin: FfiConverterFloat.read(from: &buf), 
                 unitsPerXnotesPx: FfiConverterFloat.read(from: &buf), 
@@ -8547,32 +8254,13 @@ public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
                 fitSnap: FfiConverterFloat.read(from: &buf), 
                 canvasMinZoom: FfiConverterFloat.read(from: &buf), 
                 canvasMaxZoom: FfiConverterFloat.read(from: &buf), 
-                rulingWidth: FfiConverterFloat.read(from: &buf), 
-                dotRadius: FfiConverterFloat.read(from: &buf), 
                 legacyWidth: FfiConverterFloat.read(from: &buf), 
                 legacyViewHeight: FfiConverterFloat.read(from: &buf), 
-                legacyPhoneColumn: FfiConverterFloat.read(from: &buf), 
-                newPageWidth: FfiConverterFloat.read(from: &buf), 
-                newPageHeight: FfiConverterFloat.read(from: &buf), 
-                flipMinDp: FfiConverterFloat.read(from: &buf), 
-                flipFraction: FfiConverterFloat.read(from: &buf), 
-                flipBoostFrom: FfiConverterFloat.read(from: &buf), 
-                flipBoostTo: FfiConverterFloat.read(from: &buf), 
-                flipBoost: FfiConverterFloat.read(from: &buf), 
-                addFraction: FfiConverterFloat.read(from: &buf), 
-                resist: FfiConverterFloat.read(from: &buf), 
-                maxStretch: FfiConverterFloat.read(from: &buf), 
-                trigger: FfiConverterFloat.read(from: &buf), 
-                flickDpPerS: FfiConverterFloat.read(from: &buf), 
-                flickShare: FfiConverterFloat.read(from: &buf), 
-                flickWindowMs: FfiConverterUInt32.read(from: &buf), 
-                vetoDpPerS: FfiConverterFloat.read(from: &buf)
+                legacyPhoneColumn: FfiConverterFloat.read(from: &buf)
         )
     }
 
     public static func write(_ value: PageRules, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.pageGap, into: &buf)
-        FfiConverterFloat.write(value.flipGap, into: &buf)
         FfiConverterFloat.write(value.sideMargin, into: &buf)
         FfiConverterFloat.write(value.verticalMargin, into: &buf)
         FfiConverterFloat.write(value.unitsPerXnotesPx, into: &buf)
@@ -8582,26 +8270,9 @@ public struct FfiConverterTypePageRules: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.fitSnap, into: &buf)
         FfiConverterFloat.write(value.canvasMinZoom, into: &buf)
         FfiConverterFloat.write(value.canvasMaxZoom, into: &buf)
-        FfiConverterFloat.write(value.rulingWidth, into: &buf)
-        FfiConverterFloat.write(value.dotRadius, into: &buf)
         FfiConverterFloat.write(value.legacyWidth, into: &buf)
         FfiConverterFloat.write(value.legacyViewHeight, into: &buf)
         FfiConverterFloat.write(value.legacyPhoneColumn, into: &buf)
-        FfiConverterFloat.write(value.newPageWidth, into: &buf)
-        FfiConverterFloat.write(value.newPageHeight, into: &buf)
-        FfiConverterFloat.write(value.flipMinDp, into: &buf)
-        FfiConverterFloat.write(value.flipFraction, into: &buf)
-        FfiConverterFloat.write(value.flipBoostFrom, into: &buf)
-        FfiConverterFloat.write(value.flipBoostTo, into: &buf)
-        FfiConverterFloat.write(value.flipBoost, into: &buf)
-        FfiConverterFloat.write(value.addFraction, into: &buf)
-        FfiConverterFloat.write(value.resist, into: &buf)
-        FfiConverterFloat.write(value.maxStretch, into: &buf)
-        FfiConverterFloat.write(value.trigger, into: &buf)
-        FfiConverterFloat.write(value.flickDpPerS, into: &buf)
-        FfiConverterFloat.write(value.flickShare, into: &buf)
-        FfiConverterUInt32.write(value.flickWindowMs, into: &buf)
-        FfiConverterFloat.write(value.vetoDpPerS, into: &buf)
     }
 }
 
@@ -8618,75 +8289,6 @@ public func FfiConverterTypePageRules_lift(_ buf: RustBuffer) throws -> PageRule
 #endif
 public func FfiConverterTypePageRules_lower(_ value: PageRules) -> RustBuffer {
     return FfiConverterTypePageRules.lower(value)
-}
-
-
-/**
- * A named paper size in note units, portrait (short side first).
- */
-public struct PageSize: Equatable, Hashable {
-    public var name: String
-    public var mmWidth: Float
-    public var mmHeight: Float
-    public var width: Float
-    public var height: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(name: String, mmWidth: Float, mmHeight: Float, width: Float, height: Float) {
-        self.name = name
-        self.mmWidth = mmWidth
-        self.mmHeight = mmHeight
-        self.width = width
-        self.height = height
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PageSize: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageSize: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageSize {
-        return
-            try PageSize(
-                name: FfiConverterString.read(from: &buf), 
-                mmWidth: FfiConverterFloat.read(from: &buf), 
-                mmHeight: FfiConverterFloat.read(from: &buf), 
-                width: FfiConverterFloat.read(from: &buf), 
-                height: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PageSize, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.name, into: &buf)
-        FfiConverterFloat.write(value.mmWidth, into: &buf)
-        FfiConverterFloat.write(value.mmHeight, into: &buf)
-        FfiConverterFloat.write(value.width, into: &buf)
-        FfiConverterFloat.write(value.height, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageSize_lift(_ buf: RustBuffer) throws -> PageSize {
-    return try FfiConverterTypePageSize.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageSize_lower(_ value: PageSize) -> RustBuffer {
-    return FfiConverterTypePageSize.lower(value)
 }
 
 
@@ -8781,7 +8383,6 @@ public struct PageStyleView: Equatable, Hashable {
      * None until a style was set.
      */
     public var style: PageStyle?
-    public var resolved: ResolvedPageStyle
     public var head: EntityHead
 
     // Default memberwise initializers are never public by default, so we
@@ -8789,9 +8390,8 @@ public struct PageStyleView: Equatable, Hashable {
     public init(
         /**
          * None until a style was set.
-         */style: PageStyle?, resolved: ResolvedPageStyle, head: EntityHead) {
+         */style: PageStyle?, head: EntityHead) {
         self.style = style
-        self.resolved = resolved
         self.head = head
     }
 
@@ -8812,14 +8412,12 @@ public struct FfiConverterTypePageStyleView: FfiConverterRustBuffer {
         return
             try PageStyleView(
                 style: FfiConverterOptionTypePageStyle.read(from: &buf), 
-                resolved: FfiConverterTypeResolvedPageStyle.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf)
         )
     }
 
     public static func write(_ value: PageStyleView, into buf: inout [UInt8]) {
         FfiConverterOptionTypePageStyle.write(value.style, into: &buf)
-        FfiConverterTypeResolvedPageStyle.write(value.resolved, into: &buf)
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
     }
 }
@@ -8862,10 +8460,6 @@ public struct PageView: Equatable, Hashable {
      */
     public var style: PageStyle?
     public var styleHead: EntityHead
-    /**
-     * Page, then note, then default.
-     */
-    public var resolvedStyle: ResolvedPageStyle
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -8879,10 +8473,7 @@ public struct PageView: Equatable, Hashable {
          */head: EntityHead, 
         /**
          * This page's own style override, if any; the head to change it is `style_head`.
-         */style: PageStyle?, styleHead: EntityHead, 
-        /**
-         * Page, then note, then default.
-         */resolvedStyle: ResolvedPageStyle) {
+         */style: PageStyle?, styleHead: EntityHead) {
         self.sheetId = sheetId
         self.width = width
         self.height = height
@@ -8891,7 +8482,6 @@ public struct PageView: Equatable, Hashable {
         self.head = head
         self.style = style
         self.styleHead = styleHead
-        self.resolvedStyle = resolvedStyle
     }
 
     
@@ -8917,8 +8507,7 @@ public struct FfiConverterTypePageView: FfiConverterRustBuffer {
                 tombstone: FfiConverterBool.read(from: &buf), 
                 head: FfiConverterTypeEntityHead.read(from: &buf), 
                 style: FfiConverterOptionTypePageStyle.read(from: &buf), 
-                styleHead: FfiConverterTypeEntityHead.read(from: &buf), 
-                resolvedStyle: FfiConverterTypeResolvedPageStyle.read(from: &buf)
+                styleHead: FfiConverterTypeEntityHead.read(from: &buf)
         )
     }
 
@@ -8931,7 +8520,6 @@ public struct FfiConverterTypePageView: FfiConverterRustBuffer {
         FfiConverterTypeEntityHead.write(value.head, into: &buf)
         FfiConverterOptionTypePageStyle.write(value.style, into: &buf)
         FfiConverterTypeEntityHead.write(value.styleHead, into: &buf)
-        FfiConverterTypeResolvedPageStyle.write(value.resolvedStyle, into: &buf)
     }
 }
 
@@ -9262,134 +8850,6 @@ public func FfiConverterTypePreviewFrame_lower(_ value: PreviewFrame) -> RustBuf
 
 
 /**
- * The numbers one pull is judged by, in the units the pull is held in (see [`PullInput`]). Taken when
- * the pull starts and kept for the gesture; the per-event comparison and the haptic stay native.
- */
-public struct PullThresholds: Equatable, Hashable {
-    public var input: PullInput
-    /**
-     * Sideways pull that flips a row.
-     */
-    public var flip: Float
-    /**
-     * Sideways pull past the last row that adds a page.
-     */
-    public var add: Float
-    /**
-     * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
-     */
-    public var flickFlip: Float
-    /**
-     * Speed (px/s) of a flick; 0 when there is none.
-     */
-    public var flickSpeed: Float
-    /**
-     * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
-     */
-    public var vetoSpeed: Float
-    public var flickWindowMs: UInt32
-    /**
-     * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
-     */
-    public var verticalAdd: Float
-    /**
-     * The most the view is stretched sideways (resisted), in px.
-     */
-    public var stretchCap: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(input: PullInput, 
-        /**
-         * Sideways pull that flips a row.
-         */flip: Float, 
-        /**
-         * Sideways pull past the last row that adds a page.
-         */add: Float, 
-        /**
-         * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
-         */flickFlip: Float, 
-        /**
-         * Speed (px/s) of a flick; 0 when there is none.
-         */flickSpeed: Float, 
-        /**
-         * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
-         */vetoSpeed: Float, flickWindowMs: UInt32, 
-        /**
-         * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
-         */verticalAdd: Float, 
-        /**
-         * The most the view is stretched sideways (resisted), in px.
-         */stretchCap: Float) {
-        self.input = input
-        self.flip = flip
-        self.add = add
-        self.flickFlip = flickFlip
-        self.flickSpeed = flickSpeed
-        self.vetoSpeed = vetoSpeed
-        self.flickWindowMs = flickWindowMs
-        self.verticalAdd = verticalAdd
-        self.stretchCap = stretchCap
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension PullThresholds: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePullThresholds: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullThresholds {
-        return
-            try PullThresholds(
-                input: FfiConverterTypePullInput.read(from: &buf), 
-                flip: FfiConverterFloat.read(from: &buf), 
-                add: FfiConverterFloat.read(from: &buf), 
-                flickFlip: FfiConverterFloat.read(from: &buf), 
-                flickSpeed: FfiConverterFloat.read(from: &buf), 
-                vetoSpeed: FfiConverterFloat.read(from: &buf), 
-                flickWindowMs: FfiConverterUInt32.read(from: &buf), 
-                verticalAdd: FfiConverterFloat.read(from: &buf), 
-                stretchCap: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: PullThresholds, into buf: inout [UInt8]) {
-        FfiConverterTypePullInput.write(value.input, into: &buf)
-        FfiConverterFloat.write(value.flip, into: &buf)
-        FfiConverterFloat.write(value.add, into: &buf)
-        FfiConverterFloat.write(value.flickFlip, into: &buf)
-        FfiConverterFloat.write(value.flickSpeed, into: &buf)
-        FfiConverterFloat.write(value.vetoSpeed, into: &buf)
-        FfiConverterUInt32.write(value.flickWindowMs, into: &buf)
-        FfiConverterFloat.write(value.verticalAdd, into: &buf)
-        FfiConverterFloat.write(value.stretchCap, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullThresholds_lift(_ buf: RustBuffer) throws -> PullThresholds {
-    return try FfiConverterTypePullThresholds.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullThresholds_lower(_ value: PullThresholds) -> RustBuffer {
-    return FfiConverterTypePullThresholds.lower(value)
-}
-
-
-/**
  * The result of an attempt to push.
  */
 public struct PushOutcome: Equatable, Hashable {
@@ -9643,74 +9103,6 @@ public func FfiConverterTypeResolvedInk_lift(_ buf: RustBuffer) throws -> Resolv
 #endif
 public func FfiConverterTypeResolvedInk_lower(_ value: ResolvedInk) -> RustBuffer {
     return FfiConverterTypeResolvedInk.lower(value)
-}
-
-
-public struct ResolvedPageStyle: Equatable, Hashable {
-    public var pattern: PagePattern
-    /**
-     * None = the theme paper.
-     */
-    public var paper: Rgba?
-    public var patternColour: Rgba
-    public var spacing: Float
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(pattern: PagePattern, 
-        /**
-         * None = the theme paper.
-         */paper: Rgba?, patternColour: Rgba, spacing: Float) {
-        self.pattern = pattern
-        self.paper = paper
-        self.patternColour = patternColour
-        self.spacing = spacing
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension ResolvedPageStyle: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeResolvedPageStyle: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ResolvedPageStyle {
-        return
-            try ResolvedPageStyle(
-                pattern: FfiConverterTypePagePattern.read(from: &buf), 
-                paper: FfiConverterOptionTypeRgba.read(from: &buf), 
-                patternColour: FfiConverterTypeRgba.read(from: &buf), 
-                spacing: FfiConverterFloat.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: ResolvedPageStyle, into buf: inout [UInt8]) {
-        FfiConverterTypePagePattern.write(value.pattern, into: &buf)
-        FfiConverterOptionTypeRgba.write(value.paper, into: &buf)
-        FfiConverterTypeRgba.write(value.patternColour, into: &buf)
-        FfiConverterFloat.write(value.spacing, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeResolvedPageStyle_lift(_ buf: RustBuffer) throws -> ResolvedPageStyle {
-    return try FfiConverterTypeResolvedPageStyle.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeResolvedPageStyle_lower(_ value: ResolvedPageStyle) -> RustBuffer {
-    return FfiConverterTypeResolvedPageStyle.lower(value)
 }
 
 
@@ -11384,24 +10776,16 @@ public struct StrokeTarget: Equatable, Hashable {
     public var known: Bool
     public var sheets: [SheetView]
     public var kind: NoteKind
-    /**
-     * As in the snapshot; empty unless asked for.
-     */
-    public var pages: [PageView]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
          * The stroke is in the note already, deleted or not.
-         */known: Bool, sheets: [SheetView], kind: NoteKind, 
-        /**
-         * As in the snapshot; empty unless asked for.
-         */pages: [PageView]) {
+         */known: Bool, sheets: [SheetView], kind: NoteKind) {
         self.known = known
         self.sheets = sheets
         self.kind = kind
-        self.pages = pages
     }
 
     
@@ -11422,8 +10806,7 @@ public struct FfiConverterTypeStrokeTarget: FfiConverterRustBuffer {
             try StrokeTarget(
                 known: FfiConverterBool.read(from: &buf), 
                 sheets: FfiConverterSequenceTypeSheetView.read(from: &buf), 
-                kind: FfiConverterTypeNoteKind.read(from: &buf), 
-                pages: FfiConverterSequenceTypePageView.read(from: &buf)
+                kind: FfiConverterTypeNoteKind.read(from: &buf)
         )
     }
 
@@ -11431,7 +10814,6 @@ public struct FfiConverterTypeStrokeTarget: FfiConverterRustBuffer {
         FfiConverterBool.write(value.known, into: &buf)
         FfiConverterSequenceTypeSheetView.write(value.sheets, into: &buf)
         FfiConverterTypeNoteKind.write(value.kind, into: &buf)
-        FfiConverterSequenceTypePageView.write(value.pages, into: &buf)
     }
 }
 
@@ -11885,6 +11267,177 @@ public func FfiConverterTypeTextStyle_lift(_ buf: RustBuffer) throws -> TextStyl
 #endif
 public func FfiConverterTypeTextStyle_lower(_ value: TextStyle) -> RustBuffer {
     return FfiConverterTypeTextStyle.lower(value)
+}
+
+
+public struct ThreadMessageRow: Equatable, Hashable {
+    public var who: MessageWho
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(who: MessageWho, text: String) {
+        self.who = who
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThreadMessageRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThreadMessageRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThreadMessageRow {
+        return
+            try ThreadMessageRow(
+                who: FfiConverterTypeMessageWho.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThreadMessageRow, into buf: inout [UInt8]) {
+        FfiConverterTypeMessageWho.write(value.who, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThreadMessageRow_lift(_ buf: RustBuffer) throws -> ThreadMessageRow {
+    return try FfiConverterTypeThreadMessageRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThreadMessageRow_lower(_ value: ThreadMessageRow) -> RustBuffer {
+    return FfiConverterTypeThreadMessageRow.lower(value)
+}
+
+
+/**
+ * One thread of a note, from stored data alone.
+ */
+public struct ThreadView: Equatable, Hashable {
+    /**
+     * The margin note (or, for a thread hung from a bare anchor, the anchor) the messages belong to.
+     */
+    public var rootId: MarkId
+    /**
+     * Where its passage ends, in UTF-8 bytes. None when the anchor is gone, detached or not on text.
+     */
+    public var anchorEnd: UInt32?
+    /**
+     * A question by "You": the owner's ask, not a note the companion wrote.
+     */
+    public var isAsk: Bool
+    /**
+     * Its first message is exactly the Challenge question, by the owner.
+     */
+    public var isChallenge: Bool
+    /**
+     * In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
+     * other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
+     * it is a Challenge.
+     */
+    public var inMargin: Bool
+    public var pinned: Bool
+    /**
+     * Live messages in order.
+     */
+    public var messages: [ThreadMessageRow]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The margin note (or, for a thread hung from a bare anchor, the anchor) the messages belong to.
+         */rootId: MarkId, 
+        /**
+         * Where its passage ends, in UTF-8 bytes. None when the anchor is gone, detached or not on text.
+         */anchorEnd: UInt32?, 
+        /**
+         * A question by "You": the owner's ask, not a note the companion wrote.
+         */isAsk: Bool, 
+        /**
+         * Its first message is exactly the Challenge question, by the owner.
+         */isChallenge: Bool, 
+        /**
+         * In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
+         * other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
+         * it is a Challenge.
+         */inMargin: Bool, pinned: Bool, 
+        /**
+         * Live messages in order.
+         */messages: [ThreadMessageRow]) {
+        self.rootId = rootId
+        self.anchorEnd = anchorEnd
+        self.isAsk = isAsk
+        self.isChallenge = isChallenge
+        self.inMargin = inMargin
+        self.pinned = pinned
+        self.messages = messages
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThreadView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThreadView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThreadView {
+        return
+            try ThreadView(
+                rootId: FfiConverterTypeMarkId.read(from: &buf), 
+                anchorEnd: FfiConverterOptionUInt32.read(from: &buf), 
+                isAsk: FfiConverterBool.read(from: &buf), 
+                isChallenge: FfiConverterBool.read(from: &buf), 
+                inMargin: FfiConverterBool.read(from: &buf), 
+                pinned: FfiConverterBool.read(from: &buf), 
+                messages: FfiConverterSequenceTypeThreadMessageRow.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThreadView, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.rootId, into: &buf)
+        FfiConverterOptionUInt32.write(value.anchorEnd, into: &buf)
+        FfiConverterBool.write(value.isAsk, into: &buf)
+        FfiConverterBool.write(value.isChallenge, into: &buf)
+        FfiConverterBool.write(value.inMargin, into: &buf)
+        FfiConverterBool.write(value.pinned, into: &buf)
+        FfiConverterSequenceTypeThreadMessageRow.write(value.messages, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThreadView_lift(_ buf: RustBuffer) throws -> ThreadView {
+    return try FfiConverterTypeThreadView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThreadView_lower(_ value: ThreadView) -> RustBuffer {
+    return FfiConverterTypeThreadView.lower(value)
 }
 
 
@@ -13010,7 +12563,6 @@ public func FfiConverterTypeBrushSize_lower(_ value: BrushSize) -> RustBuffer {
 
 public enum ChangeKind: Equatable, Hashable {
     
-    case noteCreated
     case marksChanged
     case metadataChanged
     case historyChanged
@@ -13035,13 +12587,11 @@ public struct FfiConverterTypeChangeKind: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .noteCreated
+        case 1: return .marksChanged
         
-        case 2: return .marksChanged
+        case 2: return .metadataChanged
         
-        case 3: return .metadataChanged
-        
-        case 4: return .historyChanged
+        case 3: return .historyChanged
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -13051,20 +12601,16 @@ public struct FfiConverterTypeChangeKind: FfiConverterRustBuffer {
         switch value {
         
         
-        case .noteCreated:
+        case .marksChanged:
             writeInt(&buf, Int32(1))
         
         
-        case .marksChanged:
+        case .metadataChanged:
             writeInt(&buf, Int32(2))
         
         
-        case .metadataChanged:
-            writeInt(&buf, Int32(3))
-        
-        
         case .historyChanged:
-            writeInt(&buf, Int32(4))
+            writeInt(&buf, Int32(3))
         
         }
     }
@@ -16638,168 +16184,6 @@ public func FfiConverterTypePadTool_lower(_ value: PadTool) -> RustBuffer {
 
 
 
-public enum PageFlip: Equatable, Hashable {
-    
-    case stay
-    case previous
-    case next
-    case add
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PageFlip: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageFlip: FfiConverterRustBuffer {
-    typealias SwiftType = PageFlip
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageFlip {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .stay
-        
-        case 2: return .previous
-        
-        case 3: return .next
-        
-        case 4: return .add
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PageFlip, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .stay:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .previous:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .next:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .add:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageFlip_lift(_ buf: RustBuffer) throws -> PageFlip {
-    return try FfiConverterTypePageFlip.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageFlip_lower(_ value: PageFlip) -> RustBuffer {
-    return FfiConverterTypePageFlip.lower(value)
-}
-
-
-
-
-public enum PageMode: Equatable, Hashable {
-    
-    /**
-     * One page per row.
-     */
-    case single
-    /**
-     * Pages 1-2, 3-4, and so on.
-     */
-    case double
-    /**
-     * Page 1 alone, then 2-3, 4-5, and so on.
-     */
-    case cover
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PageMode: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageMode: FfiConverterRustBuffer {
-    typealias SwiftType = PageMode
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageMode {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .single
-        
-        case 2: return .double
-        
-        case 3: return .cover
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PageMode, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .single:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .double:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .cover:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageMode_lift(_ buf: RustBuffer) throws -> PageMode {
-    return try FfiConverterTypePageMode.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageMode_lower(_ value: PageMode) -> RustBuffer {
-    return FfiConverterTypePageMode.lower(value)
-}
-
-
-
-
 public enum PagePattern: Equatable, Hashable {
     
     case none
@@ -16875,85 +16259,6 @@ public func FfiConverterTypePagePattern_lift(_ buf: RustBuffer) throws -> PagePa
 #endif
 public func FfiConverterTypePagePattern_lower(_ value: PagePattern) -> RustBuffer {
     return FfiConverterTypePagePattern.lower(value)
-}
-
-
-
-/**
- * Where a new page goes.
- */
-
-public enum PageSlot: Equatable, Hashable {
-    
-    case first
-    case last
-    case after(sheetId: SheetId
-    )
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PageSlot: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePageSlot: FfiConverterRustBuffer {
-    typealias SwiftType = PageSlot
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PageSlot {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .first
-        
-        case 2: return .last
-        
-        case 3: return .after(sheetId: try FfiConverterTypeSheetId.read(from: &buf)
-        )
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PageSlot, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .first:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .last:
-            writeInt(&buf, Int32(2))
-        
-        
-        case let .after(sheetId):
-            writeInt(&buf, Int32(3))
-            FfiConverterTypeSheetId.write(sheetId, into: &buf)
-            
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageSlot_lift(_ buf: RustBuffer) throws -> PageSlot {
-    return try FfiConverterTypePageSlot.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePageSlot_lower(_ value: PageSlot) -> RustBuffer {
-    return FfiConverterTypePageSlot.lower(value)
 }
 
 
@@ -17270,149 +16575,6 @@ public func FfiConverterTypePreviewDropReason_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypePreviewDropReason_lower(_ value: PreviewDropReason) -> RustBuffer {
     return FfiConverterTypePreviewDropReason.lower(value)
-}
-
-
-
-
-public enum PullAxis: Equatable, Hashable {
-    
-    /**
-     * Sideways, in a paginated note: flips a row or adds a page past the last.
-     */
-    case horizontal
-    /**
-     * Down past the end of a scrolled note: adds a page.
-     */
-    case vertical
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PullAxis: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePullAxis: FfiConverterRustBuffer {
-    typealias SwiftType = PullAxis
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullAxis {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .horizontal
-        
-        case 2: return .vertical
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PullAxis, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .horizontal:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .vertical:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullAxis_lift(_ buf: RustBuffer) throws -> PullAxis {
-    return try FfiConverterTypePullAxis.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullAxis_lower(_ value: PullAxis) -> RustBuffer {
-    return FfiConverterTypePullAxis.lower(value)
-}
-
-
-
-/**
- * What is pulling. The two keep their own feel: a touch pull is held raw and may flick or reverse; a
- * scroll pull (trackpad) is held already resisted by half, so it needs about twice the travel, and has
- * no flick or veto.
- */
-
-public enum PullInput: Equatable, Hashable {
-    
-    case touch
-    case scroll
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PullInput: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePullInput: FfiConverterRustBuffer {
-    typealias SwiftType = PullInput
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PullInput {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .touch
-        
-        case 2: return .scroll
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PullInput, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .touch:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .scroll:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullInput_lift(_ buf: RustBuffer) throws -> PullInput {
-    return try FfiConverterTypePullInput.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePullInput_lower(_ value: PullInput) -> RustBuffer {
-    return FfiConverterTypePullInput.lower(value)
 }
 
 
@@ -18604,54 +17766,6 @@ fileprivate struct FfiConverterOptionTypeOklch: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypePageDims: FfiConverterRustBuffer {
-    typealias SwiftType = PageDims?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypePageDims.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypePageDims.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypePageSize: FfiConverterRustBuffer {
-    typealias SwiftType = PageSize?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypePageSize.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypePageSize.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypePageStyle: FfiConverterRustBuffer {
     typealias SwiftType = PageStyle?
 
@@ -19480,31 +18594,6 @@ fileprivate struct FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeCommand: FfiConverterRustBuffer {
-    typealias SwiftType = [Command]
-
-    public static func write(_ value: [Command], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeCommand.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Command] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [Command]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeCommand.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeCompanionItemView: FfiConverterRustBuffer {
     typealias SwiftType = [CompanionItemView]
 
@@ -19805,31 +18894,6 @@ fileprivate struct FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeNotePageExtent: FfiConverterRustBuffer {
-    typealias SwiftType = [NotePageExtent]
-
-    public static func write(_ value: [NotePageExtent], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeNotePageExtent.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NotePageExtent] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [NotePageExtent]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeNotePageExtent.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer {
     typealias SwiftType = [NoteSummary]
 
@@ -19897,81 +18961,6 @@ fileprivate struct FfiConverterSequenceTypeOwnDigest: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeOwnDigest.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypePageExtent: FfiConverterRustBuffer {
-    typealias SwiftType = [PageExtent]
-
-    public static func write(_ value: [PageExtent], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePageExtent.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PageExtent] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PageExtent]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePageExtent.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypePageRect: FfiConverterRustBuffer {
-    typealias SwiftType = [PageRect]
-
-    public static func write(_ value: [PageRect], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePageRect.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PageRect] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PageRect]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePageRect.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypePageSize: FfiConverterRustBuffer {
-    typealias SwiftType = [PageSize]
-
-    public static func write(_ value: [PageSize], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypePageSize.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PageSize] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [PageSize]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypePageSize.read(from: &buf))
         }
         return seq
     }
@@ -20305,6 +19294,56 @@ fileprivate struct FfiConverterSequenceTypeTextBlockView: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeThreadMessageRow: FfiConverterRustBuffer {
+    typealias SwiftType = [ThreadMessageRow]
+
+    public static func write(_ value: [ThreadMessageRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeThreadMessageRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ThreadMessageRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ThreadMessageRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeThreadMessageRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeThreadView: FfiConverterRustBuffer {
+    typealias SwiftType = [ThreadView]
+
+    public static func write(_ value: [ThreadView], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeThreadView.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ThreadView] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ThreadView]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeThreadView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer {
     typealias SwiftType = [Waypoint]
 
@@ -20547,31 +19586,6 @@ fileprivate struct FfiConverterSequenceTypeOperationId: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeOperationId.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeSheetId: FfiConverterRustBuffer {
-    typealias SwiftType = [SheetId]
-
-    public static func write(_ value: [SheetId], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeSheetId.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [SheetId] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [SheetId]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeSheetId.read(from: &buf))
         }
         return seq
     }
@@ -20965,6 +19979,64 @@ public func newId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_new_id(uniffiCallStatus
+    )
+})
+}
+/**
+ * The command that stores an ask: an anchor on the passage, the parent note ("Question", read by "You"), the question
+ * as message 0 and the answer, if there is one, as message 1. Everything else is minted here.
+ */
+public func askThreadCommand(input: AskThreadInput)throws  -> Command  {
+    return try  FfiConverterTypeCommand_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ask_thread_command(
+        FfiConverterTypeAskThreadInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * An ask or reply as it is stored: at most 4,000 characters, and no more bytes than a thread message may hold, cut on a
+ * character boundary.
+ */
+public func clipAskText(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_clip_ask_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The note's threads: every live margin note that is not dismissed (with no messages when it has none), and every live
+ * anchor with messages hanging straight from it, in the order the items come.
+ */
+public func companionThreads(items: [CompanionItemView]) -> [ThreadView]  {
+    return try!  FfiConverterSequenceTypeThreadView.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_companion_threads(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),uniffiCallStatus
+    )
+})
+}
+public func companionWords() -> CompanionWords  {
+    return try!  FfiConverterTypeCompanionWords_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_companion_words(uniffiCallStatus
+    )
+})
+}
+/**
+ * The command that pins, dismisses or reopens the margin note `item_id`. `expected_head`, when given, is the head the
+ * caller saw; a different head means the note changed under it. It depends on the note's head and its anchor's, sorted.
+ */
+public func marginStateCommand(items: [CompanionItemView], itemId: MarkId, expectedHead: OperationId?, state: MarginState)throws  -> Command  {
+    return try  FfiConverterTypeCommand_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_margin_state_command(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),
+        FfiConverterTypeMarkId_lower(itemId),
+        FfiConverterOptionTypeOperationId.lower(expectedHead),
+        FfiConverterTypeMarginState_lower(state),uniffiCallStatus
     )
 })
 }
@@ -21377,59 +20449,10 @@ public func sketchWaitView(input: SketchWaitInput) -> SketchWaitView  {
     )
 })
 }
-/**
- * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
- * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
- * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
- */
-public func flipDecision(t: PullThresholds, axis: PullAxis, pull: Float, velocity: Float, ageMs: Int64, last: Bool) -> PageFlip  {
-    return try!  FfiConverterTypePageFlip_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_flip_decision(
-        FfiConverterTypePullThresholds_lower(t),
-        FfiConverterTypePullAxis_lower(axis),
-        FfiConverterFloat.lower(pull),
-        FfiConverterFloat.lower(velocity),
-        FfiConverterInt64.lower(ageMs),
-        FfiConverterBool.lower(last),uniffiCallStatus
-    )
-})
-}
-/**
- * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
- * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
- * is not centred under 4800 units of paper) but keeps its own width and height in the result, and a strip is
- * spaced by those real widths.
- */
-public func layoutNotePages(pages: [NotePageExtent], mode: PageMode, flip: Bool) -> [PageRect]  {
-    return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_layout_note_pages(
-        FfiConverterSequenceTypeNotePageExtent.lower(pages),
-        FfiConverterTypePageMode_lower(mode),
-        FfiConverterBool.lower(flip),uniffiCallStatus
-    )
-})
-}
 public func pageRules() -> PageRules  {
     return try!  FfiConverterTypePageRules_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_page_rules(uniffiCallStatus
-    )
-})
-}
-/**
- * `view_width` in px, `zoom_percent` the xnotes percent, `density` px per dp (1 where the pull is in
- * points).
- */
-public func pullThresholds(viewWidth: Float, zoomPercent: Float, input: PullInput, density: Float) -> PullThresholds  {
-    return try!  FfiConverterTypePullThresholds_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_pull_thresholds(
-        FfiConverterFloat.lower(viewWidth),
-        FfiConverterFloat.lower(zoomPercent),
-        FfiConverterTypePullInput_lower(input),
-        FfiConverterFloat.lower(density),uniffiCallStatus
     )
 })
 }
@@ -21457,21 +20480,6 @@ public func layoutCanvasCards(anchors: [CardAnchor], cards: [CanvasCard], gap: F
     uniffi_syncr_core_fn_func_layout_canvas_cards(
         FfiConverterSequenceTypeCardAnchor.lower(anchors),
         FfiConverterSequenceTypeCanvasCard.lower(cards),
-        FfiConverterFloat.lower(gap),uniffiCallStatus
-    )
-})
-}
-/**
- * Rows top to bottom, starting at y = 0, `gap` apart. Pages in a row are `gap` apart and
- * vertically centred in it; rows are horizontally centred against the widest row, whose left
- * edge is x = 0.
- */
-public func layoutPages(pages: [PageExtent], mode: PageMode, gap: Float) -> [PageRect]  {
-    return try!  FfiConverterSequenceTypePageRect.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_layout_pages(
-        FfiConverterSequenceTypePageExtent.lower(pages),
-        FfiConverterTypePageMode_lower(mode),
         FfiConverterFloat.lower(gap),uniffiCallStatus
     )
 })
@@ -21578,28 +20586,6 @@ public func wireLimits() -> WireLimits  {
     )
 })
 }
-/**
- * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
- */
-public func matchSize(width: Float, height: Float) -> PageSize?  {
-    return try!  FfiConverterOptionTypePageSize.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_match_size(
-        FfiConverterFloat.lower(width),
-        FfiConverterFloat.lower(height),uniffiCallStatus
-    )
-})
-}
-/**
- * The named sizes, portrait.
- */
-public func pageSizes() -> [PageSize]  {
-    return try!  FfiConverterSequenceTypePageSize.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_page_sizes(uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -21626,6 +20612,21 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_new_id() != 45355) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ask_thread_command() != 22458) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_clip_ask_text() != 2917) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_companion_threads() != 42852) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_companion_words() != 33416) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_margin_state_command() != 3777) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_slash_commands() != 14425) {
@@ -21736,25 +20737,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_sketch_wait_view() != 58792) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_flip_decision() != 42147) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_layout_note_pages() != 27065) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_func_page_rules() != 21469) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_pull_thresholds() != 64109) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_margins() != 51277) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_canvas_cards() != 45372) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_layout_pages() != 3618) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_open_library() != 18191) {
@@ -21785,12 +20774,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wire_limits() != 10863) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_match_size() != 60889) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_page_sizes() != 52857) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 59112) {
@@ -21949,16 +20932,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_merge_delta() != 48040) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_plan_add_page() != 42586) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_note_plan_rotate_pages() != 57947) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_note_snapshot() != 39615) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_stroke_target() != 50121) {
+    if (uniffi_syncr_core_checksum_method_note_stroke_target() != 10209) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_submit() != 50436) {

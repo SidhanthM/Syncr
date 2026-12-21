@@ -155,9 +155,6 @@ data class Bounds(val left: Float, val top: Float, val right: Float, val bottom:
     }
 }
 
-fun strokePoints(samples: SampleChannels, transform: Affine): List<Pt> =
-    samples.x.indices.map { transformedPoint(samples.x[it], samples.y[it], transform) }
-
 fun transformPolygon(points: List<Pt>, m: Affine) = points.map { (x, y) -> transformedPoint(x, y, m) }
 
 /**

@@ -13,8 +13,14 @@ public struct TriggerMachine {
     public init() {}
     public mutating func activity(at time: TimeInterval) { lastActivity = time; changed = true; generation &+= 1 }
     public mutating func idleActivity(at time: TimeInterval) { lastActivity = time }
+    /// The timing rule alone: a pause of 3 s after the last change and 20 s since the last pass, in the mode that reads along.
+    /// A host that keeps its own clock asks this too, so the numbers are in one place.
+    public static func pauseDue(now: TimeInterval, lastActivity: TimeInterval, lastPause: TimeInterval, changed: Bool, mode: CompanionMode) -> Bool {
+        mode == .thinksWithYou && changed && now - lastActivity >= 3 && now - lastPause >= 20
+    }
     public func ready(at time: TimeInterval) -> Bool {
-        mode == .thinksWithYou && changed && !inFlight && !budgetReached && undismissedUnpinned < 3 && time - lastActivity >= 3 && time - lastPass >= 20
+        !inFlight && !budgetReached && undismissedUnpinned < 3
+            && Self.pauseDue(now: time, lastActivity: lastActivity, lastPause: lastPass, changed: changed, mode: mode)
     }
     public mutating func tick(at time: TimeInterval) -> Bool {
         guard ready(at: time) else { return false }

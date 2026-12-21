@@ -41,8 +41,7 @@ import SyncrCore
     }
     private func loadSlashCommands() {
         slashCommands = []
-        // The file is no longer written with the built-ins; one that holds exactly the old defaults counts as empty.
-        if let data = model.readState("slash.json"), let value = try? JSONDecoder().decode([SlashCommand].self, from: data) { slashCommands = SlashCatalog.userCommands(fromFile: value) }
+        if let data = model.readState("slash.json"), let value = try? JSONDecoder().decode([SlashCommand].self, from: data) { slashCommands = value }
     }
     private func key(_ note: String, _ block: TextBlockView?) -> String { note + ":" + (block?.role == .free ? block!.id : "document") }
     package func document(note: String, block: TextBlockView? = nil) -> TextSession {

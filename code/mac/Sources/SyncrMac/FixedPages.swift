@@ -31,13 +31,7 @@ extension NoteSnapshot {
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); label.textColor = Theme.muted }
 }
 
-/// The command's list: every fixed-page note by title, as the confirmation's words.
+/// What the note area says in place of a note with fixed pages.
 package enum FixedPagesList {
     package static let refusal = "This note has fixed pages, which Syncr no longer has."
-    package static func detail(_ titles: [String], shown: Int = 12) -> String {
-        let lines = titles.prefix(shown).map { "• " + ($0.isEmpty ? "Untitled" : $0) }
-        let rest = titles.count > shown ? ["and \(titles.count - shown) more"] : []
-        return (lines + rest + ["", "They move to Recently deleted, and can be restored from there."]).joined(separator: "\n")
-    }
-    package static func title(_ count: Int) -> String { "Delete \(count) note\(count == 1 ? "" : "s") with fixed pages?" }
 }

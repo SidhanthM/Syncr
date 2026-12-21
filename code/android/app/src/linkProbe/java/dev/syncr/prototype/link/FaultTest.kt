@@ -108,7 +108,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     private fun mark() = log.size
     private fun since(from: Int) = log.drop(from)
-    private fun control(command: String) { controlFile.appendText(command + "\n") }
+    private fun control(command: String) = sendControl(controlFile, command)
 
     private fun poll(ms: Long = o.timeoutMs, every: Long = 10, until: () -> Boolean) = dev.syncr.prototype.link.poll(ms, every, until)
 

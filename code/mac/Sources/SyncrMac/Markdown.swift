@@ -441,11 +441,5 @@ package enum MarkdownEditing {
 package struct SlashCommand: Codable, Equatable {
     var name: String
     var insertion: String
-    /// What the file held before 2026-11-16, when it was written out with the built-ins: that is "no commands of mine".
-    package static let legacyDefaults: [SlashCommand] = [
-        ("h1", "# "), ("h2", "## "), ("h3", "### "), ("todo", "- [ ] "), ("bullet", "- "),
-        ("number", "1. "), ("quote", "> "), ("code", "```\n\n```"), ("divider", "---\n"), ("line", "---\n"),
-        ("dashedline", "- - -\n"), ("dots", "...\n"), ("date", "{date}"), ("time", "{time}"), ("link", "[text](url)")
-    ].map { SlashCommand(name: $0.0, insertion: $0.1) }
     package init(name: String, insertion: String) { self.name = name; self.insertion = insertion }
 }

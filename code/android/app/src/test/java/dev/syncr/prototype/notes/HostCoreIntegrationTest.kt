@@ -47,7 +47,7 @@ class HostCoreIntegrationTest {
                 repo.retry(); assertNull(repo.state.value.error)
             }
             // Two affected marks share one head; two unrelated heads must never be sent.
-            assertTrue(repo.stageErase(marks.take(2).toSet())); repo.retry(); assertNull(repo.state.value.error)
+            assertTrue(repo.stageMarks(MarkEdit.Delete(marks.take(2).toSet()))); repo.retry(); assertNull(repo.state.value.error)
             assertTrue(repo.leave()); repo.releaseLibrary()
             repo = NotesRepository(root.absolutePath, probe)
             repo.open(initial.noteId); assertNull(repo.state.value.error)
@@ -127,7 +127,7 @@ class HostCoreIntegrationTest {
             assertEquals(2, repo.state.value.snapshot!!.strokes.count { !it.tombstone })
             assertEquals(channels, repo.state.value.samples[marks.first()])
             val beforeErase = repo.state.value.snapshot!!.localSequence
-            assertTrue(repo.stageErase(marks.toSet())); repo.retry(); assertHealthy()
+            assertTrue(repo.stageMarks(MarkEdit.Delete(marks.toSet()))); repo.retry(); assertHealthy()
             assertEquals(beforeErase + 1u, repo.state.value.snapshot!!.localSequence)
             assertTrue(repo.state.value.snapshot!!.strokes.all { it.tombstone })
             repo.history(false); assertHealthy()

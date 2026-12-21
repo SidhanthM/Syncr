@@ -269,8 +269,6 @@ struct RawParts {
 #[derive(Deserialize)]
 struct RawItem {
     #[serde(default)]
-    refuse: Option<bool>,
-    #[serde(default)]
     frame: Option<String>,
     #[serde(default)]
     skeleton: Option<serde_json::Value>,
@@ -472,9 +470,6 @@ pub(crate) fn parse_item(raw_bytes: &[u8]) -> Result<ParsedItem, String> {
     }
     let raw: RawItem =
         serde_json::from_slice(slice).map_err(|_| "The item is not in the ink item's shape")?;
-    if raw.refuse == Some(true) {
-        return Err("Nothing to draw: answer in words".into());
-    }
     let frame = raw
         .frame
         .as_deref()

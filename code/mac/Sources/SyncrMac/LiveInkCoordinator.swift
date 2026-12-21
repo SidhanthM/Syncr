@@ -109,8 +109,7 @@ package enum StrokeAnswer: Equatable, Sendable {
     }
     /// The shown note or its pages changed: live ink sent for a later page is placed on that page.
     package func sheetsChanged(first: String?, geometry: NoteGeometry) {
-        let places = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
-        engine.setSheets(first: first, places: geometry.drawsPaper ? places : [:])
+        engine.setSheets(first: first, places: geometry.drawsPaper ? [geometry.sheetId: .zero] : [:])
         if barePage != geometry.isBarePage { barePage = geometry.isBarePage; placeView() }
     }
 

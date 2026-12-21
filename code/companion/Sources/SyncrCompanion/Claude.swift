@@ -84,7 +84,7 @@ public struct ClaudeProvider: CompanionProvider {
         do { return ProviderSSE.stream(transport: transport, request: try request("messages", body: Self.streamingBody(r)), route: .claude) }
         catch { return AsyncThrowingStream { $0.finish(throwing: error) } }
     }
-    public static func streamingBody(_ r: StreamRequest, preview: Bool = false) throws -> Data {
+    package static func streamingBody(_ r: StreamRequest, preview: Bool = false) throws -> Data {
         func block(_ text: String, cached: Bool) -> [String: Any] {
             var value: [String: Any] = ["type": "text", "text": text]
             if cached { value["cache_control"] = ["type": "ephemeral"] }; return value

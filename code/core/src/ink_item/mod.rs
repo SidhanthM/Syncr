@@ -6,7 +6,7 @@ mod edit;
 mod flow;
 mod frames;
 mod freehand;
-mod geometry;
+pub(crate) mod geometry;
 mod glyphs;
 mod header;
 mod hershey;

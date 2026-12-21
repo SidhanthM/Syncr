@@ -82,7 +82,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     let threads = CompanionRequestBuilder.threads(snapshot, text: text)
     try check(threads.count == 1, "one thread per margin note")
     let thread = threads[0]
-    try check(thread.id == margin && thread.quote == "Café 🦉 needs a cache." && thread.kind == "question" && thread.reader == CompanionStore.askReader
+    try check(thread.id == margin && thread.quote == "Café 🦉 needs a cache." && thread.kind == "question" && thread.reader == CompanionStore.words.askReader
               && thread.state == "open" && thread.text == "Question", "the thread quotes its passage")
     try check(thread.messages.map(\.text) == ["Which cache?", "The read cache."] && thread.messages.allSatisfy { $0.who == "you" }, "its messages are in order")
     let anchor = snapshot.companionItems.first { if case .anchor = $0.body { return true }; return false }!.id

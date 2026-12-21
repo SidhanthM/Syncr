@@ -4,7 +4,7 @@ import SyncrMacKit
 
 /// The empty-state drawings and the shared motion table (look-and-ink v1 §5).
 @MainActor func emptyArtChecks() throws {
-    for (name, art) in [("library", EmptyArtData.library), ("search", EmptyArtData.search), ("notebook", EmptyArtData.notebook)] {
+    for (name, art) in [("library", EmptyArtData.library), ("notebook", EmptyArtData.notebook)] {
         try check(art.count > 6, "\(name) has strokes")
         let bounds = art.map { emptyArtPath($0.d).boundingBoxOfPath }.reduce(CGRect.null) { $0.union($1) }
         try check(CGRect(x: -5, y: -5, width: 130, height: 100).contains(bounds), "\(name) stays on the sheet")

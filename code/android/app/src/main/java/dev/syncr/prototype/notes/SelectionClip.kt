@@ -51,9 +51,8 @@ object SelectionCommands {
 
     /**
      * Copies each item of [clip], moved by [shift], onto [sheetOf] (the sheet it goes on, or null to skip it), under [ids] (one
-     * fresh id per item, in order). [placement] is each sheet's place on the paper.
-     */
-    fun add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?, placement: (String) -> Placement,
+     * fresh id per item, in order).     */
+    fun add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?,
         ids: List<String>, operation: () -> String, encode: (SampleChannels) -> ByteArray): AddPlan {
         require(ids.size == clip.items.size) { "One id per item" }
         val adds = ArrayList<MarkMutation>(); val transforms = ArrayList<Pair<String, Affine>>()
@@ -63,17 +62,15 @@ object SelectionCommands {
             val sheetId = sheetOf(item)
             val sheet = sheetId?.let { id -> note.sheets.firstOrNull { it.id == id } }
             if (sheet == null || !holdsInk(note, sheet.id)) { skipped++; return@forEachIndexed }
-            val (px, py) = placement(sheet.id)
-            val ox = px.toDouble(); val oy = py.toDouble()
             deps += sheet.creationOperationId
             when (item) {
                 is ClipStroke -> {
                     adds += MarkMutation.AddStroke(ids[i], sheet.id, encode(item.samples), item.brush)
-                    val local = compose(translation(-ox, -oy), compose(translation(shift.first.toDouble(), shift.second.toDouble()), item.canvas))
+                    val local = compose(translation(shift.first.toDouble(), shift.second.toDouble()), item.canvas)
                     if (!isIdentity(local)) transforms += ids[i] to local
                 }
                 is ClipText -> adds += MarkMutation.AddText(ids[i], sheet.id, TextRole.FREE,
-                    (item.x + shift.first - px).toFloat(), (item.y + shift.second - py).toFloat(), item.width, item.text, item.style)
+                    item.x + shift.first, item.y + shift.second, item.width, item.text, item.style)
             }
         }
         if (adds.isEmpty()) return AddPlan(emptyList(), skipped)

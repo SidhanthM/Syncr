@@ -68,7 +68,7 @@ class SelectionClipTest {
     private val words = ClipText("sheet", "hi", 300f, TextStyle(BrushSize.MEDIUM, InkColour.RED), 100f, 200f, Bounds(100f, 200f, 400f, 260f))
 
     @Test fun pastedMarksGetFreshIdsInOneCommandAndAPlainStrokeNeedsNoSecond() {
-        val plan = SelectionCommands.add(note, Clip(listOf(stroke, words)), 0f to 0f, { it.sheetId }, { 0f to 0f }, listOf("n1", "n2"), ops(), encode)
+        val plan = SelectionCommands.add(note, Clip(listOf(stroke, words)), 0f to 0f, { it.sheetId }, listOf("n1", "n2"), ops(), encode)
         assertEquals(0, plan.skipped)
         val command = plan.commands.single()
         assertEquals(listOf("creation"), command.dependencies)
@@ -80,7 +80,7 @@ class SelectionClipTest {
         assertEquals(InkColour.RED, text.style.colour)
     }
     @Test fun aMovedStrokeGetsItsTransformInASecondCommandThatDependsOnTheFirst() {
-        val plan = SelectionCommands.add(note, Clip(listOf(moved)), 24f to 24f, { it.sheetId }, { 0f to 0f }, listOf("n1"), ops(), encode)
+        val plan = SelectionCommands.add(note, Clip(listOf(moved)), 24f to 24f, { it.sheetId }, listOf("n1"), ops(), encode)
         assertEquals(2, plan.commands.size)
         val (first, second) = plan.commands
         assertEquals(listOf(first.operationId), second.dependencies)
@@ -88,18 +88,11 @@ class SelectionClipTest {
         assertEquals("n1", t.markId); assertEquals(Base.Operation(first.operationId), t.base)
         assertEquals(Affine(1.0, 0.0, 0.0, 1.0, 29.0, 24.0), t.transform) // its own move, then the offset
     }
-    @Test fun theTransformIsConjugatedIntoThePageItLandsOn() {
-        // The page sits at (1000, 500) on the paper; the clip's canvas transform and shift are in paper units.
-        val plan = SelectionCommands.add(note, Clip(listOf(stroke, words)), 1000f to 500f, { it.sheetId }, { 1000f to 500f }, listOf("n1", "n2"), ops(), encode)
-        assertEquals(1, plan.commands.size) // shifted by exactly the page's place: local identity
-        val text = (plan.commands.single().body as CommandBody.Marks).mutations[1] as MarkMutation.AddText
-        assertEquals(100f, text.originX); assertEquals(200f, text.originY)
-    }
     @Test fun marksForASheetTheNoteDoesNotHaveAreSkippedAndCounted() {
-        val plan = SelectionCommands.add(note, Clip(listOf(stroke, words.copy(sheetId = "elsewhere"))), 0f to 0f, { it.sheetId }, { 0f to 0f }, listOf("n1", "n2"), ops(), encode)
+        val plan = SelectionCommands.add(note, Clip(listOf(stroke, words.copy(sheetId = "elsewhere"))), 0f to 0f, { it.sheetId }, listOf("n1", "n2"), ops(), encode)
         assertEquals(1, plan.skipped)
         assertEquals(1, ((plan.commands.single().body as CommandBody.Marks).mutations).size)
-        val none = SelectionCommands.add(note, Clip(listOf(words.copy(sheetId = "elsewhere"))), 0f to 0f, { it.sheetId }, { 0f to 0f }, listOf("n1"), ops(), encode)
+        val none = SelectionCommands.add(note, Clip(listOf(words.copy(sheetId = "elsewhere"))), 0f to 0f, { it.sheetId }, listOf("n1"), ops(), encode)
         assertTrue(none.commands.isEmpty()); assertEquals(1, none.skipped)
     }
     @Test fun clipBoundsSpanEveryItem() {

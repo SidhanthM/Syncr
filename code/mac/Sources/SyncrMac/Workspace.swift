@@ -135,7 +135,7 @@ struct SessionState: Codable, Equatable {
     }
 
     package func availableCommands() -> Set<AppCommand> {
-        var set: Set<AppCommand> = [.newNote, .newCanvas, .deleteFixedPages, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
+        var set: Set<AppCommand> = [.newNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette,
                        .searchNotes, .importMarkdown, .browseTags])
         if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
@@ -217,12 +217,6 @@ struct SessionState: Codable, Equatable {
 
     package func delete(_ id: String) throws {
         try model.deleteNote(id: id)
-        changed()
-    }
-
-    /// The notes the owner agreed to delete (fixed pages): moved to Recently deleted together.
-    package func delete(ids: [String]) throws {
-        try model.deleteNotes(ids: ids)
         changed()
     }
 

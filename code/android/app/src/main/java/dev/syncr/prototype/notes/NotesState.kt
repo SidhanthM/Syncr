@@ -51,7 +51,7 @@ sealed interface MarkEdit {
     data class Delete(override val ids: Set<String>, val gesture: String? = null, override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /** Canvas-space [gesture], converted to each sheet's local space before composing with existing ink. */
-    data class Transform(override val ids: Set<String>, val gesture: Affine, val placement: Map<String, Placement> = emptyMap(),
+    data class Transform(override val ids: Set<String>, val gesture: Affine,
         override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /** One change from the Style panel; each mark takes only its own attribute of it. */
@@ -61,7 +61,7 @@ sealed interface MarkEdit {
      * Copies of [clip]'s marks, moved by [shift] (paste and duplicate), under [newIds] (one per item, in order). They go on [sheetId]
      * or, when that is null, each on its own sheet. One undo step.
      */
-    data class Add(val clip: Clip, val shift: Pt, val sheetId: String?, val placement: Map<String, Placement>, val newIds: List<String>) : MarkEdit {
+    data class Add(val clip: Clip, val shift: Pt, val sheetId: String?, val newIds: List<String>) : MarkEdit {
         override val ids: Set<String> get() = newIds.toSet()
     }
 }
@@ -116,7 +116,7 @@ data class NotesState(
     val samples: Map<String, SampleChannels> = emptyMap(),
     val pending: List<PendingEdit> = emptyList(),
     val creation: CreateNoteRequest? = null,
-    /** A note that was asked for and refused because it has fixed pages (decision 57); shown as a message with a Delete button. */
+    /** A note that was asked for and refused because it has fixed pages (decision 57); shown as a message. */
     val refused: RefusedNote? = null,
     val authorId: String? = null,
     val busy: Boolean = false,

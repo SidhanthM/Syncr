@@ -1,6 +1,7 @@
 package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
+import dev.syncr.prototype.companion.PhoneCompanion
 
 /** Where a new free text block goes: [blockId] is chosen up front so a retry saves the same block; [x] and [y] are sheet-local. */
 data class FreePlace(val sheetId: String, val x: Float, val y: Float, val width: Float, val blockId: String)
@@ -59,16 +60,6 @@ internal object TextCommands {
         return Triple(start, delete, String(b, prefix, b.size - prefix - suffix))
     }
 
-    fun state(note: NoteSnapshot, itemId: String, expectedHead: String, state: MarginState, id: () -> String): Command {
-        val item = note.companionItems.firstOrNull { it.id == itemId && !it.tombstone }
-        require(item != null && item.head.operationId == expectedHead) { "This response changed. Reopen it and try again." }
-        val body = item.body as? CompanionBody.MarginNote ?: error("Only margin notes can be pinned or dismissed.")
-        val anchor = note.companionItems.firstOrNull { it.id == body.anchorId && !it.tombstone }
-            ?: error("This response's anchor is no longer available.")
-        return Command(id(), listOf(item.head.operationId, anchor.head.operationId).distinct().sorted(), CommandBody.CompanionMarks(listOf(
-            CompanionMutation(item.id, Base.Operation(item.head.operationId), false, body.copy(state = state)))))
-    }
-
     /** What [ask] built: the command and the ask thread's ID. */
     class AskCommand(val command: Command, val threadId: String)
 
@@ -82,33 +73,32 @@ internal object TextCommands {
         require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)
         val block = note.textBlocks.firstOrNull { it.id == draft.blockId && !it.tombstone }
         require(block != null && block.head.operationId == draft.head && block.text == draft.text) { "The passage changed while the answer was being written. Copy the answer or ask again." }
-        require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= 64_000)
-        fun anchor() = CompanionBody.Anchor(AnchorTarget.Text(block.id,
-            draft.text.substring(0, start).toByteArray().size.toUInt(), draft.text.substring(0, end).toByteArray().size.toUInt(), false))
-        val anchorId = id(); val thread = threadId ?: id()
-        val mutations = mutableListOf(
-            CompanionMutation(anchorId, Base.Absent, false, anchor()),
-            CompanionMutation(thread, Base.Absent, false, CompanionBody.MarginNote(anchorId, MarginKind.QUESTION, "Question", ASK_READER, MarginState.OPEN, emptyList())),
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(thread, 0u, MessageWho.YOU, question.take(4000), emptyList())),
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(thread, 1u, MessageWho.COMPANION, answer, emptyList())),
-        )
-        return AskCommand(Command(id(), listOf(block.head.operationId), CommandBody.CompanionMarks(mutations)), thread)
+        val thread = threadId ?: id()
+        return AskCommand(readable { askThreadCommand(AskThreadInput(block.id, block.head.operationId, PhoneCompanion.utf8Offset(draft.text, start),
+            PhoneCompanion.utf8Offset(draft.text, end), thread, question, answer)) }, thread)
     }
+
+    /** The command that pins, dismisses or reopens a margin note (the core's), refused in words the screen can show. */
+    fun state(note: NoteSnapshot, itemId: String, expectedHead: String, state: MarginState): Command =
+        readable { marginStateCommand(note.companionItems, itemId, expectedHead, state) }
+
+    /** A refusal from the core as its detail text alone, without the class name `diagnostic` puts first: the screens show plain words. */
+    private inline fun <T> readable(block: () -> T): T = try { block() } catch (e: CoreException) { throw IllegalArgumentException(diagnostic(e).removePrefix("${e.javaClass.simpleName}: "), e) }
 
     /** A question and its answer, added to the end of thread [threadId], stored as [ask] stores them. */
     fun reply(note: NoteSnapshot, threadId: String, question: String, answer: String, id: () -> String): Command {
         val root = note.companionItems.firstOrNull { it.id == threadId && !it.tombstone }
         require(root != null) { "This thread was removed while the answer was being written. Copy the answer or ask again." }
-        require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= 64_000)
+        require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= MAX_ANSWER_BYTES)
         val next = note.companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == threadId }
             .maxOfOrNull { it.order + 1u } ?: 0u
         return Command(id(), listOf(root.head.operationId), CommandBody.CompanionMarks(listOf(
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next, MessageWho.YOU, question.take(4000), emptyList())),
+            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next, MessageWho.YOU, clipAskText(question), emptyList())),
             CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next + 1u, MessageWho.COMPANION, answer, emptyList())))))
     }
 
-    /** `CompanionStore.askReader` on the Mac. */
-    const val ASK_READER = "You"
+    /** The most bytes a thread message holds, the core's limit. */
+    private const val MAX_ANSWER_BYTES = 8_192
 
     fun explanation(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, answer: String, id: () -> String): Command {
         require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)

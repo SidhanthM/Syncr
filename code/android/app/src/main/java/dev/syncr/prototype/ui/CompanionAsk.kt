@@ -47,6 +47,7 @@ import dev.syncr.core.AnchorTarget
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.MessageWho
 import dev.syncr.core.NoteSnapshot
+import dev.syncr.core.companionThreads
 import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.notes.NotesRepository
@@ -296,7 +297,8 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
         val said = byId.values.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == id }.sortedBy { it.order }
             .map { (if (it.who == MessageWho.YOU) "You" else "Companion") to it.text }
         // A margin note's own words begin its thread; an ask's root holds only the thread's header.
-        val first = (body as? CompanionBody.MarginNote)?.takeIf { it.reader != TextCommands.ASK_READER }?.let { listOf("Companion" to it.text) }.orEmpty()
+        val asked = companionThreads(note.companionItems).any { it.rootId == id && it.isAsk }
+        val first = (body as? CompanionBody.MarginNote)?.takeIf { !asked }?.let { listOf("Companion" to it.text) }.orEmpty()
         val span = target?.takeIf { !it.detached }?.let { offsets.at(it.start) to offsets.at(it.end) } ?: (0 to 0)
         Triple(draft, span, ReplyThread(id, first + said))
     }

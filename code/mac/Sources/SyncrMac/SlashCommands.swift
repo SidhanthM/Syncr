@@ -52,8 +52,6 @@ package enum SlashCatalog {
             .map { EditorCommand(name: $0.name, title: $0.name, group: "Yours", icon: "text.cursor", effect: .user($0.insertion)) }
         return builtIn + mine
     }
-    /// What `slash.json` holds, without the old copy of the built-ins.
-    package static func userCommands(fromFile list: [SlashCommand]) -> [SlashCommand] { list == SlashCommand.legacyDefaults ? [] : list }
 }
 
 package enum SlashEngine {

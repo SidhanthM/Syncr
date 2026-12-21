@@ -15,10 +15,6 @@ import SyncrCheckKit
     companion.debugProvider = RecordedStreamProvider(passes: [])
     var changes = 0
     rig.model.onChange = { [unowned companion] in changes += 1; companion.observe() }
-    func settle(_ seconds: Double = 0.4) {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
-    }
     try check(!companion.readingAlong && companion.engineCount == 0, "no note shown: no timer and no engine")
     let id = try rig.workspace.newNote()
     _ = try editAndWait(rig.model, id) { try CompanionStore.saveSettings(CompanionSettings(tell: "", mode: SyncrCore.CompanionMode.off, web: false, activeReader: "staff-engineer", colour: .ink), note: $0) }
@@ -82,10 +78,6 @@ import SyncrCheckKit
     companion.debugProvider = provider
     // Ask All Readers with one reader is one pass with no thread to store first, so it starts at once.
     try companion.saveReaders([Reader.starters[0]])
-    func settle(_ seconds: Double = 0.5) {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
-    }
     // A stored picture beside the passage: a pass reads it on the note worker before it sends, which is where the check holds it.
     let text = "A passage to ask about, with a picture under it."
     let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,

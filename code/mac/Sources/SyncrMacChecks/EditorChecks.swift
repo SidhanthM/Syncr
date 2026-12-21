@@ -187,11 +187,10 @@ private struct StepStop: Error {}
 @MainActor private func slashCatalogChecks() throws {
     let everything = SlashCatalog.all()
     try check(Set(everything.map(\.group)) == ["Basic", "Format", "Insert", "Syncr"] && everything.count == 23, "S1: the groups and 23 commands of §3.5")
-    // User commands: a last group, built-in names win, the old file counts as empty.
+    // User commands: a last group, built-in names win.
     do {
         let mine = SlashCatalog.all(user: [SlashCommand(name: "sig", insertion: "-- {date}"), SlashCommand(name: "h1", insertion: "no")])
         try check(mine.count == everything.count + 1 && mine.last?.group == "Yours" && mine.filter { $0.name == "h1" }.count == 1, "user commands: last group, built-in names win")
-        try check(SlashCatalog.userCommands(fromFile: SlashCommand.legacyDefaults).isEmpty, "user commands: the old defaults file is empty")
         let token = SlashToken(range: NSRange(location: 0, length: 4), query: "sig")
         try expect(SlashEngine.run(mine.last!, text: "/sig", token: token, now: noon).edit.text, "-- \(local("yyyy-MM-dd"))", "user command insertion")
     }

@@ -311,7 +311,7 @@ import SyncrCore
 
     /// The old page is as tall as its content really is, which only the editor can measure.
     private func updateLegacyHeight() {
-        guard let drawing = model.drawing, drawing.geometry.hasLegacyPage else { return }
+        guard let drawing = model.drawing, drawing.geometry.isBarePage else { return }
         let before = drawing.geometry
         drawing.setLegacyHeight(CGFloat(max(drawing.lowestInk, documentVisible ? Float(documentEditor.textView.frame.maxY) : 0)))
         if drawing.geometry != before { requestRedraw() }
@@ -611,12 +611,11 @@ import SyncrCore
         let o = drawing.origin(of: s)
         return CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
-    /// The strokes on show that the companion did not draw (its own are named by its sketches).
+    /// The strokes on show (the companion's sketches live outside `drawing.strokes`).
     private func ownerStrokes() -> [PageStroke] {
         guard let drawing = model.drawing else { return [] }
-        let theirs = cards.companionStrokes
         return drawing.strokes.compactMap { s in
-            guard let id = s.markId, !theirs.contains(id), !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
+            guard let id = s.markId, !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
             let o = drawing.origin(of: s)
             return PageStroke(id: id, box: canvasBox(s, drawing), samples: s.samples, affine: InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y))))
         }
@@ -624,24 +623,22 @@ import SyncrCore
     /// Where a stored parametric sketch sits on screen, in canvas units.
     private func sketchBounds(_ id: String) -> CGRect? {
         guard let drawing = model.drawing, let cached = drawing.sketches[id] else { return nil }
-        let page = drawing.geometry.origin(ofSheet: drawing.sheetId ?? "")
         let offset = drawing.overlay.sketchOffsets[id] ?? .zero
-        return CGRect(x: CGFloat(cached.bounds.x + offset.x) + page.x, y: CGFloat(cached.bounds.y + offset.y) + page.y,
+        return CGRect(x: CGFloat(cached.bounds.x + offset.x), y: CGFloat(cached.bounds.y + offset.y),
                       width: CGFloat(cached.bounds.width), height: CGFloat(cached.bounds.height))
     }
     /// What the core's clusters and the tagged picture are made from, for handwriting chosen in `box` (canvas units): the sheet, the
     /// chosen box on it, its strokes as the core takes them (`authors` by stroke) and as the picture draws them, and their heads.
     func handwriting(_ choice: CompanionInkChoice) -> (sheetID: String, chosen: CGRect, strokes: [ClusterStroke], drawn: [DrawStroke], others: [SketchRect], heads: [String: String])? {
         guard let drawing = model.drawing, let sheet = drawing.sheetId else { return nil }
-        let origin = geometry.origin(ofSheet: sheet)
         let shown = drawing.strokes.filter { $0.sheetId == sheet && $0.markId.map { !drawing.overlay.hidden.contains($0) } == true }
         // Only what was chosen is tagged, markable and in the picture; the rest the marks' labels keep off.
         let drawn = shown.filter { $0.markId.map(choice.strokes.contains) == true }
-        func box(_ s: DrawStroke) -> SketchRect { SketchRect(canvasBox(s, drawing).offsetBy(dx: -origin.x, dy: -origin.y)) }
+        func box(_ s: DrawStroke) -> SketchRect { SketchRect(canvasBox(s, drawing)) }
         let strokes = drawn.map { ClusterStroke(markId: $0.markId!, authorId: "owner", highlighter: $0.highlighter, bounds: box($0)) }
         let others = shown.filter { $0.markId.map(choice.strokes.contains) != true }.map(box)
         let heads = Dictionary(drawn.compactMap { s in s.markId.flatMap { id in s.head.map { (id, $0) } } }, uniquingKeysWith: { a, _ in a })
-        return (sheet, choice.box.offsetBy(dx: -origin.x, dy: -origin.y), strokes, drawn, others, heads)
+        return (sheet, choice.box, strokes, drawn, others, heads)
     }
 
     /// The pad's `path`, in canvas units already or mapped by the engine.
@@ -811,27 +808,24 @@ import SyncrCore
     /// The anchor point and request for a new sketch under the passage ending at UTF-16 `passageEnd`, laid out to stay where the cards will
     /// keep it. Its labels keep off the owner's strokes below the passage.
     package func marksRequest(anchorID: String, seed: UInt32, crop: TaggedCrop) -> SketchRequest {
-        let column = (x: documentEditor.columnLeft - geometry.origin(ofSheet: crop.sheetID).x, width: documentEditor.textWidth)
+        let column = (x: documentEditor.columnLeft, width: documentEditor.textWidth)
         // `anchorY` matters only if the model draws a diagram after all: it then goes below what was chosen.
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(column.x), columnWidth: Float(column.width),
                              anchorY: Float(crop.chosen.maxY + 40), obstacles: crop.obstacles, clusters: crop.clusters, style: .boxed)
     }
     package func sketchRequest(anchorID: String, passageEnd: Int, seed: UInt32) -> SketchRequest {
         let at = cards.sketchAnchor(passageEnd: passageEnd)
-        let page = geometry.origin(ofSheet: model.drawing?.sheetId ?? "")
         let band = CGRect(x: -10_000, y: at.y, width: 20_000, height: 3000)
         let obstacles = (model.drawing?.strokes ?? []).compactMap { s -> SketchRect? in
             guard let drawing = model.drawing else { return nil }
             let o = drawing.origin(of: s)
             let r = CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
             guard r.intersects(band) else { return nil }
-            return SketchRect(x: Float(r.minX - page.x), y: Float(r.minY - page.y), width: Float(r.width), height: Float(r.height))
+            return SketchRect(x: Float(r.minX), y: Float(r.minY), width: Float(r.width), height: Float(r.height))
         }
-        return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x - page.x), columnWidth: Float(documentEditor.textWidth),
-                             anchorY: Float(at.y - page.y), obstacles: obstacles, style: .boxed)
+        return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x), columnWidth: Float(documentEditor.textWidth),
+                             anchorY: Float(at.y), obstacles: obstacles, style: .boxed)
     }
-    /// Where the sheet the sketch is stored on sits: the pen draws its strokes from there.
-    package var sketchSheetOrigin: CGPoint { geometry.origin(ofSheet: model.drawing?.sheetId ?? "") }
     /// The sketch being drawn, for the cards: its record, passage end, reach and caption. Nil drops it.
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {
         get { cards.pendingSketch }

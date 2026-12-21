@@ -71,7 +71,7 @@ data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, 
     val textRight: Float = 0f) : NoteGeometry {
     override fun fitScale(viewWidth: Int, viewHeight: Int) = (min(viewWidth, viewHeight).toFloat() / LegacyPage.PHONE_COLUMN).coerceAtLeast(0.001f)
 
-    override fun scaleRange(fit: Float) = (fit * 0.5f)..max(fit * 6f, 3f)
+    override fun scaleRange(fit: Float) = Xn.scaleOf(pageRules.minZoom)..Xn.scaleOf(pageRules.maxZoom) // xnotes 12%..1600%, as the Mac
 
     override fun clamp(m: SheetMapping, viewWidth: Int, viewHeight: Int): SheetMapping {
         val minScale = viewWidth / LegacyPage.WIDTH

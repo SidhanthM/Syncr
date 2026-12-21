@@ -26,11 +26,6 @@ import SyncrCheckKit
         let v = view.debug.viewport
         note("\(step): \(Self.round(Double(v.left))),\(Self.round(Double(v.top))) x\(String(format: "%.3f", v.zoom))\(v.unbounded ? " unbounded" : "")")
     }
-    /// Lets the view's timers run (the spring back after a pull).
-    func settle(_ seconds: Double = 0.5) {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
-    }
 }
 
 @MainActor private func noteViewportTranscript() throws -> [String] {
@@ -76,8 +71,8 @@ import SyncrCheckKit
     view.resetViewport(); try r.model.open(id: board); view.noteChanged(); r.mark("canvas opened")
     view.debug.scroll(x: 200, y: 150); r.mark("canvas scrolled"); view.zoomIn(); r.mark("canvas zoom in"); view.zoomOut(); view.zoomOut(); r.mark("canvas zoom out")
     view.padScroll(dx: 100, dy: -60); r.mark("canvas pad scroll"); view.padZoom(2); r.mark("canvas pad zoom")
-    view.debug.scroll(x: 0, y: 100_000); r.settle(0.1); r.mark("canvas has no end")
-    view.fit(); r.settle(); r.mark("canvas fit")
+    view.debug.scroll(x: 0, y: 100_000); settle(0.1); r.mark("canvas has no end")
+    view.fit(); settle(); r.mark("canvas fit")
     try r.model.open(id: id); view.resetViewport(); view.noteChanged(); r.mark("back to the note")
     return r.lines
 }
@@ -90,19 +85,16 @@ import SyncrCheckKit
     view.resetViewport(); view.noteChanged()
     let text = "First paragraph with a claim to check.\n\nSecond paragraph, asked about here.\n\nThird paragraph follows.\n\nFourth."
     view.showDocument(MemoryTextDocument(text), title: "Cards", opening: true)
-    func item(_ id: String, _ body: CompanionBody, gone: Bool = false) -> CompanionItemView {
-        CompanionItemView(id: id, authorId: "a", head: EntityHead(operationId: "o", confirmedRevision: nil), tombstone: gone, body: body)
-    }
     func anchor(_ id: String, _ part: String) -> CompanionItemView {
         let range = text.range(of: part)!
         let start = text[..<range.lowerBound].utf8.count
-        return item(id, .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + part.utf8.count), detached: false)))
+        return companionItem(id, .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + part.utf8.count), detached: false)))
     }
-    var items = [anchor("a1", "a claim"), item("m1", .marginNote(anchorId: "a1", kind: .flag, text: "This claim needs a source.", reader: "Editor", state: .open, sources: [])),
-                 anchor("a2", "asked about"), item("q1", .marginNote(anchorId: "a2", kind: .question, text: "Why?", reader: CompanionStore.askReader, state: .open, sources: [])),
-                 item("t0", .threadMessage(marginId: "q1", order: 0, who: .you, text: "Why?", sources: [])),
-                 item("t1", .threadMessage(marginId: "q1", order: 1, who: .companion, text: "Because the paragraph says so, at some length, over more than one line of the column.", sources: [])),
-                 anchor("a3", "Third paragraph"), item("m2", .marginNote(anchorId: "a3", kind: .explanation, text: "A second note, further down the page.", reader: "Editor", state: .pinned, sources: []))]
+    var items = [anchor("a1", "a claim"), companionItem("m1", .marginNote(anchorId: "a1", kind: .flag, text: "This claim needs a source.", reader: "Editor", state: .open, sources: [])),
+                 anchor("a2", "asked about"), companionItem("q1", .marginNote(anchorId: "a2", kind: .question, text: "Why?", reader: CompanionStore.words.askReader, state: .open, sources: [])),
+                 companionItem("t0", .threadMessage(marginId: "q1", order: 0, who: .you, text: "Why?", sources: [])),
+                 companionItem("t1", .threadMessage(marginId: "q1", order: 1, who: .companion, text: "Because the paragraph says so, at some length, over more than one line of the column.", sources: [])),
+                 anchor("a3", "Third paragraph"), companionItem("m2", .marginNote(anchorId: "a3", kind: .explanation, text: "A second note, further down the page.", reader: "Editor", state: .pinned, sources: []))]
     let controller = RecordingCompanionActions()
     var layoutNews = 0
     view.onTextLayoutChanged = { layoutNews += 1 }
@@ -119,24 +111,24 @@ import SyncrCheckKit
     }
     show("no cards")
     view.showCompanion(items: items, colour: .systemRed, controller: controller)
-    r.settle(); show("three cards")
+    settle(); show("three cards")
     r.note("layout news after the cards: \(layoutNews > 0)")
     view.debug.scroll(x: 0, y: 120); show("scrolled")
     // An answer being written holds space under its passage; the stored one takes over.
     view.showStreamAnswer(passageEnd: text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }, text: "", step: "Reading", thread: "q2")
-    r.settle(); show("an answer starts")
+    settle(); show("an answer starts")
     r.note("answering: \(view.streamingAsk ?? "-")")
     view.showStreamAnswer(passageEnd: text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }, text: "A few words of an answer that is being written now.", step: nil, thread: "q2")
-    r.settle(); show("the answer grows")
+    settle(); show("the answer grows")
     view.showStreamText("A streamed margin note.")
     view.clearStream(keepAnswer: true)
-    r.settle(); show("the stream cleared")
+    settle(); show("the stream cleared")
     r.note("answering: \(view.streamingAsk ?? "-")")
-    items[1] = item("m1", .marginNote(anchorId: "a1", kind: .flag, text: "This claim needs a source.", reader: "Editor", state: .dismissed, sources: []))
+    items[1] = companionItem("m1", .marginNote(anchorId: "a1", kind: .flag, text: "This claim needs a source.", reader: "Editor", state: .dismissed, sources: []))
     view.showCompanion(items: items, colour: .systemRed, controller: controller)
-    r.settle(); show("one dismissed")
+    settle(); show("one dismissed")
     view.showCompanion(items: [], colour: .systemRed, controller: controller)
-    r.settle(); show("none left")
+    settle(); show("none left")
     return r.lines
 }
 
@@ -159,9 +151,9 @@ import SyncrCheckKit
     try check((view.debug.inkPixels() ?? 0) > 200, "note view: a stroke is counted in ink pixels")
     try check(view.debug.panReport() == nil, "note view: no pan report before a pan")
     let before = view.debug.viewport
-    view.debug.panStart(seconds: 0.4); r.settle(0.2)
+    view.debug.panStart(seconds: 0.4); settle(0.2)
     try check(view.debug.viewport.top > before.top, "note view: the pan test moves the view")
-    r.settle(0.4)
+    settle(0.4)
     let trace = view.debug.panReport() ?? ""
     try check(trace.hasPrefix("pan-sync: ") && trace.contains("0 with text and ink at different viewports") && view.debug.panReport() == nil, "note view: one pan report per pan: \(trace)")
     var bench: String?
@@ -192,10 +184,6 @@ import SyncrCheckKit
     rig.live.syncTarget()
     view.noteChanged()
     view.showDocument(MemoryTextDocument("Typed text under the pen."), title: "Still", opening: true)
-    func settle(_ seconds: Double) {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
-    }
     settle(0.3)
     let plan = try ReplayGenerator.plan(kind: .pen, noteId: id, sheetId: rig.model.drawing!.sheetId!, epoch: rig.engine.epoch,
                                         view: view.debug.viewport)

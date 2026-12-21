@@ -406,7 +406,6 @@ fn budgets_and_minor_slips_are_sanitized_instead_of_discarding_valid_diagrams() 
 #[test]
 fn explicit_refusals_and_broken_json_are_refused() {
     for (item, why) in [
-        (r#"{"refuse":true}"#.to_string(), "answer in words"),
         (
             r#"{"frame":"none","skeleton":null,"steps":[],"callouts":[]}"#.to_string(),
             "answer in words",
@@ -2491,7 +2490,6 @@ fn nothing_is_named_for_no_frame_junk_or_a_refused_item() {
     for item in [
         r#"{"frame":"none","skeleton":null,"steps":[],"callouts":[]}"#,
         r#"{"skeleton":{"nodes":["a"]},"frame":"pie"}"#,
-        r#"{"refuse":true}"#,
         r#"["frame","graph",{"frame":"graph"}]"#,
         "sorry, I cannot \"draw\" that",
         "}}]]\"\\",

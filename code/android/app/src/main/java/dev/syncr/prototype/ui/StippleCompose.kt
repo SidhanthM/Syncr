@@ -87,15 +87,6 @@ private fun softMask(front: Front, w: Float, h: Float, progress: Float): Brush {
     else Brush.linearGradient(*SoftStops, start = Offset.Zero, end = axis.gradientEnd(at).let { (x, y) -> Offset(x, y) })
 }
 
-/** A companion item arriving: dissolves in over [Motion.REVEAL_MS] each time [key] changes to a new value, or shows at once with animations off. */
-@Composable
-internal fun Modifier.arrives(key: Any?): Modifier {
-    val reduced = Syncr.reducedMotion
-    val progress = remember(key) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(key, reduced) { if (!reduced) progress.animateTo(1f, Motion.linear(Motion.REVEAL_MS)) }
-    return dissolve { progress.value }
-}
-
 /** The state of a card that arrives and leaves: dissolves in over [Motion.REVEAL_MS], and back out over [Motion.LEAVE_MS]. */
 internal class Presence(private val reduced: Boolean) {
     val progress = Animatable(0f)

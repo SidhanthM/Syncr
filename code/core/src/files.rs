@@ -164,13 +164,10 @@ fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Targets without a no-overwrite rename (none we ship) fall back to an exclusive hard
-/// link plus unlinking the temporary alias.
 #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
-fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::hard_link(from, to)?;
-    std::fs::remove_file(from)
-}
+compile_error!(
+    "syncr-core needs a no-overwrite rename: Linux, Android and macOS have one, nothing else ships"
+);
 
 /// Whether the filesystem lacks the no-overwrite rename. EOPNOTSUPP is a separate check
 /// because it equals ENOTSUP on Linux, which would make a combined pattern unreachable.
@@ -181,11 +178,6 @@ fn is_unsupported(e: &std::io::Error) -> bool {
         Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)
     ) || e.raw_os_error() == Some(libc::EOPNOTSUPP)
 }
-#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos")))]
-fn is_unsupported(_: &std::io::Error) -> bool {
-    false
-}
-
 /// Test helper: the file of document `id` in `root`, whatever its extension.
 #[cfg(test)]
 pub(crate) fn doc_file(root: &Path, id: &crate::NoteId) -> PathBuf {

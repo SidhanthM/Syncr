@@ -193,14 +193,11 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
         }
     }
 
-    /// The least the model takes for the gate and ink, `low` for words.
-    static func effort(_ purpose: StreamPurpose) -> String { purpose == .answer ? "low" : "off" }
-
     private func ask(_ request: StreamRequest) throws -> [String: Any] {
         guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Pick a pi-ai model in Settings.") }
         guard !request.input.web else { throw CompanionError.unavailable("Web is not available with the pi-ai sign-in. Turn Web off.") }
         var message: [String: Any] = ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
-                "reasoning": Self.effort(request.purpose), "system": request.system, "text": request.prompt,
+                "reasoning": Effort.piAI(request.purpose), "system": request.system, "text": request.prompt,
                 "images": request.images.map { ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }]
         // Kept as bytes: `PiAIChild.send` puts them in as they are.
         if strict, let schema = request.schema, (try? JSONSerialization.jsonObject(with: schema)) is [String: Any] { message["schema"] = schema }

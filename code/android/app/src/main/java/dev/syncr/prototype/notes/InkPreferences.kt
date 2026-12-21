@@ -83,9 +83,6 @@ data class InkPreferences(
 
     fun withSize(tool: InkTool, size: BrushSize): InkPreferences = copy(toolSizes = toolSizes + (tool to size))
 
-    /** The pen the writer is writing with now, or the highlighter when [highlighter] is set. */
-    fun currentTool(highlighter: Boolean = false): InkTool = if (highlighter) InkTool.HIGHLIGHTER else InkTool.of(penLook)
-
     /** The device feel to store with the next stroke. */
     fun feel(): PenFeel = PenFeel(
         pressure = Math.round(pressure.coerceIn(0f, 1f) * 100f).toUByte(),

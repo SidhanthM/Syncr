@@ -35,7 +35,7 @@ class StylusInputTest {
                 EventCursor("stream", 1u), null, null, emptyList(), emptyList(), kind = NoteKind.NOTE)), false)
         }
     }
-    private fun pageX(view: NoteCanvasView, screenX: Float) = view.canvasMapping()!!.toSheet(screenX, 400f).first
+    private fun pageX(view: NoteCanvasView, screenX: Float) = view.viewport.mapping!!.toSheet(screenX, 400f).first
     @Test fun fingersNeverInkAndStableStylusIdWinsOverPalmNavigation() = onMain {
         val view = paper(); val completed = mutableListOf<SampleChannels>(); val sheets = mutableListOf<String>()
         view.callbacks = CanvasCallbacks(onStroke = { sheet, samples, _ -> sheets += sheet; completed += samples; null })
@@ -57,11 +57,11 @@ class StylusInputTest {
         send(view, MotionEvent.ACTION_UP, 270, pen())
         assertEquals(pageX(view, 100f), completed.last().x.first(), .001f)
         // Palm rule v1: a finger landing within 300 ms of pen-up neither pans nor taps.
-        val before = view.canvasMapping()
+        val before = view.viewport.mapping
         send(view, MotionEvent.ACTION_DOWN, 400, finger(y = 600f))
         send(view, MotionEvent.ACTION_MOVE, 410, finger(y = 100f))
         send(view, MotionEvent.ACTION_UP, 420, finger(y = 100f))
-        assertEquals(before, view.canvasMapping())
+        assertEquals(before, view.viewport.mapping)
         // No gap or page padding: ink can start at the canvas's top edge.
         send(view, MotionEvent.ACTION_DOWN, 1000, pen(y = 1f)); send(view, MotionEvent.ACTION_UP, 1010, pen(y = 1f))
         assertEquals(3, completed.size)
@@ -94,7 +94,7 @@ class StylusInputTest {
             completed += samples
             InkPreview("wide", sheet, samples, brush)
         })
-        val initial = view.canvasMapping()!!
+        val initial = view.viewport.mapping!!
         assertEquals(1600f, initial.toSheet(1000f, 0f).first, .001f)
         // Drag paper left to reveal the portion to its right. Three moves pass slop and establish focus.
         send(view, MotionEvent.ACTION_DOWN, 1000, finger(x = 900f))
@@ -104,11 +104,11 @@ class StylusInputTest {
         send(view, MotionEvent.ACTION_DOWN, 2000, pen(x = 900f))
         send(view, MotionEvent.ACTION_UP, 2010, pen(x = 920f))
         assertTrue(completed.single().x.all { it > 1600f })
-        assertEquals(initial.scale, view.canvasMapping()!!.scale)
+        assertEquals(initial.scale, view.viewport.mapping!!.scale)
         // Rotation resets the left edge, not the zoom.
         view.layout(0, 0, 2000, 1000)
-        assertEquals(initial.scale, view.canvasMapping()!!.scale)
-        assertEquals(0f, view.canvasMapping()!!.tx)
+        assertEquals(initial.scale, view.viewport.mapping!!.scale)
+        assertEquals(0f, view.viewport.mapping!!.tx)
         send(view, MotionEvent.ACTION_DOWN, 3000, pen(x = 100f))
         send(view, MotionEvent.ACTION_UP, 3010, pen(x = 120f))
         assertTrue(completed.last().x.all { it < 1600f })
@@ -124,14 +124,14 @@ class StylusInputTest {
             layout(0, 0, 2000, 1000)
             update(state, false)
         }
-        assertEquals(1.3f, recreated.canvasMapping()!!.scale)
-        assertEquals(0f, recreated.canvasMapping()!!.tx)
+        assertEquals(1.3f, recreated.viewport.mapping!!.scale)
+        assertEquals(0f, recreated.viewport.mapping!!.tx)
         val differentNote = NoteCanvasView(context).apply {
             restoredViewport = "other" to SheetMapping(1.3f, -900f, 0f)
             layout(0, 0, 2000, 1000)
             update(state, false)
         }
-        assertEquals(1000f / 1600f, differentNote.canvasMapping()!!.scale)
+        assertEquals(1000f / 1600f, differentNote.viewport.mapping!!.scale)
     }
 
     private fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)

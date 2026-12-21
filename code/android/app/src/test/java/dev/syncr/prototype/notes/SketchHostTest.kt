@@ -83,14 +83,6 @@ class SketchHostTest {
         repo.history(redo = false)
         assertNull(repo.state.value.error); assertEquals(0 to 2, repo.live())
 
-        // Exploding turns the parametric sketch into ordinary editable strokes in one undoable step.
-        repo.explodeSketch(target.noteId, record.id, 100f to 340f)
-        assertNull(repo.state.value.error)
-        assertEquals(replayCount to 1, repo.live())
-        val first = repo.state.value.snapshot!!.strokes.first().id
-        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(first), translation(30.0, 0.0)))); repo.retry()
-        assertTrue(repo.stageErase(setOf(first))); repo.retry()
-        assertNull(repo.state.value.error); assertEquals(replayCount - 1 to 1, repo.live())
     }
 
     @Test fun erasingMovingRecolouringAndResizingAreEditsOfTheOneRecord() = withNote { repo, target ->

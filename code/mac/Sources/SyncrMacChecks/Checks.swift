@@ -98,7 +98,7 @@ func viewportAndOffscreenMeshPixels() throws {
     try check(canvasSize().width == 4800, "canvas width")
     try check(canvasSize().viewHeight == 3000, "canvas view height")
     var viewport = Viewport(left: 9000, top: 500, zoom: 2)
-    let short = NoteGeometry(pages: [NoteGeometry.Page(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 600), row: 0, autoHeight: true)])
+    let short = NoteGeometry(sheetId: "s", bounds: CGRect(x: 0, y: 0, width: 4800, height: 600))
     viewport.clamp(pixels: CGSize(width: 480, height: 300), geometry: short, scrollBottom: 400)
     // A bare page: sideways the view goes one view past the page, down to the lowest content.
     try check(viewport.left == 4800 && viewport.top == 400, "viewport clamp")

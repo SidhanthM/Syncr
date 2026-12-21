@@ -105,7 +105,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
 
     private fun macHas(from: Int, re: String) = macSince(from).any { Regex(re).containsMatchIn(it) }
 
-    private fun control(command: String) { o.macControl.appendText(command + "\n") }
+    private fun control(command: String) = sendControl(o.macControl, command)
 
     private fun report(): Report {
         val m = mark()

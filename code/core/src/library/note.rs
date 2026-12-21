@@ -320,44 +320,8 @@ pub(super) fn metadata(note: &Note) -> CoreResult<(Option<String>, OperationId)>
     ))
 }
 
-pub(super) fn plan_add_page(
-    note: &Note,
-    slot: PageSlot,
-    size: Option<PageDims>,
-    operation_id: OperationId,
-    sheet_id: SheetId,
-) -> CoreResult<AddPagePlan> {
+pub(super) fn stroke_target(note: &Note, mark_id: MarkId) -> CoreResult<StrokeTarget> {
     let r = lock(&note.runtime)?;
-    r.db()?;
-    crate::pages::plan::plan_add_page(&r.state, slot, size, operation_id, sheet_id)
-}
-
-pub(super) fn plan_rotate_pages(
-    note: &Note,
-    sheet_ids: Vec<SheetId>,
-    quarters: i32,
-    operation_id: OperationId,
-) -> CoreResult<Vec<Command>> {
-    let mut r = lock(&note.runtime)?;
-    r.db()?;
-    let mut pages = r.state.page_views(0.0);
-    // The auto-height page's height comes from its content, which is read only when that page is turned.
-    if pages
-        .iter()
-        .any(|p| p.auto_height && sheet_ids.contains(&p.sheet_id))
-    {
-        let bottom = r.content_bottom()?;
-        pages = r.state.page_views(bottom);
-    }
-    crate::pages::plan::plan_rotate_pages(&r.state, &pages, sheet_ids, quarters, operation_id)
-}
-
-pub(super) fn stroke_target(
-    note: &Note,
-    mark_id: MarkId,
-    with_pages: bool,
-) -> CoreResult<StrokeTarget> {
-    let mut r = lock(&note.runtime)?;
     r.db()?;
     let kind = r.state.kind;
     if r.state.strokes.iter().any(|s| s.id == mark_id) {
@@ -365,20 +329,12 @@ pub(super) fn stroke_target(
             known: true,
             sheets: Vec::new(),
             kind,
-            pages: Vec::new(),
         });
     }
-    let pages = if with_pages {
-        let bottom = r.content_bottom()?;
-        r.state.page_views(bottom)
-    } else {
-        Vec::new()
-    };
     Ok(StrokeTarget {
         known: false,
         sheets: r.state.sheet_views(),
         kind,
-        pages,
     })
 }
 

@@ -212,7 +212,7 @@ pub struct NoteSnapshot {
     #[uniffi(default = [])]
     pub images: Vec<crate::ImageMarkView>,
     // The fields below have defaults, except `kind`.
-    /// A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+    /// A Note's pages in order, tombstoned ones included. A new
     /// Note has one auto-height page, 4800 wide. Empty for a Canvas.
     #[serde(default)]
     #[uniffi(default = [])]
@@ -240,8 +240,6 @@ pub struct StrokeTarget {
     pub known: bool,
     pub sheets: Vec<SheetView>,
     pub kind: crate::NoteKind,
-    /// As in the snapshot; empty unless asked for.
-    pub pages: Vec<crate::PageView>,
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SampleChannels {
@@ -446,7 +444,6 @@ pub enum OperationLookup {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum ChangeKind {
-    NoteCreated,
     MarksChanged,
     MetadataChanged,
     HistoryChanged,

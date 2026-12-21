@@ -310,7 +310,6 @@ package final class MeshRenderer {
         // The whole view is paper: a note is one auto-height page with no box.
         let paper = NotePalette.rgba(ThemeTokens.page(dark))
         let overlay = drawing?.overlay ?? InkOverlay()
-        let origins = Dictionary(geometry.pages.map { ($0.sheetId, SIMD2(Float($0.rect.minX), Float($0.rect.minY))) }, uniquingKeysWith: { a, _ in a })
         func passDescriptor(resolving resolve: MTLTexture, clearing: Bool) -> MTLRenderPassDescriptor {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = colourTarget
@@ -374,8 +373,7 @@ package final class MeshRenderer {
                     if showPaper && geometry.hidden.contains(stroke.sheetId) { return }
                     let marked = stroke.markId.map { overlay.hidden.contains($0) ? 1 : overlay.moving.contains($0) ? 2 : 0 } ?? 0
                     if marked == 1 { return }
-                    let place = origins[stroke.sheetId] ?? origins[geometry.pages.first?.sheetId ?? ""] ?? .zero
-                    let ox = stroke.originX + place.x + extraShift.x, oy = stroke.originY + place.y + extraShift.y
+                    let ox = stroke.originX + extraShift.x, oy = stroke.originY + extraShift.y
                     // Ink being moved is drawn through the gesture's transform, so it is not culled by its stored place.
                     guard marked == 2 || visibleBounds(mesh.minX + ox, mesh.minY + oy, mesh.maxX + ox, mesh.maxY + oy) else { return }
                     bind(stroke.highlighter)

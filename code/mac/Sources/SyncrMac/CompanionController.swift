@@ -306,23 +306,19 @@ import SyncrCompanion
             }
         }
     }
-    /// The same timing rule as the engine's trigger, so the host does not build a request for every half-second tick.
-    nonisolated static func pauseDue(now: TimeInterval, lastActivity: TimeInterval, lastPause: TimeInterval, changed: Bool, mode: SyncrCompanion.CompanionMode) -> Bool {
-        mode == .thinksWithYou && changed && now - lastActivity >= 3 && now - lastPause >= 20
-    }
     private func readAlong() {
         guard let id = noteID, let s = snapshot, let engine = engines[id] else { return }
         reportActivity(to: engine)
         let now = ProcessInfo.processInfo.systemUptime
         let mode = CompanionStore.mode(CompanionStore.settings(s).mode)
-        guard pass == nil, Self.pauseDue(now: now, lastActivity: lastActivity, lastPause: lastPause, changed: changedSincePause, mode: mode), CompanionStore.unpinned(s) < 3 else { return }
+        guard pass == nil, TriggerMachine.pauseDue(now: now, lastActivity: lastActivity, lastPause: lastPause, changed: changedSincePause, mode: mode), CompanionStore.unpinned(s) < 3 else { return }
         lastPause = now; changedSincePause = false
         startPass(.pause)
     }
     package func ask(all:Bool = false) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
         // Handwriting alone is answered by marking it; typed text caught with it is asked about as text.
-        if !all, let choice = detail.companionPage.ink, choice.text == nil { sketchMarks(choice, instruction: "Explain this: mark what matters, and what is wrong if anything is."); return }
+        if !all, let choice = detail.companionPage.ink, choice.text == nil { sketchMarks(choice, instruction: CompanionStore.words.markInstruction); return }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
             guard let self, ok else { return }
@@ -365,7 +361,7 @@ import SyncrCompanion
             else if pass == nil { setStatus("Select a passage to be asked about") }
             return
         }
-        let ask = challenge ? CompanionStore.challengeQuestion : CompanionRequestBuilder.passage(span, in: text)
+        let ask = challenge ? CompanionStore.words.challengeQuestion : CompanionRequestBuilder.passage(span, in: text)
         let thread = newId()
         edit(id, work: { try CompanionStore.addAsk(threadID: thread, span: span, ask: ask, note: $0) }, done: { [weak self] in
             #if SYNCR_DEBUG_CONTROL

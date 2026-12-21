@@ -49,8 +49,6 @@ import SyncrCore
     package var pendingMarks: (record: String, box: CGRect, caption: String)? { didSet { refresh() } }
     /// The bottom of a stored pinned sketch (canvas units), by sketch item ID.
     var sketchBottom: (String) -> CGFloat? = { _ in nil }
-    /// Parametric sketches live outside `s.strokes`, so no stroke in `drawing.strokes` is owned by a sketch.
-    var companionStrokes: Set<String> { [] }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
     /// The room stored sketches take under each paragraph (by its start), as last laid out: a new sketch goes under them.
@@ -239,8 +237,9 @@ import SyncrCore
         var margins: [(id: String, anchorID: String, anchor: MarginAnchor, range: NSRange, content: CompanionThreadContent)] = []
         // On a canvas the cards hang from the boxes their anchors name, placed by the shared `layout_canvas_cards`.
         var canvasAnchors: [String: CGRect] = [:]
+        let views = CompanionStore.threads(items)
         for item in items {
-            guard case .marginNote(let a, _, _, _, _, _) = item.body, var (content, inMargin) = CompanionStore.thread(item, in: items) else { continue }
+            guard case .marginNote(let a, _, _, _, _, _) = item.body, var (content, inMargin) = CompanionStore.thread(item, among: views) else { continue }
             let anchor = itemByID[a].flatMap { $0.tombstone ? nil : $0 }
             var marginAnchor = MarginAnchor.none, detached = true, range = NSRange(location: 0, length: 0), end: UInt32?
             if let anchor, case .anchor(let target) = anchor.body {

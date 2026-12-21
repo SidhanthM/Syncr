@@ -157,7 +157,7 @@ class NotesRepository(
         retry()
     }
 
-    /** Opens [noteId], unless it has fixed pages: then nothing opens and [NotesState.refused] says so (nothing is changed or deleted). */
+    /** Opens [noteId], unless it has fixed pages: then nothing opens and [NotesState.refused] says so (nothing is changed). */
     suspend fun open(noteId: String) = session.work {
         check(session.note == null && !session.current.unsaved)
         session.update { it.copy(refused = null) }
@@ -173,41 +173,8 @@ class NotesRepository(
 
     fun dismissRefused() = session.update { it.copy(refused = null) }
 
-    /** The refused note's Delete button: it goes to Recently deleted like any note, and the library offers Undo. */
-    suspend fun deleteRefused() {
-        val id = state.value.refused?.noteId ?: return
-        dismissRefused()
-        deleteNote(id)
-    }
-
-    /**
-     * Every note in the library whose pages are not one open page, read through a side handle each (the library does not list pages).
-     * Silent, on the worker; empty while a note is open or anything is unsaved. Deletes nothing.
-     */
-    suspend fun notesWithFixedPages(): List<NoteSummary> {
-        var found = emptyList<NoteSummary>()
-        session.background {
-            if (session.note != null || session.current.unsaved) return@background
-            try {
-                found = session.current.notes.filter { it.kind == NoteKind.NOTE && OpenPage.hasFixedPages(session.openSide(it.id).snapshot()) }
-            } finally { session.closeSide() }
-        }
-        return found
-    }
-
-    /** Moves [noteIds] to Recently deleted, once the owner has confirmed the list; restorable there. Stops at the first failure (Retry repeats it). */
-    suspend fun deleteNotes(noteIds: List<String>) {
-        for (id in noteIds) {
-            deleteNote(id)
-            if (state.value.libraryTask != null) return
-        }
-        dismissDeleted() // an Undo for only the last of several would mislead
-    }
-
     /** Retains the complete measured stroke before any asynchronous codec or submit. */
     fun stageStroke(preview: InkPreview): Boolean = editor.stageStroke(preview)
-
-    fun stageErase(ids: Set<String>): Boolean = stageMarks(MarkEdit.Delete(ids))
 
     /** Stages one atomic Marks command for a whole selection or eraser gesture. */
     fun stageMarks(edit: MarkEdit): Boolean = editor.stageMarks(edit).also { staged ->
@@ -240,7 +207,7 @@ class NotesRepository(
     suspend fun setResponseState(noteId: String, itemId: String, head: String, value: dev.syncr.core.MarginState) {
         val companion = companionAuthor()
         val theirs = state.value.snapshot?.companionItems?.firstOrNull { it.id == itemId }?.authorId == companion
-        if (editor.stageContent(noteId, agent = theirs) { TextCommands.state(it, itemId, head, value, id) }) retry()
+        if (editor.stageContent(noteId, agent = theirs) { TextCommands.state(it, itemId, head, value) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "Response change is queued but not yet saved." }
     }
 
@@ -292,7 +259,7 @@ class NotesRepository(
         val snap = state.value.snapshot ?: return
         if (mode == dev.syncr.core.CompanionMode.OFF) { cancelAsk(); cancelSketch() }
         val current = snap.companionSettings?.settings
-            ?: dev.syncr.core.CompanionSettings("", dev.syncr.core.CompanionMode.WHEN_ASKED, false, "staff-engineer", dev.syncr.core.InkColour.INK)
+            ?: dev.syncr.core.companionWords().defaultSettings
         val next = current.copy(mode = mode)
         val head = snap.companionSettings?.head?.operationId ?: snap.sheets.firstOrNull()?.creationOperationId ?: return
         if (editor.stageContent(snap.noteId) {
@@ -457,14 +424,6 @@ class NotesRepository(
         try {
             if (editor.stageContent(noteId) { SketchCommands.remove(it, sketchId, id) }) retry()
         } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch was not removed.") }
-    }
-
-    /** Converts a parametric sketch into editable owner strokes at [place], in one undoable step. */
-    suspend fun explodeSketch(noteId: String, sketchId: String, place: Pt = 0f to 0f) {
-        if (playing.value?.replayOf == sketchId) playing.value = null
-        try {
-            if (editor.stageContent(noteId) { SketchCommands.explode(it, sketchId, place, id) }) retry()
-        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch could not be exploded.") }
     }
 
     /** Moves the OPEN note; like rename it waits for saved changes. */

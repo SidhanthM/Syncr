@@ -144,8 +144,7 @@ internal class OpenNoteEditor(
             val base = Base.Operation(stroke.head.operationId)
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
-                    val (px, py) = edit.placement[stroke.sheetId] ?: (0f to 0f)
-                    val next = compose(localGesture(edit.gesture, px to py), stroke.transform)
+                    val next = compose(edit.gesture, stroke.transform)
                     if (!isValidTransform(next)) {
                         message("That move couldn't be applied, so nothing changed.")
                         return false
@@ -168,8 +167,7 @@ internal class OpenNoteEditor(
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
                     // Free text is drawn upright at its corner: the corner follows the gesture, the words stay as they are.
-                    val (px, py) = edit.placement[block.sheetId] ?: (0f to 0f)
-                    val x = (block.originX + block.transform.tx + px).toFloat(); val y = (block.originY + block.transform.ty + py).toFloat()
+                    val x = (block.originX + block.transform.tx).toFloat(); val y = (block.originY + block.transform.ty).toFloat()
                     val (nx, ny) = transformedPoint(x, y, edit.gesture)
                     val next = compose(translation((nx - x).toDouble(), (ny - y).toDouble()), block.transform)
                     if (!isValidTransform(next)) continue
@@ -227,7 +225,7 @@ internal class OpenNoteEditor(
             is MarkEdit.Delete -> listOf(SketchChange.Replace(stroke.index, stroke.piece, emptyList()))
             is MarkEdit.Style -> restyle(edit.change)
             is MarkEdit.Transform -> {
-                val local = localGesture(edit.gesture, edit.placement[sheet] ?: (0f to 0f))
+                val local = edit.gesture
                 // The record's transform moves points only, so a resize also steps the nib.
                 val factor = sqrt(abs(local.a * local.d - local.b * local.c)).toFloat()
                 listOf(SketchChange.Transform(stroke.index, stroke.piece, local)) + restyle(StyleChange.Scale(factor))
@@ -252,7 +250,7 @@ internal class OpenNoteEditor(
         // Planned twice under the same IDs: here without the sample codec, for what it adds and skips; on the worker with it.
         val operations = List(2) { newId() }
         fun planned(encode: (SampleChannels) -> ByteArray) = SelectionCommands.add(snapshot, edit.clip, edit.shift,
-            { item -> edit.sheetId ?: item.sheetId }, { sheet -> edit.placement[sheet] ?: (0f to 0f) }, edit.newIds, operations.iterator()::next, encode)
+            { item -> edit.sheetId ?: item.sheetId }, edit.newIds, operations.iterator()::next, encode)
         val plan = planned { ByteArray(0) }
         if (plan.commands.isEmpty()) {
             message("Nothing could be placed here. Nothing changed.")
@@ -348,19 +346,6 @@ internal class OpenNoteEditor(
         require(note != null && note.noteId == noteId) { "The open note changed." }
         val command = build(note) ?: return false
         stage(PendingEdit(command.operationId, command, agent = agent))
-        return true
-    }
-
-    /** Stages several commands in order as one undo step (history takes a gesture's commands together). */
-    fun stageContents(noteId: String, gesture: String, build: (dev.syncr.core.NoteSnapshot) -> List<Command>): Boolean {
-        if (readOnly) return false
-        val state = session.current
-        require(!state.unsaved && !state.busy && !state.closing) { "Wait for the current changes to finish saving." }
-        val note = state.snapshot
-        require(note != null && note.noteId == noteId) { "The open note changed." }
-        val commands = build(note)
-        if (commands.isEmpty()) return false
-        for (command in commands) { gestures[command.operationId] = gesture; stageCommand(command) }
         return true
     }
 

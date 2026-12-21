@@ -199,39 +199,27 @@ package actor PiAIHelper {
 
 /// One helper process. Writes go through a queue of their own, so a large picture never holds up the reader.
 package final class PiAIChild: @unchecked Sendable {
-    private let process = Process(), input = Pipe(), output = Pipe()
-    private let writer = DispatchQueue(label: "dev.syncr.companion.pi-ai.write", qos: .userInitiated)
+    private let child = ChildProcess()
 
     init(node: String, arguments: [String], path: String) throws {
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        process.executableURL = URL(fileURLWithPath: node); process.arguments = arguments
         // An allow list, so a stray *_API_KEY or proxy variable cannot change who pays or where a note goes.
         let ours = ProcessInfo.processInfo.environment
         var environment = ["PATH": path]
         for name in ["HOME", "USER", "TMPDIR", "LANG"] { environment[name] = ours[name] }
-        process.environment = environment
-        process.standardInput = input; process.standardOutput = output; process.standardError = FileHandle.nullDevice
-        try process.run()
+        try child.launch(node, arguments, environment: environment)
     }
-    var isRunning: Bool { process.isRunning }
-    var processID: Int32 { process.processIdentifier }
+    var isRunning: Bool { child.isRunning }
+    var processID: Int32 { child.processID }
 
     /// The helper's records, until its output ends or it writes something that is not one.
     func lines() -> AsyncStream<PiAIHelper.Record> {
         AsyncStream { continuation in
-            let handle = output.fileHandleForReading
+            let child = child
             Thread.detachNewThread { [weak self] in
-                var held = Data()
-                reading: while true {
-                    let chunk = handle.availableData
-                    if chunk.isEmpty { break }
-                    held.append(chunk)
-                    while let lf = held.firstIndex(of: 10) {
-                        let line = Data(held[..<lf]); held.removeSubrange(...lf)
-                        guard let record = try? JSONSerialization.jsonObject(with: line) as? PiAIHelper.Record else { break reading }
-                        continuation.yield(record)
-                    }
-                    if held.count > 4 * 1024 * 1024 { break }
+                var reader = LineReader(limit: 4 * 1024 * 1024, total: false, overflow: "pi-ai record size")
+                while let line = try? reader.next(from: child) {
+                    guard let record = try? JSONSerialization.jsonObject(with: line) as? PiAIHelper.Record else { break }
+                    continuation.yield(record)
                 }
                 if self?.isRunning == true { self?.kill() }
                 continuation.finish()
@@ -245,14 +233,11 @@ package final class PiAIChild: @unchecked Sendable {
         if schema != nil { record["schema"] = SchemaSplice.placeholder }
         guard var line = try? SchemaSplice.data(record, schema: schema) else { return }
         line.append(10)
-        writer.async { [input] in try? input.fileHandleForWriting.write(contentsOf: line) }
+        child.send(line)
     }
     /// Closing its input is how the helper is asked to end.
-    func close() {
-        writer.async { [input] in try? input.fileHandleForWriting.close() }
-    }
-    /// The whole group, which Foundation gives each child.
-    func kill() { Darwin.killpg(process.processIdentifier, SIGKILL) }
+    func close() { child.closeInputAfterSends() }
+    func kill() { child.killGroup() }
 }
 
 /// The Node the helper runs on: the login shell's, then Homebrew's and `~/.local/bin`'s.
@@ -264,7 +249,7 @@ enum PiAINode {
         var folders = search ?? []
         if search == nil {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-            let login = try? await CodexProvider.command(shell, ["-l", "-c", "printf %s \"$PATH\""], timeout: 5)
+            let login = try? await ChildProcess.output(of: shell, ["-l", "-c", "printf %s \"$PATH\""], timeout: 5)
             folders = String(decoding: login ?? Data(), as: UTF8.self).split(separator: "\n").last.map { $0.split(separator: ":").map(String.init) } ?? []
             folders += ["/opt/homebrew/bin", "/usr/local/bin", FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path]
         }
@@ -272,7 +257,7 @@ enum PiAINode {
         for folder in folders where seen.insert(folder).inserted {
             let path = folder + "/node"
             guard FileManager.default.isExecutableFile(atPath: path),
-                  let data = try? await CodexProvider.command(path, ["--version"], timeout: 5) else { continue }
+                  let data = try? await ChildProcess.output(of: path, ["--version"], timeout: 5) else { continue }
             let version = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let parts = version.drop { $0 == "v" }.split(separator: ".").compactMap { Int($0) }
             if parts.count >= 2 && (parts[0], parts[1]) >= minimum { return Found(path: path, environmentPath: folders.joined(separator: ":")) }

@@ -21,7 +21,7 @@ value) next to the string; the apps' tests assert both after decoding.
 
 Run: python3 code/shared/brand/generate-pens.py [--check]
 Writes: pens/*.svg and pens/sheet-{light,dark}.png (sources and a preview), the phone's PenArtData.kt and the Mac's
-PenArtData.swift. --check compares the text outputs and writes nothing; it needs no Pillow (the preview sheets do).
+PenArtData.swift (without the glyphs only the phone draws, `PHONE_ONLY`). --check compares the text outputs and writes nothing; it needs no Pillow (the preview sheets do).
 """
 import base64, math, os, random, struct, sys
 
@@ -386,6 +386,8 @@ NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", 
 ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive", "row_bin"]
 PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_replay", "page_bin", "page_send", "page_more"]
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE
+# Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
+PHONE_ONLY = {"sidebar", "trackpad", "eye", "inbox", "folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music", "row_archive", "row_bin"}
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
 CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | {"ailasso"}
@@ -504,6 +506,7 @@ def write_kotlin(enc, words):
 def write_swift(enc, words):
     rows = []
     for n in GLYPHS:
+        if n in PHONE_ONLY: continue
         b64, pts, chk = enc[n]
         sw = "`import`" if n == "import" else n          # a Swift keyword
         rows.append(f'    package static let {sw} = Art(name: "{n}", points: {pts}, checksum: {chk}, data: "{b64}")')

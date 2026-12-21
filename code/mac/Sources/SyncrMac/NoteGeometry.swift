@@ -4,37 +4,24 @@ import SyncrCore
 /// The core's page numbers (gaps, margins, zoom limits, the legacy page, the pull rules), read once like `wireLimits()`.
 package enum PageNumbers { package static let rules = pageRules() }
 
-/// Where the paper is, in note units. A Note is one auto-height page 4800 wide (a note with fixed pages is refused, never laid out);
-/// a Canvas has none and is unbounded. Everything that asks where the paper is asks this: `Viewport.clamp`, the zoom limits and
-/// the extent of the overlays.
+/// Where the paper is, in note units. A Note is one auto-height page 4800 wide with its corner at the origin (a note with fixed pages
+/// is refused, never laid out); a Canvas has none and is unbounded. Everything that asks where the paper is asks this:
+/// `Viewport.clamp`, the zoom limits and the extent of the overlays.
 package struct NoteGeometry: Equatable, Sendable {
-    package struct Page: Equatable, Sendable {
-        package var sheetId: String
-        /// Note units. The row it sits in is `row`.
-        package var rect: CGRect
-        package var row: Int
-        /// A page whose height follows the content (every note's page).
-        var autoHeight: Bool
-        package init(sheetId: String, rect: CGRect, row: Int, autoHeight: Bool) {
-            self.sheetId = sheetId; self.rect = rect; self.row = row; self.autoHeight = autoHeight
-        }
-    }
-
     package var isCanvas: Bool
-    /// Live pages in reading order. Empty for a Canvas.
-    package var pages: [Page]
-    /// The union of the pages; `.zero` for a Canvas.
+    /// The live page's sheet; empty for a Canvas and for the `.legacy` placeholder (a drawing with no snapshot behind it).
+    package var sheetId: String
+    /// The page, from the origin; `.zero` for a Canvas.
     package var bounds: CGRect
     /// Sheets whose content is not drawn: the pages that were deleted.
     var hidden: Set<String> = []
 
-    package init(isCanvas: Bool = false, pages: [Page] = [], hidden: Set<String> = []) {
-        self.isCanvas = isCanvas; self.pages = pages; self.hidden = hidden
-        bounds = pages.dropFirst().reduce(pages.first?.rect ?? .zero) { $0.union($1.rect) }
+    package init(isCanvas: Bool = false, sheetId: String = "", bounds: CGRect = .zero, hidden: Set<String> = []) {
+        self.isCanvas = isCanvas; self.sheetId = sheetId; self.bounds = bounds; self.hidden = hidden
     }
 
     /// One auto-height page 4800 wide, like a note that was never given pages.
-    package static let legacy = NoteGeometry(pages: [Page(sheetId: "", rect: CGRect(x: 0, y: 0, width: CGFloat(PageNumbers.rules.legacyWidth), height: CGFloat(PageNumbers.rules.legacyViewHeight)), row: 0, autoHeight: true)])
+    package static let legacy = NoteGeometry(bounds: CGRect(x: 0, y: 0, width: CGFloat(PageNumbers.rules.legacyWidth), height: CGFloat(PageNumbers.rules.legacyViewHeight)))
     package static let canvas = NoteGeometry(isCanvas: true)
 
     /// The geometry of a snapshot: its page laid out by the core, or none for a Canvas.
@@ -44,58 +31,34 @@ package struct NoteGeometry: Equatable, Sendable {
 
     package init(kind: NoteKind, pages all: [PageView]) {
         if kind == .canvas { self.init(isCanvas: true); return }
-        let live = all.filter { !$0.tombstone }
-        guard !live.isEmpty else { self = .legacy; return }
-        let rects = layoutNotePages(pages: live.map { NotePageExtent(sheetId: $0.sheetId, width: $0.width, height: $0.height, autoHeight: $0.autoHeight) }, mode: .single, flip: false)
-        let placed = rects.map { r in
-            Page(sheetId: r.sheetId, rect: CGRect(x: CGFloat(r.x), y: CGFloat(r.y), width: CGFloat(r.width), height: CGFloat(r.height)),
-                 row: Int(r.row), autoHeight: live.first { $0.sheetId == r.sheetId }?.autoHeight ?? false)
-        }
-        self.init(pages: placed, hidden: Set(all.filter(\.tombstone).map(\.sheetId)))
+        guard let page = all.first(where: { !$0.tombstone }) else { self = .legacy; return }
+        self.init(sheetId: page.sheetId, bounds: CGRect(x: 0, y: 0, width: CGFloat(page.width), height: CGFloat(page.height)),
+                  hidden: Set(all.filter(\.tombstone).map(\.sheetId)))
     }
 
     /// The old page is as tall as its content (plus the core's 1000 units of room), never less than 3000.
     mutating func setLegacyHeight(_ contentBottom: CGFloat) {
-        guard hasLegacyPage else { return }
-        var next = pages
-        next[0].rect.size.height = max(CGFloat(PageNumbers.rules.legacyViewHeight), contentBottom + 1000)
-        self = NoteGeometry(isCanvas: isCanvas, pages: next, hidden: hidden)
+        guard isBarePage else { return }
+        bounds.size.height = max(CGFloat(PageNumbers.rules.legacyViewHeight), contentBottom + 1000)
     }
 
-    /// Whether anything is drawn for the pages. The `.legacy` placeholder (a drawing with no snapshot behind it) is not.
-    var drawsPaper: Bool { !isCanvas && pages.first.map { !$0.sheetId.isEmpty } == true }
+    /// Whether anything is drawn for the page. The `.legacy` placeholder is not.
+    package var drawsPaper: Bool { !isCanvas && !sheetId.isEmpty }
 
-    /// The first page is the note's old single page: the document column lives on it.
-    package var hasLegacyPage: Bool { pages.first?.autoHeight == true }
-
-    /// The note is that one page and nothing more: no sheet is drawn on a desk for it, the whole view is its paper.
-    package var isBarePage: Bool { hasLegacyPage && pages.count == 1 }
+    /// The note is one page and nothing more: no sheet is drawn on a desk for it, the whole view is its paper, and the document column
+    /// lives on it.
+    package var isBarePage: Bool { !isCanvas }
 
     /// What the pad's pen frame must stay on, sent to the phone as `paper`; nil is the old 0...4800 across and 0 down. A bare
     /// page with ink in its margins has no sides (its margins are paper too), said as a rectangle too wide to meet. A canvas has no paper at all.
     /// `across` is the width the view is held to (`NoteViewportController.sidewaysSpan`); without it the margins have no limit.
     package func penPaper(inkInMargins: Bool, across: ClosedRange<Float>? = nil) -> CGRect? {
-        guard !isCanvas, !pages.isEmpty, inkInMargins else { return nil }
+        guard !isCanvas, inkInMargins else { return nil }
         let sides = across.map { CGFloat($0.lowerBound)...CGFloat($0.upperBound) } ?? -Self.noSides...Self.noSides
         return CGRect(x: sides.lowerBound, y: bounds.minY, width: sides.upperBound - sides.lowerBound, height: bounds.height)
     }
     /// Within what the link's rectangles may hold.
     private static let noSides: CGFloat = 1_000_000
-
-    package func page(forSheet id: String) -> Page? { pages.first { $0.sheetId == id } }
-
-    /// Where a sheet's own coordinates start in the note. A sheet that is no page is drawn inside the first one.
-    package func origin(ofSheet id: String) -> CGPoint { (page(forSheet: id) ?? pages.first)?.rect.origin ?? .zero }
-
-    /// The page a point falls on, or the nearest one.
-    package func page(at point: CGPoint) -> Page? {
-        pages.first { $0.rect.contains(point) } ?? pages.min {
-            Self.distance(from: point, to: $0.rect) < Self.distance(from: point, to: $1.rect)
-        }
-    }
-    private static func distance(from p: CGPoint, to r: CGRect) -> CGFloat {
-        hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
-    }
 
     // MARK: Zoom
 

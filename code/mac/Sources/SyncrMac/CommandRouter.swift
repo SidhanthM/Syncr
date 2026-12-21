@@ -31,7 +31,7 @@ import AppKit
 package enum CommandScreen: Equatable, Sendable {
     case settings, hotkeys, pairPhone
     case commandPalette, tags, outline, quickSwitcher, searchNotes, slashMenu, moveNote, restoreNote, forgetPhone
-    case newCanvas, newNotebook, rename(note: String), deleteFixedPages
+    case newCanvas, newNotebook, rename(note: String)
     case importMarkdown, exportMarkdown, importCopy, exportCopy, chooseFolder
 }
 
@@ -124,7 +124,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .moveNote: host.open(.moveNote)
         case .deleteNote: if let id = workspace.active { attempt { try workspace.delete(id) } }
         case .restoreNote: host.open(.restoreNote)
-        case .deleteFixedPages: host.open(.deleteFixedPages)
         case .goBack: workspace.goBack()
         case .goForward: workspace.goForward()
         case .toggleSidebar: host.setSidebarCollapsed(!host.sidebarCollapsed)

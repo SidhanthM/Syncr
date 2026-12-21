@@ -56,13 +56,13 @@ class CanvasViewportTest {
         assertEquals(before.first, after.first, 1e-3f)
         assertEquals(before.second, after.second, 1e-3f)
         viewport.navigate(0f, 0f, 100f, 500f, 1000f)
-        assertEquals(4.05f, viewport.mapping!!.scale, 1e-5f)
+        assertEquals(Xn.scaleOf(16f), viewport.mapping!!.scale, 1e-5f) // the core's 1600%
         viewport.navigate(0f, 0f, 0.001f, 500f, 1000f)
-        assertEquals(0.3375f, viewport.mapping!!.scale, 1e-5f)
+        assertEquals(1080f / 4800f, viewport.mapping!!.scale, 1e-5f) // the core's 12% is below the 4,800-unit width the clamp keeps
         // Zoomed out the 1600-unit width is narrower than the view, so it stays centred and a sideways pan does not move it.
-        assertEquals((1080f - 1600f * 0.3375f) / 2, viewport.mapping!!.tx, 1e-3f)
+        assertEquals((1080f - 1600f * 1080f / 4800f) / 2, viewport.mapping!!.tx, 1e-3f)
         viewport.navigate(-100f, -50f, 1f, 0f, 0f)
-        assertEquals((1080f - 1600f * 0.3375f) / 2, viewport.mapping!!.tx, 1e-3f)
+        assertEquals((1080f - 1600f * 1080f / 4800f) / 2, viewport.mapping!!.tx, 1e-3f)
         assertEquals(-50f, viewport.mapping!!.ty, 1e-3f)
     }
 

@@ -14,19 +14,6 @@ import SyncrCore
     }
 }
 
-/// Holds an action closure for controls that only offer target/action.
-@MainActor final class ClosureTarget: NSObject {
-    private static var key = 0
-    private let run: () -> Void
-    private init(_ run: @escaping () -> Void) { self.run = run }
-    static func attach(to object: NSObject, _ run: @escaping () -> Void) -> ClosureTarget {
-        let target = ClosureTarget(run)
-        objc_setAssociatedObject(object, &key, target, .OBJC_ASSOCIATION_RETAIN)
-        return target
-    }
-    @objc func fire() { run() }
-}
-
 /// A sketch's caption under it, in the companion's serif, with its two glyphs. The sketch being drawn shows its step's caption and
 /// no controls.
 @MainActor final class SketchCaption: NSView {

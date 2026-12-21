@@ -38,7 +38,7 @@ final class LiveLedger: @unchecked Sendable {
         let args=Array(CommandLine.arguments.dropFirst())
         func value(_ flag: String) -> String? { guard let i=args.firstIndex(of:flag), i+1 < args.count else { return nil }; return args[i+1] }
         if args.contains("--help") {
-            print("SyncrJudge [--route recorded|codex|claude|openai] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json] [--smoke]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline. --smoke permits at most two Codex answer calls across the ledger."); return
+            print("SyncrJudge [--route recorded|codex|claude|openai] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline."); return
         }
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let folder=value("--set").map { URL(fileURLWithPath:$0) } ?? root.appendingPathComponent("Judgment")
@@ -46,10 +46,6 @@ final class LiveLedger: @unchecked Sendable {
         let ledgerURL=root.appendingPathComponent("Judgment/Results/live-calls.jsonl")
         let output=value("--output").map { URL(fileURLWithPath:$0) } ?? folder.appendingPathComponent("Results/\(ISO8601DateFormatter().string(from:Date()).replacingOccurrences(of:":",with:"-"))-\(route).json")
         guard !FileManager.default.fileExists(atPath:output.path) else { throw CompanionError.unavailable("Refusing to overwrite a judgment result.") }
-        if args.contains("--smoke") {
-            guard route == "codex", args.contains("--live-manual") else { throw CompanionError.unavailable("Smoke requires --route codex --live-manual.") }
-            try await smoke(output:output,ledger:LiveLedger(url:ledgerURL,prefix:"E1-smoke",maximum:2)); return
-        }
         let cases=try JudgmentCase.load(folder:folder)
         let provider: CompanionProvider; let models: ModelSettings; var ledger: LiveLedger?
         if let replay=value("--replay") {
@@ -88,38 +84,5 @@ final class LiveLedger: @unchecked Sendable {
         try result.write(to:output)
         print(result.summary); print("result: \(output.path)")
         if result.observations.contains(where:{!$0.errors.isEmpty}) { print("Some cases failed; inspect the result errors before claiming quality.") }
-    }
-    static func smoke(output: URL, ledger: LiveLedger) async throws {
-        let traceURL = output.deletingPathExtension().appendingPathExtension("rpc.jsonl")
-        try FileManager.default.createDirectory(at: traceURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: traceURL.path, contents: nil)
-        let provider=CodexProvider(trace: { line in
-            if let handle = try? FileHandle(forWritingTo: traceURL) { defer { try? handle.close() }; _ = try? handle.seekToEnd(); try? handle.write(contentsOf: Data((line + "\n").utf8)) }
-        }); let models=try ModelSettings.defaults(from:await provider.models())
-        var records:[[String:Any]]=[]
-        let remaining = ledger.remaining()
-        guard remaining > 0 else { throw CompanionError.unavailable("Both E1 smoke calls already used.") }
-        for offset in 0..<remaining {
-            let i = 3 - remaining + offset
-            let passage="A cache is always fresh even after its source changes."
-            let input=RequestInput(markdown:passage,instruction:"Ask one short question about the contradiction. Output one margin item.")
-            let request=try StreamRequest(model:models.answer,input:input)
-            try ledger.record("margin-\(i)",models.answer)
-            let start=Date(); var firstToken:Double?; var firstItem:Double?; var raw=""; var parser=ItemStreamParser(input:input); var usage=Usage(reported:false)
-            for try await event in provider.stream(request) {
-                switch event {
-                case .usage(let u):usage=u
-                case .text(let text):
-                    raw+=text; if firstToken == nil && !text.isEmpty { firstToken=Date().timeIntervalSince(start) }
-                    try parser.append(text) { event in if case .item = event, firstItem == nil { firstItem=Date().timeIntervalSince(start) } }
-                }
-            }
-            try parser.finish { event in if case .item = event, firstItem == nil { firstItem=Date().timeIntervalSince(start) } }
-            let row:[String:Any]=["model":models.answer,"firstTokenSeconds":firstToken ?? -1,"firstItemSeconds":firstItem ?? -1,"totalSeconds":Date().timeIntervalSince(start),"response":raw,"usage":["input":usage.input,"output":usage.output,"cacheRead":usage.cacheRead,"cacheWrite":usage.cacheWrite]]
-            records.append(row); print("Codex smoke \(i): first token \(firstToken ?? -1)s; first complete item \(firstItem ?? -1)s")
-        }
-        await provider.shutdown()
-        try FileManager.default.createDirectory(at:output.deletingLastPathComponent(),withIntermediateDirectories:true)
-        try JSONSerialization.data(withJSONObject:records,options:[.sortedKeys,.prettyPrinted]).write(to:output)
     }
 }

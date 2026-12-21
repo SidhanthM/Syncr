@@ -243,24 +243,6 @@ private func askThreadChecks() async throws {
     try await expectError("margin over 60 words accepted next to an ask thread") { try readLong.append(longMargin) { _ in } }
 }
 
-private func liveAskCheck() async throws {
-    // Live confirmation, only when asked for (SYNCR_LIVE_ASK=<ledger path>): one real ask on the two-sum note.
-    if let ledger = ProcessInfo.processInfo.environment["SYNCR_LIVE_ASK"] {
-        let note = "Run me through the most basic leetcode problem, twosum"
-        let provider = CodexProvider(); let models = try await provider.models()
-        guard let model = CodexProvider.newestSol(models) else { throw CheckFailure("no Sol model") }
-        let entry = try JSONSerialization.data(withJSONObject: ["agent": "engine-3", "model": model, "purpose": "two-sum ask on thread", "time": ISO8601DateFormatter().string(from: Date())], options: [.sortedKeys]) + Data([10])
-        if let h = FileHandle(forWritingAtPath: ledger) { try h.seekToEnd(); try h.write(contentsOf: entry); try h.close() }
-        let thread = Conversation(id: "live-ask", quote: note, kind: "question", text: note, reader: "r", state: "open", messages: [ConversationMessage(who: "You", text: note)])
-        let liveInput = RequestInput(markdown: note, selection: ByteSpan(start: 0, end: note.utf8.count), threads: [thread], instruction: note, askThreadID: "live-ask")
-        let engine = CompanionEngine(provider: provider, models: ModelSettings(gate: model, answer: model))
-        let out = try await collect(engine, .ask(liveInput), at: 0)
-        let text = out.compactMap { if case .item(.reply(_, let t)) = $0 { return t }; return nil }
-        print("LIVE steps:", stepNames(out), "replies:", text.count, "words:", text.map { ItemStreamParser.words($0) }, "codeBlock:", text.contains { $0.contains("```") }, "failed:", out.contains { if case .failed(let m) = $0 { print(m); return true }; return false })
-        print("LIVE text:\n" + text.joined(separator: "\n---\n"))
-    }
-}
-
 private func judgmentChecks(tmp: URL) async throws {
     let setFolder=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
     let cases=try JudgmentCase.load(folder:setFolder); try check(cases.count == 24,"authored judgment set")
@@ -362,7 +344,6 @@ let v2Suite: [AsyncCheck] = [
     AsyncCheck("v2.gate-budget") { try await gateBudgetChecks() },
     AsyncCheck("v2.drawn-anyway") { try await drawnAnywayChecks() },
     AsyncCheck("v2.ask-thread") { try await askThreadChecks() },
-    AsyncCheck("v2.live-ask") { try await liveAskCheck() },
     AsyncCheck("v2.judgment") { try await withTempFolder { try await judgmentChecks(tmp: $0) } },
     AsyncCheck("v2.pi-smoke-replay") { try await piSmokeReplayChecks() },
     AsyncCheck("v2.codex-web") { try await withTempFolder { try await codexWebChecks(tmp: $0) } },

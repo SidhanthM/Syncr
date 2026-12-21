@@ -64,17 +64,14 @@ class CanvasSceneTest {
         assertFalse(scene.isLive("a"))
     }
 
-    @Test fun transformHandoffIsSheetLocalAndOverridesUntilTheStoredTransformMatches() {
+    @Test fun transformHandoffOverridesUntilTheStoredTransformMatches() {
         val sheets = listOf(CanvasFixtures.firstSheet, SheetView("old", "creation"))
         val strokes = listOf(stroke("a", sheet = "old"))
-        val scene = scene(state(strokes, sheets = sheets)).apply { placement = mapOf("old" to (0f to 3200f)) }
+        val scene = scene(state(strokes, sheets = sheets))
         val gesture = scaleAbout(2.0, 0.0, 3200.0)
         scene.handOffTransform(setOf("a"), gesture)
-        val local = compose(localGesture(gesture, 0f to 3200f), IDENTITY)
+        val local = compose(gesture, IDENTITY)
         assertEquals(local, scene.transformOf("a"))
-        // Canvas placement is the sheet's place after the local transform: the anchor stays fixed.
-        assertEquals(0f to 3200f, transformedPoint(0f, 0f, scene.canvasTransformOf("a", "old")))
-        assertEquals(20f to 3220f, transformedPoint(10f, 10f, scene.canvasTransformOf("a", "old")))
 
         val other = translation(5.0, 5.0)
         scene.load(state(strokes, sheets = sheets, pending = listOf(PendingEdit("t", null, transforms = mapOf("a" to other)))))

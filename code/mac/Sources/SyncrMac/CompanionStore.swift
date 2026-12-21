@@ -5,8 +5,10 @@ import SyncrCompanion
 /// One validated write path for recorded and live providers. Only the model's serial worker
 /// calls these functions; a provider never receives a core handle or writes the user's words.
 package enum CompanionStore {
+    /// The fixed words and default settings, from the core, which also keeps the thread rules the phone shares.
+    package static let words = companionWords()
     package static func settings(_ snapshot: NoteSnapshot) -> CompanionSettings {
-        snapshot.companionSettings?.settings ?? CompanionSettings(tell: "", mode: .whenAsked, web: false, activeReader: "staff-engineer", colour: .ink)
+        snapshot.companionSettings?.settings ?? words.defaultSettings
     }
     static func mode(_ value: SyncrCore.CompanionMode) -> SyncrCompanion.CompanionMode {
         switch value { case .off: .off; case .whenAsked: .whenAsked; case .thinksWithYou: .thinksWithYou }
@@ -14,45 +16,31 @@ package enum CompanionStore {
     static func unpinned(_ snapshot: NoteSnapshot) -> Int {
         snapshot.companionItems.filter { if case .marginNote(_, _, _, _, .open, _) = $0.body { return !$0.tombstone }; return false }.count
     }
-    /// A direct question: the thread the owner's ask started. Its parent note is a question by "You"; the ask itself is
-    /// the thread's first message and the companion's answers follow it. It shows under its passage, not in the margin.
-    package static let askReader = "You"
-    package static func isAsk(_ item: CompanionItemView) -> Bool {
-        if case .marginNote(_, .question, _, askReader, _, _) = item.body { return true }
-        return false
+    /// The note's threads by their root's ID, from the core's rules for where each sits.
+    package static func threads(_ items: [CompanionItemView]) -> [String: ThreadView] {
+        Dictionary(companionThreads(items: items).map { ($0.rootId, $0) }, uniquingKeysWith: { first, _ in first })
     }
-    /// Challenge: an ask whose question is these words, the same on both apps. A thread whose first message is exactly them is a
-    /// Challenge, which sits in the margin.
-    package static let challengeQuestion = "Do not explain this. Ask me one short question that tests whether I understand it, using my own words where you can."
-    /// A stored note or ask as its card shows it, and where: an answer sits under its passage unless it is pinned or a Challenge;
-    /// every other note is in the margin. Nil for what is not a thread, or was dismissed.
+    /// A stored note or ask as its card shows it, and where. Nil for what is not a thread, or was dismissed.
     package static func thread(_ item: CompanionItemView, in items: [CompanionItemView]) -> (content: CompanionThreadContent, inMargin: Bool)? {
-        guard !item.tombstone, case .marginNote(_, let kind, let text, let reader, let state, let sources) = item.body, state != .dismissed else { return nil }
-        let messages = items.compactMap { m -> (UInt32, MessageWho, String)? in
-            guard !m.tombstone, case .threadMessage(let id, let order, let who, let t, _) = m.body, id == item.id else { return nil }
-            return (order, who, t)
-        }.sorted { $0.0 < $1.0 }
-        let ask = isAsk(item), challenge = ask && messages.first?.2 == challengeQuestion
+        thread(item, among: threads(items))
+    }
+    package static func thread(_ item: CompanionItemView, among views: [String: ThreadView]) -> (content: CompanionThreadContent, inMargin: Bool)? {
+        guard case .marginNote(_, let kind, let text, let reader, _, let sources) = item.body, let view = views[item.id] else { return nil }
         var content = CompanionThreadContent(id: item.id)
-        content.pinned = state == .pinned
+        content.pinned = view.pinned
         content.sources = sources
-        content.note = ask ? nil : text
-        content.meta = ask ? (challenge ? "Challenge" : "") : "\(reader) · \(String(describing: kind).capitalized)"
+        content.note = view.isAsk ? nil : text
+        content.meta = view.isAsk ? (view.isChallenge ? "Challenge" : "") : "\(reader) · \(String(describing: kind).capitalized)"
         // An ask's first message is what was asked (the passage, or the Challenge's words): the card sits by it and does not repeat it.
-        content.messages = (ask ? [] : [.init(companion: true, text: text)])
-            + messages.dropFirst(ask ? 1 : 0).map { .init(companion: $0.1 == .companion, text: $0.2) }
-        return (content, !ask || challenge || state == .pinned)
+        content.messages = (view.isAsk ? [] : [.init(companion: true, text: text)])
+            + view.messages.dropFirst(view.isAsk ? 1 : 0).map { .init(companion: $0.who == .companion, text: $0.text) }
+        return (content, view.inMargin)
     }
     /// Creates the ask thread: an anchor on the passage, its parent note and the owner's words as message 0.
     package static func addAsk(threadID: String, span: ByteSpan, ask: String, note: Note) throws {
         let s = try note.snapshot()
         guard let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { return }
-        let anchorID = newId()
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [block.head.operationId], body: .companionMarks(mutations: [
-            CompanionMutation(id: anchorID, base: .absent, tombstone: false, body: .anchor(target: .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false))),
-            CompanionMutation(id: threadID, base: .absent, tombstone: false, body: .marginNote(anchorId: anchorID, kind: .question, text: "Question", reader: askReader, state: .open, sources: [])),
-            CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: threadID, order: 0, who: .you, text: String(ask.prefix(4000)), sources: []))
-        ])))
+        _ = try note.submit(command: askThreadCommand(input: AskThreadInput(blockId: block.id, blockHead: block.head.operationId, start: UInt32(span.start), end: UInt32(span.end), threadId: threadID, question: ask, answer: nil)))
     }
     package static func saveSettings(_ settings: CompanionSettings, note: Note) throws {
         let s = try note.snapshot()
@@ -94,9 +82,10 @@ package enum CompanionStore {
     }
     static func urls(_ sources: [Source]) -> [CompanionSource] { sources.map { CompanionSource(title: $0.title, url: $0.url) } }
     package static func setState(_ id: String, _ state: MarginState, note: Note) throws {
-        let s = try note.snapshot(); guard let v = s.companionItems.first(where: { $0.id == id }), case .marginNote(let a, let k, let text, let r, _, let urls) = v.body else { return }
-        guard let anchor = s.companionItems.first(where: { $0.id == a }) else { return }
-        let command = Command(operationId: newId(), dependencies: [v.head.operationId,anchor.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: id, base: .operation(operationId: v.head.operationId), tombstone: false, body: .marginNote(anchorId: a, kind: k, text: text, reader: r, state: state, sources: urls))]))
+        let s = try note.snapshot(); guard let v = s.companionItems.first(where: { $0.id == id }) else { return }
+        let command: Command
+        // Not a margin note, or its anchor is gone: nothing to change.
+        do { command = try marginStateCommand(items: s.companionItems, itemId: id, expectedHead: nil, state: state) } catch CoreError.InvalidInput { return }
         // The owner's tap. The core lets the companion change only its own items; an ask thread is the owner's.
         _ = try v.authorId == note.agentAuthorId() ? note.submitAgent(command: command) : note.submit(command: command)
     }

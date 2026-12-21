@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /** The one accent (design `--accent`): active tool, selection and the ring. A mark, never text on light paper. */
-val DustyRose = Color(0xffd39999)
+val DustyRose = Color(PhoneColours.accent(false))
 
 /**
  * Paper and chrome colours as ARGB ints, shared with the Android [dev.syncr.prototype.notes.NoteCanvasView].
@@ -15,8 +15,8 @@ object PaperPalette {
     fun desk(dark: Boolean): Int = NotePalette.desk(dark)
     fun paper(dark: Boolean): Int = NotePalette.paper(dark)
     /** Hairline page edge; dotted lines are reserved for lasso and selection. */
-    fun hairline(dark: Boolean): Int = if (dark) 0xff2c2c2f.toInt() else 0xffe6e4e0.toInt()
-    fun quiet(dark: Boolean): Int = if (dark) 0xff8f8e88.toInt() else 0xff9b9b9b.toInt() // --faint
+    fun hairline(dark: Boolean): Int = PhoneColours.hairline(dark)
+    fun quiet(dark: Boolean): Int = PhoneColours.faint(dark) // --faint
 }
 
 /**
@@ -75,47 +75,47 @@ data class SyncrColors(
 )
 
 internal val LightColors = SyncrColors(
-    desk = Color(0xfffbfbfa),
+    desk = Color(PhoneColours.desk(false)),
     paper = Color(NotePalette.paper(false)),
-    surface1 = Color(0xffffffff),
-    surface2 = Color(0xffffffff),
-    surface3 = Color(0xffffffff),
-    tint = Color(0x0f1e1e1e),
-    selectedFill = Color(0x1a1e1e1e),
-    ink = Color(0xff1e1e1e),
-    muted = Color(0xff6a6a6a),
-    faint = Color(0xff9b9b9b),
-    dots = Color(0x14000000),
-    lineStrong = Color(0x24000000),
+    surface1 = Color(PhoneColours.surface1(false)),
+    surface2 = Color(PhoneColours.surface2(false)),
+    surface3 = Color(PhoneColours.surface3(false)),
+    tint = Color(PhoneColours.tint(false)),
+    selectedFill = Color(PhoneColours.selectedFill(false)),
+    ink = Color(PhoneColours.ink(false)),
+    muted = Color(PhoneColours.muted(false)),
+    faint = Color(PhoneColours.faint(false)),
+    dots = Color(PhoneColours.dots(false)),
+    lineStrong = Color(PhoneColours.lineStrong(false)),
     accent = DustyRose,
-    accentSoft = Color(0x29d39999),
-    attention = Color(0xffd4a24c),
-    attentionSoft = Color(0x24d4a24c),
-    destructive = Color(0xffb3403a),
-    linked = Color(0xff2a7d4f),
-    scrim = Color(0x52000000),
+    accentSoft = Color(PhoneColours.accentSoft(false)),
+    attention = Color(PhoneColours.attention(false)),
+    attentionSoft = Color(PhoneColours.attentionSoft(false)),
+    destructive = Color(PhoneColours.destructive(false)),
+    linked = Color(PhoneColours.linked(false)),
+    scrim = Color(PhoneColours.scrim(false)),
     dark = false,
 )
 
 internal val DarkColors = SyncrColors(
-    desk = Color(0xff141414),
+    desk = Color(PhoneColours.desk(true)),
     paper = Color(NotePalette.paper(true)),
-    surface1 = Color(0xff1b1b1b),
-    surface2 = Color(0xff222221),
-    surface3 = Color(0xff2a2a29),
-    tint = Color(0x0ff0efea),
-    selectedFill = Color(0x1af0efea),
-    ink = Color(0xfff0efea),
-    muted = Color(0xffa8a7a1),
-    faint = Color(0xff8f8e88),
-    dots = Color(0x17ffffff),
-    lineStrong = Color(0x29ffffff),
+    surface1 = Color(PhoneColours.surface1(true)),
+    surface2 = Color(PhoneColours.surface2(true)),
+    surface3 = Color(PhoneColours.surface3(true)),
+    tint = Color(PhoneColours.tint(true)),
+    selectedFill = Color(PhoneColours.selectedFill(true)),
+    ink = Color(PhoneColours.ink(true)),
+    muted = Color(PhoneColours.muted(true)),
+    faint = Color(PhoneColours.faint(true)),
+    dots = Color(PhoneColours.dots(true)),
+    lineStrong = Color(PhoneColours.lineStrong(true)),
     accent = DustyRose,
-    accentSoft = Color(0x33d39999),
-    attention = Color(0xffe0b25c),
-    attentionSoft = Color(0x2ee0b25c),
-    destructive = Color(0xffee8a82),
-    linked = Color(0xff7ad19c),
-    scrim = Color(0x99000000),
+    accentSoft = Color(PhoneColours.accentSoft(true)),
+    attention = Color(PhoneColours.attention(true)),
+    attentionSoft = Color(PhoneColours.attentionSoft(true)),
+    destructive = Color(PhoneColours.destructive(true)),
+    linked = Color(PhoneColours.linked(true)),
+    scrim = Color(PhoneColours.scrim(true)),
     dark = true,
 )

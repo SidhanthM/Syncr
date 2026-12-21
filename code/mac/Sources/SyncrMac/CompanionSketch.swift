@@ -309,10 +309,9 @@ package struct SketchTimeline {
 }
 
 package enum SketchReplay {
-    /// Synthesizes a stored parametric sketch's strokes in playing order at `(place.x, place.y)` + `sheetOrigin`, with zero SQLite reads.
-    package static func strokes(_ record: CompanionBody, at place: CGPoint, sheetOrigin: CGPoint = .zero) -> [PenStroke] {
+    /// Synthesizes a stored parametric sketch's strokes in playing order at `(place.x, place.y)`, with zero SQLite reads.
+    package static func strokes(_ record: CompanionBody, at place: CGPoint) -> [PenStroke] {
         guard let synth = try? synthesizeSketch(body: record, columnX: Float(place.x), anchorY: Float(place.y)) else { return [] }
-        let transform = InkAffine.translation(Double(sheetOrigin.x), Double(sheetOrigin.y))
-        return synth.strokes.compactMap { PenStroke($0, transform: transform) }
+        return synth.strokes.compactMap { PenStroke($0, transform: InkAffine.identity) }
     }
 }

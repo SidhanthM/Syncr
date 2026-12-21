@@ -321,12 +321,9 @@ impl Note {
         note::get_samples(self, mark_id)
     }
     /// What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
-    /// already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
-    /// placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
-    /// height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
-    /// sheets and no pages.
-    pub fn stroke_target(&self, mark_id: MarkId, with_pages: bool) -> CoreResult<StrokeTarget> {
-        note::stroke_target(self, mark_id, with_pages)
+    /// already (a deleted one too), and its kind and sheets. A stroke already in the note comes with no sheets.
+    pub fn stroke_target(&self, mark_id: MarkId) -> CoreResult<StrokeTarget> {
+        note::stroke_target(self, mark_id)
     }
     /// Original immutable PNG/JPEG container, also available for tombstoned marks.
     pub fn get_image_bytes(&self, image_id: MarkId) -> CoreResult<Vec<u8>> {
@@ -334,29 +331,6 @@ impl Note {
     }
     pub fn submit(&self, command: Command) -> CoreResult<Receipt> {
         note::submit(self, command)
-    }
-    /// The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
-    /// when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
-    /// sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
-    pub fn plan_add_page(
-        &self,
-        slot: PageSlot,
-        size: Option<PageDims>,
-        operation_id: OperationId,
-        sheet_id: SheetId,
-    ) -> CoreResult<AddPagePlan> {
-        note::plan_add_page(self, slot, size, operation_id, sheet_id)
-    }
-    /// The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
-    /// the page's size), to submit in order as one undo step; none for a whole turn. The first carries
-    /// `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
-    pub fn plan_rotate_pages(
-        &self,
-        sheet_ids: Vec<SheetId>,
-        quarters: i32,
-        operation_id: OperationId,
-    ) -> CoreResult<Vec<Command>> {
-        note::plan_rotate_pages(self, sheet_ids, quarters, operation_id)
     }
     pub fn lookup_operation(&self, operation_id: OperationId) -> CoreResult<OperationLookup> {
         note::lookup_operation(self, operation_id)

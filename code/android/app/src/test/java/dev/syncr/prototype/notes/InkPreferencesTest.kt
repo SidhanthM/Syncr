@@ -58,9 +58,4 @@ class InkPreferencesTest {
         assertEquals(listOf(green), InkCodec.decodeRecents("garbage;${InkCodec.encode(green)};0.5,0.9,1"))
         assertEquals(8, InkCodec.decodeRecents((0 until 20).joinToString(";") { "0.5,0.1,$it" }).size)
     }
-
-    @Test fun theCurrentPenLookPicksTheTool() {
-        assertEquals(InkTool.BALLPOINT, InkPreferences(penLook = PenLook.BALLPOINT).currentTool())
-        assertEquals(InkTool.HIGHLIGHTER, InkPreferences(penLook = PenLook.BALLPOINT).currentTool(highlighter = true))
-    }
 }

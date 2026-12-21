@@ -77,7 +77,7 @@ extension CompanionController {
             let phase = second.truncatingRemainder(dividingBy: 44)
             if phase < 40 { lastTyped = second; changed = true; await engine.activity(at: second); continue }
             await engine.idleActivity(at: lastTyped)
-            guard Self.pauseDue(now: second, lastActivity: lastTyped, lastPause: lastPassAt, changed: changed, mode: .thinksWithYou) else { continue }
+            guard TriggerMachine.pauseDue(now: second, lastActivity: lastTyped, lastPause: lastPassAt, changed: changed, mode: .thinksWithYou) else { continue }
             lastPassAt = second; changed = false; asked += 1
             let input = CompanionRequestBuilder.scriptedPause(text: text, changed: passage)
             guard let stream = try? await engine.events(for: .pause(input), at: second) else { continue }

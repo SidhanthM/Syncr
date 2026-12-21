@@ -654,25 +654,12 @@ fn page_commands_check_bases_and_ids() {
 }
 
 #[test]
-fn page_styles_resolve_page_then_note_then_default() {
+fn page_styles_set_and_replace_with_their_own_heads() {
     let d = create(NoteKind::Note);
     let first = d.request.first_sheet_id.clone();
     let snap = d.note.snapshot().unwrap();
     let view = snap.page_style.unwrap();
-    assert_eq!(
-        view.resolved,
-        ResolvedPageStyle {
-            pattern: PagePattern::None,
-            paper: None,
-            pattern_colour: Rgba {
-                r: 150,
-                g: 150,
-                b: 150,
-                a: 128
-            },
-            spacing: 82.6
-        }
-    );
+    assert_eq!(view.style, None);
     let note_style = cmd(
         CommandBody::SetPageStyle {
             sheet_id: None,
@@ -692,8 +679,14 @@ fn page_styles_resolve_page_then_note_then_default() {
     let note_op = note_style.operation_id.clone();
     d.note.submit(note_style).unwrap();
     let snap = d.note.snapshot().unwrap();
-    assert_eq!(snap.pages[0].resolved_style.pattern, PagePattern::Lines);
-    assert_eq!(snap.pages[0].resolved_style.spacing, 258.0, "clamped");
+    assert_eq!(
+        snap.page_style.as_ref().unwrap().style.unwrap().template,
+        PagePattern::Lines
+    );
+    assert_eq!(
+        snap.pages[0].style, None,
+        "the note's style is not the page's own"
+    );
     assert_eq!(snap.page_style.as_ref().unwrap().head.operation_id, note_op);
     // A page override replaces the note's style as a whole; its head is its own.
     let p = &snap.pages[0];
@@ -715,10 +708,15 @@ fn page_styles_resolve_page_then_note_then_default() {
     );
     d.note.submit(over).unwrap();
     let snap = d.note.snapshot().unwrap();
-    let r = snap.pages[0].resolved_style;
+    let r = snap.pages[0].style.unwrap();
     assert_eq!(
-        (r.pattern, r.paper, r.spacing, r.pattern_colour.a),
-        (PagePattern::Grid, None, 20.6, 4)
+        (
+            r.template,
+            r.paper,
+            r.spacing,
+            r.pattern_colour.map(|c| c.a)
+        ),
+        (PagePattern::Grid, None, Some(10.0), Some(4))
     );
     assert_eq!(
         snap.pages[0].head.operation_id, d.request.operation_id,
@@ -892,40 +890,6 @@ fn a_canvas_takes_ink_anywhere_without_a_range_check() {
             &[&d.request.operation_id],
         ))
         .unwrap();
-}
-
-// ---- sizes ---------------------------------------------------------------------------------
-
-#[test]
-fn named_sizes_and_matching() {
-    let sizes = page_sizes();
-    assert_eq!(sizes.len(), 6);
-    let near = |a: f32, b: f32| (a - b).abs() < 0.06;
-    let expect = [
-        ("A4", 1600.0, 2262.9),
-        ("A5", 1127.6, 1600.0),
-        ("Letter", 1645.0, 2128.8),
-        ("Legal", 1645.0, 2709.3),
-        ("Slide 16:9", 1451.4, 2580.6),
-        ("Slide 4:3", 1451.4, 1935.2),
-    ];
-    for (s, (name, w, h)) in sizes.iter().zip(expect) {
-        assert!(
-            s.name == name && near(s.width, w) && near(s.height, h),
-            "{s:?}"
-        );
-    }
-    assert_eq!(match_size(1600.0, 2262.9).unwrap().name, "A4");
-    assert_eq!(
-        match_size(2262.9, 1600.0).unwrap().name,
-        "A4",
-        "landscape matches too"
-    );
-    // 0.5 mm is 3.8 units: inside matches, outside does not.
-    assert_eq!(match_size(1600.0 + 3.7, 2262.9).unwrap().name, "A4");
-    assert!(match_size(1600.0 + 4.0, 2262.9).is_none());
-    assert!(match_size(1000.0, 1000.0).is_none());
-    assert_eq!(DEFAULT_PAGE_GAP, 20.6);
 }
 
 // ---- K6: sync ----------------------------------------------------------------------------

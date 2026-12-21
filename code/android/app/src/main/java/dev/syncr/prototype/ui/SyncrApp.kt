@@ -165,7 +165,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onPick = { target -> overlay = Overlay.NONE; if (target != snapshot.notebook) vm.run { repo.moveOpenNote(target) } })
     }
     state.refused?.takeIf { snapshot == null }?.let { refused ->
-        FixedPagesDialog(refused.title, onClose = { repo.dismissRefused() }, onDelete = { vm.run { repo.deleteRefused() } })
+        FixedPagesDialog(refused.title, onClose = { repo.dismissRefused() })
     }
     PairingHost()
     ClosureGuardDialogs(guard, state, onChooseExport = {
@@ -199,8 +199,6 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
         onPurgeNote = { id -> vm.run { repo.purgeNote(id) } },
         onUndoDelete = { vm.run { repo.undoDelete() } },
         onDismissDeleted = { repo.dismissDeleted() },
-        onFindFixedPages = { repo.notesWithFixedPages() },
-        onDeleteNotes = { ids -> vm.run { repo.deleteNotes(ids) } },
         onShare = documentFiles.onShare,
         onSaveCopy = documentFiles.onSaveCopy,
         onImport = documentFiles.onImport,

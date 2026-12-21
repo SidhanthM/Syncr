@@ -102,9 +102,6 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
     /** The copy's own stroke [id] is not drawn: the wet layer still shows it. */
     fun hidesCopy(id: String): Boolean = entries[id]?.let { it.stage != Stage.KEPT } == true
 
-    /** The pad draws [id] itself (wet or kept). */
-    fun padDraws(id: String): Boolean = entries.containsKey(id)
-
     fun stage(id: String): Stage? = entries[id]?.stage
 
     fun payload(id: String): T? = entries[id]?.payload

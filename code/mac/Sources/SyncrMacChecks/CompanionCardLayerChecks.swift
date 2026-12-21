@@ -12,12 +12,9 @@ import SyncrMacKit
     layer.onReposition = { repositions += 1 }
     layer.onItemsChanged = { contents += 1 }
     layer.onStreamingAskChanged = { asks += 1 }
-    func item(_ id: String, _ body: CompanionBody) -> CompanionItemView {
-        CompanionItemView(id: id, authorId: "a", head: EntityHead(operationId: "o", confirmedRevision: nil), tombstone: false, body: body)
-    }
     let claim = text.range(of: "a claim")!, start = text[..<claim.lowerBound].utf8.count
-    let items = [item("a1", .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + 7), detached: false))),
-                 item("m1", .marginNote(anchorId: "a1", kind: .flag, text: "Needs a source.", reader: "Editor", state: .open, sources: []))]
+    let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + 7), detached: false))),
+                 companionItem("m1", .marginNote(anchorId: "a1", kind: .flag, text: "Needs a source.", reader: "Editor", state: .open, sources: []))]
     let actions = RecordingCompanionActions()
     layer.show(items: items, colour: .systemRed, controller: actions)
     try check(layer.rects.count == 1 && layer.identified.map(\.0) == ["m1"] && layer.identified[0].1 is ThreadCard, "cards: one margin card, known by its item")

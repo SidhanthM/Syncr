@@ -247,7 +247,6 @@ import SyncrCore
         case "ink-fixture":
             // ink-fixture: a few strokes in three inks and two free text blocks on the first page of the shown note (tablet-tools-v1 E)
             guard let id = workspace.active else { break }
-            let origin = model.drawing?.geometry.pages.first?.rect.origin ?? .zero
             model.editNote(id: id, work: { handle in
                 let sheet = try handle.snapshot().sheets[0]
                 func curve(_ ox: Float, _ oy: Float, _ length: Float, _ amp: Float) throws -> Data {
@@ -271,7 +270,7 @@ import SyncrCore
             }, completion: { [weak self] result in
                 guard let self else { return }
                 if case .success(let snapshot) = result { self.model.publishText(snapshot); self.model.reloadInPlace(id: id) }
-                self.say("ack ink-fixture page=\(Int(origin.x)),\(Int(origin.y))")
+                self.say("ack ink-fixture page=0,0")
             })
         case "ink-path":
             // ink-path <erase|select|tap> <begin|move|end|cancel> <gesture id> [x,y ...]: a pad `path` in canvas units, as the phone's pen sends it

@@ -102,6 +102,7 @@ def notebook():
 
 
 ART = {"library": library(), "search": search(), "notebook": notebook()}
+NOT_ON_MAC = {"search"}  # the Mac draws no search picture; the Android table keeps it
 
 
 def kotlin():
@@ -125,6 +126,7 @@ def swift():
          "package struct ArtStroke { package let d: String; package let width: CGFloat; package let faint: Bool }", "",
          "package enum EmptyArtData {", "    static let size = CGSize(width: %d, height: %d)" % (W, H)]
     for name, strokes in ART.items():
+        if name in NOT_ON_MAC: continue
         s.append("    package static let %s: [ArtStroke] = [" % name)
         s += ['        ArtStroke(d: "%s", width: %s, faint: %s),' % (k["d"], k["w"], str(k["faint"]).lower()) for k in strokes]
         s.append("    ]")

@@ -33,6 +33,7 @@ use crate::{
     Affine, Brush, BrushFamily, BrushSize, CoreResult, PenFeel, PenLook,
     error::{invalid, limit},
     ink::samples,
+    ink_item::geometry::distance,
 };
 
 /// Bumped whenever the output for some input changes. A mesh is a disposable cache.
@@ -448,11 +449,6 @@ fn lerp3(a: [f64; 3], b: [f64; 3], f: f64) -> [f64; 3] {
     ]
 }
 
-fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    (dx * dx + dy * dy).sqrt()
-}
-
 /// Running integral of the piecewise-linear raw path over time, for window averages.
 struct Integral<'a> {
     raw: &'a [Raw],
@@ -514,7 +510,7 @@ fn model(raw: &[Raw], s: &StrokeStyle, memo: &mut CurveMemo) -> CoreResult<Vec<N
         } else {
             0.0
         };
-        let d = dist([v[0], v[1]], [vn[0], vn[1]]);
+        let d = distance([v[0], v[1]], [vn[0], vn[1]]);
         let by_space = if d > spatial_step {
             (d / spatial_step).ceil() - 1.0
         } else {
@@ -549,7 +545,7 @@ fn model(raw: &[Raw], s: &StrokeStyle, memo: &mut CurveMemo) -> CoreResult<Vec<N
     let mut total = 0.0;
     for (i, c) in centres.iter().enumerate() {
         if i > 0 {
-            total += dist(centres[i - 1], *c);
+            total += distance(centres[i - 1], *c);
         }
         traveled.push(total);
     }
@@ -841,7 +837,7 @@ fn simplify(nodes: &[Node], eps: f64, extent: f64) -> Vec<usize> {
             0.0
         };
         let on = [a.c[0] + dx * f, a.c[1] + dy * f];
-        dist(on, k.c) + (k.m - (a.m + (b.m - a.m) * f)).abs() * extent
+        distance(on, k.c) + (k.m - (a.m + (b.m - a.m) * f)).abs() * extent
     };
     let mut kept = vec![0];
     let mut a = 0;
@@ -967,17 +963,9 @@ fn emit(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::reducer::IDENTITY;
     use crate::test_support::ink::blob;
     use crate::{CoreError, InkColour};
-
-    const IDENTITY: Affine = Affine {
-        a: 1.0,
-        b: 0.0,
-        c: 0.0,
-        d: 1.0,
-        tx: 0.0,
-        ty: 0.0,
-    };
 
     #[test]
     fn ink_numbers_are_the_ones_the_apps_used_to_type() {

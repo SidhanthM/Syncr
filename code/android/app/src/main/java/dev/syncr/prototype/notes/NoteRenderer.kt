@@ -196,7 +196,7 @@ internal class NoteRenderer(
             bounds = {
                 var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY; var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
                 for (p in strokes()) {
-                    val box = dry.placedBounds(p, scene.canvasTransformOf(p.id, p.sheetId)) ?: continue
+                    val box = dry.placedBounds(p, scene.transformOf(p.id)) ?: continue
                     l = minOf(l, box.left); t = minOf(t, box.top); r = maxOf(r, box.right); b = maxOf(b, box.bottom)
                 }
                 if (l.isFinite()) Bounds(l, t, r, b) else null
@@ -205,7 +205,7 @@ internal class NoteRenderer(
                 for (drawn in strokes()) {
                     val preview = overlay.restyled(drawn)
                     if (scene.isHidden(drawn.id) || overlay.hidden(drawn.id)) continue
-                    dry.draw(c, preview, scene.canvasTransformOf(drawn.id, preview.sheetId), scale)
+                    dry.draw(c, preview, scene.transformOf(drawn.id), scale)
                 }
             })
         return ids
@@ -223,7 +223,7 @@ internal class NoteRenderer(
         val preview = overlay.restyled(drawn)
         // Erased (staged, handed off or under the eraser now), or still on the wet layer.
         if (scene.isHidden(id) || overlay.hidden(id)) return
-        val affine = overlay.placed(id, scene.canvasTransformOf(id, preview.sheetId))
+        val affine = overlay.placed(id, scene.transformOf(id))
         if (!dry.isVisible(preview, affine, viewRect)) return
         dry.draw(canvas, preview, affine, scale)
     }

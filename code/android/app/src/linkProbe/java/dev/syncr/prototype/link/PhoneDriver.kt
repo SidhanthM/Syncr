@@ -19,6 +19,9 @@ fun poll(ms: Long, every: Long = 25, until: () -> Boolean): Boolean {
     }
 }
 
+/** One control command for the fake Mac, a line appended to the file it reads. */
+internal fun sendControl(file: File, command: String) { file.appendText(command + "\n") }
+
 /** The first of the Mac log's [lines], past the first [from], whose [text] matches [pattern]; a [RunFailure] when none arrives in [ms]. */
 internal fun <T> awaitLog(from: Int, pattern: String, ms: Long, every: Long = 25, text: (T) -> String, lines: () -> List<T>): T {
     val rx = Regex(pattern)

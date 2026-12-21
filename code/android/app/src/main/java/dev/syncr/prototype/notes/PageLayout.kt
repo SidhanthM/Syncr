@@ -1,20 +1,6 @@
 package dev.syncr.prototype.notes
 
-import dev.syncr.core.Affine
 import kotlin.math.abs
-
-/** A sheet's place on the paper: where its page was laid out, or page 1's for a sheet that is no live page. */
-typealias Placement = Pair<Float, Float>
-
-/** A sheet-local transform into canvas space, for a sheet that [offset] moves to its page. */
-fun canvasTransform(local: Affine, offset: Placement): Affine =
-    compose(translation(offset.first.toDouble(), offset.second.toDouble()), local)
-
-/** A canvas-space selection gesture must be conjugated into each target sheet's local space. */
-fun localGesture(canvas: Affine, offset: Placement = 0f to 0f): Affine {
-    val ox = offset.first.toDouble(); val oy = offset.second.toDouble()
-    return compose(translation(-ox, -oy), compose(canvas, translation(ox, oy)))
-}
 
 /** Every navigation rule below asks the [NoteGeometry] where the paper is; this object holds only the geometry-free arithmetic. */
 object Viewport {
@@ -36,7 +22,7 @@ object Viewport {
 
     fun clamp(m: SheetMapping, geometry: NoteGeometry, viewWidth: Int, viewHeight: Int) = geometry.clamp(m, viewWidth, viewHeight)
 
-    fun snapScale(scale: Float, fit: Float, tolerance: Float = 0.08f): Float = when {
+    fun snapScale(scale: Float, fit: Float, tolerance: Float = pageRules.fitSnap): Float = when {
         abs(scale / fit - 1f) <= tolerance -> fit
         abs(scale - 1f) <= tolerance -> 1f
         else -> scale

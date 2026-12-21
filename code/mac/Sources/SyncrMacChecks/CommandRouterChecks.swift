@@ -76,7 +76,7 @@ import SyncrMacKit
         .findInNote: ["find"], .searchNotes: ["open searchNotes"], .documentView: ["document-view"],
         .importMarkdown: ["open importMarkdown"], .exportMarkdown: ["open exportMarkdown"], .slashMenu: ["open slashMenu"], .freeText: [],
         .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
-        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"], .deleteFixedPages: ["open deleteFixedPages"],
+        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"],
         .goBack: [], .goForward: [],
         .zoomIn: ["zoom-in"], .zoomOut: ["zoom-out"], .fit: ["fit"],
         .pairPhone: ["open pairPhone"], .phoneLink: [], .followPhone: [], .forgetPhone: ["open forgetPhone"],

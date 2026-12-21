@@ -64,7 +64,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     private var queuedNote: String? = null
     @Volatile private var generation = 0
     private class Request(val note: NoteSnapshot, val key: Long, val dark: Boolean, val hide: String?, val title: TitleDisplay?, val cell: Float, val mine: Int,
-        val offsets: Map<String, Placement>, val canvas: Boolean = false, val paper: Int? = null, val mac: MacLayout? = null,
+        val canvas: Boolean = false, val paper: Int? = null, val mac: MacLayout? = null,
         val sketches: List<SketchRoom> = emptyList(), val folded: Set<String>? = null, val live: LiveAsk? = null,
         val at: Long = System.nanoTime())
     private val latest = LatestWork<Request>(executor, ::process)
@@ -98,16 +98,16 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
      * Called from [NoteCanvasView.update] on the main thread; does no layout. [mac] (the pad only) is where the Mac put the text lines and cards
      * of the sheet it shows: the text is placed by it where its words are the Mac's.
      */
-    internal fun show(note: NoteSnapshot?, dark: Boolean, hide: String? = null, title: TitleDisplay? = null, offsets: Map<String, Placement> = emptyMap(), mac: MacLayout? = null,
+    internal fun show(note: NoteSnapshot?, dark: Boolean, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
         sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null) {
         if (note == null) { clear(); return }
-        val key = (((((fingerprint(note) * 31 + (title?.hashCode() ?: 0)) * 31 + offsets.hashCode()) * 31 + (mac?.key ?: 0L)) * 31 + sketches.hashCode()) * 31 +
+        val key = ((((fingerprint(note) * 31 + (title?.hashCode() ?: 0)) * 31 + (mac?.key ?: 0L)) * 31 + sketches.hashCode()) * 31 +
             folded.hashCode()) * 31 + live.hashCode()
         if (note.noteId == queuedNote && key == queuedKey && dark == queuedDark && hide == queuedHide) return
         if (note.noteId != queuedNote) { done = null; onExtent(0f) }
         queuedNote = note.noteId; queuedKey = key; queuedDark = dark; queuedHide = hide
         val mine = ++generation
-        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, offsets, canvasMode, paper, mac, sketches, folded, live))
+        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, canvasMode, paper, mac, sketches, folded, live))
     }
 
     private fun process(r: Request) {
@@ -265,7 +265,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         val shaper = AndroidShaper()
         val builder = NoteTextSceneBuilder(shaper)
         val scene = if (r.canvas) builder.buildCanvas(note, hide, r.mac, r.sketches, r.folded, r.live)
-            else builder.build(note, hide, title, r.offsets, r.mac, r.sketches, r.folded, r.live)
+            else builder.build(note, hide, title, r.mac, r.sketches, r.folded, r.live)
         if (stale()) return null
         val painter = TextPainter(dark)
         if (r.canvas) {

@@ -135,7 +135,7 @@ class HandwritingHostTest {
         val hand = write(repo)
         val crop = crop(repo, hand)
         draw(repo, SketchTarget.over(crop), CannedSketch.MARKS) {
-            assertTrue(repo.stageErase(setOf(hand.strokes.first().preview.id))); repo.retry()
+            assertTrue(repo.stageMarks(MarkEdit.Delete(setOf(hand.strokes.first().preview.id)))); repo.retry()
         }
         assertEquals("The handwriting changed while it was being marked. Nothing was saved.", repo.state.value.error)
         assertEquals(5 to 0, repo.live())

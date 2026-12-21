@@ -10,7 +10,7 @@ import SyncrMacKit
     try check(store.binding(for: .toggleSidebar) == KeyBinding("\\"), "left sidebar default")
     try check(store.binding(for: .settings) == KeyBinding(","), "settings default")
     try check(store.binding(for: .browseTags) == nil, "browse tags starts empty")
-    try check(store.binding(for: .newNote) == KeyBinding("n") && store.binding(for: .deleteFixedPages) == nil, "New Note keeps Cmd-N; Delete Notes with Fixed Pages starts empty")
+    try check(store.binding(for: .newNote) == KeyBinding("n"), "New Note keeps Cmd-N")
     try check(!HotkeyStore.commands.contains(where: \.isDebug), "debug commands excluded")
     var defaults: Set<KeyBinding> = []
     for command in HotkeyStore.commands {

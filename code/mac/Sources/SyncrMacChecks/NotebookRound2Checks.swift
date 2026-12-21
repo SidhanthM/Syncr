@@ -79,7 +79,7 @@ import SyncrMacKit
     let thread = newId()
     var s = try edit { try CompanionStore.addAsk(threadID: thread, span: ByteSpan(start: 0, end: 23), ask: "Run me through two sum.", note: $0) }
     let askItem = s.companionItems.first { $0.id == thread }
-    try check(askItem.map(CompanionStore.isAsk) == true, "the ask is a question thread by You")
+    try check(askItem != nil && companionThreads(items: s.companionItems).first { $0.rootId == thread }?.isAsk == true, "the ask is a question thread by You")
     let first = s.companionItems.first { if case .threadMessage(thread, 0, .you, "Run me through two sum.", _) = $0.body { return true }; return false }
     try check(first != nil, "the owner's ask is message 0 from You")
     s = try edit { note in try CompanionStore.apply([.reply(threadID: thread, text: "Use a hash map.\n\n```python\nprint(1)\n```")], note: note, reader: "Editor", expectedText: text) }

@@ -411,10 +411,10 @@ struct AddPlan { var commands: [Command]; var skipped: Int }
 
 enum SelectionCommands {
     /// Copies each item of `clip`, moved by `shift`, onto `sheetOf` (the sheet it goes on, or nil to skip it), under `ids` (one fresh id
-    /// per item, in order). `placement` is each sheet's place on the paper. Strokes and text go in one Marks command; strokes that were
+    /// per item, in order). Strokes and text go in one Marks command; strokes that were
     /// moved, scaled or turned get a second that sets their transform (a mark cannot be added and changed in one command), so a scaled
     /// copy keeps its scaled width, as on the phone. The caller submits both as one undo step. `encode` is the core's sample codec.
-    static func add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?, placement: (String) -> CGPoint, ids: [String],
+    static func add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?, ids: [String],
                     operation: () -> String, encode: (SampleChannels) throws -> Data) rethrows -> AddPlan {
         precondition(ids.count == clip.items.count, "One id per item")
         var adds: [MarkMutation] = [], transforms: [(String, Affine)] = []
@@ -422,16 +422,14 @@ enum SelectionCommands {
         var skipped = 0
         for (i, item) in clip.items.enumerated() {
             guard let sheetId = sheetOf(item), let sheet = note.sheets.first(where: { $0.id == sheetId }), holdsInk(note, sheet.id) else { skipped += 1; continue }
-            let place = placement(sheet.id)
-            let ox = Double(place.x), oy = Double(place.y)
             deps.insert(sheet.creationOperationId)
             switch item {
             case .stroke(let s):
                 adds.append(.addStroke(markId: ids[i], sheetId: sheet.id, samples: try encode(s.samples), brush: s.brush))
-                let local = InkAffine.compose(InkAffine.translation(-ox, -oy), InkAffine.compose(InkAffine.translation(Double(shift.x), Double(shift.y)), s.canvas))
+                let local = InkAffine.compose(InkAffine.translation(Double(shift.x), Double(shift.y)), s.canvas)
                 if !InkAffine.isIdentity(local) { transforms.append((ids[i], local)) }
             case .text(let t):
-                adds.append(.addText(markId: ids[i], sheetId: sheet.id, role: .free, originX: t.x + shift.x - Float(place.x), originY: t.y + shift.y - Float(place.y),
+                adds.append(.addText(markId: ids[i], sheetId: sheet.id, role: .free, originX: t.x + shift.x, originY: t.y + shift.y,
                                      width: t.width, text: t.text, style: t.style))
             }
         }

@@ -312,19 +312,6 @@ internal object SketchCommands {
         return Command(id(), dependencies, CommandBody.Marks(marks))
     }
 
-    /** Converts a parametric sketch into editable owner strokes at [place], in one undoable step. */
-    fun explode(note: NoteSnapshot, sketchId: String, place: Pt, id: () -> String): Command? {
-        val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return null
-        val body = item.body as CompanionBody.Sketch
-        val anchor = note.companionItems.first { it.id == body.anchorId }
-        val sheet = note.sheets.firstOrNull() ?: return null
-        val synth = synthesizeSketch(body, place.first, place.second)
-        val marks = synth.strokes.map { MarkMutation.AddStroke(it.markId, sheet.id, it.samples, it.brush) } +
-            MarkMutation.SetCompanionItem(CompanionMutation(item.id, Base.Operation(item.head.operationId), true, body))
-        val dependencies = listOf(sheet.creationOperationId, item.head.operationId, anchor.head.operationId).distinct().sorted()
-        return Command(id(), dependencies, CommandBody.Marks(marks))
-    }
-
     /**
      * The owner's [changes] to the strokes a sketch standing at [place] draws, written into its record; null when they
      * make none. A record left drawing nothing is removed.

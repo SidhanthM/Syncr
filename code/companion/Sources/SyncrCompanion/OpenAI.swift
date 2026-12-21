@@ -20,7 +20,7 @@ public struct OpenAIProvider: CompanionProvider {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = root["data"] as? [[String: Any]] else { throw CompanionError.invalid("OpenAI models") }
         return rows.compactMap { row in (row["id"] as? String).map { ProviderModel(id: $0, name: $0) } }.sorted { $0.id < $1.id }
     }
-    public static func streamingBody(_ r: StreamRequest, preview: Bool = false) throws -> Data {
+    package static func streamingBody(_ r: StreamRequest, preview: Bool = false) throws -> Data {
         var content: [[String: Any]] = [["type": "input_text", "text": r.prompt]]
         for image in r.images { content.append(["type": "input_image", "image_url": preview ? image.summary : "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]) }
         var body: [String: Any] = ["model": r.model, "instructions": r.system, "input": [["role": "user", "content": content]], "stream": true, "store": false, "max_output_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000]

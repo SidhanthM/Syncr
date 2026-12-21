@@ -7,6 +7,17 @@ import SyncrMacKit
 
 let rigWidth = 1200, rigHeight = 750
 
+/// Lets the main run loop turn for `seconds`: timers, springs back and queued hops.
+@MainActor func settle(_ seconds: Double = 0.5) {
+    let end = Date().addingTimeInterval(seconds)
+    while Date() < end { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.005)) }
+}
+
+/// A stored companion item as the cards read it.
+func companionItem(_ id: String, _ body: CompanionBody, author: String = "a", gone: Bool = false) -> CompanionItemView {
+    CompanionItemView(id: id, authorId: author, head: EntityHead(operationId: "o", confirmedRevision: nil), tombstone: gone, body: body)
+}
+
 /// Turns the main run loop until `condition` holds.
 @MainActor func spinMainLoop(_ what: String, timeout: Double, until condition: () -> Bool) throws {
     let end = Date().addingTimeInterval(timeout)

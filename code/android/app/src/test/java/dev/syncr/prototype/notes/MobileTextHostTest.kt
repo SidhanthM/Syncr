@@ -29,7 +29,7 @@ class MobileTextHostTest {
                 assertEquals("café 😀", current.text.substring(4, 11))
                 assertEquals(4u, target.start); assertEquals(14u, target.end)
                 var margin = snapshot.companionItems.first { it.body is CompanionBody.MarginNote }
-                note.submit(TextCommands.state(snapshot, margin.id, margin.head.operationId, MarginState.PINNED, ::newId))
+                note.submit(TextCommands.state(snapshot, margin.id, margin.head.operationId, MarginState.PINNED))
                 snapshot = note.snapshot(); margin = snapshot.companionItems.first { it.id == margin.id }
                 assertEquals(MarginState.PINNED, (margin.body as CompanionBody.MarginNote).state)
                 val scene = NoteTextSceneBuilder(FakeShaper()).build(snapshot)
@@ -38,7 +38,7 @@ class MobileTextHostTest {
                 val append = TextCommands.draft(snapshot)
                 note.submit(requireNotNull(TextCommands.save(snapshot, append, append.text + "\n\nAn explanation", ::newId)))
                 snapshot = note.snapshot(); margin = snapshot.companionItems.first { it.id == margin.id }
-                note.submit(TextCommands.state(snapshot, margin.id, margin.head.operationId, MarginState.DISMISSED, ::newId))
+                note.submit(TextCommands.state(snapshot, margin.id, margin.head.operationId, MarginState.DISMISSED))
                 assertFalse(NoteTextSceneBuilder(FakeShaper()).build(note.snapshot()).hits.any { it.target.id == margin.id })
             } finally { note.closeDurably() }
             val reopened = core.openNote(create.noteId)

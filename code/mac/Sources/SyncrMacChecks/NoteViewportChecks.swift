@@ -62,35 +62,6 @@ import SyncrMacKit
     let panned = mover.viewport.left
     host.viewSize = CGSize(width: 1000, height: 800); mover.recentre()
     try check(mover.viewport.left == panned, "viewport: once the reader has scrolled, the view stops following")
-    // A column nearly as wide as the page (readable line length off): the view still reaches its right-hand cards.
-    let fixed = NoteGeometry(pages: [.init(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 3000), row: 0, autoHeight: false)])
-    host.geometry = fixed
-    host.viewSize = CGSize(width: 1200, height: 800)
-    host.documentColumn = NoteDocumentColumn(left: 100, right: 4708, textBottom: 4000)
-    mover.move(100_000, 0)
-    let reach = mover.viewport.left + mover.viewport.visibleSize(host.drawableSize).x
-    try check(reach >= Float(4708 + 140 + ThreadCard.marginWidth + 20) - 1, "viewport: the right-hand cards of a wide column can be panned to (\(reach))")
-    // A fixed-size page's margins: one view past either edge of the page, or of the ink out there.
-    host.geometry = fixed
-    func across() -> (Float, Float, Float) {
-        mover.move(-1_000_000, 0); let lo = mover.viewport.left
-        mover.move(1_000_000, 0); return (lo, mover.viewport.left, mover.viewport.visibleSize(host.drawableSize).x)
-    }
-    var (lo, hi, width) = across()
-    try check(abs(lo - min(-width, 100 - 140 - Float(ThreadCard.marginWidth) - 20)) < 1 && abs(hi - 4800) < 1, "viewport: a fixed-size page pans into both margins (\(lo), \(hi), \(width))")
-    host.inkAcross = -9000...12_000
-    (lo, hi, width) = across()
-    try check(abs(lo - (-9000 - width)) < 1 && abs(hi - 12_000) < 1, "viewport: and a view past the ink out there (\(lo), \(hi))")
-    host.inkAcross = nil
-    // Ink in margins off: only as far as the page, and the ink already beyond it.
-    try AppPreferences.shared.update { $0.inkInMargins = false }
-    (lo, hi, width) = across()
-    try check(abs(lo - (100 - 140 - Float(ThreadCard.marginWidth) - 20)) < 1 && hi + width <= max(4800, 4708 + 140 + Float(ThreadCard.marginWidth) + 20) + 1, "viewport: margins closed (\(lo), \(hi))")
-    host.inkAcross = -9000...12_000
-    (lo, hi, width) = across()
-    try check(abs(lo - -9000) < 1 && abs(hi + width - 12_000) < 1, "viewport: but the ink already out there can still be reached (\(lo), \(hi))")
-    host.inkAcross = nil
-    try AppPreferences.shared.update { $0.inkInMargins = true }
     try sidewaysChecks(host: host, mover: mover)
     // Readable line length off: the document view shows text at its normal size, and a resize keeps it there.
     host.documentPointsPerUnit = DocumentLayout.normalPointsPerUnit

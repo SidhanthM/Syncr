@@ -6,12 +6,11 @@ import SyncrMacKit
 @MainActor func noteGeometryChecks() throws {
     let legacy = NoteGeometry.legacy
     try check(legacy.isBarePage, "one auto-height page is drawn with no sheet on a desk")
-    try check(legacy.hasLegacyPage && legacy.pages.count == 1 && legacy.bounds == CGRect(x: 0, y: 0, width: 4800, height: 3000), "legacy geometry is one 4800 page")
-    try check(legacy.origin(ofSheet: "anything") == .zero, "a sheet that is no page is drawn inside the first page")
-    try check(NoteGeometry.canvas.isCanvas && NoteGeometry.canvas.pages.isEmpty && NoteGeometry.canvas.bounds == .zero, "a canvas has no pages")
+    try check(legacy.bounds == CGRect(x: 0, y: 0, width: 4800, height: 3000) && !legacy.drawsPaper, "legacy geometry is one 4800 page that draws no paper")
+    try check(NoteGeometry.canvas.isCanvas && NoteGeometry.canvas.bounds == .zero && !NoteGeometry.canvas.drawsPaper, "a canvas has no page")
 
     try check(!NoteGeometry.canvas.isBarePage, "a canvas keeps its drawing")
-    let sheet = NoteGeometry(pages: [NoteGeometry.Page(sheetId: "s", rect: CGRect(x: 0, y: 0, width: 4800, height: 3000), row: 0, autoHeight: true)])
+    let sheet = NoteGeometry(sheetId: "s", bounds: CGRect(x: 0, y: 0, width: 4800, height: 3000))
     let open = sheet.penPaper(inkInMargins: true)!
     try check(open.minX < -100_000 && open.maxX > 100_000 && open.minY == 0, "the pen frame has no sides on a bare page, and keeps its top")
     let held = sheet.penPaper(inkInMargins: true, across: -450...2750)!
@@ -19,7 +18,7 @@ import SyncrMacKit
     try check(sheet.penPaper(inkInMargins: false) == nil && NoteGeometry.canvas.penPaper(inkInMargins: true) == nil, "with ink in margins off the frame keeps the old 0...4800; a canvas has none")
     try check(PadFrame.usable(CGRect(x: -2000, y: -300, width: 3000, height: 2000), paper: open) == CGRect(x: -2000, y: 0, width: 3000, height: 1700),
               "so the frame follows the view into the left margin")
-    try check(sheet.page(at: CGPoint(x: -500, y: 9000))?.sheetId == "s", "the page under a point, else the nearest")
+    try check(sheet.drawsPaper && sheet.sheetId == "s", "a snapshot's page draws its paper")
 
     let view = CGSize(width: 1000, height: 600)
     let zoom = NoteGeometry.zoom(percent: 100, view: view)

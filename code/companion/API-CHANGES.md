@@ -167,3 +167,23 @@ Changed:
 
 - **`InkEvent.Kind.restart` is sent on every new attempt after a stall**, also when nothing had been shown. It means: drop every stroke and header of the item.
 - Exhaustive switches over `EngineOutput` and `InkEvent.Kind` no longer compile.
+
+## Antigravity route removed (cleanup-v3, 2026-12-21)
+
+Removed: `AntigravityProvider` (and `effort`, `installCommand`, `locateAgy()`, `warmUp(model:)`) with `Antigravity.swift`, its checks and fixtures, `SyncrCompanionReplay --route antigravity` and `--freehand-trial`. A host must stop offering the route and treat a saved `"antigravity"` provider as the default (the package never reads a saved route; the Mac's `CompanionSettingsModel` does).
+
+## One child-process module (cleanup-v3)
+
+Removed: `CodexProvider.command(_:_:timeout:)` (it is `ChildProcess.output(of:_:timeout:)`, `package`). Nothing else public changes; every route spawns through `ChildProcess` with the limits, kill and environment it had.
+
+## One effort table (cleanup-v3)
+
+Internal only: pi's, pi-ai's and the Codex CLI's effort rules moved into `Effort.swift` beside the key routes'. The strings sent are unchanged and `SYNCR_CODEX_THINKING` is kept.
+
+## Check-only surface narrowed (cleanup-v3)
+
+`CodexProvider.newestSol`, `OpenAIProvider.streamingBody` and `ClaudeProvider.streamingBody` are `package` (only checks and Replay call them; the Mac does not). Removed: the `SYNCR_LIVE_ASK` check, `SyncrJudge --smoke`, the codemode drawing trial in `companion-helper` and its `@earendil-works/pi-codemode` dev dependency.
+
+## One pause rule (cleanup-v3)
+
+Added: `TriggerMachine.pauseDue(now:lastActivity:lastPause:changed:mode:)`, the 3 s quiet and 20 s spacing rule on its own. `ready(at:)` calls it, and the Mac's read-along tick calls it instead of repeating the numbers.

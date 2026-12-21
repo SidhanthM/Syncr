@@ -87,7 +87,7 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today · \(meter.tokens.formatted()) tokens · \(meter.requests.formatted()) requests · \(meter.unmeteredRequests.formatted()) without reported usage"
     }
-    private static let providers = ["codex", "claude", "openai", "antigravity", "pi-ai"]
+    private static let providers = ["codex", "claude", "openai", "pi-ai"]
     private var selectedProvider: String { Self.providers[max(0, provider.indexOfSelectedItem)] }
     /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
     private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
@@ -102,13 +102,13 @@ import SyncrCompanion
         keyControls.isHidden = !usesKey
         accountActions.isHidden = usesKey || usesPi
         piControls.isHidden = !usesPi
-        signInButton.title = selectedProvider == "antigravity" ? "Sign in with Antigravity…" : "Sign in with Codex…"
+        signInButton.title = "Sign in with Codex…"
         key.placeholderString = provider.indexOfSelectedItem == 2 ? "OpenAI API key" : "Claude API key"
     }
 
     private func buildProvider() {
         configure(provider, label: "Companion provider", action: #selector(providerChanged))
-        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "Antigravity sign-in", "pi-ai sign-in"])
+        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "pi-ai sign-in"])
         let refresh = ActionButton(link: "Refresh models", size: 12) { [weak self] in self?.refresh() }
         let header = horizontal([provider, NSView(), refresh])
         accountState.setAccessibilityLabel("Provider connection status")
@@ -379,14 +379,9 @@ import SyncrCompanion
     }
     private func signIn() {
         // The provider tool owns its terminal login and token. No credential passes through this form.
-        let antigravity = selectedProvider == "antigravity"
-        let script = NSAppleScript(source: "tell application \"Terminal\" to do script \"\(antigravity ? "agy" : "pi")\"")
+        let script = NSAppleScript(source: "tell application \"Terminal\" to do script \"pi\"")
         var error: NSDictionary?
         _ = script?.executeAndReturnError(&error)
-        if antigravity {
-            accountState.stringValue = error == nil ? "Sign in to Antigravity in Terminal, then refresh models here." : "Open Terminal, run agy and sign in."
-            return
-        }
         accountState.stringValue = error == nil
             ? "In Terminal: /login → OpenAI Codex, then refresh models here."
             : "Open Terminal, run pi, then /login → OpenAI Codex (or run codex login)."

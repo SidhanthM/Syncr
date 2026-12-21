@@ -65,7 +65,10 @@ import SyncrMacKit
     try check(source.preferences.provider == "openai" && source.preferences.readingModel.isEmpty && source.preferences.askingModel.isEmpty, "provider change clears old model choices")
     try check(key.stringValue.isEmpty && !key.isHiddenOrHasHiddenAncestor, "switching provider clears any unsaved key and reveals secure input")
     provider.selectItem(at: 3); try act(provider)
-    try check(source.preferences.provider == "antigravity" && key.isHiddenOrHasHiddenAncestor, "Antigravity signs in with its own tool, so no key field")
+    try check(source.preferences.provider == "pi-ai" && key.isHiddenOrHasHiddenAncestor, "pi-ai signs in with its own controls, so no key field")
+    let old = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"provider":"antigravity","readingModel":"a","askingModel":"b","tokenLimit":5}"#.utf8))
+    try check(old.provider == "codex" && old.makeProvider() is CodexProvider && old.readingModel.isEmpty && old.askingModel.isEmpty && old.tokenLimit == 5,
+              "a saved Antigravity route opens on the default, forgets its models and keeps the other settings")
     provider.selectItem(at: 0); try act(provider)
     try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
 

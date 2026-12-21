@@ -683,6 +683,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_new_id(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_ask_thread_command(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_clip_ask_text(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_companion_threads(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_companion_words(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_margin_state_command(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_slash_commands(
     ): Int
     external fun uniffi_syncr_core_checksum_func_typing_throttle(
@@ -755,19 +765,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_wait_view(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_flip_decision(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_note_pages(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_page_rules(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_pull_thresholds(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_margins(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_canvas_cards(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_layout_pages(
     ): Int
     external fun uniffi_syncr_core_checksum_func_open_library(
     ): Int
@@ -788,10 +790,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_layout_text_stamp(
     ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_match_size(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_page_sizes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
     ): Int
@@ -896,10 +894,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_note_merge_copy(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_merge_delta(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_note_plan_add_page(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_note_plan_rotate_pages(
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_snapshot(
     ): Int
@@ -1223,13 +1217,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_merge_delta(`ptr`: Long,`deltaPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_note_plan_add_page(`ptr`: Long,`slot`: RustBuffer.ByValue,`size`: RustBuffer.ByValue,`operationId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_note_plan_rotate_pages(`ptr`: Long,`sheetIds`: RustBuffer.ByValue,`quarters`: Int,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_note_stroke_target(`ptr`: Long,`markId`: RustBuffer.ByValue,`withPages`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_note_stroke_target(`ptr`: Long,`markId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_note_submit(`ptr`: Long,`command`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1417,6 +1407,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_new_id(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ask_thread_command(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_clip_ask_text(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_companion_threads(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_companion_words(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_margin_state_command(`items`: RustBuffer.ByValue,`itemId`: RustBuffer.ByValue,`expectedHead`: RustBuffer.ByValue,`state`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_slash_commands(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_typing_throttle(uniffi_out_err: UniffiRustCallStatus, 
@@ -1489,19 +1489,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_sketch_wait_view(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_flip_decision(`t`: RustBuffer.ByValue,`axis`: RustBuffer.ByValue,`pull`: Float,`velocity`: Float,`ageMs`: Long,`last`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_note_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`flip`: Byte,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_pull_thresholds(`viewWidth`: Float,`zoomPercent`: Float,`input`: RustBuffer.ByValue,`density`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_canvas_cards(`anchors`: RustBuffer.ByValue,`cards`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_layout_pages(`pages`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1522,10 +1514,6 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_layout_text_stamp(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_match_size(`width`: Float,`height`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_page_sizes(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1658,6 +1646,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 45355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_ask_thread_command() and 0xFFFF) != 22458) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_clip_ask_text() and 0xFFFF) != 2917) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_companion_threads() and 0xFFFF) != 42852) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_companion_words() and 0xFFFF) != 33416) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_margin_state_command() and 0xFFFF) != 3777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_slash_commands() and 0xFFFF) != 14425) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1766,25 +1769,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_sketch_wait_view() and 0xFFFF) != 58792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_flip_decision() and 0xFFFF) != 42147) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_note_pages() and 0xFFFF) != 27065) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_func_page_rules() and 0xFFFF) != 21469) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_pull_thresholds() and 0xFFFF) != 64109) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_margins() and 0xFFFF) != 51277) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_canvas_cards() and 0xFFFF) != 45372) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_pages() and 0xFFFF) != 3618) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_open_library() and 0xFFFF) != 18191) {
@@ -1815,12 +1806,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 10863) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_match_size() and 0xFFFF) != 60889) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_page_sizes() and 0xFFFF) != 52857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 59112) {
@@ -1979,16 +1964,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_merge_delta() and 0xFFFF) != 48040) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_plan_add_page() and 0xFFFF) != 42586) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_note_plan_rotate_pages() and 0xFFFF) != 57947) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_note_snapshot() and 0xFFFF) != 39615) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_note_stroke_target() and 0xFFFF) != 50121) {
+    if ((lib.uniffi_syncr_core_checksum_method_note_stroke_target() and 0xFFFF) != 10209) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_submit() and 0xFFFF) != 50436) {
@@ -5277,30 +5256,13 @@ public interface NoteInterface {
      */
     fun `mergeDelta`(`deltaPath`: kotlin.String): DeltaMerge
     
-    /**
-     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
-     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
-     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
-     */
-    fun `planAddPage`(`slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan
-    
-    /**
-     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
-     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
-     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
-     */
-    fun `planRotatePages`(`sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): List<Command>
-    
     fun `snapshot`(): NoteSnapshot
     
     /**
      * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
-     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
-     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
-     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
-     * sheets and no pages.
+     * already (a deleted one too), and its kind and sheets. A stroke already in the note comes with no sheets.
      */
-    fun `strokeTarget`(`markId`: MarkId, `withPages`: kotlin.Boolean): StrokeTarget
+    fun `strokeTarget`(`markId`: MarkId): StrokeTarget
     
     fun `submit`(`command`: Command): Receipt
     
@@ -5607,51 +5569,6 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
 
     
-    /**
-     * The command that adds a page at `slot`, `size` large; without a size, the size of the page before it, or A4
-     * when that is the old auto-height page (or there is none). It depends on the note's first sheet and on the
-     * sheet it follows. `operation_id` and `sheet_id` are the new IDs the caller minted.
-     */
-    @Throws(CoreException::class)override fun `planAddPage`(`slot`: PageSlot, `size`: PageDims?, `operationId`: OperationId, `sheetId`: SheetId): AddPagePlan {
-            return FfiConverterTypeAddPagePlan.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_note_plan_add_page(
-        it,
-        
-        FfiConverterTypePageSlot.lower(`slot`),
-        FfiConverterOptionalTypePageDims.lower(`size`),
-        FfiConverterTypeOperationId.lower(`operationId`),
-        FfiConverterTypeSheetId.lower(`sheetId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The commands that turn `sheet_ids` by `quarters` quarter turns clockwise (others wrap; a quarter turn swaps
-     * the page's size), to submit in order as one undo step; none for a whole turn. The first carries
-     * `operation_id`; pictures and companion anchors on the pages move in commands of their own after it.
-     */
-    @Throws(CoreException::class)override fun `planRotatePages`(`sheetIds`: List<SheetId>, `quarters`: kotlin.Int, `operationId`: OperationId): List<Command> {
-            return FfiConverterSequenceTypeCommand.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_note_plan_rotate_pages(
-        it,
-        
-        FfiConverterSequenceTypeSheetId.lower(`sheetIds`),
-        FfiConverterInt.lower(`quarters`),
-        FfiConverterTypeOperationId.lower(`operationId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(CoreException::class)override fun `snapshot`(): NoteSnapshot {
             return FfiConverterTypeNoteSnapshot.lift(
     callWithHandle {
@@ -5668,20 +5585,16 @@ open class Note: Disposable, AutoCloseable, NoteInterface
     
     /**
      * What saving one stroke needs to know about the note, without the whole snapshot: whether `mark_id` is a stroke of it
-     * already (a deleted one too), and its sheets. `with_pages`: also its kind and pages as the snapshot gives them, for
-     * placing the stroke by a layout the caller does not have; without it `pages` is empty, and the old auto-height page's
-     * height, which is read from every stroke's samples, is not worked out. A stroke already in the note comes with no
-     * sheets and no pages.
+     * already (a deleted one too), and its kind and sheets. A stroke already in the note comes with no sheets.
      */
-    @Throws(CoreException::class)override fun `strokeTarget`(`markId`: MarkId, `withPages`: kotlin.Boolean): StrokeTarget {
+    @Throws(CoreException::class)override fun `strokeTarget`(`markId`: MarkId): StrokeTarget {
             return FfiConverterTypeStrokeTarget.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_note_stroke_target(
         it,
         
-        FfiConverterTypeMarkId.lower(`markId`),
-        FfiConverterBoolean.lower(`withPages`),_status)
+        FfiConverterTypeMarkId.lower(`markId`),_status)
 }
     }
     )
@@ -8100,47 +8013,6 @@ public object FfiConverterTypeSyncrLibrary: FfiConverter<SyncrLibrary, Long> {
 
 
 
-/**
- * The command that adds a page, and the new page's sheet.
- */
-data class AddPagePlan (
-    var `command`: Command
-    , 
-    var `sheetId`: SheetId
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAddPagePlan: FfiConverterRustBuffer<AddPagePlan> {
-    override fun read(buf: ByteBuffer): AddPagePlan {
-        return AddPagePlan(
-            FfiConverterTypeCommand.read(buf),
-            FfiConverterTypeSheetId.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AddPagePlan) = (
-            FfiConverterTypeCommand.allocationSize(value.`command`) +
-            FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
-    )
-
-    override fun write(value: AddPagePlan, buf: ByteBuffer) {
-            FfiConverterTypeCommand.write(value.`command`, buf)
-            FfiConverterTypeSheetId.write(value.`sheetId`, buf)
-    }
-}
-
-
-
 data class Affine (
     var `a`: kotlin.Double
     , 
@@ -8194,6 +8066,79 @@ public object FfiConverterTypeAffine: FfiConverterRustBuffer<Affine> {
             FfiConverterDouble.write(value.`d`, buf)
             FfiConverterDouble.write(value.`tx`, buf)
             FfiConverterDouble.write(value.`ty`, buf)
+    }
+}
+
+
+
+/**
+ * A direct ask to store: the passage (`start`..`end`, UTF-8 bytes of the block's text), the owner's words and, when the
+ * answer is already in hand, the answer.
+ */
+data class AskThreadInput (
+    var `blockId`: MarkId
+    , 
+    /**
+     * The head operation of the block the passage is in.
+     */
+    var `blockHead`: OperationId
+    , 
+    var `start`: kotlin.UInt
+    , 
+    var `end`: kotlin.UInt
+    , 
+    /**
+     * The ID the thread's margin note takes (the caller needs it before the command is made).
+     */
+    var `threadId`: MarkId
+    , 
+    var `question`: kotlin.String
+    , 
+    var `answer`: kotlin.String? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAskThreadInput: FfiConverterRustBuffer<AskThreadInput> {
+    override fun read(buf: ByteBuffer): AskThreadInput {
+        return AskThreadInput(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AskThreadInput) = (
+            FfiConverterTypeMarkId.allocationSize(value.`blockId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`blockHead`) +
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`) +
+            FfiConverterTypeMarkId.allocationSize(value.`threadId`) +
+            FfiConverterString.allocationSize(value.`question`) +
+            FfiConverterOptionalString.allocationSize(value.`answer`)
+    )
+
+    override fun write(value: AskThreadInput, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`blockId`, buf)
+            FfiConverterTypeOperationId.write(value.`blockHead`, buf)
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+            FfiConverterTypeMarkId.write(value.`threadId`, buf)
+            FfiConverterString.write(value.`question`, buf)
+            FfiConverterOptionalString.write(value.`answer`, buf)
     }
 }
 
@@ -9086,6 +9031,63 @@ public object FfiConverterTypeCompanionSource: FfiConverterRustBuffer<CompanionS
     override fun write(value: CompanionSource, buf: ByteBuffer) {
             FfiConverterString.write(value.`title`, buf)
             FfiConverterString.write(value.`url`, buf)
+    }
+}
+
+
+
+/**
+ * The fixed words and the default settings, so neither app keeps a copy.
+ */
+data class CompanionWords (
+    /**
+     * Who an ask's parent note is read by.
+     */
+    var `askReader`: kotlin.String
+    , 
+    var `challengeQuestion`: kotlin.String
+    , 
+    var `markInstruction`: kotlin.String
+    , 
+    /**
+     * What a note's settings are before the owner changes them.
+     */
+    var `defaultSettings`: CompanionSettings
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompanionWords: FfiConverterRustBuffer<CompanionWords> {
+    override fun read(buf: ByteBuffer): CompanionWords {
+        return CompanionWords(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeCompanionSettings.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CompanionWords) = (
+            FfiConverterString.allocationSize(value.`askReader`) +
+            FfiConverterString.allocationSize(value.`challengeQuestion`) +
+            FfiConverterString.allocationSize(value.`markInstruction`) +
+            FfiConverterTypeCompanionSettings.allocationSize(value.`defaultSettings`)
+    )
+
+    override fun write(value: CompanionWords, buf: ByteBuffer) {
+            FfiConverterString.write(value.`askReader`, buf)
+            FfiConverterString.write(value.`challengeQuestion`, buf)
+            FfiConverterString.write(value.`markInstruction`, buf)
+            FfiConverterTypeCompanionSettings.write(value.`defaultSettings`, buf)
     }
 }
 
@@ -10559,57 +10561,6 @@ public object FfiConverterTypeNoteEntry: FfiConverterRustBuffer<NoteEntry> {
 
 
 
-/**
- * A live page's size and whether it is the auto-height page.
- */
-data class NotePageExtent (
-    var `sheetId`: kotlin.String
-    , 
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    , 
-    var `autoHeight`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNotePageExtent: FfiConverterRustBuffer<NotePageExtent> {
-    override fun read(buf: ByteBuffer): NotePageExtent {
-        return NotePageExtent(
-            FfiConverterString.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NotePageExtent) = (
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`) +
-            FfiConverterBoolean.allocationSize(value.`autoHeight`)
-    )
-
-    override fun write(value: NotePageExtent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
-            FfiConverterBoolean.write(value.`autoHeight`, buf)
-    }
-}
-
-
-
 data class NoteSnapshot (
     var `noteId`: NoteId
     , 
@@ -10649,7 +10600,7 @@ data class NoteSnapshot (
     var `images`: List<ImageMarkView> = listOf() 
     , 
     /**
-     * A Note's pages in order, tombstoned ones included (`layout_pages` skips them). A new
+     * A Note's pages in order, tombstoned ones included. A new
      * Note has one auto-height page, 4800 wide. Empty for a Canvas.
      */
     var `pages`: List<PageView> = listOf() 
@@ -11215,167 +11166,9 @@ public object FfiConverterTypePadToolMessage: FfiConverterRustBuffer<PadToolMess
 
 
 /**
- * A page size in note units.
- */
-data class PageDims (
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageDims: FfiConverterRustBuffer<PageDims> {
-    override fun read(buf: ByteBuffer): PageDims {
-        return PageDims(
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PageDims) = (
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`)
-    )
-
-    override fun write(value: PageDims, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
-    }
-}
-
-
-
-/**
- * One live page's size. The caller leaves tombstoned pages out.
- */
-data class PageExtent (
-    var `sheetId`: kotlin.String
-    , 
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageExtent: FfiConverterRustBuffer<PageExtent> {
-    override fun read(buf: ByteBuffer): PageExtent {
-        return PageExtent(
-            FfiConverterString.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PageExtent) = (
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`)
-    )
-
-    override fun write(value: PageExtent, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
-    }
-}
-
-
-
-data class PageRect (
-    var `sheetId`: kotlin.String
-    , 
-    /**
-     * Row index, top to bottom.
-     */
-    var `row`: kotlin.UInt
-    , 
-    var `x`: kotlin.Float
-    , 
-    var `y`: kotlin.Float
-    , 
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageRect: FfiConverterRustBuffer<PageRect> {
-    override fun read(buf: ByteBuffer): PageRect {
-        return PageRect(
-            FfiConverterString.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PageRect) = (
-            FfiConverterString.allocationSize(value.`sheetId`) +
-            FfiConverterUInt.allocationSize(value.`row`) +
-            FfiConverterFloat.allocationSize(value.`x`) +
-            FfiConverterFloat.allocationSize(value.`y`) +
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`)
-    )
-
-    override fun write(value: PageRect, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sheetId`, buf)
-            FfiConverterUInt.write(value.`row`, buf)
-            FfiConverterFloat.write(value.`x`, buf)
-            FfiConverterFloat.write(value.`y`, buf)
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
-    }
-}
-
-
-
-/**
  * Every number a person meets in the page views, read once per app like `wire_limits()`.
  */
 data class PageRules (
-    /**
-     * Between pages of a layout (16 xnotes px).
-     */
-    var `pageGap`: kotlin.Float
-    , 
-    /**
-     * Between rows of a paginated strip.
-     */
-    var `flipGap`: kotlin.Float
-    , 
     /**
      * Space the view may show left and right of the pages, and above and below them in scroll mode.
      */
@@ -11407,13 +11200,6 @@ data class PageRules (
     var `canvasMaxZoom`: kotlin.Float
     , 
     /**
-     * Page paper: how thick a ruled line is, and a dot's radius, in note units.
-     */
-    var `rulingWidth`: kotlin.Float
-    , 
-    var `dotRadius`: kotlin.Float
-    , 
-    /**
      * The auto-height page: one column this wide, this tall to start with, the phone showing
      * `legacy_phone_column` of it.
      */
@@ -11422,51 +11208,6 @@ data class PageRules (
     var `legacyViewHeight`: kotlin.Float
     , 
     var `legacyPhoneColumn`: kotlin.Float
-    , 
-    /**
-     * The size of a page added after the auto-height page (A4, portrait).
-     */
-    var `newPageWidth`: kotlin.Float
-    , 
-    var `newPageHeight`: kotlin.Float
-    , 
-    /**
-     * Paginated pull: dp or share of the view past the edge that flips, the boost between two zooms
-     * (xnotes percent), the share that adds a page past the last row.
-     */
-    var `flipMinDp`: kotlin.Float
-    , 
-    var `flipFraction`: kotlin.Float
-    , 
-    var `flipBoostFrom`: kotlin.Float
-    , 
-    var `flipBoostTo`: kotlin.Float
-    , 
-    var `flipBoost`: kotlin.Float
-    , 
-    var `addFraction`: kotlin.Float
-    , 
-    /**
-     * Vertical pull: the pull is resisted by `resist`, stretches up to `max_stretch` and adds a page
-     * once the stretch reaches `trigger`.
-     */
-    var `resist`: kotlin.Float
-    , 
-    var `maxStretch`: kotlin.Float
-    , 
-    var `trigger`: kotlin.Float
-    , 
-    /**
-     * A flick (dp per second, within `flick_window_ms` of the last movement) needs `flick_share` of the
-     * pull; a reversal of `veto_dp_per_s` cancels the flip.
-     */
-    var `flickDpPerS`: kotlin.Float
-    , 
-    var `flickShare`: kotlin.Float
-    , 
-    var `flickWindowMs`: kotlin.UInt
-    , 
-    var `vetoDpPerS`: kotlin.Float
     
 ){
     
@@ -11495,31 +11236,10 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
             FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterFloat.read(buf),
         )
     }
 
     override fun allocationSize(value: PageRules) = (
-            FfiConverterFloat.allocationSize(value.`pageGap`) +
-            FfiConverterFloat.allocationSize(value.`flipGap`) +
             FfiConverterFloat.allocationSize(value.`sideMargin`) +
             FfiConverterFloat.allocationSize(value.`verticalMargin`) +
             FfiConverterFloat.allocationSize(value.`unitsPerXnotesPx`) +
@@ -11529,31 +11249,12 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.allocationSize(value.`fitSnap`) +
             FfiConverterFloat.allocationSize(value.`canvasMinZoom`) +
             FfiConverterFloat.allocationSize(value.`canvasMaxZoom`) +
-            FfiConverterFloat.allocationSize(value.`rulingWidth`) +
-            FfiConverterFloat.allocationSize(value.`dotRadius`) +
             FfiConverterFloat.allocationSize(value.`legacyWidth`) +
             FfiConverterFloat.allocationSize(value.`legacyViewHeight`) +
-            FfiConverterFloat.allocationSize(value.`legacyPhoneColumn`) +
-            FfiConverterFloat.allocationSize(value.`newPageWidth`) +
-            FfiConverterFloat.allocationSize(value.`newPageHeight`) +
-            FfiConverterFloat.allocationSize(value.`flipMinDp`) +
-            FfiConverterFloat.allocationSize(value.`flipFraction`) +
-            FfiConverterFloat.allocationSize(value.`flipBoostFrom`) +
-            FfiConverterFloat.allocationSize(value.`flipBoostTo`) +
-            FfiConverterFloat.allocationSize(value.`flipBoost`) +
-            FfiConverterFloat.allocationSize(value.`addFraction`) +
-            FfiConverterFloat.allocationSize(value.`resist`) +
-            FfiConverterFloat.allocationSize(value.`maxStretch`) +
-            FfiConverterFloat.allocationSize(value.`trigger`) +
-            FfiConverterFloat.allocationSize(value.`flickDpPerS`) +
-            FfiConverterFloat.allocationSize(value.`flickShare`) +
-            FfiConverterUInt.allocationSize(value.`flickWindowMs`) +
-            FfiConverterFloat.allocationSize(value.`vetoDpPerS`)
+            FfiConverterFloat.allocationSize(value.`legacyPhoneColumn`)
     )
 
     override fun write(value: PageRules, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`pageGap`, buf)
-            FfiConverterFloat.write(value.`flipGap`, buf)
             FfiConverterFloat.write(value.`sideMargin`, buf)
             FfiConverterFloat.write(value.`verticalMargin`, buf)
             FfiConverterFloat.write(value.`unitsPerXnotesPx`, buf)
@@ -11563,82 +11264,9 @@ public object FfiConverterTypePageRules: FfiConverterRustBuffer<PageRules> {
             FfiConverterFloat.write(value.`fitSnap`, buf)
             FfiConverterFloat.write(value.`canvasMinZoom`, buf)
             FfiConverterFloat.write(value.`canvasMaxZoom`, buf)
-            FfiConverterFloat.write(value.`rulingWidth`, buf)
-            FfiConverterFloat.write(value.`dotRadius`, buf)
             FfiConverterFloat.write(value.`legacyWidth`, buf)
             FfiConverterFloat.write(value.`legacyViewHeight`, buf)
             FfiConverterFloat.write(value.`legacyPhoneColumn`, buf)
-            FfiConverterFloat.write(value.`newPageWidth`, buf)
-            FfiConverterFloat.write(value.`newPageHeight`, buf)
-            FfiConverterFloat.write(value.`flipMinDp`, buf)
-            FfiConverterFloat.write(value.`flipFraction`, buf)
-            FfiConverterFloat.write(value.`flipBoostFrom`, buf)
-            FfiConverterFloat.write(value.`flipBoostTo`, buf)
-            FfiConverterFloat.write(value.`flipBoost`, buf)
-            FfiConverterFloat.write(value.`addFraction`, buf)
-            FfiConverterFloat.write(value.`resist`, buf)
-            FfiConverterFloat.write(value.`maxStretch`, buf)
-            FfiConverterFloat.write(value.`trigger`, buf)
-            FfiConverterFloat.write(value.`flickDpPerS`, buf)
-            FfiConverterFloat.write(value.`flickShare`, buf)
-            FfiConverterUInt.write(value.`flickWindowMs`, buf)
-            FfiConverterFloat.write(value.`vetoDpPerS`, buf)
-    }
-}
-
-
-
-/**
- * A named paper size in note units, portrait (short side first).
- */
-data class PageSize (
-    var `name`: kotlin.String
-    , 
-    var `mmWidth`: kotlin.Float
-    , 
-    var `mmHeight`: kotlin.Float
-    , 
-    var `width`: kotlin.Float
-    , 
-    var `height`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageSize: FfiConverterRustBuffer<PageSize> {
-    override fun read(buf: ByteBuffer): PageSize {
-        return PageSize(
-            FfiConverterString.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PageSize) = (
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterFloat.allocationSize(value.`mmWidth`) +
-            FfiConverterFloat.allocationSize(value.`mmHeight`) +
-            FfiConverterFloat.allocationSize(value.`width`) +
-            FfiConverterFloat.allocationSize(value.`height`)
-    )
-
-    override fun write(value: PageSize, buf: ByteBuffer) {
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterFloat.write(value.`mmWidth`, buf)
-            FfiConverterFloat.write(value.`mmHeight`, buf)
-            FfiConverterFloat.write(value.`width`, buf)
-            FfiConverterFloat.write(value.`height`, buf)
     }
 }
 
@@ -11713,8 +11341,6 @@ data class PageStyleView (
      */
     var `style`: PageStyle?
     , 
-    var `resolved`: ResolvedPageStyle
-    , 
     var `head`: EntityHead
     
 ){
@@ -11733,20 +11359,17 @@ public object FfiConverterTypePageStyleView: FfiConverterRustBuffer<PageStyleVie
     override fun read(buf: ByteBuffer): PageStyleView {
         return PageStyleView(
             FfiConverterOptionalTypePageStyle.read(buf),
-            FfiConverterTypeResolvedPageStyle.read(buf),
             FfiConverterTypeEntityHead.read(buf),
         )
     }
 
     override fun allocationSize(value: PageStyleView) = (
             FfiConverterOptionalTypePageStyle.allocationSize(value.`style`) +
-            FfiConverterTypeResolvedPageStyle.allocationSize(value.`resolved`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`)
     )
 
     override fun write(value: PageStyleView, buf: ByteBuffer) {
             FfiConverterOptionalTypePageStyle.write(value.`style`, buf)
-            FfiConverterTypeResolvedPageStyle.write(value.`resolved`, buf)
             FfiConverterTypeEntityHead.write(value.`head`, buf)
     }
 }
@@ -11782,11 +11405,6 @@ data class PageView (
     var `style`: PageStyle?
     , 
     var `styleHead`: EntityHead
-    , 
-    /**
-     * Page, then note, then default.
-     */
-    var `resolvedStyle`: ResolvedPageStyle
     
 ){
     
@@ -11811,7 +11429,6 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
             FfiConverterTypeEntityHead.read(buf),
             FfiConverterOptionalTypePageStyle.read(buf),
             FfiConverterTypeEntityHead.read(buf),
-            FfiConverterTypeResolvedPageStyle.read(buf),
         )
     }
 
@@ -11823,8 +11440,7 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
             FfiConverterBoolean.allocationSize(value.`tombstone`) +
             FfiConverterTypeEntityHead.allocationSize(value.`head`) +
             FfiConverterOptionalTypePageStyle.allocationSize(value.`style`) +
-            FfiConverterTypeEntityHead.allocationSize(value.`styleHead`) +
-            FfiConverterTypeResolvedPageStyle.allocationSize(value.`resolvedStyle`)
+            FfiConverterTypeEntityHead.allocationSize(value.`styleHead`)
     )
 
     override fun write(value: PageView, buf: ByteBuffer) {
@@ -11836,7 +11452,6 @@ public object FfiConverterTypePageView: FfiConverterRustBuffer<PageView> {
             FfiConverterTypeEntityHead.write(value.`head`, buf)
             FfiConverterOptionalTypePageStyle.write(value.`style`, buf)
             FfiConverterTypeEntityHead.write(value.`styleHead`, buf)
-            FfiConverterTypeResolvedPageStyle.write(value.`resolvedStyle`, buf)
     }
 }
 
@@ -12086,104 +11701,6 @@ public object FfiConverterTypePreviewFrame: FfiConverterRustBuffer<PreviewFrame>
 
 
 /**
- * The numbers one pull is judged by, in the units the pull is held in (see [`PullInput`]). Taken when
- * the pull starts and kept for the gesture; the per-event comparison and the haptic stay native.
- */
-data class PullThresholds (
-    var `input`: PullInput
-    , 
-    /**
-     * Sideways pull that flips a row.
-     */
-    var `flip`: kotlin.Float
-    , 
-    /**
-     * Sideways pull past the last row that adds a page.
-     */
-    var `add`: kotlin.Float
-    , 
-    /**
-     * Sideways pull that flips when the finger left in a flick; 0 when there is no flick.
-     */
-    var `flickFlip`: kotlin.Float
-    , 
-    /**
-     * Speed (px/s) of a flick; 0 when there is none.
-     */
-    var `flickSpeed`: kotlin.Float
-    , 
-    /**
-     * Speed (px/s) of a reversal that cancels the flip; 0 when there is none.
-     */
-    var `vetoSpeed`: kotlin.Float
-    , 
-    var `flickWindowMs`: kotlin.UInt
-    , 
-    /**
-     * Downward pull that adds a page (the stretch's trigger, in the pull's own units).
-     */
-    var `verticalAdd`: kotlin.Float
-    , 
-    /**
-     * The most the view is stretched sideways (resisted), in px.
-     */
-    var `stretchCap`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePullThresholds: FfiConverterRustBuffer<PullThresholds> {
-    override fun read(buf: ByteBuffer): PullThresholds {
-        return PullThresholds(
-            FfiConverterTypePullInput.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterUInt.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: PullThresholds) = (
-            FfiConverterTypePullInput.allocationSize(value.`input`) +
-            FfiConverterFloat.allocationSize(value.`flip`) +
-            FfiConverterFloat.allocationSize(value.`add`) +
-            FfiConverterFloat.allocationSize(value.`flickFlip`) +
-            FfiConverterFloat.allocationSize(value.`flickSpeed`) +
-            FfiConverterFloat.allocationSize(value.`vetoSpeed`) +
-            FfiConverterUInt.allocationSize(value.`flickWindowMs`) +
-            FfiConverterFloat.allocationSize(value.`verticalAdd`) +
-            FfiConverterFloat.allocationSize(value.`stretchCap`)
-    )
-
-    override fun write(value: PullThresholds, buf: ByteBuffer) {
-            FfiConverterTypePullInput.write(value.`input`, buf)
-            FfiConverterFloat.write(value.`flip`, buf)
-            FfiConverterFloat.write(value.`add`, buf)
-            FfiConverterFloat.write(value.`flickFlip`, buf)
-            FfiConverterFloat.write(value.`flickSpeed`, buf)
-            FfiConverterFloat.write(value.`vetoSpeed`, buf)
-            FfiConverterUInt.write(value.`flickWindowMs`, buf)
-            FfiConverterFloat.write(value.`verticalAdd`, buf)
-            FfiConverterFloat.write(value.`stretchCap`, buf)
-    }
-}
-
-
-
-/**
  * The result of an attempt to push.
  */
 data class PushOutcome (
@@ -12370,57 +11887,6 @@ public object FfiConverterTypeResolvedInk: FfiConverterRustBuffer<ResolvedInk> {
     override fun write(value: ResolvedInk, buf: ByteBuffer) {
             FfiConverterUInt.write(value.`argb`, buf)
             FfiConverterBoolean.write(value.`themeInk`, buf)
-    }
-}
-
-
-
-data class ResolvedPageStyle (
-    var `pattern`: PagePattern
-    , 
-    /**
-     * None = the theme paper.
-     */
-    var `paper`: Rgba?
-    , 
-    var `patternColour`: Rgba
-    , 
-    var `spacing`: kotlin.Float
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeResolvedPageStyle: FfiConverterRustBuffer<ResolvedPageStyle> {
-    override fun read(buf: ByteBuffer): ResolvedPageStyle {
-        return ResolvedPageStyle(
-            FfiConverterTypePagePattern.read(buf),
-            FfiConverterOptionalTypeRgba.read(buf),
-            FfiConverterTypeRgba.read(buf),
-            FfiConverterFloat.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: ResolvedPageStyle) = (
-            FfiConverterTypePagePattern.allocationSize(value.`pattern`) +
-            FfiConverterOptionalTypeRgba.allocationSize(value.`paper`) +
-            FfiConverterTypeRgba.allocationSize(value.`patternColour`) +
-            FfiConverterFloat.allocationSize(value.`spacing`)
-    )
-
-    override fun write(value: ResolvedPageStyle, buf: ByteBuffer) {
-            FfiConverterTypePagePattern.write(value.`pattern`, buf)
-            FfiConverterOptionalTypeRgba.write(value.`paper`, buf)
-            FfiConverterTypeRgba.write(value.`patternColour`, buf)
-            FfiConverterFloat.write(value.`spacing`, buf)
     }
 }
 
@@ -13727,11 +13193,6 @@ data class StrokeTarget (
     var `sheets`: List<SheetView>
     , 
     var `kind`: NoteKind
-    , 
-    /**
-     * As in the snapshot; empty unless asked for.
-     */
-    var `pages`: List<PageView>
     
 ){
     
@@ -13751,22 +13212,19 @@ public object FfiConverterTypeStrokeTarget: FfiConverterRustBuffer<StrokeTarget>
             FfiConverterBoolean.read(buf),
             FfiConverterSequenceTypeSheetView.read(buf),
             FfiConverterTypeNoteKind.read(buf),
-            FfiConverterSequenceTypePageView.read(buf),
         )
     }
 
     override fun allocationSize(value: StrokeTarget) = (
             FfiConverterBoolean.allocationSize(value.`known`) +
             FfiConverterSequenceTypeSheetView.allocationSize(value.`sheets`) +
-            FfiConverterTypeNoteKind.allocationSize(value.`kind`) +
-            FfiConverterSequenceTypePageView.allocationSize(value.`pages`)
+            FfiConverterTypeNoteKind.allocationSize(value.`kind`)
     )
 
     override fun write(value: StrokeTarget, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`known`, buf)
             FfiConverterSequenceTypeSheetView.write(value.`sheets`, buf)
             FfiConverterTypeNoteKind.write(value.`kind`, buf)
-            FfiConverterSequenceTypePageView.write(value.`pages`, buf)
     }
 }
 
@@ -14129,6 +13587,130 @@ public object FfiConverterTypeTextStyle: FfiConverterRustBuffer<TextStyle> {
     override fun write(value: TextStyle, buf: ByteBuffer) {
             FfiConverterTypeBrushSize.write(value.`size`, buf)
             FfiConverterTypeInkColour.write(value.`colour`, buf)
+    }
+}
+
+
+
+data class ThreadMessageRow (
+    var `who`: MessageWho
+    , 
+    var `text`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThreadMessageRow: FfiConverterRustBuffer<ThreadMessageRow> {
+    override fun read(buf: ByteBuffer): ThreadMessageRow {
+        return ThreadMessageRow(
+            FfiConverterTypeMessageWho.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThreadMessageRow) = (
+            FfiConverterTypeMessageWho.allocationSize(value.`who`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: ThreadMessageRow, buf: ByteBuffer) {
+            FfiConverterTypeMessageWho.write(value.`who`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
+ * One thread of a note, from stored data alone.
+ */
+data class ThreadView (
+    /**
+     * The margin note (or, for a thread hung from a bare anchor, the anchor) the messages belong to.
+     */
+    var `rootId`: MarkId
+    , 
+    /**
+     * Where its passage ends, in UTF-8 bytes. None when the anchor is gone, detached or not on text.
+     */
+    var `anchorEnd`: kotlin.UInt?
+    , 
+    /**
+     * A question by "You": the owner's ask, not a note the companion wrote.
+     */
+    var `isAsk`: kotlin.Boolean
+    , 
+    /**
+     * Its first message is exactly the Challenge question, by the owner.
+     */
+    var `isChallenge`: kotlin.Boolean
+    , 
+    /**
+     * In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
+     * other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
+     * it is a Challenge.
+     */
+    var `inMargin`: kotlin.Boolean
+    , 
+    var `pinned`: kotlin.Boolean
+    , 
+    /**
+     * Live messages in order.
+     */
+    var `messages`: List<ThreadMessageRow>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThreadView: FfiConverterRustBuffer<ThreadView> {
+    override fun read(buf: ByteBuffer): ThreadView {
+        return ThreadView(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeThreadMessageRow.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThreadView) = (
+            FfiConverterTypeMarkId.allocationSize(value.`rootId`) +
+            FfiConverterOptionalUInt.allocationSize(value.`anchorEnd`) +
+            FfiConverterBoolean.allocationSize(value.`isAsk`) +
+            FfiConverterBoolean.allocationSize(value.`isChallenge`) +
+            FfiConverterBoolean.allocationSize(value.`inMargin`) +
+            FfiConverterBoolean.allocationSize(value.`pinned`) +
+            FfiConverterSequenceTypeThreadMessageRow.allocationSize(value.`messages`)
+    )
+
+    override fun write(value: ThreadView, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`rootId`, buf)
+            FfiConverterOptionalUInt.write(value.`anchorEnd`, buf)
+            FfiConverterBoolean.write(value.`isAsk`, buf)
+            FfiConverterBoolean.write(value.`isChallenge`, buf)
+            FfiConverterBoolean.write(value.`inMargin`, buf)
+            FfiConverterBoolean.write(value.`pinned`, buf)
+            FfiConverterSequenceTypeThreadMessageRow.write(value.`messages`, buf)
     }
 }
 
@@ -15126,7 +14708,6 @@ public object FfiConverterTypeBrushSize: FfiConverterRustBuffer<BrushSize> {
 
 enum class ChangeKind {
     
-    NOTE_CREATED,
     MARKS_CHANGED,
     METADATA_CHANGED,
     HISTORY_CHANGED;
@@ -19739,86 +19320,6 @@ public object FfiConverterTypePadTool: FfiConverterRustBuffer<PadTool> {
 
 
 
-enum class PageFlip {
-    
-    STAY,
-    PREVIOUS,
-    NEXT,
-    ADD;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageFlip: FfiConverterRustBuffer<PageFlip> {
-    override fun read(buf: ByteBuffer) = try {
-        PageFlip.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PageFlip) = 4UL
-
-    override fun write(value: PageFlip, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class PageMode {
-    
-    /**
-     * One page per row.
-     */
-    SINGLE,
-    /**
-     * Pages 1-2, 3-4, and so on.
-     */
-    DOUBLE,
-    /**
-     * Page 1 alone, then 2-3, 4-5, and so on.
-     */
-    COVER;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageMode: FfiConverterRustBuffer<PageMode> {
-    override fun read(buf: ByteBuffer) = try {
-        PageMode.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PageMode) = 4UL
-
-    override fun write(value: PageMode, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
 enum class PagePattern {
     
     NONE,
@@ -19847,96 +19348,6 @@ public object FfiConverterTypePagePattern: FfiConverterRustBuffer<PagePattern> {
 
     override fun write(value: PagePattern, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * Where a new page goes.
- */
-sealed class PageSlot {
-    
-    object First : PageSlot()
-    
-    
-    object Last : PageSlot()
-    
-    
-    data class After(
-        val `sheetId`: dev.syncr.core.SheetId) : PageSlot()
-        
-    {
-        
-
-        companion object
-    }
-    
-
-    
-
-    
-    
-
-
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypePageSlot : FfiConverterRustBuffer<PageSlot>{
-    override fun read(buf: ByteBuffer): PageSlot {
-        return when(buf.getInt()) {
-            1 -> PageSlot.First
-            2 -> PageSlot.Last
-            3 -> PageSlot.After(
-                FfiConverterTypeSheetId.read(buf),
-                )
-            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
-        }
-    }
-
-    override fun allocationSize(value: PageSlot): ULong = when(value) {
-        is PageSlot.First -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is PageSlot.Last -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-            )
-        }
-        is PageSlot.After -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
-            )
-        }
-    }
-
-    override fun write(value: PageSlot, buf: ByteBuffer) {
-        when(value) {
-            is PageSlot.First -> {
-                buf.putInt(1)
-                Unit
-            }
-            is PageSlot.Last -> {
-                buf.putInt(2)
-                Unit
-            }
-            is PageSlot.After -> {
-                buf.putInt(3)
-                FfiConverterTypeSheetId.write(value.`sheetId`, buf)
-                Unit
-            }
-        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -20204,85 +19615,6 @@ public object FfiConverterTypePreviewDropReason: FfiConverterRustBuffer<PreviewD
     override fun allocationSize(value: PreviewDropReason) = 4UL
 
     override fun write(value: PreviewDropReason, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-
-enum class PullAxis {
-    
-    /**
-     * Sideways, in a paginated note: flips a row or adds a page past the last.
-     */
-    HORIZONTAL,
-    /**
-     * Down past the end of a scrolled note: adds a page.
-     */
-    VERTICAL;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePullAxis: FfiConverterRustBuffer<PullAxis> {
-    override fun read(buf: ByteBuffer) = try {
-        PullAxis.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PullAxis) = 4UL
-
-    override fun write(value: PullAxis, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
- * What is pulling. The two keep their own feel: a touch pull is held raw and may flick or reverse; a
- * scroll pull (trackpad) is held already resisted by half, so it needs about twice the travel, and has
- * no flick or veto.
- */
-
-enum class PullInput {
-    
-    TOUCH,
-    SCROLL;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePullInput: FfiConverterRustBuffer<PullInput> {
-    override fun read(buf: ByteBuffer) = try {
-        PullInput.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PullInput) = 4UL
-
-    override fun write(value: PullInput, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -21834,70 +21166,6 @@ public object FfiConverterOptionalTypeOklch: FfiConverterRustBuffer<Oklch?> {
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypePageDims: FfiConverterRustBuffer<PageDims?> {
-    override fun read(buf: ByteBuffer): PageDims? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePageDims.read(buf)
-    }
-
-    override fun allocationSize(value: PageDims?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePageDims.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PageDims?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePageDims.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypePageSize: FfiConverterRustBuffer<PageSize?> {
-    override fun read(buf: ByteBuffer): PageSize? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypePageSize.read(buf)
-    }
-
-    override fun allocationSize(value: PageSize?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypePageSize.allocationSize(value)
-        }
-    }
-
-    override fun write(value: PageSize?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypePageSize.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypePageStyle: FfiConverterRustBuffer<PageStyle?> {
     override fun read(buf: ByteBuffer): PageStyle? {
         if (buf.get().toInt() == 0) {
@@ -22938,34 +22206,6 @@ public object FfiConverterSequenceTypeCodeSpan: FfiConverterRustBuffer<List<Code
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeCommand: FfiConverterRustBuffer<List<Command>> {
-    override fun read(buf: ByteBuffer): List<Command> {
-        val len = buf.getInt()
-        return List<Command>(len) {
-            FfiConverterTypeCommand.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<Command>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeCommand.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<Command>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeCommand.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeCompanionItemView: FfiConverterRustBuffer<List<CompanionItemView>> {
     override fun read(buf: ByteBuffer): List<CompanionItemView> {
         val len = buf.getInt()
@@ -23302,34 +22542,6 @@ public object FfiConverterSequenceTypeNoteEntry: FfiConverterRustBuffer<List<Not
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeNotePageExtent: FfiConverterRustBuffer<List<NotePageExtent>> {
-    override fun read(buf: ByteBuffer): List<NotePageExtent> {
-        val len = buf.getInt()
-        return List<NotePageExtent>(len) {
-            FfiConverterTypeNotePageExtent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<NotePageExtent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeNotePageExtent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<NotePageExtent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeNotePageExtent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeNoteSummary: FfiConverterRustBuffer<List<NoteSummary>> {
     override fun read(buf: ByteBuffer): List<NoteSummary> {
         val len = buf.getInt()
@@ -23404,90 +22616,6 @@ public object FfiConverterSequenceTypeOwnDigest: FfiConverterRustBuffer<List<Own
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeOwnDigest.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePageExtent: FfiConverterRustBuffer<List<PageExtent>> {
-    override fun read(buf: ByteBuffer): List<PageExtent> {
-        val len = buf.getInt()
-        return List<PageExtent>(len) {
-            FfiConverterTypePageExtent.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PageExtent>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePageExtent.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PageExtent>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePageExtent.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePageRect: FfiConverterRustBuffer<List<PageRect>> {
-    override fun read(buf: ByteBuffer): List<PageRect> {
-        val len = buf.getInt()
-        return List<PageRect>(len) {
-            FfiConverterTypePageRect.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PageRect>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePageRect.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PageRect>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePageRect.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypePageSize: FfiConverterRustBuffer<List<PageSize>> {
-    override fun read(buf: ByteBuffer): List<PageSize> {
-        val len = buf.getInt()
-        return List<PageSize>(len) {
-            FfiConverterTypePageSize.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<PageSize>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypePageSize.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<PageSize>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypePageSize.write(it, buf)
         }
     }
 }
@@ -23862,6 +22990,62 @@ public object FfiConverterSequenceTypeTextBlockView: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeThreadMessageRow: FfiConverterRustBuffer<List<ThreadMessageRow>> {
+    override fun read(buf: ByteBuffer): List<ThreadMessageRow> {
+        val len = buf.getInt()
+        return List<ThreadMessageRow>(len) {
+            FfiConverterTypeThreadMessageRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ThreadMessageRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeThreadMessageRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ThreadMessageRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeThreadMessageRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeThreadView: FfiConverterRustBuffer<List<ThreadView>> {
+    override fun read(buf: ByteBuffer): List<ThreadView> {
+        val len = buf.getInt()
+        return List<ThreadView>(len) {
+            FfiConverterTypeThreadView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ThreadView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeThreadView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ThreadView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeThreadView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer<List<Waypoint>> {
     override fun read(buf: ByteBuffer): List<Waypoint> {
         val len = buf.getInt()
@@ -24142,34 +23326,6 @@ public object FfiConverterSequenceTypeOperationId: FfiConverterRustBuffer<List<O
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeSheetId: FfiConverterRustBuffer<List<SheetId>> {
-    override fun read(buf: ByteBuffer): List<SheetId> {
-        val len = buf.getInt()
-        return List<SheetId>(len) {
-            FfiConverterTypeSheetId.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<SheetId>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeSheetId.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<SheetId>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeSheetId.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -24404,6 +23560,81 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_new_id(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * The command that stores an ask: an anchor on the passage, the parent note ("Question", read by "You"), the question
+         * as message 0 and the answer, if there is one, as message 1. Everything else is minted here.
+         */
+    @Throws(CoreException::class) fun `askThreadCommand`(`input`: AskThreadInput): Command {
+            return FfiConverterTypeCommand.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ask_thread_command(
+    
+        
+        FfiConverterTypeAskThreadInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * An ask or reply as it is stored: at most 4,000 characters, and no more bytes than a thread message may hold, cut on a
+         * character boundary.
+         */ fun `clipAskText`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_clip_ask_text(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The note's threads: every live margin note that is not dismissed (with no messages when it has none), and every live
+         * anchor with messages hanging straight from it, in the order the items come.
+         */ fun `companionThreads`(`items`: List<CompanionItemView>): List<ThreadView> {
+            return FfiConverterSequenceTypeThreadView.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_companion_threads(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),_status)
+}
+    )
+    }
+    
+ fun `companionWords`(): CompanionWords {
+            return FfiConverterTypeCompanionWords.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_companion_words(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The command that pins, dismisses or reopens the margin note `item_id`. `expected_head`, when given, is the head the
+         * caller saw; a different head means the note changed under it. It depends on the note's head and its anchor's, sorted.
+         */
+    @Throws(CoreException::class) fun `marginStateCommand`(`items`: List<CompanionItemView>, `itemId`: MarkId, `expectedHead`: OperationId?, `state`: MarginState): Command {
+            return FfiConverterTypeCommand.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_margin_state_command(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),
+        FfiConverterTypeMarkId.lower(`itemId`),
+        FfiConverterOptionalTypeOperationId.lower(`expectedHead`),
+        FfiConverterTypeMarginState.lower(`state`),_status)
 }
     )
     }
@@ -24935,70 +24166,12 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     )
     }
     
-
-        /**
-         * What letting go does. `pull` is how far past the edge (px, positive toward the next row or down);
-         * `velocity` the finger's speed at lift (same sign as `pull`) and `age_ms` how long ago it last moved
-         * (both ignored for a scroll); `last` whether the row is the last, where a sideways pull adds a page.
-         */ fun `flipDecision`(`t`: PullThresholds, `axis`: PullAxis, `pull`: kotlin.Float, `velocity`: kotlin.Float, `ageMs`: kotlin.Long, `last`: kotlin.Boolean): PageFlip {
-            return FfiConverterTypePageFlip.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_flip_decision(
-    
-        
-        FfiConverterTypePullThresholds.lower(`t`),
-        FfiConverterTypePullAxis.lower(`axis`),
-        FfiConverterFloat.lower(`pull`),
-        FfiConverterFloat.lower(`velocity`),
-        FfiConverterLong.lower(`ageMs`),
-        FfiConverterBoolean.lower(`last`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Where a note's live pages sit for reading: `layout_pages` at the page gap, then `layout_strip` when
-         * `flip`. An auto-height page is placed as the phone column in Single mode (so a page added after it
-         * is not centred under 4800 units of paper) but keeps its own width and height in the result, and a strip is
-         * spaced by those real widths.
-         */ fun `layoutNotePages`(`pages`: List<NotePageExtent>, `mode`: PageMode, `flip`: kotlin.Boolean): List<PageRect> {
-            return FfiConverterSequenceTypePageRect.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_layout_note_pages(
-    
-        
-        FfiConverterSequenceTypeNotePageExtent.lower(`pages`),
-        FfiConverterTypePageMode.lower(`mode`),
-        FfiConverterBoolean.lower(`flip`),_status)
-}
-    )
-    }
-    
  fun `pageRules`(): PageRules {
             return FfiConverterTypePageRules.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_page_rules(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * `view_width` in px, `zoom_percent` the xnotes percent, `density` px per dp (1 where the pull is in
-         * points).
-         */ fun `pullThresholds`(`viewWidth`: kotlin.Float, `zoomPercent`: kotlin.Float, `input`: PullInput, `density`: kotlin.Float): PullThresholds {
-            return FfiConverterTypePullThresholds.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_pull_thresholds(
-    
-        
-        FfiConverterFloat.lower(`viewWidth`),
-        FfiConverterFloat.lower(`zoomPercent`),
-        FfiConverterTypePullInput.lower(`input`),
-        FfiConverterFloat.lower(`density`),_status)
 }
     )
     }
@@ -25032,24 +24205,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         
         FfiConverterSequenceTypeCardAnchor.lower(`anchors`),
         FfiConverterSequenceTypeCanvasCard.lower(`cards`),
-        FfiConverterFloat.lower(`gap`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Rows top to bottom, starting at y = 0, `gap` apart. Pages in a row are `gap` apart and
-         * vertically centred in it; rows are horizontally centred against the widest row, whose left
-         * edge is x = 0.
-         */ fun `layoutPages`(`pages`: List<PageExtent>, `mode`: PageMode, `gap`: kotlin.Float): List<PageRect> {
-            return FfiConverterSequenceTypePageRect.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_layout_pages(
-    
-        
-        FfiConverterSequenceTypePageExtent.lower(`pages`),
-        FfiConverterTypePageMode.lower(`mode`),
         FfiConverterFloat.lower(`gap`),_status)
 }
     )
@@ -25185,34 +24340,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
             return FfiConverterTypeWireLimits.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_wire_limits(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * The named size a page of `width` x `height` units is, within 0.5 mm, either way round.
-         */ fun `matchSize`(`width`: kotlin.Float, `height`: kotlin.Float): PageSize? {
-            return FfiConverterOptionalTypePageSize.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_match_size(
-    
-        
-        FfiConverterFloat.lower(`width`),
-        FfiConverterFloat.lower(`height`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The named sizes, portrait.
-         */ fun `pageSizes`(): List<PageSize> {
-            return FfiConverterSequenceTypePageSize.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_page_sizes(
     
         _status)
 }

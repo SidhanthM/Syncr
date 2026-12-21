@@ -7,6 +7,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
+/** The pad draws [id] itself (wet or kept). */
+private fun PadInkHandover<*>.padDraws(id: String) = stage(id) != null
+
 /**
  * The pad pen's own stroke is never missing and never doubled (native pad v1 N.2): in every order of pen-up, the wet layer letting
  * go, the copy arriving, a refusal and the session ending, for one stroke and two in flight, each stroke is drawn by exactly one of

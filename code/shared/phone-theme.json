@@ -1,0 +1,22 @@
+{
+  "_comment": "Phone chrome colours (cleanup-v3 row 5), the values Color.kt had written by hand. ARGB. Pen and paper colours are in colours.json; the Mac window tokens in mac-theme.json.",
+  "desk": {"dark": "ff141414", "light": "fffbfbfa"},
+  "surface1": {"dark": "ff1b1b1b", "light": "ffffffff"},
+  "surface2": {"dark": "ff222221", "light": "ffffffff"},
+  "surface3": {"dark": "ff2a2a29", "light": "ffffffff"},
+  "tint": {"dark": "0ff0efea", "light": "0f1e1e1e"},
+  "selected_fill": {"dark": "1af0efea", "light": "1a1e1e1e"},
+  "ink": {"dark": "fff0efea", "light": "ff1e1e1e"},
+  "muted": {"dark": "ffa8a7a1", "light": "ff6a6a6a"},
+  "faint": {"dark": "ff8f8e88", "light": "ff9b9b9b"},
+  "dots": {"dark": "17ffffff", "light": "14000000"},
+  "line_strong": {"dark": "29ffffff", "light": "24000000"},
+  "accent": {"dark": "ffd39999", "light": "ffd39999"},
+  "accent_soft": {"dark": "33d39999", "light": "29d39999"},
+  "attention": {"dark": "ffe0b25c", "light": "ffd4a24c"},
+  "attention_soft": {"dark": "2ee0b25c", "light": "24d4a24c"},
+  "destructive": {"dark": "ffee8a82", "light": "ffb3403a"},
+  "linked": {"dark": "ff7ad19c", "light": "ff2a7d4f"},
+  "scrim": {"dark": "99000000", "light": "52000000"},
+  "hairline": {"dark": "ff2c2c2f", "light": "ffe6e4e0"}
+}

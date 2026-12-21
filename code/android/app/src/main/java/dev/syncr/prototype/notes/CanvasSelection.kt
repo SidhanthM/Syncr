@@ -120,7 +120,7 @@ internal class CanvasSelection(
         var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
         for (id in ids) {
             val ink = scene.ink(id)
-            val box = if (ink != null) inkBounds(ink, scene.canvasTransformOf(id, ink.sheetId)) else texts[id]
+            val box = if (ink != null) inkBounds(ink, scene.transformOf(id)) else texts[id]
             box ?: continue
             l = min(l, box.left); t = min(t, box.top); r = max(r, box.right); b = max(b, box.bottom)
         }
@@ -257,7 +257,7 @@ internal class CanvasSelection(
         snapped = false
         val selection = selected ?: return
         if (!moved || isIdentity(committed)) return
-        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.placement, scene.sketchesTouched(selection.ids)))) {
+        if (onMarks(MarkEdit.Transform(selection.ids, committed, scene.sketchesTouched(selection.ids)))) {
             val strokes = selection.ids.filter { scene.ink(it) != null }.toSet()
             scene.handOffTransform(strokes, committed)
             val texts = selection.texts.mapValues { (_, r) ->
@@ -297,16 +297,15 @@ internal class CanvasSelection(
         for (id in selection.ids) {
             val ink = scene.ink(id)
             if (ink != null) {
-                val affine = scene.canvasTransformOf(id, ink.sheetId)
+                val affine = scene.transformOf(id)
                 val b = inkBounds(ink, affine) ?: continue
                 items += ClipStroke(ink.sheetId, ink.channels, ink.brush, affine, b)
                 continue
             }
             val block = scene.text(id) ?: continue
             val rect = selection.texts[id] ?: continue
-            val (px, py) = scene.offsetOf(block.sheetId)
             items += ClipText(block.sheetId, block.text, block.width, block.style,
-                block.originX + block.transform.tx.toFloat() + px, block.originY + block.transform.ty.toFloat() + py, rect)
+                block.originX + block.transform.tx.toFloat(), block.originY + block.transform.ty.toFloat(), rect)
         }
         return Clip(items).takeUnless { it.isEmpty }
     }
@@ -325,7 +324,7 @@ internal class CanvasSelection(
     fun duplicate(newIds: () -> String) {
         val clip = clip() ?: return
         val ids = clip.items.map { newIds() }
-        if (onMarks(MarkEdit.Add(clip, DUPLICATE_SHIFT, null, scene.placement, ids))) selectWhenSaved(ids.toSet())
+        if (onMarks(MarkEdit.Add(clip, DUPLICATE_SHIFT, null, ids))) selectWhenSaved(ids.toSet())
     }
 
     /** Pastes the clipboard's marks, its centre at [at] (canvas units), onto [sheetId] (null: each where it came from). */
@@ -340,7 +339,7 @@ internal class CanvasSelection(
             if (bounds.height <= clamp.height) dy = dy.coerceIn(clamp.top - bounds.top, clamp.bottom - bounds.bottom)
         }
         val ids = clip.items.map { newIds() }
-        if (!onMarks(MarkEdit.Add(clip, dx to dy, sheetId, scene.placement, ids))) return false
+        if (!onMarks(MarkEdit.Add(clip, dx to dy, sheetId, ids))) return false
         selectWhenSaved(ids.toSet())
         return true
     }

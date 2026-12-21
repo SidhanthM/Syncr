@@ -224,7 +224,7 @@ import SyncrMacKit
 
     try model.open(id: id)
     let drawing = try require(model.drawing, "canvas loads")
-    try check(drawing.geometry.isCanvas && drawing.geometry.pages.isEmpty, "geometry is a canvas")
+    try check(drawing.geometry.isCanvas && drawing.geometry.bounds == .zero, "geometry is a canvas")
     let state = try require(drawing.canvas, "canvas state")
     try check(state.waypoints.isEmpty, "no waypoints yet")
 

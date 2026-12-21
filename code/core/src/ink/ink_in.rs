@@ -23,8 +23,8 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    Affine, Brush, CoordinateSpace, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId,
-    StrokeMesh, StrokeStyle,
+    Brush, CoordinateSpace, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId, StrokeMesh,
+    StrokeStyle,
     ink::commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
     ink::mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
     ink::preview::{
@@ -33,7 +33,7 @@ use crate::{
     },
     ink::samples,
     lock,
-    model::validation,
+    model::{reducer::IDENTITY, validation},
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -184,15 +184,6 @@ struct Wet {
     ahead: BTreeMap<u32, Run>,
     ahead_samples: usize,
 }
-
-const IDENTITY: Affine = Affine {
-    a: 1.0,
-    b: 0.0,
-    c: 0.0,
-    d: 1.0,
-    tx: 0.0,
-    ty: 0.0,
-};
 
 impl Wet {
     fn new(brush: &Brush) -> Wet {

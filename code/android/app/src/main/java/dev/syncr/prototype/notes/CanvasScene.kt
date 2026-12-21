@@ -29,12 +29,6 @@ internal class CanvasScene {
     var firstSheet: String? = null
         private set
 
-    /**
-     * Where each sheet sits on the paper, in canvas units: its page's place, or page 1's for a sheet inside it. Empty for a
-     * legacy column and a canvas (every sheet at the origin). Set by the view from the page layout.
-     */
-    var placement: Map<String, Placement> = emptyMap()
-
     /** Live anchor positions `(columnLeft, paragraphBottom)` for text-anchored parametric sketches, keyed by anchor ID. */
     var sketchPlaces: Map<String, Pt> = emptyMap()
         set(value) {
@@ -148,7 +142,7 @@ internal class CanvasScene {
     fun handOffTransform(ids: Set<String>, gesture: Affine) {
         revision++
         handedOffTransforms = handedOffTransforms + ids.associateWith { id ->
-            compose(localGesture(gesture, offsetOf(strokes[id]?.sheetId ?: sketchByStroke.getValue(id).sheetId)), transformOf(id))
+            compose(gesture, transformOf(id))
         }
     }
 
@@ -186,9 +180,6 @@ internal class CanvasScene {
     /** The stroke's sheet-local transform: handoff, then staged edit, then saved. */
     fun transformOf(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
 
-    /** The stroke's transform into canvas space: its sheet's place after its local transform. */
-    fun canvasTransformOf(id: String, sheetId: String): Affine = canvasTransform(transformOf(id), offsetOf(sheetId))
-
     /** Live canvas translation for [sketch]: `(0, 0)` when pinned to canvas, else its anchor's live paragraph place. */
     fun sketchPlaceOf(sketch: CachedSketch): Pt = if (sketch.pinned) (0f to 0f) else (sketchPlaces[sketch.anchorId] ?: (0f to 0f))
 
@@ -198,8 +189,6 @@ internal class CanvasScene {
         if (sketches.isEmpty()) return emptyList()
         return sketchRooms(note, sketches)
     }
-
-    fun offsetOf(sheetId: String): Placement = placement[sheetId] ?: (0f to 0f)
 
     /** Sample bounds per stroke for the eraser's cull, by samples identity; pruned on [load]. */
     private var hitBounds = IdentityHashMap<SampleChannels, Bounds?>()
@@ -231,7 +220,7 @@ internal class CanvasScene {
         fun visit(preview: InkPreview) {
             val bounds = boundsOf(preview.channels, used)
             if (bounds == null || isHidden(preview.id)) return
-            val affine = canvasTransformOf(preview.id, preview.sheetId)
+            val affine = transformOf(preview.id)
             val half = brushWidth(preview.brush) / 2
             val across = half * hypot(affine.a, affine.c).toFloat()
             val down = half * hypot(affine.b, affine.d).toFloat()
@@ -245,10 +234,9 @@ internal class CanvasScene {
         previews.forEach(::visit)
         handedOffStrokes.forEach(::visit)
         for (sketch in sketches) {
-            val sheet = offsetOf(sketch.sheetId)
             val place = sketchPlaceOf(sketch)
-            val dx = sheet.first + place.first
-            val dy = sheet.second + place.second
+            val dx = place.first
+            val dy = place.second
             left = minOf(left, sketch.bounds.left + dx)
             right = maxOf(right, sketch.bounds.right + dx)
             lowest = maxOf(lowest, sketch.bounds.bottom + dy)
@@ -269,7 +257,7 @@ internal class CanvasScene {
             val bounds = boundsOf(preview.channels, used)
             val at = 4 * i
             if (bounds == null || isHidden(preview.id)) { rects[at] = Double.NaN; return@forEachIndexed }
-            val affine = canvasTransformOf(preview.id, preview.sheetId)
+            val affine = transformOf(preview.id)
             val radius = brushWidth(preview.brush) / 2 * hypot(affine.b, affine.d).toFloat()
             val a = affine.a.toFloat(); val bb = affine.b.toFloat(); val c = affine.c.toFloat(); val d = affine.d.toFloat()
             val tx = affine.tx.toFloat(); val ty = affine.ty.toFloat()
@@ -289,7 +277,7 @@ internal class CanvasScene {
 
     /** The topmost visible stroke within [radius] of a canvas point. */
     fun strokeAt(x: Float, y: Float, radius: Float): String? = sketchInk.values.lastOrNull { ink ->
-        !isHidden(ink.id) && hitsStroke(x, y, radius, ink.channels, canvasTransformOf(ink.id, ink.sheetId))
+        !isHidden(ink.id) && hitsStroke(x, y, radius, ink.channels, transformOf(ink.id))
     }?.id ?: state.snapshot?.strokes.orEmpty().lastOrNull { stroke ->
         isSelectable(stroke) && hits(stroke) { samples, affine -> hitsStroke(x, y, radius, samples, affine) }
     }?.id
@@ -304,7 +292,7 @@ internal class CanvasScene {
         lassoRect.set(reach.left, reach.top, reach.right, reach.bottom)
         val out = HashSet<String>()
         fun test(id: String, sheetId: String, samples: SampleChannels) {
-            val affine = canvasTransformOf(id, sheetId)
+            val affine = transformOf(id)
             val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: return
             if (!StrokeBounds.intersects(local, affine, lassoRect)) return
             if (lassoSelects(samples, affine, hit)) out += id
@@ -329,7 +317,7 @@ internal class CanvasScene {
             val reach = ERASER_RADIUS + brushWidth(ink.brush) / 2
             // Cheap first: most strokes lie nowhere near the sweep, so only their placed bounds are compared.
             val bounds = hitBounds.getOrPut(ink.channels) { StrokeBounds.of(ink.channels, 0f) } ?: return
-            val affine = canvasTransformOf(ink.id, ink.sheetId)
+            val affine = transformOf(ink.id)
             sweepRect.set(minOf(from.first, to.first) - reach, minOf(from.second, to.second) - reach,
                 maxOf(from.first, to.first) + reach, maxOf(from.second, to.second) + reach)
             if (!StrokeBounds.intersects(bounds, affine, sweepRect)) return
@@ -348,7 +336,7 @@ internal class CanvasScene {
 
     private inline fun hits(stroke: StrokeView, test: (SampleChannels, Affine) -> Boolean): Boolean {
         val samples = state.samples[stroke.id] ?: return false
-        return test(samples, canvasTransformOf(stroke.id, stroke.sheetId))
+        return test(samples, transformOf(stroke.id))
     }
 
     companion object {

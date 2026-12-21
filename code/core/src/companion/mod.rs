@@ -4,6 +4,14 @@
 mod golden_tests;
 #[cfg(test)]
 mod tests;
+mod threads;
+#[cfg(test)]
+mod threads_tests;
+
+pub use threads::{
+    AskThreadInput, CompanionWords, ThreadMessageRow, ThreadView, ask_thread_command,
+    clip_ask_text, companion_threads, companion_words, margin_state_command,
+};
 
 use crate::{
     error::{collision, invalid, limit, missing, stale},

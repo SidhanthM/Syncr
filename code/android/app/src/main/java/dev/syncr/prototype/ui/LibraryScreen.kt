@@ -90,10 +90,6 @@ class LibraryActions(
     val onSaveCopy: (String) -> Unit = {},
     /** File types: pick a note or canvas file to bring in; it opens when it arrives. */
     val onImport: () -> Unit = {},
-    /** Every note with fixed pages, read from the library; deletes nothing. */
-    val onFindFixedPages: suspend () -> List<NoteSummary> = { emptyList() },
-    /** Moves these notes to Recently deleted, after the owner's yes. */
-    val onDeleteNotes: (List<String>) -> Unit = {},
 )
 
 /** Which library dialog is open; one at a time. */
@@ -105,7 +101,6 @@ private sealed interface LibraryDialog {
     data class MoveNote(val note: NoteSummary) : LibraryDialog
     data class RenameNote(val note: NoteSummary) : LibraryDialog
     data class Purge(val note: DeletedNoteSummary) : LibraryDialog
-    data object FixedPages : LibraryDialog
 }
 
 /**
@@ -220,7 +215,6 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             onCanvas = { from -> createCanvas(nextUntitled(state.notes.map { it.title }), from) },
             more = { dismiss ->
                 SyncrMenu(true, dismiss) {
-                    GlyphMenuItem("Delete Notes with Fixed Pages\u2026", PenArtData.NOTE, { dismiss(); dialog = LibraryDialog.FixedPages }, enabled)
                     GlyphMenuItem("Import a file\u2026", PenArtData.IMPORT, { dismiss(); actions.onImport() }, enabled)
                 }
             },
@@ -244,11 +238,6 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
     val names = state.notebooks.map { it.name }
     when (dialog) {
         null -> Unit
-        LibraryDialog.FixedPages -> {
-            var found by remember { mutableStateOf<List<NoteSummary>?>(null) }
-            LaunchedEffect(Unit) { found = actions.onFindFixedPages() }
-            DeleteFixedPagesDialog(found?.map { it.title }, onClose = onClose, onDelete = { val ids = found.orEmpty().map { it.id }; onClose(); actions.onDeleteNotes(ids) })
-        }
         LibraryDialog.NewNotebook -> NewNotebookDialog(names, onDismiss = onClose, onSave = { name, glyph -> onClose(); actions.onCreateNotebook(name, glyph) })
         is LibraryDialog.ChangeGlyph -> {
             val notebook = state.notebooks.find { it.name == dialog.name }

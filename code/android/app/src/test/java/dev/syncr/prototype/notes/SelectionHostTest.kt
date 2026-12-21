@@ -40,11 +40,11 @@ class SelectionHostTest {
         fresh { repo ->
             val (stroke, block) = seed(repo)
             val ids = setOf(stroke, block)
-            assertTrue(repo.stageMarks(MarkEdit.Transform(ids, translation(10.0, 20.0), emptyMap()))); repo.settle()
+            assertTrue(repo.stageMarks(MarkEdit.Transform(ids, translation(10.0, 20.0)))); repo.settle()
             assertEquals(10.0, repo.snap().strokes.single().transform.tx, 1e-9)
             assertEquals(20.0, repo.snap().textBlocks.single { it.id == block }.transform.ty, 1e-9)
             // Free text keeps its size and shape: a scale or a turn moves its corner only.
-            assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(block), scaleAbout(2.0, 0.0, 0.0), emptyMap()))); repo.settle()
+            assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(block), scaleAbout(2.0, 0.0, 0.0)))); repo.settle()
             val text = repo.snap().textBlocks.single { it.id == block }
             assertEquals(1.0, text.transform.a, 1e-9)
             assertEquals((600.0 + 10.0) * 2 - 600.0, text.transform.tx, 1e-6)
@@ -74,14 +74,14 @@ class SelectionHostTest {
         fresh { repo ->
             val (stroke, _) = seed(repo)
             val sheet = repo.snap().sheets.first()
-            assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(stroke), SelectionBox.rotateAbout(Math.PI / 2, 350.0, 325.0), emptyMap()))); repo.settle()
+            assertTrue(repo.stageMarks(MarkEdit.Transform(setOf(stroke), SelectionBox.rotateAbout(Math.PI / 2, 350.0, 325.0)))); repo.settle()
             val saved = repo.snap().strokes.single()
             val ink = ClipStroke(sheet.id, repo.state.value.samples.getValue(stroke), saved.brush, saved.transform, Bounds(0f, 0f, 1f, 1f))
             val words = ClipText(sheet.id, "hello free text", 400f, TextStyle(BrushSize.MEDIUM, InkColour.INK), 600f, 300f, Bounds(600f, 300f, 1000f, 360f))
 
             // A paste of ink: two commands (add, then its transform), one undo step.
             val inkIds = listOf(newId())
-            assertTrue(repo.stageMarks(MarkEdit.Add(Clip(listOf(ink)), 24f to 24f, sheet.id, emptyMap(), inkIds))); repo.settle()
+            assertTrue(repo.stageMarks(MarkEdit.Add(Clip(listOf(ink)), 24f to 24f, sheet.id, inkIds))); repo.settle()
             val copy = repo.snap().strokes.single { it.id == inkIds[0] }
             val expected = compose(translation(24.0, 24.0), saved.transform)
             assertEquals(expected.a, copy.transform.a, 1e-6); assertEquals(expected.b, copy.transform.b, 1e-6)
@@ -93,7 +93,7 @@ class SelectionHostTest {
 
             // Ink and free text together are accepted by the core, text with its words, style and place.
             val both = listOf(newId(), newId())
-            assertTrue(repo.stageMarks(MarkEdit.Add(Clip(listOf(ink, words)), 24f to 24f, sheet.id, emptyMap(), both))); repo.settle()
+            assertTrue(repo.stageMarks(MarkEdit.Add(Clip(listOf(ink, words)), 24f to 24f, sheet.id, both))); repo.settle()
             val text = repo.snap().textBlocks.single { it.id == both[1] }
             assertEquals(624f, text.originX); assertEquals(324f, text.originY)
             assertEquals("hello free text", text.text); assertEquals(400f, text.width)

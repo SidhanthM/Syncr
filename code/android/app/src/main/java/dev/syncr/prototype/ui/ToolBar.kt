@@ -89,10 +89,6 @@ fun ToolGlyph(brush: Brush, eraser: Boolean, lasso: Boolean, typing: Boolean = f
     PenHead(head, size = 34.dp)
 }
 
-/** The tablet's current head uses the same art as the note chooser. */
-@Composable
-fun PenGlyph(head: Head = Head.FOUNTAIN) = PenHead(head, size = 34.dp)
-
 /**
  * One bar button (design `.tb-btn`): 48dp target, and when selected the soft accent fill with an accent ring
  * (`.tb-btn.on`). Disabled buttons use the faint colour and say why in their label.
@@ -161,38 +157,6 @@ fun BubbleBarScope.NoteToolBar(brush: Brush, eraser: Boolean, typing: Boolean, c
         BarItem("Undo", Modifier.morphItem(8, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
         BarItem("Redo", Modifier.morphItem(9, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
         BarItem("More: note, storage and modes", Modifier.morphItem(10, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
-    }
-}
-
-/** A pen head as an item of a bar (Tablet mode's chooser): 48dp, the chosen one in the soft disc, drawn on once when chosen. */
-@Composable
-fun BubbleBarScope.BubbleHead(head: Head, index: Int, count: Int, selected: Boolean, onClick: () -> Unit) {
-    val c = Syncr.colors
-    Box(Modifier.morphItem(index, count).size(TouchTarget).padding(3.dp)
-        .drawBehind {
-            if (!selected) return@drawBehind
-            val r = CornerRadius(size.minDimension / 2)
-            drawRoundRect(c.accentSoft, Offset.Zero, size, r)
-            drawRoundRect(c.accent, Offset(.75.dp.toPx(), .75.dp.toPx()), Size(size.width - 1.5.dp.toPx(), size.height - 1.5.dp.toPx()),
-                CornerRadius(size.minDimension / 2 - .75.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-        }
-        .selectable(selected, role = Role.RadioButton, onClick = onClick)
-        .semantics { contentDescription = head.spoken },
-        contentAlignment = Alignment.Center) {
-        PenHead(head, size = 36.dp, playKey = if (selected) true else null, freeze = if (selected) StippleDebug.freeze else null)
-    }
-}
-
-/** A text item for a bar (Tablet mode), 48dp tall. Disabled items stay readable and say why. */
-@Composable
-fun BubbleBarScope.BubbleChip(text: String, index: Int, count: Int, enabled: Boolean = true, description: String? = null,
-    onClick: () -> Unit = {}) {
-    val c = Syncr.colors
-    Box(Modifier.morphItem(index, count).heightIn(min = TouchTarget).padding(vertical = 3.dp)
-        .combinedClickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .semantics { if (description != null) contentDescription = description; if (!enabled) disabled() }
-        .padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label, color = if (enabled) c.ink else c.muted, maxLines = 1)
     }
 }
 

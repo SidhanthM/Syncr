@@ -102,8 +102,7 @@ class NotesRepositoryTest {
         override fun openNote(id: String): NoteAccess { worker(); opens++; opened = id; return this }
         override fun release() { worker(); releases++ }
         override fun snapshot(): NoteSnapshot { worker(); failSnapshot?.let { throw it }
-            return if (opened in fixed) current.copy(pages = listOf(PageView("sheet", 1600f, 2262.9f, false, false, EntityHead("page", null), null, EntityHead("style", null),
-                ResolvedPageStyle(PagePattern.NONE, null, Rgba(150u, 150u, 150u, 128u), 82.6f)))) else current }
+            return if (opened in fixed) current.copy(pages = listOf(PageView("sheet", 1600f, 2262.9f, false, false, EntityHead("page", null), null, EntityHead("style", null)))) else current }
         override fun samples(id: String): ByteArray { worker(); sampleReads++; return byteArrayOf(1) }
         override fun submit(command: Command): Receipt {
             worker(); commands += command; failSubmit?.let { throw it }
@@ -195,14 +194,14 @@ class NotesRepositoryTest {
             StrokeView("a", "sheet", "author", EntityHead("z-head", null), identity, brush, false),
             StrokeView("b", "sheet", "author", EntityHead("a-head", null), identity, brush, false)))
         val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
-        assertFalse(repo.stageErase(emptySet())); assertEquals(0, fake.commands.size)
-        assertTrue(repo.stageErase(setOf("a", "b")))
+        assertFalse(repo.stageMarks(MarkEdit.Delete(emptySet()))); assertEquals(0, fake.commands.size)
+        assertTrue(repo.stageMarks(MarkEdit.Delete(setOf("a", "b"))))
         assertEquals(setOf("a", "b"), repo.state.value.pending.single().hidden)
         fake.afterSubmit = { fake.current = snapshot(2u) }; repo.retry()
         val command = fake.commands.single()
         assertEquals(listOf("a-head", "z-head"), command.dependencies)
         assertEquals(2, (command.body as CommandBody.Marks).mutations.size)
-        assertFalse(repo.stageErase((1..1025).map { "mark-$it" }.toSet()))
+        assertFalse(repo.stageMarks(MarkEdit.Delete((1..1025).map { "mark-$it" }.toSet())))
         assertEquals(1, fake.commands.size)
     }
     @Test fun eraserDeletesInkThatIsStillSavingBasedOnItsPendingOperation() = runTest {
@@ -211,13 +210,13 @@ class NotesRepositoryTest {
         assertTrue(repo.stageStroke(preview("new")))
         val added = repo.state.value.pending.single().id
         // No waiting for the save: the delete is based on the stroke's own pending operation.
-        assertTrue(repo.stageErase(setOf("new", "a")))
+        assertTrue(repo.stageMarks(MarkEdit.Delete(setOf("new", "a"))))
         val delete = repo.state.value.pending.last().command!!
         assertEquals(listOf("a-head", added).sorted(), delete.dependencies)
         assertEquals(setOf(MarkMutation.DeleteStroke("new", Base.Operation(added)), MarkMutation.DeleteStroke("a", Base.Operation("a-head"))),
             (delete.body as CommandBody.Marks).mutations.toSet())
         // Sweeping the same strokes again stages nothing more.
-        assertTrue(repo.stageErase(setOf("new")))
+        assertTrue(repo.stageMarks(MarkEdit.Delete(setOf("new"))))
         assertEquals(2, repo.state.value.pending.size)
         fake.afterSubmit = { fake.current = snapshot(2u) }; repo.retry()
         assertEquals(listOf(added, delete.operationId), fake.commands.map { it.operationId })
@@ -405,27 +404,6 @@ class NotesRepositoryTest {
         assertEquals(3, fake.commands.size)
         assertTrue((fake.commands.last().body as CommandBody.Marks).mutations.all { it is MarkMutation.DeleteStroke })
     }
-    @Test fun oneCanvasResizeAcrossPlacedSheetsStoresSheetLocalTransforms() = runTest {
-        val fake = Fake()
-        val first = SheetView("sheet", "creation")
-        val old = SheetView("second", "second-create")
-        val offsets = mapOf(old.id to (0f to 3200f))
-        fake.current = snapshot(strokes = listOf(stroke("a", "a-head"), stroke("b", "b-head").copy(sheetId = old.id)))
-            .copy(sheets = listOf(first, old))
-        val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
-        val resize = scaleAbout(2.0, 100.0, 3300.0)
-        assertTrue(repo.stageMarks(MarkEdit.Transform(setOf("a", "b"), resize, offsets)))
-        val pending = repo.state.value.pending.single()
-        assertEquals(resize, pending.transforms["a"])
-        assertEquals(localGesture(resize, offsets.getValue(old.id)), pending.transforms["b"])
-        assertEquals(listOf("a-head", "b-head"), pending.command!!.dependencies)
-        for ((mark, offset) in listOf("a" to (0f to 0f), "b" to offsets.getValue(old.id))) {
-            val before = transformedPoint(10f, 20f, canvasTransform(IDENTITY, offset))
-            val expected = transformedPoint(before.first, before.second, resize)
-            assertEquals(expected, transformedPoint(10f, 20f, canvasTransform(pending.transforms.getValue(mark), offset)))
-        }
-    }
-
     @Test fun selectionEditsWaitForSavedInkRejectSingularAndOversizedGestures() = runTest {
         val fake = Fake(); fake.current = snapshot(strokes = listOf(stroke("a", "head")))
         val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
@@ -671,7 +649,7 @@ class NotesRepositoryTest {
         repo.readOnly = true
         assertFalse(repo.stageStroke(preview()))
         assertFalse(repo.stageMarks(MarkEdit.Delete(setOf("old-stroke"))))
-        assertFalse(repo.stageErase(setOf("old-stroke")))
+        assertFalse(repo.stageMarks(MarkEdit.Delete(setOf("old-stroke"))))
         repo.saveText(repo.textDraft(), "typed in read mode")
         repo.rename("Renamed"); repo.archiveOpenNote(true); repo.moveOpenNote("Physics")
         repo.history(false); repo.history(true)
@@ -696,27 +674,5 @@ class NotesRepositoryTest {
         // An open-page note opens as before, and clears an earlier refusal.
         fake.fixed.clear(); repo.open("note")
         assertNull(repo.state.value.refused); assertEquals("note", repo.state.value.snapshot!!.noteId)
-    }
-
-    @Test fun theRefusedNotesDeleteButtonMovesItToRecentlyDeleted() = runTest {
-        val fake = Fake(); fake.fixed += "note"; val repo = repo(fake, StandardTestDispatcher(testScheduler))
-        repo.loadLibrary(); repo.open("note")
-        repo.deleteRefused()
-        assertNull(repo.state.value.refused)
-        assertEquals(listOf("delete:note"), fake.trashCalls.filter { it.startsWith("delete") })
-        assertEquals(listOf("note"), repo.state.value.deleted.map { it.id })
-    }
-
-    @Test fun theCommandListsNotesWithFixedPagesAndDeletesOnlyWhatItIsGiven() = runTest {
-        val fake = Fake(); fake.fixed += "old"; val repo = repo(fake, StandardTestDispatcher(testScheduler))
-        repo.loadLibrary()
-        val found = repo.notesWithFixedPages()
-        assertEquals(listOf("old"), found.map { it.id })
-        assertTrue("listing deletes nothing", fake.trashCalls.none { it.startsWith("delete") })
-        assertNull(repo.state.value.snapshot)
-        repo.deleteNotes(found.map { it.id })
-        assertEquals(listOf("delete:old"), fake.trashCalls.filter { it.startsWith("delete") })
-        assertEquals(listOf("note"), repo.state.value.notes.map { it.id })
-        assertNull(repo.state.value.recentlyDeleted)
     }
 }

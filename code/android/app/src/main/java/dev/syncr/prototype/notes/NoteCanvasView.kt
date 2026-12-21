@@ -589,9 +589,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         invalidate()
     }
 
-    /** Test hook: canvas units to view pixels. */
-    internal fun canvasMapping(): SheetMapping? = viewport.mapping
-
     private fun startNote(noteId: String?) {
         cancelGesture()
         bar.reset()
@@ -762,22 +759,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private fun handInk(box: RectF): HandInk? {
         val note = textSnapshot ?: return null
         val sheet = scene.firstSheet ?: return null
-        val (ox, oy) = scene.offsetOf(sheet)
         val stored = note.strokes.associateBy { it.id }
         val ink = scene.inkRects(DoubleArray(0))
         val strokes = scene.previews.mapIndexedNotNull { i, p ->
             val view = stored[p.id]
             if (ink[4 * i].isNaN() || p.sheetId != sheet || view == null) return@mapIndexedNotNull null
-            val placed = scene.canvasTransformOf(p.id, sheet)
-            InkCopy(p, placed.copy(tx = placed.tx - ox, ty = placed.ty - oy),
-                Bounds(ink[4 * i].toFloat() - ox, ink[4 * i + 1].toFloat() - oy, ink[4 * i + 2].toFloat() - ox, ink[4 * i + 3].toFloat() - oy),
+            InkCopy(p, scene.transformOf(p.id),
+                Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()),
                 view.head.operationId, view.authorId, true)
         }
         val document = note.textBlocks.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }
         // A canvas has no column: a diagram the model draws after all goes under what was chosen.
         val columnX = if (canvasMode != null) box.left else MacMetrics.TEXT_X
         val width = if (canvasMode != null) maxOf(box.width(), SKETCH_WIDTH) else maxOf(200f, (document?.width ?: MacMetrics.DEFAULT_PAGE_WIDTH) - 200f)
-        return HandInk(note.noteId, sheet, Bounds(box.left - ox, box.top - oy, box.right - ox, box.bottom - oy), strokes, columnX - ox, width, ox to oy)
+        return HandInk(note.noteId, sheet, Bounds(box.left, box.top, box.right, box.bottom), strokes, columnX, width, 0f to 0f)
     }
 
     /**

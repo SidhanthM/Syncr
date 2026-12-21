@@ -20,6 +20,8 @@ package struct CompanionPreferences: Codable {
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
         askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
         inkModel = try c.decodeIfPresent(String.self, forKey: .inkModel) ?? ""
+        // The Antigravity route is gone: a saved one opens on the default, and its model names mean nothing to it.
+        if provider == "antigravity" { provider = CompanionPreferences().provider; forgetModels() }
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
         requestLimit = try c.decodeIfPresent(Int.self, forKey: .requestLimit) ?? requestLimit
     }
@@ -31,7 +33,6 @@ package struct CompanionPreferences: Codable {
         switch provider {
         case "claude": return ClaudeProvider()
         case "openai": return OpenAIProvider()
-        case "antigravity": return AntigravityProvider()
         case "pi-ai": return PiAIProvider()
         default: return CodexProvider()
         }

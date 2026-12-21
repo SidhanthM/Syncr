@@ -4,11 +4,9 @@ import SyncrCore
 import SyncrCheckKit
 import SyncrMacKit
 
-/// Open pages v1 (P3): a note whose pages are not one auto-height sheet is refused on open, listed by Delete Notes with Fixed Pages, and
-/// moved to Recently deleted only when that is called after the owner agrees.
+/// Open pages v1 (P3): a note whose pages are not one auto-height sheet is refused on open, and its notice can delete just that note.
 @MainActor let fixedPagesSuite: [Check] = [
     Check("fixed-pages.refusal", "fixed-pages") { try fixedPagesRefusalChecks() },
-    Check("fixed-pages.command", "fixed-pages") { try fixedPagesCommandChecks() },
 ]
 
 /// A note made as a fixed-pages one: `.sized` makes its only page A4, `.second` adds a page after it, `.second` then deleted leaves it open.
@@ -25,8 +23,8 @@ enum FixedKind { case sized, second, secondDeleted }
                 body: .marks(mutations: [.resizePage(sheetId: first.sheetId, base: NotebookController.base(first.head), width: 1600, height: 2263)])))
         case .second, .secondDeleted:
             let added = newId()
-            let plan = try note.planAddPage(slot: .after(sheetId: first.sheetId), size: PageDims(width: 1600, height: 2263), operationId: newId(), sheetId: added)
-            _ = try note.submit(command: plan.command)
+            _ = try note.submit(command: Command(operationId: newId(), dependencies: [first.head.operationId],
+                body: .marks(mutations: [.addPage(sheetId: added, after: first.sheetId, width: 1600, height: 2263)])))
             if kind == .secondDeleted, let page = try note.snapshot().pages.first(where: { $0.sheetId == added }) {
                 _ = try note.submit(command: Command(operationId: newId(), dependencies: [page.head.operationId],
                     body: .marks(mutations: [.deletePage(sheetId: added, base: NotebookController.base(page.head))])))
@@ -66,6 +64,12 @@ enum FixedKind { case sized, second, secondDeleted }
     try check(model.refusedNote == paged && model.drawing == nil, "a two-page note is refused")
     try model.open(id: trimmed)
     try check(model.refusedNote == nil && model.drawing != nil, "a note back to one page opens")
+    // Undoing the page's deletion reloads the open note in place: it now has two live pages, so it is refused, not drawn on one page.
+    let notebook = NotebookController(model: model, workspace: workspace)
+    var undone = false
+    notebook.history(note: trimmed, redo: false) { _ in undone = true }
+    try spinMainLoop("undo of the page delete", timeout: 15) { undone && model.refusedNote == trimmed }
+    try check(model.drawing == nil && !model.loading && (try storedSnapshot(model, trimmed)).hasFixedPages, "undo that restores a second page refuses the note: nothing is drawn")
 
     // The app's own path (asynchronous), through the note view: the notice takes the canvas's place and Delete is wired.
     let rig = try InkRig(dir: dir.appendingPathComponent("rig"), debug: false)
@@ -94,43 +98,7 @@ enum FixedKind { case sized, second, secondDeleted }
     try check(FixedPagesList.refusal == "This note has fixed pages, which Syncr no longer has.", "the notice says what the ticket says")
 }
 
-@MainActor private func fixedPagesCommandChecks() throws {
-    let (model, workspace, dir) = disposableModel("fixed-command")
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let keep = try workspace.newNote()
-    let canvas = try workspace.newCanvas(title: "Board")
-    let sized = try makeFixedPagesNote(model, title: "Sized", .sized)
-    let paged = try makeFixedPagesNote(model, title: "Two pages", .second)
-    _ = try makeFixedPagesNote(model, title: "Back to one", .secondDeleted)
-    try check(workspace.availableCommands().contains(.deleteFixedPages), "the command is always available, with no note open too")
-    try check(AppCommand.deleteFixedPages.title == "Delete Notes with Fixed Pages…" && AppCommand.matching("fixed", available: workspace.availableCommands()) == [.deleteFixedPages],
-              "and the palette finds it")
-
-    var found: [(id: String, title: String)]?
-    model.fixedPageNotes { found = try? $0.get() }
-    try spinMainLoop("scan", timeout: 15) { found != nil }
-    try check(Set(found!.map(\.id)) == [sized, paged] && Set(found!.map(\.title)) == ["Sized", "Two pages"], "it lists the fixed-page notes by title, and no other")
-    try check(model.notes.count == 5 && model.deleted.isEmpty, "listing deletes nothing: no code deletes a note on its own")
-    let detail = FixedPagesList.detail(found!.map(\.title))
-    try check(detail.contains("• Sized") && detail.contains("• Two pages") && detail.contains("Recently deleted") && FixedPagesList.title(2) == "Delete 2 notes with fixed pages?",
-              "the confirmation names each note and where they go")
-    try check(FixedPagesList.detail((1...15).map { "N\($0)" }).contains("and 3 more"), "a long list is cut with a count")
-
-    // Open one, then the owner agrees: both move to Recently deleted, the rest stay, and the shown note gives way.
-    workspace.open(sized)
-    try workspace.delete(ids: found!.map(\.id))
-    try check(Set(model.deleted.map(\.id)) == [sized, paged] && Set(model.notes.map(\.id)).isSuperset(of: [keep, canvas]) && model.notes.count == 3,
-              "the agreed notes are in Recently deleted, the others are left")
-    try check(workspace.active != sized, "a shown note that was deleted gives way")
-    try workspace.restore(paged, open: false)
-    try check(model.notes.contains { $0.id == paged } && model.deleted.map(\.id) == [sized], "and they can be restored from there")
-    var again: [(id: String, title: String)]?
-    model.fixedPageNotes { again = try? $0.get() }
-    try spinMainLoop("rescan", timeout: 15) { again != nil }
-    try check(again!.map(\.id) == [paged], "a restored fixed-page note is listed again")
-}
-
-/// The refusal and the command's confirmation as pictures from a disposable library (`--fixed-pages-shots <folder>`). Nothing goes on screen.
+/// The refusal as pictures from a disposable library (`--fixed-pages-shots <folder>`). Nothing goes on screen.
 @MainActor func fixedPagesScreenshots(into folder: URL) throws {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let dir = folder.appendingPathComponent("library")
@@ -140,21 +108,14 @@ enum FixedKind { case sized, second, secondDeleted }
     let view = NoteDetailView(model: rig.model)
     view.frame = NSRect(x: 0, y: 0, width: 900, height: 560)
     view.layoutSubtreeIfNeeded()
-    let titles = ["Meeting notes", "Sketchbook", "Dec 4th, 2026"]
-    let ids = try titles.map { try makeFixedPagesNote(rig.model, title: $0, $0 == "Sketchbook" ? .second : .sized) }
+    let id = try makeFixedPagesNote(rig.model, title: "Meeting notes", .sized)
     _ = try rig.workspace.newNote()
-    rig.model.openAsync(id: ids[0])
-    try spinMainLoop("refusal", timeout: 10) { rig.model.refusedNote == ids[0] }
-    view.show(title: titles[0], readOnly: false); view.noteChanged()
-    var found: [(id: String, title: String)]?
-    rig.model.fixedPageNotes { found = try? $0.get() }
-    try spinMainLoop("scan", timeout: 15) { found != nil }
-    let confirm = SheetDialog.debugSurface(title: FixedPagesList.title(found!.count), detail: FixedPagesList.detail(found!.map(\.title)), field: nil, ok: "Move to Recently Deleted", destructive: true)
+    rig.model.openAsync(id: id)
+    try spinMainLoop("refusal", timeout: 10) { rig.model.refusedNote == id }
+    view.show(title: "Meeting notes", readOnly: false); view.noteChanged()
     for dark in [false, true] {
-        for (name, shot) in [("refusal", view as NSView), ("confirmation", confirm)] {
-            guard let rep = shot.map({ SheetKit.snapshot($0, dark: dark) }) ?? nil, let png = rep.representation(using: .png, properties: [:]) else { continue }
-            try png.write(to: folder.appendingPathComponent("\(name)\(dark ? "-dark" : "").png"))
-        }
+        guard let rep = SheetKit.snapshot(view, dark: dark), let png = rep.representation(using: .png, properties: [:]) else { continue }
+        try png.write(to: folder.appendingPathComponent("refusal\(dark ? "-dark" : "").png"))
     }
-    print("fixed-pages screenshots written to \(folder.path) (\(found!.count) fixed-page notes found)")
+    print("fixed-pages screenshots written to \(folder.path)")
 }

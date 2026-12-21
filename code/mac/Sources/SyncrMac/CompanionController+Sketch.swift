@@ -129,8 +129,7 @@ extension CompanionController {
         plan.stoppable = !run.storing
         var passage: NSRange?, box: CGRect?
         if let crop = run.crop {
-            let o = detail.sketchSheetOrigin
-            box = crop.chosen.offsetBy(dx: o.x, dy: o.y)
+            box = crop.chosen
         } else {
             let start = String(decoding: run.text.utf8.prefix(run.span.start), as: UTF8.self).utf16.count
             passage = NSRange(location: start, length: max(0, run.passageEnd - start))
@@ -282,12 +281,12 @@ extension CompanionController {
     func beginSketchPen(_ run: SketchRun) {
         run.begun = true
         if run.plan == nil { plan(run) { $0.handwriting = run.crop != nil } }
-        let o = detail.sketchSheetOrigin, request = run.stage.request
-        let start = run.crop.map { CGPoint(x: o.x + $0.chosen.midX, y: o.y + $0.chosen.midY) }
-            ?? CGPoint(x: o.x + CGFloat(request.columnX + request.columnWidth / 2), y: o.y + CGFloat(request.anchorY) + 40)
+        let request = run.stage.request
+        let start = run.crop.map { CGPoint(x: $0.chosen.midX, y: $0.chosen.midY) }
+            ?? CGPoint(x: CGFloat(request.columnX + request.columnWidth / 2), y: CGFloat(request.anchorY) + 40)
         detail.sketchPen.begin(at: start)
         detail.sketchPen.held = run.plan?.held == true
-        if let crop = run.crop { detail.pendingMarks = (run.stage.recordID, crop.chosen.offsetBy(dx: o.x, dy: o.y), "") }
+        if let crop = run.crop { detail.pendingMarks = (run.stage.recordID, crop.chosen, "") }
         detail.sketchPen.onCaption = { [weak self] caption in
             guard self?.sketchRun === run else { return }
             if run.crop == nil { self?.detail.pendingSketch?.caption = caption } else { self?.detail.pendingMarks?.caption = caption }
@@ -302,8 +301,7 @@ extension CompanionController {
     /// `wordsFollow`: the pass answers a refusal in words itself (the engine's), so nothing is said here.
     func sketchEvents(_ events: [SketchEvent], _ run: SketchRun, wordsFollow: Bool = false) {
         guard sketchRun === run, !run.storing else { return }
-        let o = detail.sketchSheetOrigin, place = InkAffine.translation(Double(o.x), Double(o.y))
-        func pen(_ strokes: [SketchStroke]) -> [PenStroke] { strokes.compactMap { PenStroke($0, transform: place) } }
+        func pen(_ strokes: [SketchStroke]) -> [PenStroke] { strokes.compactMap { PenStroke($0, transform: InkAffine.identity) } }
         for event in events {
             switch event {
             case .header(let frame, let label, let parts):
@@ -387,8 +385,7 @@ extension CompanionController {
               let drawing = model.drawing,
               let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch = item.body else { return }
         let offset = drawing.overlay.sketchOffsets[id] ?? .zero
-        let page = drawing.geometry.origin(ofSheet: drawing.sheetId ?? "")
-        let strokes = SketchReplay.strokes(item.body, at: CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y)), sheetOrigin: page)
+        let strokes = SketchReplay.strokes(item.body, at: CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y)))
         guard let first = strokes.first else { return }
         drawing.setOverlay { $0.hiddenSketches.insert(id) }
         replayHidden = (drawing, id)

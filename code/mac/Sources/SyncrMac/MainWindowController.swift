@@ -178,16 +178,14 @@ import SyncrCore
         detail.onCanvasWaypoints = { [weak self] in self?.saveCanvasWaypoints($0) }
         detail.onFreeText = { [weak self] x, y in
             guard let self, !self.reading, let id = self.workspace.active else { return }
-            // On a page, the box belongs to the page under the click and sits where it was clicked on that page.
-            if let g = self.model.drawing?.geometry, g.drawsPaper, let page = g.page(at: CGPoint(x: x, y: y)) {
-                self.notebook.addFree(note: id, x: x - page.rect.minX, y: y - page.rect.minY, sheet: page.sheetId)
-            } else { self.notebook.addFree(note: id, x: x, y: y) }
+            // On a page, the box belongs to the page, which starts at the origin.
+            if let g = self.model.drawing?.geometry, g.drawsPaper { self.notebook.addFree(note: id, x: x, y: y, sheet: g.sheetId) }
+            else { self.notebook.addFree(note: id, x: x, y: y) }
         }
         detail.onFreeMove = { [weak self] block, x, y in
             guard let self, !self.reading, let id = self.workspace.active, let drawing = self.model.drawing,
                   let mark = drawing.shownFreeBlocks.first(where: { $0.id == block }) else { return }
-            let o = drawing.geometry.origin(ofSheet: mark.sheetId)
-            self.notebook.moveFree(note: id, block: mark, x: x - o.x, y: y - o.y)
+            self.notebook.moveFree(note: id, block: mark, x: x, y: y)
         }
         companion.onShowSettings = { [weak self] in self?.settingsWindow.show(page: .companion) }
     }
@@ -199,7 +197,7 @@ import SyncrCore
         let block = drawing.textBlocks.first { $0.role == .document && !$0.tombstone }
         let debugNoDocument = LiveInkCoordinator.debugRequested && ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_NO_DOCUMENT"] == "1"
         // Only the old page has the document column; pages made since hold free text boxes.
-        let show = block != nil || (model.isWritable(id) && !debugNoDocument && drawing.geometry.hasLegacyPage)
+        let show = block != nil || (model.isWritable(id) && !debugNoDocument && drawing.geometry.isBarePage)
         let opening = displayedDocument != id
         displayedDocument = id
         let title = workspace.title(of: id)
@@ -213,12 +211,11 @@ import SyncrCore
         if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
         let free = drawing.shownFreeBlocks
         let g = drawing.geometry
-        let revision = id + free.map { $0.id + $0.head.operationId }.joined() + g.pages.map { "\($0.sheetId)\($0.rect.minX),\($0.rect.minY)" }.joined()
+        let revision = id + free.map { $0.id + $0.head.operationId }.joined() + g.sheetId
         if revision != freeRevision {
             freeRevision = revision
             detail.showFree(free.map { b in
-                let o = g.origin(ofSheet: b.sheetId)
-                return (b.id, CGFloat(b.originX) + CGFloat(b.transform.tx) + o.x, CGFloat(b.originY) + CGFloat(b.transform.ty) + o.y, CGFloat(b.width), notebook.document(note: id, block: b))
+                return (b.id, CGFloat(b.originX) + CGFloat(b.transform.tx), CGFloat(b.originY) + CGFloat(b.transform.ty), CGFloat(b.width), notebook.document(note: id, block: b))
             })
             detail.onFreeEnd = { [weak self] block in
                 if let mark = free.first(where: { $0.id == block }) { self?.notebook.deleteEmptyFree(note: id, block: mark) }
@@ -241,7 +238,7 @@ import SyncrCore
     private func moreMenu(at view: NSView) {
         let menu = NSMenu()
         for (command, title) in [(AppCommand.newCanvas, "New Canvas…"), (.renameNote, "Rename"),
-                                 (.moveNote, "Move to…"), (.deleteNote, "Delete"), (.deleteFixedPages, "Delete Notes with Fixed Pages…"), (nil, ""), (.settings, "Settings…")] as [(AppCommand?, String)] {
+                                 (.moveNote, "Move to…"), (.deleteNote, "Delete"), (nil, ""), (.settings, "Settings…")] as [(AppCommand?, String)] {
             guard let command else { menu.addItem(.separator()); continue }
             let item = NSMenuItem(title: title, action: #selector(runMenu(_:)), keyEquivalent: "")
             item.target = self
@@ -477,26 +474,6 @@ import SyncrCore
     }
     #endif
 
-    /// Delete Notes with Fixed Pages…: lists them, and moves them to Recently deleted only after the owner agrees.
-    private func deleteFixedPages() {
-        model.fixedPageNotes { [weak self] result in
-            guard let self else { return }
-            switch result {
-            case .failure(let error): self.fail(error)
-            case .success(let found):
-                if found.isEmpty {
-                    SheetDialog.notice(over: self.window, title: "No notes have fixed pages.")
-                    return
-                }
-                SheetDialog.confirm(over: self.window, title: FixedPagesList.title(found.count), detail: FixedPagesList.detail(found.map(\.title)),
-                                    ok: "Move to Recently Deleted", destructive: true) { [weak self] ok in
-                    guard ok, let self else { return }
-                    self.attempt { try self.workspace.delete(ids: found.map(\.id)) }
-                }
-            }
-        }
-    }
-
     /// Shift-Cmd-N and the palette's "New canvas…": a name and nothing else, then the canvas opens.
     private func newCanvas() {
         SheetDialog.prompt(over: window, title: "New canvas", initial: model.nextUntitledCanvas(), placeholder: "Canvas name", ok: "Create") { [weak self] name in
@@ -600,7 +577,6 @@ extension MainWindowController: CommandHost {
         case .moveNote: palettes.moveToNotebook(fail: { [weak self] in self?.fail($0) })
         case .restoreNote: palettes.restoreDeleted(fail: { [weak self] in self?.fail($0) })
         case .forgetPhone: if let link { palettes.forgetPhone(link, forgotten: { [weak self] in self?.phone.linkChanged() }) }
-        case .deleteFixedPages: deleteFixedPages()
         case .newCanvas: newCanvas()
         case .newNotebook: newNotebook()
         case .rename(let id): rename(note: id)
