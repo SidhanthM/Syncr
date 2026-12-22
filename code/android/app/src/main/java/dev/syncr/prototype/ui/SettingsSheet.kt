@@ -1,9 +1,6 @@
 package dev.syncr.prototype.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import dev.syncr.prototype.link.android.BleInkCarriers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -99,7 +96,7 @@ private fun SettingsList(appearance: Appearance, open: (SettingsPage) -> Unit) {
     }, open)
     SettingsEntry(SettingsPage.BUBBLE, if (app.leftHanded) "Left-handed" else "Right-handed", open)
     SettingsEntry(SettingsPage.COMPANION, remember(context) { SubscriptionClient.get(context).model?.name } ?: "Not set up", open)
-    SettingsEntry(SettingsPage.MAC, linkSummary(link), open)
+    SettingsEntry(SettingsPage.MAC, linkPath(link)?.let { "Connected · $it" } ?: linkSummary(link), open)
     SettingsEntry(SettingsPage.TABLET, "${tablet.trailMs} ms trail", open)
     SettingsEntry(SettingsPage.ABOUT, version, open)
 }
@@ -128,12 +125,6 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
     var trail by remember { mutableFloatStateOf(tablet.trailMs.toFloat()) }
     var local by remember { mutableStateOf(tablet.streamLocal) }
     var tuning by remember { mutableStateOf(tablet.trackpadTuning) }
-    // Shown on only with "Nearby devices" granted, so turning it on is the moment the phone asks (Bluetooth ink v1).
-    var bluetooth by remember { mutableStateOf(tablet.bluetoothInk && BleInkCarriers.supported && BleInkCarriers.granted(context)) }
-    val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val ok = result.values.all { it }
-        bluetooth = ok; tablet.bluetoothInk = ok
-    }
     fun app(change: (AppPreferences) -> AppPreferences) = AppPreferencesStore.update(context, change)
     fun ink(change: (InkPreferences) -> InkPreferences) = InkPreferencesStore.update(context, change)
 
@@ -187,13 +178,6 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
                 local = next; tablet.streamLocal = next
             }
             SectionLabel("Live ink")
-            if (BleInkCarriers.supported) {
-                SettingsSwitch("Bluetooth for live ink", "Your writing also goes to the Mac by Bluetooth, so a Wi-Fi pause doesn't hold it up. " +
-                    "Asks to find nearby devices. Takes effect when the phone next connects.", bluetooth) { on ->
-                    if (on && !BleInkCarriers.granted(context)) askNearby.launch(BleInkCarriers.permissions)
-                    else { bluetooth = on; tablet.bluetoothInk = on }
-                }
-            }
             SettingsSlider("Trail length", (trail - TabletSettings.TRAIL_MIN_MS) / (TabletSettings.TRAIL_MAX_MS - TabletSettings.TRAIL_MIN_MS),
                 "Short", "Long", valueText = "${trail.roundToInt()} ms",
                 onFinished = { tablet.trailMs = trail.roundToInt().toLong() }) { v ->

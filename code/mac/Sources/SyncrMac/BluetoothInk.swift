@@ -1,6 +1,7 @@
 import CoreBluetooth
 import Foundation
 import SyncrCore
+import os
 
 /// Bluetooth ink v1 B.3: the Mac's Bluetooth LE receiver for live ink, the third path beside the connection and the datagrams.
 ///
@@ -8,11 +9,12 @@ import SyncrCore
 /// that connection (sent to the phone in the `bluetooth` message, never the pairing token), with one characteristic the phone
 /// writes payloads to without response. Each payload goes straight to the live ink engine with its receive time, from the
 /// Bluetooth queue: no hop to the main thread. The payload carries the connection's key; the core drops one with any other.
-/// No pairing or bonding is asked for.
+/// No pairing or bonding is asked for. The phone also subscribes to the characteristic (nothing is ever sent on it), which is how the
+/// Mac knows the phone is there while the pen rests: `state`.
 ///
 /// Only an app bundle that declares the Bluetooth usage creates the manager: an unbundled `swift run`, the checks and the joined
 /// test never touch the radio or raise the macOS prompt.
-final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Sendable {
+package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Sendable {
     static let shared = BluetoothInk()
     /// The characteristic inside each connection's service, the same in both apps: the core's `bluetooth_ink_layout`, asked once
     /// (every write is compared with it).
@@ -27,16 +29,23 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
         return Bundle.main.object(forInfoDictionaryKey: "NSBluetoothAlwaysUsageDescription") != nil
     }
 
-    /// On by default in development builds; release builds keep it off until the owner accepts it (contract rule 6).
+    /// The Bluetooth switch in Settings, on until turned off.
     static var enabled: Bool {
-        #if SYNCR_HITCH
-        if HitchSwitches.noBluetooth { return false }
-        let fallback = true
-        #else
-        let fallback = false
-        #endif
-        return UserDefaults.standard.object(forKey: "BluetoothInk") as? Bool ?? fallback
+        get {
+            #if SYNCR_HITCH
+            if HitchSwitches.noBluetooth { return false }
+            #endif
+            return UserDefaults.standard.object(forKey: "BluetoothInk") as? Bool ?? true
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "BluetoothInk") }
     }
+
+    /// Where the Bluetooth carrier stands, for the status lines. `idle`: no phone is connected, so nothing is offered.
+    package enum State: Equatable, Sendable { case idle, waiting, connected, notAllowed, radioOff, unavailable }
+    private let shown = OSAllocatedUnfairLock(initialState: State.idle)
+    var state: State { shown.withLock { $0 } }
+    /// `state` changed (on the Bluetooth queue). Set once, before the first offer.
+    nonisolated(unsafe) var onState: (@Sendable () -> Void)?
 
     private struct Offer {
         let service: CBMutableService
@@ -54,6 +63,22 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
     private var lowLatency: Set<UUID> = []
     private var writes = 0
     private var log: (String) -> Void = { _ in }
+    /// The phones subscribed to the current offer.
+    private var subscribed: Set<UUID> = []
+
+    /// On `queue`: works the state out again and tells it when it changed.
+    private func updateState() {
+        let now: State = if offer == nil { .idle } else {
+            switch manager?.state {
+            case .unauthorized: .notAllowed
+            case .poweredOff: .radioOff
+            case .unsupported: .unavailable
+            default: subscribed.isEmpty ? .waiting : .connected
+            }
+        }
+        let changed = shown.withLock { old in defer { old = now }; return old != now }
+        if changed { onState?() }
+    }
 
     /// Advertises `service` for one connection; every payload written to it goes to `receive` (on the Bluetooth queue). A newer
     /// offer replaces an older one. False when Bluetooth may not run here or is off by setting.
@@ -61,13 +86,14 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
         guard Self.allowedHere, Self.enabled else { return false }
         queue.async { [self] in
             self.log = log
-            let data = CBMutableCharacteristic(type: Self.characteristic, properties: [.writeWithoutResponse], value: nil,
+            let data = CBMutableCharacteristic(type: Self.characteristic, properties: [.writeWithoutResponse, .notify], value: nil,
                                                permissions: [.writeable])
             let s = CBMutableService(type: CBUUID(nsuuid: service), primary: true)
             s.characteristics = [data]
             withdrawCurrent()
             offer = Offer(service: s, data: data, receive: receive)
             writes = 0
+            defer { updateState() }
             #if SYNCR_HITCH
             if let fake = FakeRadio.shared { fake.route = { [weak self] payload, ns in self?.queue.async { self?.fakeWrite(payload, ns) } }; return }
             #endif
@@ -85,10 +111,12 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
             log("bluetooth: closed writes=\(writes)")
             withdrawCurrent()
             offer = nil
+            updateState()
         }
     }
 
     private func withdrawCurrent() {
+        subscribed = []
         guard let manager, let offer else { return }
         manager.stopAdvertising()
         if added { manager.remove(offer.service) }
@@ -129,7 +157,9 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
 
     // MARK: CBPeripheralManagerDelegate (on `queue`)
 
-    func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
+    package func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
+        if m.state != .poweredOn { subscribed = [] }
+        defer { updateState() }
         switch m.state {
         case .poweredOn: log("bluetooth: on"); added = false; publish()
         case .unauthorized: log("bluetooth: not allowed (System Settings > Privacy & Security > Bluetooth); Wi-Fi carries on")
@@ -138,16 +168,33 @@ final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Send
         }
     }
 
-    func peripheralManager(_ m: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+    package func peripheralManager(_ m: CBPeripheralManager, didAdd service: CBService, error: Error?) {
         if let error { log("bluetooth: could not add the service: \(error.localizedDescription)"); return }
         advertise()
     }
 
-    func peripheralManagerDidStartAdvertising(_ m: CBPeripheralManager, error: Error?) {
+    package func peripheralManagerDidStartAdvertising(_ m: CBPeripheralManager, error: Error?) {
         if let error { log("bluetooth: advertising failed: \(error.localizedDescription)") }
     }
 
-    func peripheralManager(_ m: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+    /// Of the current offer, not of one just withdrawn.
+    private func isOffered(_ c: CBCharacteristic) -> Bool {
+        guard let offer else { return false }
+        return c === offer.data || c.service?.uuid == offer.service.uuid
+    }
+
+    package func peripheralManager(_ m: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        guard isOffered(characteristic) else { return }
+        subscribed.insert(central.identifier)
+        log("bluetooth: phone connected"); updateState()
+    }
+
+    package func peripheralManager(_ m: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        guard isOffered(characteristic), subscribed.remove(central.identifier) != nil else { return }
+        log("bluetooth: phone gone"); updateState()
+    }
+
+    package func peripheralManager(_ m: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         let ns = monotonicNs()
         guard let offer else { return }
         for r in requests where r.characteristic.uuid == Self.characteristic {

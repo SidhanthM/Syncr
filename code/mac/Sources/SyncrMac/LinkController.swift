@@ -261,6 +261,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         store = PairedPhoneStore(folder: model.folder.appendingPathComponent(".mac", isDirectory: true))
         if model.readState(LinkSettings.fileName) == nil { saveSettings() }  // this Mac's ID is generated once and kept
         bridge.controller = self
+        BluetoothInk.shared.onState = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.onStatus?() } } }
         pad.host = self
         pointDisconnectLog()
         publisher.current = { [weak self] in self?.desiredTarget() ?? TargetSnapshot() }
@@ -299,6 +300,21 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         guard on != settings.enabled || (on && server == nil) else { return }
         settings.enabled = on; saveSettings()
         if on { startServer() } else { stopServer(bye: "link off") }
+        onStatus?()
+    }
+
+    /// What carries live ink besides Wi-Fi (`BluetoothInk.State`), nil with the switch off.
+    package var bluetooth: BluetoothInk.State? { BluetoothInk.enabled ? BluetoothInk.shared.state : nil }
+
+    /// The Bluetooth switch in Settings: takes effect on the open connection.
+    func setBluetooth(_ on: Bool) {
+        guard on != BluetoothInk.enabled else { return }
+        BluetoothInk.enabled = on
+        for s in registry.sessions {
+            s.onExecutor {
+                if on { s.offerBluetooth() } else if let service = s.withdrawBluetooth() { BluetoothInk.shared.close(service: service) }
+            }
+        }
         onStatus?()
     }
 
@@ -416,8 +432,36 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         case .starting: "Phone link: starting"
         case .waiting: "Phone link: waiting for phone"
         case .pairing(let phone): "Phone link: pairing with \(phone)"
-        case .connected(let phone): "Phone link: \(phone) connected"
+        case .connected(let phone): "Phone link: \(phone) connected · \(Self.path(bluetooth))"
         case .failed: "Phone link: could not listen"
+        }
+    }
+
+    /// `statusText` for the Phone link row of Settings, which says "Phone link" itself.
+    var connectionText: String {
+        switch status {
+        case .off: "Off"
+        case .starting: "Starting"
+        case .waiting: "Waiting for your phone on this Wi-Fi network"
+        case .pairing(let phone): "Pairing with \(phone)"
+        case .connected(let phone): "\(phone) is connected · \(Self.path(bluetooth))"
+        case .failed(let why): "Could not start: \(why)"
+        }
+    }
+
+    /// The radios live ink uses now, in words.
+    package nonisolated static func path(_ bluetooth: BluetoothInk.State?) -> String { bluetooth == .connected ? "Wi-Fi + Bluetooth" : "Wi-Fi only" }
+
+    /// What the Bluetooth switch's row says about it.
+    package nonisolated static func bluetoothText(_ state: BluetoothInk.State?) -> String {
+        switch state {
+        case nil: "Off: your phone's ink comes by Wi-Fi only, and stops when Wi-Fi pauses."
+        case .idle: "Carries ink beside Wi-Fi, so a Wi-Fi pause doesn't hold it up. Starts when your phone connects."
+        case .waiting: "Waiting for your phone. Check that Bluetooth for live ink is on in Syncr's settings there."
+        case .connected: "Connected: ink comes by Wi-Fi and Bluetooth, whichever is first."
+        case .notAllowed: "macOS has not allowed Syncr to use Bluetooth, so ink comes by Wi-Fi only."
+        case .radioOff: "Bluetooth is off on this Mac, so ink comes by Wi-Fi only."
+        case .unavailable: "This Mac cannot use Bluetooth for ink, so it comes by Wi-Fi only."
         }
     }
 

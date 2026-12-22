@@ -100,14 +100,16 @@ package struct PointerResume {
         report(session, false, "Allow Trackpad control on the Mac.")
         let finish: @MainActor (Bool) -> Void = { [weak self, weak session] allowed in
             guard let self, let session, self.pending === session, self.consentID == requestID else { return }
-            self.pending = nil; self.consent = nil
-            guard allowed else { self.report(session, false, "Mac declined Trackpad control."); return }
+            self.consent = nil
+            guard allowed else { self.pending = nil; self.report(session, false, "Mac declined Trackpad control."); return }
             guard AXIsProcessTrusted() else {
                 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                 _ = AXIsProcessTrustedWithOptions(options)
-                self.report(session, false, "Enable Syncr in Mac System Settings → Privacy & Security → Accessibility, then retry Trackpad.")
+                self.report(session, false, "On the Mac, turn on Syncr in System Settings → Privacy & Security → Accessibility. Trackpad starts by itself.")
+                self.awaitPermission(session, requestID)
                 return
             }
+            self.pending = nil
             self.grant(session)
         }
         consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
@@ -126,6 +128,19 @@ package struct PointerResume {
         return true
     }
     #endif
+
+    /// The owner allowed this session but macOS has not yet: looks once a second, for two minutes. Turning Trackpad off, or the link
+    /// closing, takes `pending` away and ends it (`stop`).
+    private func awaitPermission(_ session: LinkSession, _ requestID: UUID, tries: Int = 120) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak session] in
+            MainActor.assumeIsolated {
+                guard let self, let session, self.pending === session, self.consentID == requestID else { return }
+                if AXIsProcessTrusted() { self.pending = nil; self.grant(session) }
+                else if tries > 1 { self.awaitPermission(session, requestID, tries: tries - 1) }
+                else { self.pending = nil; self.report(session, false, "Syncr still has no Accessibility permission on the Mac. Allow it there, then retry.") }
+            }
+        }
+    }
 
     private func grant(_ session: LinkSession) {
         injector.arm(session)

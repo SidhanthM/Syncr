@@ -9,6 +9,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -34,6 +35,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadPaths
 import dev.syncr.prototype.link.PadWish
+import dev.syncr.prototype.link.android.BleInkCarriers
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.link.android.LinkUi
 import dev.syncr.prototype.notes.InkPreferencesStore
@@ -57,6 +59,7 @@ import dev.syncr.prototype.tablet.TabletSetupPanel
 import dev.syncr.prototype.tablet.TabletUiState
 import dev.syncr.prototype.tablet.streamPadState
 import dev.syncr.prototype.ui.SharedTools
+import dev.syncr.prototype.ui.linkPath
 import dev.syncr.prototype.ui.theme.SyncrTheme
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -89,6 +92,10 @@ class PointerActivity : ComponentActivity() {
             if (!linkUi.pointer.ready && linkUi.pointer.version == 1) StreamAction.RETRY_POINTER else null)
     } else streamPadState(linkUi.enabled, linkUi.pairedMac != null,
         linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target)
+
+    private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        link.setBluetoothInk(settings.bluetoothInk) // the open connection takes the answer up
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,6 +134,11 @@ class PointerActivity : ComponentActivity() {
         // Two fingers tapped undo on the Mac, three redo, as in a note (the connection must carry the tool bar's messages).
         pad.onHistory = { redo -> if (toolsOn) link.sendHistory(redo) }
         refreshCaption()
+        // Bluetooth ink is on by default but needs "Nearby devices": the first time the pad opens is when it is wanted.
+        if (settings.bluetoothInk && !settings.askedNearby && BleInkCarriers.supported && !BleInkCarriers.granted(this)) {
+            settings.askedNearby = true
+            askNearby.launch(BleInkCarriers.permissions)
+        }
         // The note under the pen is the phone's own copy of the Mac's note, drawn natively (native pad v1 N.2).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -329,7 +341,8 @@ class PointerActivity : ComponentActivity() {
     private fun refreshCaption() {
         val mac = linkUi.status.macName.takeIf { linkUi.connected }
         val problem = streamState.problem
-        ui = ui.copy(host = mac, problem = problem, streamEnabled = linkUi.enabled, streamSummary = streamState.message)
+        ui = ui.copy(host = mac, problem = problem, streamEnabled = linkUi.enabled,
+            streamSummary = listOfNotNull(streamState.message, linkPath(linkUi)?.let { "Live ink: $it" }).joinToString(". "))
         pad.setCaption(ui.caption, ui.link, LinkStatus.caption(mac, problem))
     }
 

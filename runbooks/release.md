@@ -49,4 +49,4 @@ swift build -c release --package-path code/mac --product SyncrMac
 SYNCR_BUILD_CONFIG=release sh code/mac/bundle.sh /tmp/Syncr-release.app
 ```
 
-`SYNCR_SIGN_IDENTITY` (default `-`, ad hoc) selects the signing identity for when a Developer ID is available.
+The bundle is signed with this Mac's own certificate when `code/mac/signing-identity.sh` has made one, else ad hoc (as in CI). `SYNCR_SIGN_IDENTITY` names another, for when a Developer ID is available; `-` forces ad hoc.

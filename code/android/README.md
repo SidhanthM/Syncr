@@ -2,7 +2,7 @@
 
 Offline-first handwriting and typed notes for the phone (S Pen first), plus **Tablet mode**: **Pen** writes into the Mac's note;
 **Trackpad** controls the Mac cursor with fingers. Both use the paired Wi-Fi Mac link; live ink can also go by
-Bluetooth LE as an extra path (Settings, "Bluetooth for live ink", on by default in development builds only). Kotlin + Compose, AndroidX Ink 1.0.0 for
+Bluetooth LE as an extra path (Settings > Mac link, "Bluetooth for live ink", on by default). Kotlin + Compose, AndroidX Ink 1.0.0 for
 rendering, and the Rust core (`../core`) for all storage, history and validation through generated
 UniFFI/JNA bindings (`../core/generated/kotlin`, `../core/generated/jniLibs`, arm64-v8a only).
 
@@ -179,7 +179,7 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
 **Permissions.** `INTERNET` (TCP and NSD), `ACCESS_WIFI_STATE` (precaution for NSD; not known to be required), `ACCESS_NETWORK_STATE`
 (to reconnect when Wi-Fi comes back) and `WAKE_LOCK` (the Wi-Fi lock) are normal permissions with no prompt. Bluetooth ink adds
 `BLUETOOTH` and `BLUETOOTH_ADMIN` (up to Android 11), `BLUETOOTH_SCAN` (`neverForLocation`) and `BLUETOOTH_CONNECT`; turning on
-"Bluetooth for live ink" asks for "Nearby devices", and Bluetooth ink needs Android 13. Not added: `CHANGE_WIFI_MULTICAST_STATE`
+"Bluetooth for live ink", or the first time Tablet mode opens, asks for "Nearby devices", and Bluetooth ink needs Android 13. Not added: `CHANGE_WIFI_MULTICAST_STATE`
 (`NsdManager` does not need a `MulticastLock`). Newer Android releases are adding a runtime "local network" permission; this app
 targets 36 and does not request it.
 

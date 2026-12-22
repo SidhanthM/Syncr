@@ -173,6 +173,8 @@ class LinkClient(
     private var carrier: InkCarrier? = null
     private var carrierKey = 0L
     private var carrierPayload = 0
+    /** The Mac's newest Bluetooth offer on this connection. Link thread. */
+    private var bluetoothOffer: LinkEvent.Bluetooth? = null
 
     private val latency = LatencyLog(cfg.latencyContext) { cfg.log(it) }
     private var lastStatusLine: String? = null
@@ -281,6 +283,19 @@ class LinkClient(
         currentScheduler?.queuePointer(input)
     }
 
+    /** Any thread: Bluetooth was turned on or off, or allowed, on this phone; the open connection takes it up at once. */
+    fun bluetoothChanged() = post { bluetoothOffer?.let(::openCarrier) }
+
+    /** Link thread: the carrier for the Mac's newest [offer] in place of any before it. */
+    private fun openCarrier(offer: LinkEvent.Bluetooth) {
+        val factory = cfg.bluetooth ?: return cfg.log("Mac offers Bluetooth for live ink; off on this phone")
+        carrier?.close()
+        if (carrierPayload != 0) { carrierPayload = 0; cfg.out.bluetoothPath(carrierKey, 0) }
+        carrier = factory.open(offer.service, cfg.log)
+        carrierKey = offer.key
+        cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
+    }
+
     // ---- LinkLoop ----
 
     override fun post(task: Runnable) {
@@ -373,11 +388,8 @@ class LinkClient(
                 cfg.log(if (datagrams != null) "second path on: preview frames also go as datagrams to port ${event.port}" else "second path unavailable; the connection carries on alone")
             }
             is LinkEvent.Bluetooth -> {
-                if (carrier != null) return
-                val factory = cfg.bluetooth ?: return cfg.log("Mac offers Bluetooth for live ink; off on this phone")
-                carrier = factory.open(event.service, cfg.log)
-                carrierKey = event.key
-                cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
+                bluetoothOffer = event
+                openCarrier(event)
             }
             is LinkEvent.Log -> cfg.log(event.line)
             is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout,
@@ -611,6 +623,7 @@ class LinkClient(
             carrier?.let { cfg.log("third path closed: ${it.status}"); it.close() }
             carrier = null
             carrierPayload = 0
+            bluetoothOffer = null
             session = null
             currentScheduler = null
             currentSync = null

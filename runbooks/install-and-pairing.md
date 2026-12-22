@@ -72,7 +72,7 @@ sh code/mac/bundle.sh "$HOME/Applications/Syncr.app"
 open "$HOME/Applications/Syncr.app"
 ```
 
-`bundle.sh` copies the debug executable and native dylib and applies an ad-hoc signature. It refuses to overwrite an existing path. For a later build, quit Syncr and either use a new `.app` name or move the old app wrapper to the Trash before bundling again. Removing the wrapper does not remove the separate note library.
+`bundle.sh` copies the debug executable and native dylib and signs the app (run `sh code/mac/signing-identity.sh` once first, so macOS keeps its permissions across rebuilds). It refuses to overwrite an existing path. For a later build, quit Syncr and either use a new `.app` name or move the old app wrapper to the Trash before bundling again. Removing the wrapper does not remove the separate note library.
 
 This is a **local development wrapper**, not a notarized installer or portable distribution. Keep the checkout and its build/resource outputs in place; rebundle after rebuilding to update the executable and native library. Bundling supplies the microphone/speech usage descriptions needed for dictation; macOS will request permission when dictation is used.
 

@@ -346,6 +346,16 @@ package final class LinkSession: @unchecked Sendable {
         }
     }
 
+    /// On the executor, once welcomed: opens a Bluetooth service for this connection and tells the phone. Again when Bluetooth is
+    /// turned back on in Settings; the phone takes the newest offer.
+    package func offerBluetooth() {
+        guard phase == .ready, config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() else { return }
+        bluetoothService = service
+        send(.bluetooth(service: service.uuidString.lowercased(), key: String(format: "%016llx", config.udpKey)))
+    }
+    /// On the executor: Bluetooth was turned off in Settings. Returns the service to close.
+    package func withdrawBluetooth() -> UUID? { defer { bluetoothService = nil }; return bluetoothService }
+
     private func endPairing() {
         guard pairing != nil else { return }
         pairing = nil
@@ -357,10 +367,7 @@ package final class LinkSession: @unchecked Sendable {
         io.liveReset(config.epoch, config.udpKey)
         send(.welcome(v: Int32(LinkLimits.version), mac: String(config.macName.prefix(Int(wireLimits().maxDevice))), macId: config.macId, epoch: Int64(config.epoch)))
         if let port = config.udpPort, config.udpKey != 0 { send(.udp(port: Int32(port), key: String(format: "%016llx", config.udpKey))) }
-        if config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() {
-            bluetoothService = service
-            send(.bluetooth(service: service.uuidString.lowercased(), key: String(format: "%016llx", config.udpKey)))
-        }
+        offerBluetooth()
         let first = watch.welcome(nowMs: ns / 1_000_000)
         plan.connected()
         emit(.welcomed(self))

@@ -8,23 +8,24 @@ import SyncrCompanion
     private let stack = NSStackView()
     private var sections: [SettingItem.ID: NSView] = [:]
     private var didRefresh = false
-    private let provider = NSPopUpButton(), reading = NSPopUpButton(), asking = NSPopUpButton(), sketching = NSPopUpButton()
+    private let provider = SettingsPicker(label: "Companion provider")
+    private let reading = SettingsPicker(label: "Reading model"), asking = SettingsPicker(label: "Answer model"), sketching = SettingsPicker(label: "Sketch model")
     private let accountState = SettingsUI.label("Not checked", size: 11.5, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()
-    private let signInButton = ActionButton("Sign in with Codex…") {}
+    private let signInButton = SheetButton("Sign in with Codex…")
     private let tokens = NSTextField(), requests = NSTextField()
     private let usage = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private let limitsState = SettingsUI.label("", size: 11.5, colour: Theme.needsYou)
-    private let voice = NSPopUpButton()
-    private let speed = NSSlider(value: 0.5, minValue: 0.1, maxValue: 0.7, target: nil, action: nil)
+    private let voice = SettingsPicker(label: "Companion voice")
+    private let speed = NSSlider()
     private let readerStack = NSStackView()
     private let readerState = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private var readerEditors: [CompanionReaderEditor] = []
-    private var addReader: ActionButton!
+    private var addReader: SettingsLink!
     private var models: [ProviderModel] = []
     private let pi: PiAISignInModel
-    private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = NSPopUpButton()
+    private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = SettingsPicker(label: "pi-ai sign-in to add")
     private let piNote = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private var piChoices: [PiAISignInModel.Choice] = []
     private var piAdd = NSStackView()
@@ -61,7 +62,7 @@ import SyncrCompanion
         reloadPreferences()
         selectVoice(source.voicePreferences)
         rebuildReaders(source.readers)
-        readerState.stringValue = ""; limitsState.stringValue = ""
+        readerState.stringValue = ""; showLimits("")
         didRefresh = false
         update(models: source.settingsModels, state: source.settingsProviderState)
         // Settings left open over another library is not presented again.
@@ -70,7 +71,7 @@ import SyncrCompanion
     func reloadPreferences() {
         guard let source else { return }
         let p = source.preferences
-        provider.selectItem(at: Self.providers.firstIndex(of: p.provider) ?? 0)
+        provider.select(Self.providers.contains { $0.id == p.provider } ? p.provider : "codex")
         tokens.stringValue = String(p.tokenLimit); requests.stringValue = String(p.requestLimit)
         showProviderControls()
         populateModels()
@@ -87,8 +88,9 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today · \(meter.tokens.formatted()) tokens · \(meter.requests.formatted()) requests · \(meter.unmeteredRequests.formatted()) without reported usage"
     }
-    private static let providers = ["codex", "claude", "openai", "pi-ai"]
-    private var selectedProvider: String { Self.providers[max(0, provider.indexOfSelectedItem)] }
+    private static let providers = [("codex", "Codex subscription"), ("claude", "Claude API"), ("openai", "OpenAI API"), ("pi-ai", "pi-ai sign-in")]
+        .map { SettingsPicker.Item(id: $0.0, title: $0.1) }
+    private var selectedProvider: String { provider.selectedID ?? "codex" }
     /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
     private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
 
@@ -103,26 +105,28 @@ import SyncrCompanion
         accountActions.isHidden = usesKey || usesPi
         piControls.isHidden = !usesPi
         signInButton.title = "Sign in with Codex…"
-        key.placeholderString = provider.indexOfSelectedItem == 2 ? "OpenAI API key" : "Claude API key"
+        let hint = selectedProvider == "openai" ? "OpenAI API key" : "Claude API key"
+        key.placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: Theme.font, .foregroundColor: Theme.muted])
     }
 
     private func buildProvider() {
-        configure(provider, label: "Companion provider", action: #selector(providerChanged))
-        provider.addItems(withTitles: ["Codex subscription", "Claude API", "OpenAI API", "pi-ai sign-in"])
-        let refresh = ActionButton(link: "Refresh models", size: 12) { [weak self] in self?.refresh() }
+        provider.set(Self.providers, selected: "codex")
+        provider.onChange = { [weak self] _ in self?.providerChanged() }
+        provider.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        let refresh = SettingsLink("Refresh models") { [weak self] in self?.refresh() }
         let header = horizontal([provider, NSView(), refresh])
         accountState.setAccessibilityLabel("Provider connection status")
         accountActions.orientation = .horizontal
         signInButton.run = { [weak self] in self?.signIn() }
         accountActions.addArrangedSubview(signInButton)
-        key.font = Theme.font; key.focusRingType = .none
         key.setAccessibilityLabel("Companion API key")
-        key.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
+        let keyBox = SettingsFieldBox(key)
+        keyBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
         keyControls.orientation = .vertical; keyControls.alignment = .leading; keyControls.spacing = 8
         let buttons = horizontal([
-            key,
-            ActionButton("Save key") { [weak self] in self?.saveKey() },
-            ActionButton(link: "Remove key", size: 12) { [weak self] in self?.removeKey() }
+            keyBox,
+            SheetButton("Save key") { [weak self] in self?.saveKey() },
+            SettingsLink("Remove key") { [weak self] in self?.removeKey() }
         ])
         keyControls.addArrangedSubview(buttons)
         buttons.widthAnchor.constraint(equalTo: keyControls.widthAnchor).isActive = true
@@ -132,8 +136,7 @@ import SyncrCompanion
     }
     private func buildPi() {
         for stack in [piControls, piAccounts] { stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8 }
-        configure(piChoice, label: "pi-ai sign-in to add", action: nil)
-        piAdd = horizontal([piChoice, ActionButton("Sign in…") { [weak self] in self?.piSignIn() }])
+        piAdd = horizontal([piChoice, SheetButton("Sign in…") { [weak self] in self?.piSignIn() }])
         for view in [piAccounts, piAdd, piNote, SettingsUI.label("Sign-ins are stored in macOS Keychain and never displayed here.", size: 11, colour: Theme.muted)] {
             piControls.addArrangedSubview(view)
         }
@@ -144,7 +147,7 @@ import SyncrCompanion
         for view in piAccounts.arrangedSubviews { piAccounts.removeArrangedSubview(view); view.removeFromSuperview() }
         for id in pi.signedIn {
             let name = pi.name(id)
-            let out = ActionButton(link: "Sign out", size: 12) { [weak self] in self?.piSignOut(id) }
+            let out = SettingsLink("Sign out") { [weak self] in self?.piSignOut(id) }
             out.setAccessibilityLabel("Sign out of \(name)")
             let row = horizontal([SettingsUI.label("\(name) · Signed in", size: 12.5), NSView(), out])
             piAccounts.addArrangedSubview(row)
@@ -152,12 +155,9 @@ import SyncrCompanion
         }
         piAccounts.isHidden = pi.signedIn.isEmpty
         if piChoices != pi.choices {
-            let chosen = piChoices.indices.contains(piChoice.indexOfSelectedItem) ? piChoices[piChoice.indexOfSelectedItem] : nil
             piChoices = pi.choices
-            piChoice.removeAllItems()
-            // Menu items, not titles: `addItem(withTitle:)` drops an earlier item of the same name.
-            for choice in piChoices { piChoice.menu?.addItem(NSMenuItem(title: choice.title, action: nil, keyEquivalent: "")) }
-            piChoice.selectItem(at: chosen.flatMap(piChoices.firstIndex(of:)) ?? 0)
+            let items = piChoices.map { SettingsPicker.Item(id: Self.id($0), title: $0.title) }
+            piChoice.set(items, selected: items.contains { $0.id == piChoice.selectedID } ? piChoice.selectedID : items.first?.id)
         }
         piAdd.isHidden = piChoices.isEmpty
         renderPiNote()
@@ -183,9 +183,9 @@ import SyncrCompanion
             window?.beginSheet(sheet.panel)
         }
     }
+    private static func id(_ choice: PiAISignInModel.Choice) -> String { "\(choice.provider) \(choice.method)" }
     private func piSignIn() {
-        guard piChoices.indices.contains(piChoice.indexOfSelectedItem) else { return }
-        pi.signIn(piChoices[piChoice.indexOfSelectedItem])
+        if let choice = piChoices.first(where: { Self.id($0) == piChoice.selectedID }) { pi.signIn(choice) }
     }
     private func piSignOut(_ id: String) {
         guard let window else { return }
@@ -195,9 +195,9 @@ import SyncrCompanion
         }
     }
     private func buildModels() {
-        configure(reading, label: "Reading model", action: #selector(modelsChanged))
-        configure(asking, label: "Answer model", action: #selector(modelsChanged))
-        configure(sketching, label: "Sketch model", action: #selector(modelsChanged))
+        reading.onChange = { [weak self] id in self?.save { $0.readingModel = id } }
+        asking.onChange = { [weak self] id in self?.save { $0.askingModel = id } }
+        sketching.onChange = { [weak self] id in self?.save { $0.inkModel = id } }
         addSection(.models, title: "Models", symbol: "cpu", rows: [
             field("Reading", detail: "Checks whether a passage needs attention.", control: reading, separator: true),
             field("Answering", detail: "Explains the passage and replies.", control: asking),
@@ -206,24 +206,27 @@ import SyncrCompanion
     }
     private func buildUsage() {
         for (field, name) in [(tokens, "Daily token limit"), (requests, "Unmetered request limit")] {
-            field.font = Theme.font; field.alignment = .right; field.focusRingType = .none
+            field.alignment = .right
             field.delegate = self; field.target = self; field.action = #selector(limitsChanged)
             field.setAccessibilityLabel(name)
-            field.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        }
+        let boxes = [tokens, requests].map { field in
+            let box = SettingsFieldBox(field)
+            box.widthAnchor.constraint(equalToConstant: 120).isActive = true
+            return box
         }
         addSection(.limits, title: "Usage", symbol: "slider.horizontal.3", rows: [
-            SettingsUI.row(title: "Daily tokens", detail: "Pause at this limit until you confirm another request.", control: tokens, separator: true),
-            SettingsUI.row(title: "Unmetered requests", detail: "Limit requests when a provider does not report token usage.", control: requests, separator: true),
+            SettingsUI.row(title: "Daily tokens", detail: "Pause at this limit until you confirm another request.", control: boxes[0], separator: true),
+            SettingsUI.row(title: "Unmetered requests", detail: "Limit requests when a provider does not report token usage.", control: boxes[1], separator: true),
             padded([usage, limitsState])
         ])
     }
     private func buildVoice() {
-        configure(voice, label: "Companion voice", action: #selector(voiceChanged))
-        voice.addItem(withTitle: "System voice")
-        for value in CompanionVoice.voices {
-            voice.addItem(withTitle: "\(value.name) · \(value.language)")
-            voice.lastItem?.representedObject = value.identifier
-        }
+        voice.set([.init(id: "", title: "System voice")]
+                    + CompanionVoice.voices.map { .init(id: $0.identifier, title: "\($0.name) · \($0.language)") }, selected: "")
+        voice.onChange = { [weak self] _ in self?.voiceChanged() }
+        speed.cell = SettingsSliderCell()
+        speed.minValue = 0.1; speed.maxValue = 0.7; speed.doubleValue = 0.5; speed.focusRingType = .none
         speed.target = self; speed.action = #selector(voiceChanged); speed.isContinuous = false
         speed.setAccessibilityLabel("Speech speed")
         let speedRow = horizontal([
@@ -238,8 +241,8 @@ import SyncrCompanion
     }
     private func buildReaders() {
         readerStack.orientation = .vertical; readerStack.alignment = .leading; readerStack.spacing = 12
-        addReader = ActionButton(link: "Add reader", size: 12) { [weak self] in self?.appendReader() }
-        let save = ActionButton("Save readers") { [weak self] in self?.saveReaderChanges() }
+        addReader = SettingsLink("Add reader") { [weak self] in self?.appendReader() }
+        let save = SheetButton("Save readers") { [weak self] in self?.saveReaderChanges() }
         save.setAccessibilityLabel("Save readers")
         let actions = horizontal([addReader, NSView(), save])
         let content = padded([
@@ -249,12 +252,6 @@ import SyncrCompanion
         readerStack.widthAnchor.constraint(equalTo: content.widthAnchor, constant: -36).isActive = true
         actions.widthAnchor.constraint(equalTo: readerStack.widthAnchor).isActive = true
         addSection(.readers, title: "Readers", symbol: "person.2", rows: [content])
-    }
-    private func configure(_ popup: NSPopUpButton, label: String, action: Selector?) {
-        popup.font = Theme.font; popup.target = self; popup.action = action
-        popup.setAccessibilityLabel(label)
-        popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        popup.heightAnchor.constraint(greaterThanOrEqualToConstant: 28).isActive = true
     }
     private func addSection(_ id: SettingItem.ID, title: String, symbol: String, rows: [NSView]) {
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
@@ -294,27 +291,16 @@ import SyncrCompanion
     }
     private func populateModels() {
         guard let source else { return }
-        for (popup, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel), (sketching, source.preferences.inkModel)] {
-            popup.removeAllItems()
-            for model in models {
-                popup.addItem(withTitle: model.id)
-                popup.lastItem?.representedObject = model.id
-            }
-            if let index = popup.itemArray.firstIndex(where: { $0.representedObject as? String == selected }) {
-                popup.selectItem(at: index)
-            } else if !selected.isEmpty {
-                popup.addItem(withTitle: "\(selected) · unavailable")
-                popup.lastItem?.representedObject = selected
-                popup.selectItem(at: popup.numberOfItems - 1)
-            } else {
-                popup.insertItem(withTitle: models.isEmpty ? "No models loaded" : "Choose a model…", at: 0)
-                popup.selectItem(at: 0)
-            }
-            popup.isEnabled = !models.isEmpty
-            popup.toolTip = popup.titleOfSelectedItem
+        for (picker, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel), (sketching, source.preferences.inkModel)] {
+            var items = models.map { SettingsPicker.Item(id: $0.id, title: $0.id) }
+            if !selected.isEmpty, !models.contains(where: { $0.id == selected }) { items.append(.init(id: selected, title: "\(selected) · unavailable")) }
+            picker.set(items, selected: selected.isEmpty ? nil : selected)
+            picker.placeholder = models.isEmpty ? "No models loaded" : "Choose a model…"
+            picker.isEnabled = !models.isEmpty
+            picker.toolTip = picker.selectedTitle
         }
     }
-    @objc private func providerChanged() {
+    private func providerChanged() {
         guard let source else { return }
         key.stringValue = ""; models = []
         var p = source.preferences
@@ -325,47 +311,46 @@ import SyncrCompanion
         reloadPreferences()
         if usesPi { pi.refresh() } else { pi.cancel() }
     }
-    @objc private func modelsChanged() {
+    private func save(_ change: (inout CompanionPreferences) -> Void) {
         guard let source else { return }
         var p = source.preferences
-        if let id = reading.selectedItem?.representedObject as? String { p.readingModel = id }
-        if let id = asking.selectedItem?.representedObject as? String { p.askingModel = id }
-        if let id = sketching.selectedItem?.representedObject as? String { p.inkModel = id }
+        change(&p)
         source.savePreferences(p)
     }
+    private func showLimits(_ text: String) { limitsState.stringValue = text; limitsState.isHidden = text.isEmpty }
     @objc private func limitsChanged() {
         guard let source else { return }
         guard let tokenLimit = Int(tokens.stringValue), (1...1_000_000_000).contains(tokenLimit),
               let requestLimit = Int(requests.stringValue), (1...1_000_000).contains(requestLimit) else {
-            limitsState.stringValue = "Enter whole numbers: 1–1,000,000,000 tokens and 1–1,000,000 unmetered requests."
+            showLimits("Enter whole numbers: 1–1,000,000,000 tokens and 1–1,000,000 unmetered requests.")
             return
         }
-        limitsState.stringValue = ""
+        showLimits("")
         var p = source.preferences; p.tokenLimit = tokenLimit; p.requestLimit = requestLimit
         source.savePreferences(p)
     }
     package func controlTextDidEndEditing(_ obj: Notification) { limitsChanged() }
     private func selectVoice(_ value: VoicePreferences) {
-        voice.selectItem(at: voice.itemArray.firstIndex(where: { ($0.representedObject as? String ?? "") == value.identifier }) ?? 0)
+        voice.select(voice.items.contains { $0.id == value.identifier } ? value.identifier : "")
         speed.floatValue = value.rate
     }
     @objc private func voiceChanged() {
-        source?.saveVoice(VoicePreferences(identifier: voice.selectedItem?.representedObject as? String ?? "", rate: speed.floatValue))
+        source?.saveVoice(VoicePreferences(identifier: voice.selectedID ?? "", rate: speed.floatValue))
     }
     private func saveKey() {
         guard !key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             accountState.stringValue = "Enter a key before saving."; return
         }
         do {
-            if provider.indexOfSelectedItem == 2 { try OpenAIKeychain.set(key.stringValue) }
-            else if provider.indexOfSelectedItem == 1 { try ClaudeKeychain.set(key.stringValue) }
+            if selectedProvider == "openai" { try OpenAIKeychain.set(key.stringValue) }
+            else if selectedProvider == "claude" { try ClaudeKeychain.set(key.stringValue) }
             else { return }
             key.stringValue = ""; source?.refreshModels()
         } catch { accountState.stringValue = error.localizedDescription }
     }
     private func removeKey() {
         guard usesKey else { return }
-        let removingOpenAI = provider.indexOfSelectedItem == 2
+        let removingOpenAI = selectedProvider == "openai"
         guard let window else { return }
         SheetDialog.confirm(over: window, title: "Remove the saved API key?", detail: "Syncr will need a key before it can use this provider again.",
                             ok: "Remove Key", destructive: true) { [weak self] ok in
@@ -441,7 +426,7 @@ import SyncrCompanion
     private let id: String
     private let name = NSTextField()
     private let instructions = NSTextView()
-    let remove = ActionButton(link: "Remove", size: 11.5) {}
+    let remove = SettingsLink("Remove", size: 11.5) {}
     var onRemove: (() -> Void)?
     var onChange: (() -> Void)?
     var value: Reader { Reader(id: id, name: name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), description: instructions.string) }
@@ -449,36 +434,36 @@ import SyncrCompanion
         id = reader.id
         super.init(frame: .zero)
         name.stringValue = reader.name; name.placeholderString = "Reader name"
-        name.font = Theme.font; name.focusRingType = .none; name.delegate = self
+        name.delegate = self
         name.setAccessibilityLabel("Reader name \(reader.id)")
         remove.run = { [weak self] in self?.onRemove?() }
         remove.setAccessibilityLabel("Remove reader \(reader.id)")
-        let top = NSStackView(views: [name, remove]); top.spacing = 12
+        let top = NSStackView(views: [SettingsFieldBox(name), remove]); top.spacing = 12
         let scroll = NSScrollView(); scroll.documentView = instructions
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder
-        scroll.drawsBackground = true; scroll.backgroundColor = Theme.panel
+        scroll.drawsBackground = false
         instructions.isRichText = false; instructions.string = reader.description
-        instructions.font = Theme.font; instructions.textColor = Theme.ink; instructions.backgroundColor = Theme.panel
+        instructions.font = Theme.font; instructions.textColor = Theme.ink; instructions.drawsBackground = false
+        instructions.selectedTextAttributes = [.backgroundColor: Theme.accent.withAlphaComponent(0.34), .foregroundColor: Theme.ink]
         instructions.insertionPointColor = Theme.ink; instructions.textContainerInset = NSSize(width: 9, height: 8)
         instructions.isAutomaticQuoteSubstitutionEnabled = false; instructions.isAutomaticDashSubstitutionEnabled = false
         instructions.isHorizontallyResizable = false; instructions.isVerticallyResizable = true
         instructions.autoresizingMask = [.width]; instructions.textContainer?.widthTracksTextView = true
         instructions.delegate = self; instructions.setAccessibilityLabel("Reader instructions \(reader.id)")
         let caption = SettingsUI.label("Instructions", size: 11, colour: Theme.muted)
-        let stack = NSStackView(views: [top, caption, scroll]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 7
+        let box = SettingsFieldBox(scroll, focus: instructions, height: 76, side: 2)
+        let stack = NSStackView(views: [top, caption, box]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 7
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-            top.widthAnchor.constraint(equalTo: stack.widthAnchor), scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            scroll.heightAnchor.constraint(equalToConstant: 72)
+            top.widthAnchor.constraint(equalTo: stack.widthAnchor), box.widthAnchor.constraint(equalTo: stack.widthAnchor)
         ])
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        instructions.textColor = Theme.ink; instructions.backgroundColor = Theme.panel
-        instructions.insertionPointColor = Theme.ink
+        instructions.textColor = Theme.ink; instructions.insertionPointColor = Theme.ink
     }
     func controlTextDidChange(_ obj: Notification) { onChange?() }
     func textDidChange(_ notification: Notification) { onChange?() }

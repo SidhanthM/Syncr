@@ -189,10 +189,9 @@ extension PiAIProvider: PiAIAccounts {}
     private func makeEntry(_ prompt: PiAIPrompt) -> (PiAIPrompt, NSView, () -> String) {
         if prompt.kind == .secret {
             let secure = NSSecureTextField(string: "")
-            secure.font = Theme.font; secure.focusRingType = .none
             secure.placeholderString = prompt.placeholder
             secure.setAccessibilityLabel("Sign-in answer")
-            return (prompt, secure, { secure.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) })
+            return (prompt, SettingsFieldBox(secure), { secure.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) })
         }
         let box = SheetField(placeholder: prompt.placeholder)
         box.field.setAccessibilityLabel("Sign-in answer")

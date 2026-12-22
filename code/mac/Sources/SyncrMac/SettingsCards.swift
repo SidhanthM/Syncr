@@ -4,6 +4,7 @@ import AppKit
     let category: SettingsCategory
     var selected = false { didSet { state = selected ? .on : .off; needsDisplay = true } }
     var onClick: (() -> Void)?
+    private var hovering = false { didSet { needsDisplay = true } }
     init(_ category: SettingsCategory) {
         self.category = category
         super.init(frame: .zero)
@@ -12,11 +13,17 @@ import AppKit
         heightAnchor.constraint(equalToConstant: 36).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+    override var acceptsFirstResponder: Bool { true }
+    override func updateTrackingAreas() { super.updateTrackingAreas(); trackHover() }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
     override func draw(_ dirtyRect: NSRect) {
-        if selected || isHighlighted {
-            (selected ? Theme.raise : Theme.hover).setFill()
+        // The chosen row's fill is the sidebar's (`SettingsHighlight`), so it can slide between rows.
+        if !selected, hovering || isHighlighted {
+            Theme.hover.setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
+        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 8)
         let colour = selected ? Theme.ink : Theme.soft
         let image = NSImage(systemSymbolName: category.symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [colour])))
@@ -28,28 +35,14 @@ import AppKit
     @objc private func clicked() { onClick?() }
 }
 
-@MainActor final class SettingsSwitch: NSSwitch {
-    var onChange: ((Bool) -> Void)?
-    init(value: Bool, label: String, action: @escaping (Bool) -> Void) {
-        super.init(frame: .zero)
-        state = value ? .on : .off; target = self; self.action = #selector(changed)
-        controlSize = .small; onChange = action; setAccessibilityLabel(label)
+/// The chosen category's fill, under the sidebar's rows.
+final class SettingsHighlight: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    override func draw(_ dirtyRect: NSRect) {
+        Theme.raise.setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
     }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    @objc private func changed() { onChange?(state == .on) }
-}
-
-@MainActor final class SettingsPopup: NSPopUpButton {
-    var onChange: ((Int) -> Void)?
-    init(titles: [String], selected: Int, label: String, action: @escaping (Int) -> Void) {
-        super.init(frame: .zero, pullsDown: false)
-        addItems(withTitles: titles); selectItem(at: selected)
-        target = self; self.action = #selector(changed); onChange = action
-        font = Theme.font; controlSize = .regular; setAccessibilityLabel(label)
-        widthAnchor.constraint(equalToConstant: 158).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    @objc private func changed() { onChange?(indexOfSelectedItem) }
 }
 
 @MainActor final class SettingsCard: ThemedView {
@@ -80,9 +73,12 @@ import AppKit
         return field
     }
     static func row(title: String, detail: String, control: NSView, separator: Bool) -> NSView {
+        row(title: title, hint: label(detail, size: 11.5, colour: Theme.muted), control: control, separator: separator)
+    }
+    /// `hint`: the detail line, for a row that changes it.
+    static func row(title: String, hint: NSTextField, control: NSView, separator: Bool) -> NSView {
         let row = ThemedView(); row.bottomLine = separator
         let name = label(title, weight: .medium)
-        let hint = label(detail, size: 11.5, colour: Theme.muted)
         let labels = NSStackView(views: [name, hint]); labels.orientation = .vertical; labels.alignment = .leading; labels.spacing = 5
         for view in [labels, control] { view.translatesAutoresizingMaskIntoConstraints = false; row.addSubview(view) }
         control.setContentHuggingPriority(.required, for: .horizontal)

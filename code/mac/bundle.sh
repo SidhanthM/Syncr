@@ -1,12 +1,15 @@
 #!/bin/sh
 # CLT-only local app wrapper. Build first; never changes a library or launches the app.
 # SYNCR_BUILD_CONFIG=release wraps a `swift build -c release` executable instead of the debug one.
-# SYNCR_SIGN_IDENTITY defaults to an ad-hoc signature that only this Mac trusts.
+# Signed with this Mac's own certificate when signing-identity.sh made one, else ad hoc (`-`), which macOS takes for a new app each
+# build and forgets its permissions. SYNCR_SIGN_IDENTITY names another.
 set -eu
 cd "$(dirname "$0")"
 out=${1:-/tmp/Syncr-local.app}
 config=${SYNCR_BUILD_CONFIG:-debug}
-identity=${SYNCR_SIGN_IDENTITY:--}
+local_identity='Syncr Local Signing'
+security find-certificate -c "$local_identity" >/dev/null 2>&1 || local_identity=-
+identity=${SYNCR_SIGN_IDENTITY:-$local_identity}
 case "$out" in *.app) ;; *) echo 'Output must end in .app' >&2; exit 1 ;; esac
 case "$config" in debug|release) ;; *) echo 'SYNCR_BUILD_CONFIG must be debug or release' >&2; exit 1 ;; esac
 [ ! -e "$out" ] || { echo 'Refusing to replace an existing path' >&2; exit 1; }

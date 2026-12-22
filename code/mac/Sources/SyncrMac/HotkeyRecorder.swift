@@ -20,6 +20,7 @@ import AppKit
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { isEnabled }
     override var intrinsicContentSize: NSSize {
         let widths = keycapWidths
         let width = binding == nil
@@ -29,6 +30,7 @@ import AppKit
     }
     override func draw(_ dirtyRect: NSRect) {
         let font = keycapFont
+        drawFocusRing(bounds.insetBy(dx: 1, dy: 3), radius: 6)
         guard let binding else {
             let text = "Click to bind" as NSString
             let size = text.size(withAttributes: [.font: font])

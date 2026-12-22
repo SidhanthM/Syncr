@@ -8,12 +8,16 @@ enum class TabletOrientation { LANDSCAPE, PORTRAIT, AUTO }
 /** Wi-Fi Pen/Trackpad choices, persisted locally in SharedPreferences. */
 class TabletSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tablet_mode", Context.MODE_PRIVATE)
-    private val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    /** Bluetooth ink v1: live ink also goes by Bluetooth LE. On by default in development builds, off in release until accepted. */
+    /** Bluetooth ink v1: live ink also goes by Bluetooth LE. On until turned off. Set it through `LinkController.setBluetoothInk`. */
     var bluetoothInk: Boolean
-        get() = prefs.getBoolean(KEY_BLUETOOTH, debuggable)
+        get() = prefs.getBoolean(KEY_BLUETOOTH, true)
         set(value) = prefs.edit { putBoolean(KEY_BLUETOOTH, value) }
+
+    /** Tablet mode has asked for "Nearby devices" once; after that only the switch in Settings asks. */
+    var askedNearby: Boolean
+        get() = prefs.getBoolean("asked_nearby", false)
+        set(value) = prefs.edit { putBoolean("asked_nearby", value) }
 
     var trackpad: Boolean
         get() = prefs.getBoolean("trackpad", false)

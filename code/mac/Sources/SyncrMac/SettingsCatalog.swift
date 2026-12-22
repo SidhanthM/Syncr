@@ -1,12 +1,13 @@
 import Foundation
 
 package enum SettingsCategory: String, CaseIterable, Identifiable {
-    case general, appearance, editor, hotkeys, companion, library
+    case general, connection, appearance, editor, hotkeys, companion, library
     package var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var symbol: String {
         switch self {
         case .general: "slider.horizontal.3"
+        case .connection: "antenna.radiowaves.left.and.right"
         case .appearance: "paintpalette"
         case .editor: "pencil.line"
         case .hotkeys: "keyboard"
@@ -17,7 +18,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
 }
 
 package struct SettingItem: Identifiable {
-    package enum ID: String { case pairPhone, restoreSession, appearance, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
+    package enum ID: String { case phoneLink, pairPhone, bluetoothInk, trackpadAccess, restoreSession, appearance, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
     package let id: ID
     package let category: SettingsCategory
     let title: String
@@ -30,7 +31,10 @@ package struct SettingItem: Identifiable {
 
 package enum SettingsCatalog {
     package static let items: [SettingItem] = [
-        .init(id: .pairPhone, category: .general, title: "Pair a phone", detail: "Show a code to scan with your phone's camera and link it to this Mac over Wi-Fi.", keywords: "phone link qr code scan connect android wifi"),
+        .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "Whether your phone is connected, and by which radios.", keywords: "status connected wifi wi-fi bluetooth on off"),
+        .init(id: .pairPhone, category: .connection, title: "Pair a phone", detail: "Show a code to scan with your phone's camera and link it to this Mac over Wi-Fi.", keywords: "phone link qr code scan connect android wifi"),
+        .init(id: .bluetoothInk, category: .connection, title: "Bluetooth for live ink", detail: "Carry your pen's ink by Bluetooth beside Wi-Fi.", keywords: "ble radio hitch gap lag stall wifi wireless pen"),
+        .init(id: .trackpadAccess, category: .connection, title: "Trackpad permission", detail: "The macOS permission Trackpad mode needs to move the pointer.", keywords: "accessibility mouse cursor pointer privacy security allow"),
         .init(id: .restoreSession, category: .general, title: "Restore session", detail: "Restore the note you were reading when Syncr starts.", keywords: "startup launch session reopen remember"),
         .init(id: .appearance, category: .appearance, title: "Colour mode", detail: "Follow your Mac, or make Syncr always light or dark.", keywords: "theme appearance system light dark color"),
         .init(id: .reduceMotion, category: .appearance, title: "Reduce motion", detail: "Keep sidebar transitions and companion indicators still. Your Mac’s accessibility preference is also respected.", keywords: "animation accessibility pulse movement"),

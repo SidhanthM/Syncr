@@ -15,6 +15,9 @@ import SyncrCore
     private(set) var link: LinkController?
     private(set) var pairWindow: PairingWindowController?
 
+    /// The link's state changed (the Connection page of Settings).
+    var onChange: (() -> Void)?
+
     init(model: LibraryModel, workspace: Workspace, notebook: NotebookController, detail: NoteDetailView,
          titleBar: TitleBarTrailing, sidebar: SidebarView, hotkeys: HotkeyStore) {
         self.model = model; self.workspace = workspace; self.notebook = notebook; self.detail = detail
@@ -57,6 +60,7 @@ import SyncrCore
         let colour: NSColor = switch link.status { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
         titleBar.showPhone(colour: colour, tip: link.statusText)
         sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)
+        onChange?()
     }
 
     // MARK: Pad tool bar (tablet-tools-v1 B)

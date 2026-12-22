@@ -26,9 +26,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.syncr.prototype.link.BluetoothInk
 import dev.syncr.prototype.link.Phase
+import dev.syncr.prototype.link.android.BleInkCarriers
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.link.android.LinkUi
+import dev.syncr.prototype.tablet.TabletSettings
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
@@ -40,6 +45,28 @@ internal fun linkSummary(ui: LinkUi): String = when {
     ui.status.phase == Phase.CONNECTING -> ui.status.message ?: "Connecting…"
     ui.pairedMac != null -> ui.status.message ?: "Looking for ${ui.pairedMac}…"
     else -> ui.status.message ?: "Not connected"
+}
+
+/** The radios live ink uses now, in words; null while no Mac is connected. */
+internal fun linkPath(ui: LinkUi): String? = when {
+    !ui.connected -> null
+    ui.bluetooth == BluetoothInk.CONNECTED -> "Wi-Fi + Bluetooth"
+    else -> "Wi-Fi only"
+}
+
+/** What the Bluetooth switch says about itself: why ink is on Wi-Fi alone, when it is. */
+internal fun bluetoothText(ui: LinkUi, on: Boolean): String = when {
+    !on -> "Off: your ink goes to the Mac by Wi-Fi only, and stops when Wi-Fi pauses."
+    !ui.connected -> "Carries ink beside Wi-Fi, so a Wi-Fi pause doesn't hold it up. Starts when the Mac connects."
+    else -> when (ui.bluetooth) {
+        BluetoothInk.CONNECTED -> "Connected: ink goes by Wi-Fi and Bluetooth, whichever is first."
+        BluetoothInk.SEARCHING -> "Looking for the Mac by Bluetooth…"
+        BluetoothInk.NOT_FOUND -> "The Mac was not found by Bluetooth. Bring the phone closer, or check Bluetooth on the Mac. Looking again soon."
+        BluetoothInk.RADIO_OFF -> "Bluetooth is off on this phone. Turn it on, then turn this switch off and on."
+        BluetoothInk.NOT_ALLOWED -> "This phone has not allowed Syncr to find nearby devices."
+        BluetoothInk.UNSUPPORTED -> "Bluetooth for ink needs Android 13."
+        BluetoothInk.OFF, null -> "The Mac has not offered Bluetooth. Check Settings, Connection in Syncr on the Mac."
+    }
 }
 
 /** What the note's "More" sheet says about the Mac: the link's real state, and that notes are copied when it is up. */
@@ -88,6 +115,12 @@ fun MacLinkSection() {
     var address by remember { mutableStateOf("") }
     var addressError by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
+    val tablet = remember(context) { TabletSettings(context) }
+    // Shown on only with "Nearby devices" granted, so turning it on is the moment the phone asks (Bluetooth ink v1).
+    var bluetooth by remember { mutableStateOf(tablet.bluetoothInk && BleInkCarriers.granted(context)) }
+    val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        bluetooth = result.values.all { it }; link.setBluetoothInk(bluetooth)
+    }
 
     Text("Copies your notes to the Syncr Mac app on this Wi-Fi network and shows your writing there as you write. " +
         "The link is not encrypted: use it on a network you trust.", style = Syncr.type.caption, color = c.muted)
@@ -102,6 +135,13 @@ fun MacLinkSection() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
         LinkMark()
         Text(linkSummary(ui), style = Syncr.type.title, color = c.ink)
+    }
+    linkPath(ui)?.let { Text("Live ink: $it", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs)) }
+    if (BleInkCarriers.supported) {
+        SettingsSwitch("Bluetooth for live ink", bluetoothText(ui, bluetooth), bluetooth) { on ->
+            if (on && !BleInkCarriers.granted(context)) askNearby.launch(BleInkCarriers.permissions)
+            else { bluetooth = on; link.setBluetoothInk(on) }
+        }
     }
 
     if (ui.status.phase == Phase.NEEDS_CODE) {
@@ -119,7 +159,6 @@ fun MacLinkSection() {
     } else if (ui.connected) {
         Text("Notes copy to the Mac after each save, and the Mac shows the note you are writing in.",
             style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs))
-        ui.bluetooth?.let { Text(it.replaceFirstChar(Char::uppercase), style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs)) }
     } else {
         ui.status.message?.takeIf { ui.pairedMac == null }?.let {
             Text(it, style = Syncr.type.caption, color = c.destructive, modifier = Modifier.padding(top = Space.xs))

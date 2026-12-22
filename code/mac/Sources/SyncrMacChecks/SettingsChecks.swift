@@ -97,6 +97,16 @@ import SyncrMacKit
     try check(SettingsCatalog.results("nonexistent-giraffe").isEmpty, "unknown query is empty")
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
 
+    let states: [BluetoothInk.State?] = [nil, .idle, .waiting, .connected, .notAllowed, .radioOff, .unavailable]
+    try check(states.filter { LinkController.path($0) == "Wi-Fi + Bluetooth" } == [.connected], "only a phone that is there by Bluetooth counts as Bluetooth")
+    try check(Set(states.map(LinkController.bluetoothText)).count == states.count, "each Bluetooth state says something of its own")
+    let refused = ConnectionState(enabled: true, link: "", bluetooth: .notAllowed, trackpadAllowed: false)
+    let fine = ConnectionState(enabled: true, link: "", bluetooth: .connected, trackpadAllowed: true)
+    try check(refused.blocked(.bluetoothInk) && refused.blocked(.trackpadAccess) && !fine.blocked(.bluetoothInk) && !fine.blocked(.trackpadAccess),
+              "System Settings is offered only where macOS is what blocks")
+    try check(SettingsCatalog.results("bluetooth").contains { $0.id == .bluetoothInk } && SettingsCatalog.results("accessibility pointer").map(\.id) == [.trackpadAccess],
+              "the connection settings are searchable")
+
     // Never mutate the user's settings when checks run without an isolated folder.
     if ProcessInfo.processInfo.environment["SYNCR_MAC_SETTINGS_FOLDER"] != nil {
         let shared = AppPreferences.shared

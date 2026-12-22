@@ -96,6 +96,8 @@ import SyncrCore
             self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.inkEdit.covered = shown; self?.detail.scrollBar.covered = shown
         }
         settingsWindow.companionContent = { [weak self] in self?.companion.makeSettingsView() }
+        settingsWindow.link = { [weak self] in self?.link }
+        phone.onChange = { [weak self] in self?.settingsWindow.linkChanged() }
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }
         hotkeys.onChange = { [weak self] in self?.hotkeysChanged() }
         hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -278,6 +280,7 @@ import SyncrCore
 
     /// A key while Settings is up. Escape closes it; no hotkey reaches the note behind; the rest goes on to the panel.
     private func settingsKey(_ event: NSEvent) -> Bool {
+        if settingsWindow.handleKey(event) { return true }
         if event.keyCode == 53, (window.firstResponder as? NSTextView)?.hasMarkedText() != true { settingsWindow.close(); return true }
         guard let command = hotkeys.command(for: event), Self.settingsCommands.contains(command) else { return false }
         run(command)

@@ -24,6 +24,29 @@ import SyncrMacKit
     func saveVoice(_ value: VoicePreferences) { voicePreferences = value; voiceSaves += 1 }
 }
 
+/// The rows of the open list under `picker`'s window or form.
+@MainActor func pickerRows(_ picker: NSView) -> [NSView] {
+    func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
+    var root = picker
+    while let up = root.superview { root = up }
+    return descendants(root).filter { $0.accessibilityRole() == .menuItem }
+}
+/// Opens the picker and presses the row of `id`, as VoiceOver and a click do.
+@MainActor func choose(_ picker: SettingsPicker, _ id: String) throws {
+    guard picker.accessibilityPerformPress(), let index = picker.items.firstIndex(where: { $0.id == id }) else {
+        throw CheckFailure(description: "\(picker.accessibilityLabel() ?? "picker") cannot choose \(id)")
+    }
+    let rows = pickerRows(picker)
+    try check(rows.count == picker.items.count && rows[index].accessibilityLabel() == picker.items[index].title, "the list shows every item")
+    _ = rows[index].accessibilityPerformPress()
+    try check(pickerRows(picker).isEmpty && picker.selectedID == id, "a pick closes the list")
+}
+@MainActor func keyPress(_ code: UInt16, _ characters: String = "", shift: Bool = false, in window: NSWindow) -> NSEvent {
+    NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                     windowNumber: window.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                     isARepeat: false, keyCode: code)!
+}
+
 @MainActor func inlineCompanionSettingsChecks() throws {
     func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
     func find<T: NSView>(_ type: T.Type, _ label: String, in root: NSView) throws -> T {
@@ -46,30 +69,33 @@ import SyncrMacKit
     let source = SettingsCompanionSource()
     source.preferences.readingModel = "saved-reading-model"
     source.preferences.askingModel = "saved-answer-model"
-    let view = CompanionSettingsView(source: source)
+    // Fake sign-ins too: choosing pi-ai must not reach the helper or the Keychain.
+    let signIns = PiAISignInModel(accounts: FakeAccounts(), open: { _ in })
+    let view = CompanionSettingsView(source: source, pi: signIns)
     view.present(sections: [.provider, .models, .limits, .voice, .readers])
     try check(source.refreshes == 1 && view.window == nil, "inline form refreshes once without creating its own window")
-    let reading = try find(NSPopUpButton.self, "Reading model", in: view)
-    let asking = try find(NSPopUpButton.self, "Answer model", in: view)
-    try check(!reading.isEnabled && reading.selectedItem?.representedObject as? String == "saved-reading-model", "unavailable saved model keeps its underlying ID")
+    let reading = try find(SettingsPicker.self, "Reading model", in: view)
+    let asking = try find(SettingsPicker.self, "Answer model", in: view)
+    try check(!reading.isEnabled && reading.selectedID == "saved-reading-model" && reading.selectedTitle == "saved-reading-model · unavailable",
+              "unavailable saved model keeps its underlying ID")
 
     // Fake catalogs only: never inspect real sign-in state, secrets, or provider models.
     source.settingsModels = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "large", name: "Large")]
     view.update(models: source.settingsModels, state: source.settingsProviderState)
-    reading.selectItem(withTitle: "small"); asking.selectItem(withTitle: "large"); try act(reading)
+    try choose(reading, "small"); try choose(asking, "large")
     try check(source.preferences.readingModel == "small" && source.preferences.askingModel == "large", "model changes save immediately")
     let key = try find(NSSecureTextField.self, "Companion API key", in: view)
     key.stringValue = "unsaved-key-placeholder"
-    let provider = try find(NSPopUpButton.self, "Companion provider", in: view)
-    provider.selectItem(at: 2); try act(provider)
+    let provider = try find(SettingsPicker.self, "Companion provider", in: view)
+    try choose(provider, "openai")
     try check(source.preferences.provider == "openai" && source.preferences.readingModel.isEmpty && source.preferences.askingModel.isEmpty, "provider change clears old model choices")
     try check(key.stringValue.isEmpty && !key.isHiddenOrHasHiddenAncestor, "switching provider clears any unsaved key and reveals secure input")
-    provider.selectItem(at: 3); try act(provider)
+    try choose(provider, "pi-ai")
     try check(source.preferences.provider == "pi-ai" && key.isHiddenOrHasHiddenAncestor, "pi-ai signs in with its own controls, so no key field")
     let old = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"provider":"antigravity","readingModel":"a","askingModel":"b","tokenLimit":5}"#.utf8))
     try check(old.provider == "codex" && old.makeProvider() is CodexProvider && old.readingModel.isEmpty && old.askingModel.isEmpty && old.tokenLimit == 5,
               "a saved Antigravity route opens on the default, forgets its models and keeps the other settings")
-    provider.selectItem(at: 0); try act(provider)
+    try choose(provider, "codex")
     try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
 
     let tokens = try find(NSTextField.self, "Daily token limit", in: view)
@@ -129,7 +155,7 @@ import SyncrMacKit
     try check(!descendants(content).compactMap { $0 as? NSButton }.contains { $0.title.contains("Configure") }, "no Configure launchers remain")
     let search = try find(NSSearchField.self, "Search all settings", in: content)
     search.stringValue = "voice"; try act(search)
-    let voice = try find(NSPopUpButton.self, "Companion voice", in: content)
+    let voice = try find(SettingsPicker.self, "Companion voice", in: content)
     try check(!voice.isHiddenOrHasHiddenAncestor && provider.isHiddenOrHasHiddenAncestor, "global search shows matching inline sections, not another window")
     search.stringValue = "keychain"; try act(search)
     try check(!provider.isHiddenOrHasHiddenAncestor && voice.isHiddenOrHasHiddenAncestor, "provider search exposes the same inline form")
@@ -138,26 +164,206 @@ import SyncrMacKit
     try check(source.refreshes == 4, "search and navigation do not repeatedly refresh provider catalogs")
     try check(SettingsCatalog.results("voice speed").map(\.id) == [.voice], "voice controls are searchable without credential values")
 
-    if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
-        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-            settings.show(page: .companion)
-            window.appearance = NSAppearance(named: appearance)
-            window.setContentSize(NSSize(width: 1280, height: 848))
-            content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
-            if let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
-                content.cacheDisplay(in: content.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("companion-\(name).png"))
-            }
-            let readerSave = try button("Save readers", in: view)
-            _ = readerSave.scrollToVisible(readerSave.bounds)
-            content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
-            if let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
-                content.cacheDisplay(in: content.bounds, to: bitmap)
-                try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("companion-readers-\(name).png"))
-            }
+    // The keyboard: a picker opens with Space, arrows and typing move in its list, Return picks, Escape closes only the list.
+    let catalog = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "medium", name: "Medium"), ProviderModel(id: "large", name: "Large")]
+    source.settingsModels = catalog
+    view.update(models: source.settingsModels, state: source.settingsProviderState)
+    settings.show(page: .companion); content.layoutSubtreeIfNeeded()
+    @MainActor func send(_ code: UInt16, _ characters: String = "") { (window.firstResponder as? NSView)?.keyDown(with: keyPress(code, characters, in: window)) }
+    window.makeFirstResponder(reading)
+    try check(window.firstResponder === reading, "a picker takes the keyboard")
+    send(49, " ")
+    try check(pickerRows(reading).count == 3 && (window.firstResponder as? NSView)?.isDescendant(of: settings.overlay) == true, "Space opens the list inside Settings")
+    /// The open list's box, and its field, in window points.
+    @MainActor func placed(_ picker: SettingsPicker) throws -> (list: NSRect, field: NSRect) {
+        guard let box = pickerRows(picker).first?.enclosingScrollView?.superview else { throw CheckFailure(description: "no list") }
+        return (box.convert(box.bounds, to: nil), picker.convert(picker.bounds, to: nil))
+    }
+    func against(_ at: (list: NSRect, field: NSRect)) -> Bool {
+        abs(at.list.minX - at.field.minX) < 1 && (abs(at.list.maxY - (at.field.minY - 4)) < 1 || abs(at.list.minY - (at.field.maxY + 4)) < 1)
+            && content.bounds.contains(at.list)
+    }
+    let under = try placed(reading)
+    try check(against(under) && under.list.maxY < under.field.minY, "the list opens under its field (\(under))")
+    send(125); send(36, "\r")
+    try check(source.preferences.readingModel == "medium" && pickerRows(reading).isEmpty && window.firstResponder === reading,
+              "arrows and Return pick, save and give the picker the focus back (\(source.preferences.readingModel))")
+    send(36, "\r"); send(37, "l"); send(36, "\r")
+    try check(source.preferences.readingModel == "large", "typing jumps to a row (\(source.preferences.readingModel))")
+    send(49, " ")
+    try check(settings.handleKey(keyPress(53, "\u{1b}", in: window)) && pickerRows(reading).isEmpty && settings.isShown, "Escape closes the open list only")
+    try check(!settings.handleKey(keyPress(53, "\u{1b}", in: window)), "with no list, Escape is the window's, which closes Settings")
+    send(49, " ")
+    let cover = pickerRows(reading).first.flatMap { row in sequence(first: row, next: \.superview).first { $0.superview === settings.overlay } }
+    cover?.mouseDown(with: keyPress(0, in: window))
+    try check(pickerRows(reading).isEmpty && settings.isShown && source.preferences.readingModel == "large", "a click elsewhere closes the list only")
+    send(49, " ")
+    settings.show(page: .general)
+    try check(pickerRows(reading).isEmpty, "a page change closes the list")
+    let twins = SettingsPicker(label: "Twins")
+    twins.set([.init(id: "first", title: "Same"), .init(id: "second", title: "Same")], selected: "first")
+    var picked = ""
+    twins.onChange = { picked = $0 }
+    settings.overlay.addSubview(twins)
+    window.makeFirstResponder(twins); send(49, " "); send(125); send(36, "\r")
+    try check(picked == "second" && twins.selectedID == "second", "two items with one title are told apart")
+    twins.removeFromSuperview()
+    settings.show(page: .companion); content.layoutSubtreeIfNeeded()
+    let speaking = try find(SettingsPicker.self, "Companion voice", in: view)
+    _ = speaking.scrollToVisible(speaking.bounds); content.layoutSubtreeIfNeeded()
+    if speaking.items.count > 3 {
+        // Scrolled to the foot of the page, it has no room below.
+        _ = speaking.accessibilityPerformPress()
+        let over = try placed(speaking)
+        try check(against(over) && over.list.minY > over.field.maxY, "with no room below, the list flips up (\(over))")
+        _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
+    }
+
+    // Segments save, switches toggle with Space, Tab reaches every kind of control.
+    defer { NSApp.appearance = nil }
+    settings.show(page: .appearance); content.layoutSubtreeIfNeeded()
+    let mode = try find(SettingsSegments.self, "Colour mode", in: settings.overlay)
+    window.makeFirstResponder(mode); send(124)
+    try check(preferences.values.appearance == .light && mode.selected == 1
+              && AppPreferences(url: root.appendingPathComponent("preferences.json")).values.appearance == .light, "segments save the preference")
+    send(123)
+    try check(preferences.values.appearance == .system, "and back")
+    let still = try find(SettingsSwitch.self, "Reduce motion", in: settings.overlay)
+    window.makeFirstResponder(still); send(49, " ")
+    try check(preferences.values.reduceMotion && still.state == .on, "Space toggles a switch")
+    send(49, " ")
+    try check(!preferences.values.reduceMotion, "and back")
+    @MainActor func tabbed(_ presses: Int, shift: Bool = false) -> [NSResponder] {
+        (0..<presses).compactMap { _ in
+            _ = settings.handleKey(keyPress(48, "\t", shift: shift, in: window))
+            let first = window.firstResponder
+            return (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSResponder : nil } ?? first
         }
     }
+    let labels = tabbed(14).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+    for wanted in ["Search all settings", "General", "Library", "Close Settings", "Colour mode", "Reduce motion"] {
+        try check(labels.contains(wanted), "Tab reaches \(wanted): \(labels)")
+    }
+    // The whole Companion form, and a button and a link pressed with Space.
+    settings.show(page: .companion); content.layoutSubtreeIfNeeded()
+    let form = tabbed(60).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+    for wanted in ["Companion provider", "Refresh models", "Sign in with Codex…", "Reading model", "Daily token limit", "Unmetered request limit",
+                   "Companion voice", "Speech speed", "Reader name staff-engineer", "Reader instructions staff-engineer", "Remove reader staff-engineer",
+                   "Add reader", "Save readers", "General"] {
+        try check(form.contains(wanted), "Tab reaches \(wanted): \(form)")
+    }
+    let readers = descendants(view).filter { $0.accessibilityLabel()?.hasPrefix("Reader name ") == true }.count
+    window.makeFirstResponder(try button("Add reader", in: view))
+    _ = settings.handleKey(keyPress(49, " ", in: window))
+    try check(descendants(view).filter { $0.accessibilityLabel()?.hasPrefix("Reader name ") == true }.count == readers + 1, "Space presses a link")
+    let saves = source.readerSaves
+    window.makeFirstResponder(try button("Save readers", in: view))
+    _ = settings.handleKey(keyPress(49, " ", in: window))
+    try check(source.readerSaves == saves + 1, "and a button")
+
+    settings.show(page: .hotkeys); content.layoutSubtreeIfNeeded()
+    let total = HotkeyStore.commands.count * 3 + 20
+    let walked = tabbed(total).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+    try check(walked.filter { $0.hasPrefix("Restore default for") || $0.hasPrefix("Clear ") }.count > 0 && walked.contains("Restore defaults")
+              && walked.contains("Customized"), "Tab walks the hotkey page's controls")
+    let lastTitle = HotkeyStore.commands.map(\.title).max { $0.localizedStandardCompare($1) == .orderedAscending }!
+    let hotkeySearch = try find(NSSearchField.self, "Search hotkeys", in: settings.overlay)
+    window.makeFirstResponder(hotkeySearch)
+    let keycaps = tabbed(total).compactMap { $0 as? NSButton }.filter { String(describing: type(of: $0)) == "BindingButton" }
+    try check(Set(keycaps.map(ObjectIdentifier.init)).count >= HotkeyStore.commands.count, "Tab reaches every command's keycap, to \(lastTitle) (\(keycaps.count))")
+    let back = tabbed(3, shift: true)
+    try check(back.count == 3 && back.allSatisfy { ($0 as? NSView)?.isDescendant(of: settings.overlay) == true }, "Shift-Tab stays in Settings")
+
+    // One header, at one place, on every page.
+    var headers: [NSRect] = []
+    for page in SettingsCategory.allCases {
+        settings.show(page: page); content.layoutSubtreeIfNeeded()
+        let title = descendants(settings.overlay).compactMap { $0 as? NSTextField }.first {
+            !$0.isHiddenOrHasHiddenAncestor && $0.font?.pointSize == 28 && $0.stringValue.lowercased() == page.rawValue
+        }
+        guard let title else { throw CheckFailure(description: "no header on \(page)") }
+        let frame = settings.overlay.convert(title.bounds, from: title)
+        headers.append(NSRect(x: frame.minX, y: frame.maxY, width: 0, height: frame.height))
+    }
+    try check(headers.allSatisfy { abs($0.minX - headers[0].minX) < 1 && abs($0.minY - headers[0].minY) < 1 && abs($0.height - headers[0].height) < 1 },
+              "the same header on every page: \(headers)")
+    settings.close()
+    try check(!settings.isShown && settings.overlay.superview == nil && (content.hitTest(NSPoint(x: 5, y: 5)) === content || content.hitTest(NSPoint(x: 5, y: 5)) === behind),
+              "closed at once; the picture fading out takes no clicks")
+
+    // The Connection page follows the link in place: a state that moves keeps the focus where it was.
+    let waiting = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi only", bluetooth: .notAllowed, trackpadAllowed: false)
+    let joined = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi + Bluetooth", bluetooth: .connected, trackpadAllowed: true)
+    settings.showConnection(waiting)
+    settings.show(page: .connection); content.layoutSubtreeIfNeeded()
+    let radio = try find(SettingsSwitch.self, "Bluetooth for live ink", in: content)
+    let unblock = try find(NSButton.self, "Open System Settings for Bluetooth for live ink", in: content)
+    let card = settings.overlay.panelFrame
+    try check(radio.state == .on && !unblock.isHiddenOrHasHiddenAncestor, "blocked by macOS: still on, with the way to System Settings")
+    try check(card.maxX - radio.convert(radio.bounds, to: settings.overlay).maxX < 60 && radio.frame.width == radio.intrinsicContentSize.width,
+              "the switches keep their size at the right edge, as on every page")
+    window.makeFirstResponder(radio)
+    settings.showConnection(joined)
+    try check(unblock.isHiddenOrHasHiddenAncestor && window.firstResponder === radio
+              && descendants(content).contains { ($0 as? NSTextField)?.stringValue == joined.link }, "connected: said at once, the button gone, the focus kept")
+    settings.close(); settings.showConnection(nil)
+
+    if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        // Pictures of where things come to rest, not of them on the way.
+        let system = AppPreferences.shared.systemReducedMotion
+        AppPreferences.shared.systemReducedMotion = { true }
+        defer { AppPreferences.shared.systemReducedMotion = system }
+        @MainActor func picture(_ name: String) throws {
+            content.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+            guard let bitmap = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { throw CheckFailure(description: "no bitmap") }
+            content.cacheDisplay(in: content.bounds, to: bitmap)
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+        }
+        content.wantsLayer = true
+        for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            window.appearance = NSAppearance(named: appearance)
+            window.setContentSize(NSSize(width: 1280, height: 848))
+            for page in SettingsCategory.allCases {
+                settings.show(page: page)
+                window.makeFirstResponder(nil)
+                try picture("\(page.rawValue)-\(name)")
+            }
+            settings.show(page: .connection)
+            for (what, state) in [("blocked", waiting), ("connected", joined)] {
+                settings.showConnection(state); try picture("connection-\(what)-\(name)")
+            }
+            settings.showConnection(nil)
+            settings.show(page: .companion); content.layoutSubtreeIfNeeded()
+            try choose(provider, "pi-ai")
+            try spinMainLoop("the offered sign-ins", timeout: 5) { !signIns.choices.isEmpty }
+            try picture("companion-pi-ai-\(name)")
+            try choose(provider, "openai")
+            window.makeFirstResponder(key); try picture("companion-key-focused-\(name)")
+            try choose(provider, "codex")
+            view.update(models: source.settingsModels.isEmpty ? catalog : source.settingsModels, state: source.settingsProviderState)
+            try choose(reading, "medium")
+            _ = reading.accessibilityPerformPress()
+            try check(!pickerRows(reading).isEmpty, "the pictured list is open")
+            try picture("companion-picker-open-\(name)")
+            _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
+            _ = voice.scrollToVisible(voice.bounds.insetBy(dx: 0, dy: -200))
+            window.makeFirstResponder(speed)
+            try picture("companion-voice-\(name)")
+            _ = voice.accessibilityPerformPress()
+            try picture("companion-voice-open-\(name)")
+            _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
+            let readerSave = try button("Save readers", in: view)
+            _ = readerSave.scrollToVisible(readerSave.bounds)
+            try picture("companion-readers-\(name)")
+            settings.show(page: .appearance); content.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(try find(SettingsSegments.self, "Colour mode", in: settings.overlay))
+            try picture("appearance-focused-\(name)")
+            settings.close()
+        }
+        window.appearance = nil
+    }
+    settings.show(page: .companion); content.layoutSubtreeIfNeeded()
     source.readers = [Reader(id: "only-reader", name: "Only reader", description: "New library instructions")]
     key.stringValue = "unsaved-key-placeholder"
     view.reloadFromSource()

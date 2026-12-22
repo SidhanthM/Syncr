@@ -121,6 +121,34 @@ class BluetoothCarrierTest {
         assertTrue("closed with the connection", carrier.closed)
     }
 
+    /** The Mac's switch off and on sends a new offer; the phone's own switch opens the newest one again. Both on the open connection. */
+    @Test fun aNewOfferOrTheSwitchReplacesTheCarrierOnTheOpenConnection() {
+        val opened = CopyOnWriteArrayList<FakeCarrier>()
+        var on = true
+        start { s, _ -> services += s; if (on) FakeCarrier().also { it.payload = 512; opened += it } else null }
+        mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
+        assertTrue(mac.await { logs.any { it.startsWith("third path on") } })
+        val second = "5c1d7e4f-0a1b-4c2d-9e3f-53796e637202"
+        mac.send(LinkMessage.Bluetooth(second, "%016x".format(key)))
+        assertTrue("the newest offer is taken", mac.await { opened.size == 2 })
+        assertTrue("the old carrier is closed", opened[0].closed)
+
+        on = false
+        client.bluetoothChanged()
+        assertTrue("turned off: closed", mac.await { opened[1].closed })
+        val before = mac.previews.size
+        stroke(10f)
+        assertTrue("ink goes on by the connection", mac.await { mac.previews.size == before + 5 })
+        assertTrue("and not by a closed carrier", opened.all { it.offers.isEmpty() })
+
+        on = true
+        client.bluetoothChanged()
+        assertTrue(mac.await { opened.size == 3 })
+        assertEquals("the same connection's newest offer", listOf(service, second, second, second), services.toList())
+        stroke(40f)
+        assertTrue("and it carries ink again", mac.await { opened[2].offers.size == 5 })
+    }
+
     /** Frame [n] of [stroke] as the connection carries it (a Cancel: the packer never reads past the head). */
     private fun cancelFrame(stroke: String, n: Int): ByteArray =
         encodePreviewFrame(PreviewFrame(7u, note, sheet, stroke, n.toUInt(), 1_000uL + n.toULong(), PreviewBody.Cancel))

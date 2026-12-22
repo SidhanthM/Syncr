@@ -116,6 +116,13 @@ func padChecks() throws {
     try check(bt.session.bluetoothService == service, "the session keeps its service to close with it")
     let btOff = SessionRig(udp: (50_123, 7)); try btOff.welcome()
     try check(!btOff.controls.contains { if case .bluetooth = $0 { true } else { false } }, "a Mac with the carrier off does not offer Bluetooth")
+    // The switch in Settings acts on the open connection: off takes the service back, on offers again.
+    func offers() -> Int { bt.controls.filter { if case .bluetooth = $0 { true } else { false } }.count }
+    bt.session.offerBluetooth()
+    try check(offers() == 1, "a service already offered is not offered twice")
+    try check(bt.session.withdrawBluetooth() == service && bt.session.bluetoothService == nil, "turned off: the service is handed back to close")
+    bt.session.offerBluetooth()
+    try check(offers() == 2 && bt.session.bluetoothService == service, "turned on again: offered on the same connection")
     // The engine races Bluetooth payloads (the core's compact layout) with the other paths and counts what they brought first.
     engine.reset(epoch: 5, key: 11, wait: true)
     func hover5(_ n: UInt32) throws -> Data {

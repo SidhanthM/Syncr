@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
@@ -23,6 +24,7 @@ import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import dev.syncr.prototype.link.BLUETOOTH_INK_CHARACTERISTIC
 import dev.syncr.prototype.link.BleWriteWatchdog
+import dev.syncr.prototype.link.BluetoothInk
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
 import dev.syncr.prototype.link.INK_PAYLOAD_HEAD
@@ -49,8 +51,8 @@ class BleInkCarrier(
     private val context: Context,
     private val service: UUID,
     private val log: (String) -> Unit,
-    /** The link status line whenever the state changes (any thread). */
-    private val onStatus: (String) -> Unit = {},
+    /** What the app shows, whenever it changes (any thread). */
+    private val onState: (BluetoothInk) -> Unit = {},
 ) : InkCarrier {
     private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val thread = HandlerThread("syncr-bluetooth").apply { start() }
@@ -64,7 +66,12 @@ class BleInkCarrier(
     @Volatile private var latency = -1
     private var priorityAsks = 0
     @Volatile private var state = "looking for the Mac"
-        set(value) { field = value; onStatus(status) }
+
+    /** The state for the log, and the one the app shows for it. */
+    private fun report(line: String, shown: BluetoothInk) {
+        state = line
+        if (!closed) onState(shown)
+    }
 
     // Under [lock].
     private var gatt: BluetoothGatt? = null
@@ -165,21 +172,21 @@ class BleInkCarrier(
         }
 
         override fun onScanFailed(errorCode: Int) {
-            state = "scan failed ($errorCode)"
+            report("scan failed ($errorCode)", BluetoothInk.NOT_FOUND)
             log("bluetooth scan failed: $errorCode")
         }
     }
 
     private fun scan() {
         if (closed) return
-        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: run { state = "Bluetooth is off"; return }
+        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: run { report("Bluetooth is off", BluetoothInk.RADIO_OFF); return }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(service)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(listOf(filter), settings, scanCallback)
         scanning = true
-        state = "looking for the Mac"
+        report("looking for the Mac", BluetoothInk.SEARCHING)
         // Not found within 20 s (the Mac's Bluetooth off, or out of range): stop, look again in 10 s.
-        handler.postDelayed({ if (scanning && !closed) { stopScan(); state = "Mac not found by Bluetooth"; handler.postDelayed({ scan() }, 10_000) } }, 20_000)
+        handler.postDelayed({ if (scanning && !closed) { stopScan(); report("Mac not found by Bluetooth", BluetoothInk.NOT_FOUND); handler.postDelayed({ scan() }, 10_000) } }, 20_000)
     }
 
     private fun stopScan() {
@@ -192,7 +199,7 @@ class BleInkCarrier(
         if (closed || synchronized(lock) { gatt } != null) return
         stopScan()
         handler.removeCallbacksAndMessages(null)
-        state = "connecting"
+        report("connecting", BluetoothInk.SEARCHING)
         val g = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE, BluetoothDevice.PHY_LE_1M_MASK, handler)
         synchronized(lock) { gatt = g }
     }
@@ -205,7 +212,7 @@ class BleInkCarrier(
         latency = -1
         priorityAsks = 0
         runCatching { g?.close() }
-        state = why
+        report(why, BluetoothInk.SEARCHING)
         log("bluetooth $why")
         if (!closed) handler.postDelayed({ scan() }, 1_000)
     }
@@ -214,7 +221,7 @@ class BleInkCarrier(
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (closed) return
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                state = "connected"
+                report("connected", BluetoothInk.SEARCHING)
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                 // Twice the air rate where both ends take it (the Mac's answer comes in onPhyUpdate).
                 g.setPreferredPhy(BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_LE_2M_MASK, BluetoothDevice.PHY_OPTION_NO_PREFERRED)
@@ -227,7 +234,6 @@ class BleInkCarrier(
         override fun onPhyUpdate(g: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
             phy = if (txPhy == BluetoothDevice.PHY_LE_2M) 2 else 1
             log("bluetooth phy tx ${txPhy}M rx ${rxPhy}M")
-            onStatus(this@BleInkCarrier.status)
         }
 
         /** Hidden in the SDK but called by the stack: the connection interval in 1.25 ms units. */
@@ -237,7 +243,6 @@ class BleInkCarrier(
             this@BleInkCarrier.latency = latency
             // The Mac asks for a latency of 1 after connecting (it may then skip a slot); ask again for none, twice at most.
             if (latency > 0 && priorityAsks < 2) { priorityAsks++; g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
-            onStatus(this@BleInkCarrier.status)
         }
 
         override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
@@ -249,8 +254,26 @@ class BleInkCarrier(
             val ch = g.getService(service)?.getCharacteristic(UUID.fromString(BLUETOOTH_INK_CHARACTERISTIC))
             if (ch == null) { lost("Mac's service missing"); return }
             synchronized(lock) { data = ch }
-            state = "ready"
+            // Subscribing (the Mac never sends anything) is how the Mac knows this phone is here while the pen rests. Ready after it:
+            // the stack takes one request at a time. A Mac that offers no subscription still gets the ink.
+            val subscribe = ch.getDescriptor(SUBSCRIBE)
+            val asked = subscribe != null && g.setCharacteristicNotification(ch, true) &&
+                g.writeDescriptor(subscribe, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+            if (!asked) ready()
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) log("bluetooth: the Mac took no subscription (status $status)")
+            ready()
+        }
+
+        /** The Mac withdrew its service (Bluetooth turned off in its settings) or put it back: look again at what it has. */
+        override fun onServiceChanged(g: BluetoothGatt) { g.discoverServices() }
+
+        private fun ready() {
+            if (closed || synchronized(lock) { gatt } == null) return
             payload = synchronized(lock) { mtuPayload }
+            report("ready", BluetoothInk.CONNECTED)
             log("bluetooth ready: payload $payload")
         }
 
@@ -260,6 +283,9 @@ class BleInkCarrier(
     }
 
     private companion object {
+        /** The standard descriptor a phone writes to subscribe to a characteristic. */
+        val SUBSCRIBE: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+
         /**
          * Bytes a second the carrier allows itself. Unpaced, the air carried 26 to 40 KB/s at 2M PHY on the S23 and the owner's
          * Mac (2026-11-27); 1M is taken as half. Compact frames gathered twice an interval need about 23 KB/s.
@@ -282,19 +308,18 @@ object BleInkCarriers {
     /** Phones before Android 13 lack the write call the carrier uses; they stay on Wi-Fi. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    fun factory(context: Context, enabled: () -> Boolean, onStatus: (String?) -> Unit): InkCarrierFactory = InkCarrierFactory { service, log ->
-        val why = when {
-            !enabled() -> null.also { onStatus(null) }
-            !supported -> "Bluetooth needs Android 13"
-            !granted(context) -> "Bluetooth not allowed (Nearby devices): Wi-Fi only"
-            context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true -> "Bluetooth is off: Wi-Fi only"
-            else -> ""
+    fun factory(context: Context, enabled: () -> Boolean, onState: (BluetoothInk) -> Unit): InkCarrierFactory = InkCarrierFactory { service, log ->
+        val blocked = when {
+            !enabled() -> BluetoothInk.OFF
+            !supported -> BluetoothInk.UNSUPPORTED
+            !granted(context) -> BluetoothInk.NOT_ALLOWED
+            context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true -> BluetoothInk.RADIO_OFF
+            else -> null
         }
         when {
-            why == null -> null
-            why.isNotEmpty() -> { log(why); onStatus(why); null }
+            blocked != null -> { log("bluetooth: $blocked, Wi-Fi only"); onState(blocked); null }
             Build.VERSION.SDK_INT >= 33 -> runCatching { UUID.fromString(service) }.getOrNull()?.let { uuid ->
-                BleInkCarrier(context.applicationContext, uuid, log) { onStatus(it) }
+                BleInkCarrier(context.applicationContext, uuid, log, onState)
             }
             else -> null
         }

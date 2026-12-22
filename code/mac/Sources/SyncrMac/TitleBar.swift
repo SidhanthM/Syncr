@@ -36,6 +36,7 @@ import AppKit
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5).fill()
         }
         super.draw(dirtyRect)
+        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 5)
     }
     @objc private func clicked() { onClick?() }
 }

@@ -56,7 +56,7 @@ Values save when the slider is released or adjusted through accessibility, survi
 
 ### Mac approval and permissions
 
-Choosing Trackpad requests local approval on the Mac. The Mac must allow that paired phone and have **System Settings → Privacy & Security → Accessibility → Syncr** enabled. The OS permission prompt is requested only after clicking Allow on the Mac, not on connection or startup. After granting permission use **Retry Trackpad** on the phone. One connection may control the pointer at a time. Closing Trackpad or disconnecting ends its approval; reconnecting requires approval again.
+Choosing Trackpad requests local approval on the Mac. The Mac must allow that paired phone and have **System Settings → Privacy & Security → Accessibility → Syncr** enabled. The OS permission prompt is requested only after clicking Allow on the Mac, not on connection or startup. Once it is granted, Trackpad starts by itself (the Mac looks for two minutes; after that use **Retry Trackpad** on the phone). The permission belongs to the app's signature: run `sh code/mac/signing-identity.sh` once, so rebuilt local apps keep it. One connection may control the pointer at a time. Closing Trackpad or disconnecting ends its approval; reconnecting requires approval again.
 
 Status distinguishes pairing/offline, waiting for the Mac's pointer state, Mac approval, Accessibility permission, and ready. Trackpad does not enable Pen's `pad` state, or create a note. There is no keyboard injection.
 

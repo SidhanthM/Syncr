@@ -24,6 +24,9 @@ interface InkCarrier {
     fun close()
 }
 
+/** Where the Bluetooth carrier stands on this phone, for the status lines. No state at all: the Mac has not offered it. */
+enum class BluetoothInk { OFF, UNSUPPORTED, NOT_ALLOWED, RADIO_OFF, SEARCHING, NOT_FOUND, CONNECTED }
+
 /** Opens the carrier for one connection when the Mac offers it (`bluetooth`): null when it is off on this phone or cannot run. */
 fun interface InkCarrierFactory {
     fun open(service: String, log: (String) -> Unit): InkCarrier?

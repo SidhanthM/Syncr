@@ -30,6 +30,7 @@ import dev.syncr.prototype.tablet.TabletSettings
 import dev.syncr.prototype.ui.SharedTools
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import dev.syncr.prototype.link.BluetoothInk
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.LinkWishes
@@ -90,8 +91,8 @@ data class LinkUi(
     val pointer: PointerStatus = PointerStatus(),
     /** The pairing screen's subject while one is open (a scanned code, or a Mac picked from the list); null otherwise. */
     val pairing: PairingTarget? = null,
-    /** Bluetooth ink v1: the third carrier's state for this connection; null when it is off or not offered. */
-    val bluetooth: String? = null,
+    /** Bluetooth ink v1: the third carrier's state for this connection; null when the Mac has not offered it. */
+    val bluetooth: BluetoothInk? = null,
 ) {
     val connected get() = status.phase == Phase.CONNECTED
 }
@@ -278,6 +279,12 @@ class LinkController private constructor(private val app: Application) {
         return null
     }
 
+    /** Settings turned Bluetooth ink on or off, or the phone allowed it: the open connection takes it up at once. */
+    fun setBluetoothInk(on: Boolean) {
+        TabletSettings(app).bluetoothInk = on
+        client?.bluetoothChanged()
+    }
+
     fun submitCode(code: String) = client?.submitCode(code)
 
     /** Deletes this phone's pairing. The Mac keeps its own record until it forgets this phone there. */
@@ -450,7 +457,7 @@ class LinkController private constructor(private val app: Application) {
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
             log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory, wishes = wishes,
-            bluetooth = BleInkCarriers.factory(app, { TabletSettings(app).bluetoothInk }) { line -> ui.update { it.copy(bluetooth = line) } },
+            bluetooth = BleInkCarriers.factory(app, { TabletSettings(app).bluetoothInk }) { state -> ui.update { it.copy(bluetooth = state) } },
         )
         lateinit var self: LinkClient
         val listener: (LinkEvent) -> Unit = { event ->
