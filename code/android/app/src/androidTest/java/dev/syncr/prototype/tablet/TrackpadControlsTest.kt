@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.syncr.core.presetThemes
 import dev.syncr.prototype.ui.theme.SyncrTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -30,7 +31,7 @@ class TrackpadControlsTest {
         var held by mutableStateOf(TrackpadTuning())
         var saves = 0
         compose.setContent {
-            SyncrTheme(dark = dark) {
+            SyncrTheme(presetThemes().first { it.dark == dark }, paperDark = dark) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     TrackpadControls(held) { held = it; saves++ }
                 }

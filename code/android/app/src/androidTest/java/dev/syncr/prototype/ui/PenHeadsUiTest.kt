@@ -18,6 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.syncr.core.InkColour
 import dev.syncr.core.Oklch
 import dev.syncr.core.PenLook
+import dev.syncr.core.presetThemes
 import dev.syncr.prototype.notes.Ink
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkTool
@@ -41,7 +42,7 @@ class PenHeadsUiTest {
         var prefs by mutableStateOf(InkPreferences().withInk(InkTool.FOUNTAIN, blue).withInk(InkTool.BALLPOINT, rose))
         var opened: PenLook? = null
         compose.setContent {
-            SyncrTheme(dark) {
+            SyncrTheme(presetThemes().first { it.dark == dark }, paperDark = dark) {
                 Column(Modifier.background(Syncr.colors.paper).padding(16.dp)) {
                     ToolOptions(prefs.brushFor(InkTool.of(prefs.penLook)), {}, {}, penLook = prefs.penLook,
                         onPenLook = { prefs = prefs.copy(penLook = it) },
@@ -75,7 +76,7 @@ class PenHeadsUiTest {
         var closed = 0
         val recent = List(8) { Oklch(.6f, .08f, it * 40f) }
         compose.setContent {
-            SyncrTheme(dark) {
+            SyncrTheme(presetThemes().first { it.dark == dark }, paperDark = dark) {
                 Column(Modifier.background(Syncr.colors.paper).padding(16.dp)) {
                     InkPicker(current, recent, named, onCommit = { current = it; saves++; named = null },
                         onNamed = { named = it }, onClose = { closed++ })
