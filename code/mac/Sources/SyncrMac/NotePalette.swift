@@ -2,7 +2,7 @@
 import SyncrCore
 
 package enum NotePalette {
-    static func ink(_ dark: Bool) -> UInt32 { dark ? 0xffeee7ed : 0xff29252b }
+    static func ink(_ dark: Bool) -> UInt32 { dark ? 0xffe9e6df : 0xff1c1b19 }
     static func red(_ dark: Bool) -> UInt32 { dark ? 0xffbe3544 : 0xffbe3544 }
     static func green(_ dark: Bool) -> UInt32 { dark ? 0xff278052 : 0xff278052 }
     static func blue(_ dark: Bool) -> UInt32 { dark ? 0xff356dc1 : 0xff356dc1 }

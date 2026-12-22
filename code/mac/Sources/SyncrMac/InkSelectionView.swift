@@ -2,7 +2,7 @@ import AppKit
 import SyncrCore
 
 /// One glyph button: a feathered glyph in a cell, quiet until hovered.
-@MainActor final class InkGlyphButton: NSView {
+@MainActor final class InkGlyphButton: HandView {
     var art: PenArtData.Art { didSet { needsDisplay = true } }
     var tint: NSColor { didSet { needsDisplay = true } }
     var selected = false { didSet { needsDisplay = true } }
@@ -11,8 +11,11 @@ import SyncrCore
     private let glyph: CGFloat
     private let cell: CGFloat
 
-    init(_ art: PenArtData.Art, label: String, tint: NSColor = Theme.ink, cell: CGFloat = 34, glyph: CGFloat = 20, run: @escaping () -> Void) {
-        self.art = art; self.tint = tint; self.run = run; self.cell = cell; self.glyph = glyph
+    private let onPaper: Bool
+
+    /// `onPaper`: the button lies on the page (a card's), not on a themed surface.
+    init(_ art: PenArtData.Art, label: String, tint: NSColor? = nil, cell: CGFloat = 34, glyph: CGFloat = 20, onPaper: Bool = false, run: @escaping () -> Void) {
+        self.art = art; self.tint = tint ?? (onPaper ? Paper.ink : Theme.ink); self.run = run; self.cell = cell; self.glyph = glyph; self.onPaper = onPaper
         super.init(frame: NSRect(x: 0, y: 0, width: cell, height: cell))
         toolTip = label
         setAccessibilityRole(.button); setAccessibilityLabel(label)
@@ -30,7 +33,7 @@ import SyncrCore
     override func accessibilityPerformPress() -> Bool { run?(); return run != nil }
     override func draw(_ dirtyRect: NSRect) {
         if selected || hovering {
-            (selected ? Theme.accentSoft : Theme.hover).setFill()
+            (selected ? (onPaper ? Paper.accentSoft : Theme.accentSoft) : (onPaper ? Paper.hover : Theme.hover)).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
         tint.setFill()
@@ -51,7 +54,7 @@ import SyncrCore
     package override var isFlipped: Bool { true }
     package override var wantsUpdateLayer: Bool { true }
     package override func updateLayer() {
-        layer?.backgroundColor = Theme.panel.cgColor
+        layer?.backgroundColor = Theme.lifted.cgColor
         layer?.borderColor = Theme.muted.withAlphaComponent(0.35).cgColor
         layer?.shadowColor = NSColor.black.cgColor
     }
@@ -154,7 +157,7 @@ import SyncrCore
 }
 
 /// A colour dot of the Style panel (nil: the system colour panel, drawn as a ring of the five).
-@MainActor final class InkColourDot: NSView {
+@MainActor final class InkColourDot: HandView {
     private let colour: InkColour?
     private let run: () -> Void
     init(_ colour: InkColour?, run: @escaping () -> Void) {
@@ -297,7 +300,7 @@ import SyncrCore
     // MARK: Drawing
 
     override func draw(_ dirtyRect: NSRect) {
-        let ink = Theme.ink
+        let ink = Paper.ink
         // The thickness slider's preview: each changed stroke's line at the width it would get, in its own ink.
         for preview in session.thicknessPreview.values where preview.points.count > 0 {
             let path = NSBezierPath()
@@ -329,7 +332,7 @@ import SyncrCore
         for t in frame.texts { dash(polygon(t.map(toView)), width: 1, colour: ink.withAlphaComponent(0.6)) }
         dash(polygon(frame.quad.map(toView)), width: 1.6, colour: ink)
         let affine = frame.affine
-        let handleFill = Theme.page
+        let handleFill = Paper.page
         for handle in BoxHandle.grips {
             let p = toView(InkAffine.apply(affine, SelectionBox.point(frame.resting, handle, rotateOffset: frame.rotateOffset)))
             roundHandle(at: p, radius: 5, fill: handleFill, line: ink)
@@ -342,7 +345,7 @@ import SyncrCore
         roundHandle(at: turn, radius: 5.5, fill: handleFill, line: ink)
         if frame.snapped {
             let tick = NSBezierPath(); tick.move(to: NSPoint(x: turn.x - 9, y: turn.y)); tick.line(to: NSPoint(x: turn.x + 9, y: turn.y))
-            Theme.accent.setStroke(); tick.lineWidth = 2; tick.stroke()
+            Paper.accent.setStroke(); tick.lineWidth = 2; tick.stroke()
         }
     }
 

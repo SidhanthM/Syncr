@@ -113,12 +113,12 @@ enum NoteImagesNear {
     required init?(coder: NSCoder) { fatalError("not used") }
     override func draw(_ dirtyRect: NSRect) {
         if let image { image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high]) }
-        else { Theme.wash.setFill(); bounds.fill() }
+        else { Paper.wash.setFill(); bounds.fill() }
         guard seen else { return }
-        let mark = NSAttributedString(string: "● seen", attributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: Theme.muted])
+        let mark = NSAttributedString(string: "● seen", attributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: Paper.muted])
         let size = mark.size()
         let pill = CGRect(x: bounds.maxX - size.width - 30, y: bounds.maxY - size.height - 20, width: size.width + 20, height: size.height + 8)
-        Theme.page.withAlphaComponent(0.8).setFill(); NSBezierPath(roundedRect: pill, xRadius: 10, yRadius: 10).fill()
+        Paper.page.withAlphaComponent(0.8).setFill(); NSBezierPath(roundedRect: pill, xRadius: 10, yRadius: 10).fill()
         mark.draw(at: CGPoint(x: pill.minX + 10, y: pill.minY + 4))
     }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }

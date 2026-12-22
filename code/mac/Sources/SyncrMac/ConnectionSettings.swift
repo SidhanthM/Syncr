@@ -66,7 +66,7 @@ package struct ConnectionState: Equatable {
         case .trackpadAccess: toggle = nil; pane = "Privacy_Accessibility"
         default: return nil
         }
-        let open = SettingsLink("Open System Settings ↗") { [weak self] in
+        let open = SettingsButton("Open System Settings ↗") { [weak self] in
             let url = pane == "Privacy_Bluetooth" && self?.state.bluetooth == .radioOff ? "x-apple.systempreferences:com.apple.BluetoothSettings"
                 : "x-apple.systempreferences:com.apple.preference.security?\(pane)"
             NSWorkspace.shared.open(URL(string: url)!)

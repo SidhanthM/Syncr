@@ -509,6 +509,15 @@ bluetooth dup_bad_last="x" [key]	error InvalidInput { detail: "a hex field is mi
 bluetooth dup_bad_last="x" [service]	error InvalidInput { detail: "a UUID field is missing or malformed", retryable: false }
 bluetooth dup_bad_last="x" [t]	none ignored=Some("x") skipped=0
 bluetooth dup_bad_first="x" [key service t]	read ignored=None skipped=0 Bluetooth { service: "5c1d7e4f-0a1b-4c2d-9e3f-53796e637201", key: "0123456789abcdef" } | bytes={"t":"bluetooth","service":"5c1d7e4f-0a1b-4c2d-9e3f-53796e637201","key":"0123456789abcdef"} framed=0000005c+same
+paper dup_bad_last=null [dark]	error InvalidInput { detail: "a required boolean is missing", retryable: false }
+paper dup_bad_last=null [t]	error InvalidInput { detail: "t is not a string", retryable: false }
+paper dup_bad_first=null [dark t]	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
+paper dup_bad_last={} [dark]	error InvalidInput { detail: "a required boolean is missing", retryable: false }
+paper dup_bad_last={} [t]	error InvalidInput { detail: "t is not a string", retryable: false }
+paper dup_bad_first={} [dark t]	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
+paper dup_bad_last="x" [dark]	error InvalidInput { detail: "a required boolean is missing", retryable: false }
+paper dup_bad_last="x" [t]	none ignored=Some("x") skipped=0
+paper dup_bad_first="x" [dark t]	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
 pointermode dup_bad_last=null [on]	error InvalidInput { detail: "a required boolean is missing", retryable: false }
 pointermode dup_bad_last=null [t]	error InvalidInput { detail: "t is not a string", retryable: false }
 pointermode dup_bad_last=null [v]	error InvalidInput { detail: "a required integer is missing or out of range", retryable: false }

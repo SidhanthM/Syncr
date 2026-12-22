@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import os
 import SyncrCore
@@ -254,6 +255,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     package var onPaired: ((String) -> Void)?
     /// The session whose digits went away just now: if it is welcomed next, it paired.
     private weak var justHidden: LinkSession?
+    /// Whether the Mac's page is dark now, which the phone's page follows (`paper`); checks replace it.
+    package var paperDark: () -> Bool = { NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    /// What each session was last told.
+    private var paperSent: [ObjectIdentifier: Bool] = [:]
+    private var appearanceWatch: NSKeyValueObservation?
 
     package init(model: LibraryModel, workspace: Workspace, live: LiveInkCoordinator, options: Options = .fromEnvironment()) {
         self.model = model; self.workspace = workspace; self.live = live; self.options = options; debug = live.debug
@@ -269,6 +275,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         publisher.recordView = { [engine = live.engine] rev, view in engine.recordView(view, rev: rev) }
         layoutOut.current = { [weak self] in self?.desiredLayout() }
         layoutOut.send = { [weak self] in self?.sendLayout($0) }
+        appearanceWatch = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.paperChanged() } }
+        }
         // An announcement is felt on the phone as typing lag, so its timer is one the system does not stretch.
         announceTimer.schedule = { ms, block in StrictTimer.run(after: ms / 1000, DispatchWorkItem { MainActor.assumeIsolated(block) }) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
@@ -568,7 +577,17 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         layoutOut.reset()
         publishTarget()
         announced[ObjectIdentifier(session)] = nil
+        paperChanged()
         onStatus?()
+    }
+
+    /// Tells each welcomed phone whether the Mac's page is dark, when it has not been told that.
+    package func paperChanged() {
+        let dark = paperDark()
+        for s in registry.sessions where paperSent[ObjectIdentifier(s)] != dark {
+            paperSent[ObjectIdentifier(s)] = dark
+            let s = s; s.onExecutor { s.send(.paper(dark: dark)) }
+        }
     }
 
     /// Tells the phone (when it asked to be told) that this pad stroke is in the note, or never will be.
@@ -584,6 +603,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let wasRegistered = registry.phoneId(of: session) != nil
         registry.remove(session)
         announced[ObjectIdentifier(session)] = nil
+        paperSent[ObjectIdentifier(session)] = nil
         hideCode(session)
         guard wasRegistered else { return }
         log("link: disconnected phone=\"\(session.phoneName)\"")

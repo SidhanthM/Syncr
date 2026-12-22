@@ -107,7 +107,7 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
             FrontSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.onSizeChanged { pill = it }) {
                 SelectionPill(
                     listOf(
-                        PillAction(PenArtData.STYLE, "Style", styleOpen, tint = ink?.let { Color(inkColour(it, dark)) } ?: Syncr.colors.accent) { onStyleOpen(!styleOpen) },
+                        PillAction(PenArtData.STYLE, "Style", styleOpen, tint = ink?.let { brush -> Syncr.colors.onChrome { inkColour(brush, it) } } ?: Syncr.colors.accent) { onStyleOpen(!styleOpen) },
                         PillAction(PenArtData.COPY, "Copy") { view?.copySelection() },
                         PillAction(PenArtData.CUT, "Cut") { onStyleOpen(false); view?.cutSelection() },
                         PillAction(PenArtData.DUPLICATE, "Duplicate") { onStyleOpen(false); view?.duplicateSelection() },
@@ -174,7 +174,7 @@ private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit, onPreview
             InkColour.entries.forEach { colour ->
                 Box(Modifier.size(TouchTarget).clickable(role = Role.Button) { onChange(StyleChange.Ink(Ink.Named(colour))) }
                     .semantics { contentDescription = "Colour ${colour.inkName()}" }, contentAlignment = Alignment.Center) {
-                    ColourDot(Color(inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), dark)), selected = false)
+                    ColourDot(c.onChrome { inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), it) }, selected = false)
                 }
             }
         }

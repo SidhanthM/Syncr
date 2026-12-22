@@ -27,7 +27,7 @@ import SyncrMacKit
         try check(keyword == CodeColours.keyword(dark), "python keyword gets the keyword colour (\(dark ? "dark" : "light"))")
         try check(string == CodeColours.string(dark), "python string gets the string colour (\(dark ? "dark" : "light"))")
         try check(comment == CodeColours.comment(dark), "python comment gets the comment colour (\(dark ? "dark" : "light"))")
-        try check(plain == resolved(Theme.ink, dark: dark), "text outside the block keeps its ink (\(dark ? "dark" : "light"))")
+        try check(plain == resolved(Paper.ink, dark: dark), "text outside the block keeps its ink (\(dark ? "dark" : "light"))")
     }
     let commentRange = (out.string as NSString).range(of: "# say hello")
     try check((out.attribute(.obliqueness, at: commentRange.location, effectiveRange: nil) as? Double ?? 0) > 0, "comments lean")
@@ -36,7 +36,7 @@ import SyncrMacKit
     let emoji = DocumentLayout.attributed("```python\nx = \"\u{1F600}\u{1F600}\" # ok\n```\n")
     try check(resolved(colour("# ok", in: emoji), dark: false) == CodeColours.comment(false), "colours line up after astral characters")
     try check(DocumentLayout.attributed("```\nlet x = 1\n```\n").string == "```\nlet x = 1\n```\n", "a fence with no language is left plain")
-    try check(resolved(colour("let", in: DocumentLayout.attributed("```cobol\nlet x = 1\n```\n")), dark: false) == resolved(Theme.ink, dark: false), "an unknown language is plain")
+    try check(resolved(colour("let", in: DocumentLayout.attributed("```cobol\nlet x = 1\n```\n")), dark: false) == resolved(Paper.ink, dark: false), "an unknown language is plain")
 
     // Companion replies colour their blocks too.
     let reply = CompanionMarkup.attributed("Try this.\n\n```python\n\(python)\n\n# end\n```\n", size: 40)
@@ -49,7 +49,7 @@ import SyncrMacKit
     big += "```\n"
     var landed = false
     let first = DocumentLayout.attributed(big, onCodeReady: { landed = true })
-    try check(resolved(colour("compute", in: first), dark: false) == resolved(Theme.ink, dark: false), "a large block draws plain at first")
+    try check(resolved(colour("compute", in: first), dark: false) == resolved(Paper.ink, dark: false), "a large block draws plain at first")
     let deadline = Date().addingTimeInterval(5)
     while !landed && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     try check(landed, "the large block's colours arrive off the main thread")

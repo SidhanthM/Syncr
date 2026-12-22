@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,6 +19,10 @@ import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.ui.AppPreferencesStore
 import dev.syncr.prototype.ui.SyncrApp
 import dev.syncr.prototype.ui.theme.SyncrTheme
+import dev.syncr.prototype.ui.theme.ThemeStore
+import dev.syncr.prototype.ui.theme.paperIsDark
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,15 +34,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             var appearance by remember { mutableStateOf(AppPreferencesStore.appearance(this)) }
             val dark = appearance.isDark(isSystemInDarkTheme())
-            SideEffect {
-                WindowInsetsControllerCompat(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
-            SyncrTheme(dark = dark) {
+            val choices by remember { ThemeStore.state(this) }.collectAsState()
+            val link = remember { LinkController.get(this).state }
+            val mac by remember { link.map { (it.pairedMac != null) to it.macPaperDark }.distinctUntilChanged() }
+                .collectAsState((link.value.pairedMac != null) to link.value.macPaperDark)
+            val paper = paperIsDark(choices.paper, mac.first, mac.second, dark)
+            SyncrTheme(choices.theme(dark), paper) {
                 SyncrApp(
-                    dark = dark,
+                    dark = paper,
                     appearance = appearance,
                     onAppearance = {
                         appearance = it

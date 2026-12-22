@@ -20,7 +20,17 @@ import androidx.compose.ui.window.DialogProperties
 import dev.syncr.prototype.ui.theme.Level
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.raised
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +62,34 @@ import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
+/** The sheet's scroll and the window it scrolls in, for [pinnedInSheet]. */
+private class SheetScroll(val state: ScrollState) { var window: LayoutCoordinates? = null }
+private val LocalSheetScroll = staticCompositionLocalOf<SheetScroll?> { null }
+
+/** The least a pinned part must leave under itself; in a shorter sheet it scrolls away with the rest. */
+private val PinnedRoom = 112.dp
+
+/**
+ * Keeps this at the top of its [SyncrSheet] while what follows it in the same column scrolls under. [onCover] hears how many
+ * pixels of the sheet it holds on to: none when it scrolls away.
+ */
+@Composable
+internal fun Modifier.pinnedInSheet(onCover: (Int) -> Unit): Modifier {
+    val sheet = LocalSheetScroll.current ?: return this
+    val room = with(LocalDensity.current) { PinnedRoom.toPx() }
+    // Where this lies in the sheet's content, before it is moved.
+    var top by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    return zIndex(1f)
+        .onGloballyPositioned { at ->
+            sheet.window?.let { top = it.localPositionOf(at, Offset.Zero).y + sheet.state.value }
+            onCover(if (sheet.state.viewportSize - at.size.height >= room) at.size.height else 0)
+        }
+        .graphicsLayer {
+            val fits = sheet.state.viewportSize - size.height >= room
+            translationY = if (fits) (sheet.state.value - top).coerceAtLeast(0f) else 0f
+        }
+}
+
 /**
  * The app's bottom sheet: the level-two surface with a faint top edge in dark mode, 16dp top corners, a quiet handle, full height (no half state) and the
  * same side margins everywhere. Material's sheet already follows predictive back and keeps its content above
@@ -70,11 +108,15 @@ fun SyncrSheet(onDismiss: () -> Unit, title: String? = null, content: @Composabl
                 .background(c.lineStrong, Radius.pill))
         }) {
         SheetSystemBars(c.dark)
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = Space.xl).padding(top = Space.s, bottom = Space.xl)) {
-            if (title != null) Text(title, style = Syncr.type.subheading, color = c.ink,
-                modifier = Modifier.semantics { heading() }.padding(bottom = Space.xs))
-            content()
+        val scroll = rememberScrollState()
+        val sheet = remember(scroll) { SheetScroll(scroll) }
+        CompositionLocalProvider(LocalSheetScroll provides sheet) {
+            Column(Modifier.fillMaxWidth().onGloballyPositioned { sheet.window = it }.verticalScroll(scroll)
+                .padding(horizontal = Space.xl).padding(top = Space.s, bottom = Space.xl)) {
+                if (title != null) Text(title, style = Syncr.type.subheading, color = c.ink,
+                    modifier = Modifier.semantics { heading() }.padding(bottom = Space.xs))
+                content()
+            }
         }
     }
 }

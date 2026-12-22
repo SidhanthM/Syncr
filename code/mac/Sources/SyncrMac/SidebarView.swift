@@ -28,12 +28,12 @@ private final class Item: NSObject {
     MenuAction(title, symbol: symbol, pointSize: 14, enabled: enabled, handler)
 }
 
-/// Selection is a quiet raised fill with ink text, never the system accent.
+/// Selection is a light tint of the theme's accent with ink text, never the system accent.
 private final class RowView: NSTableRowView {
     override var isEmphasized: Bool { get { false } set {} }
     override var isSelected: Bool { didSet { tint() } }
     override func drawSelection(in dirtyRect: NSRect) {
-        Theme.raise.setFill()
+        Theme.selected.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 8, dy: 1), xRadius: 6, yRadius: 6).fill()
     }
     override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); tint() }
@@ -48,6 +48,11 @@ private final class Outline: NSOutlineView {
     var menuFor: ((Int) -> NSMenu?)?
     override func menu(for event: NSEvent) -> NSMenu? {
         menuFor?(row(at: convert(event.locationInWindow, from: nil)))
+    }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        let shown = rows(in: visibleRect)
+        for row in shown.location..<NSMaxRange(shown) { addHand(rect(ofRow: row)) }
     }
 }
 
@@ -73,18 +78,19 @@ private final class Outline: NSOutlineView {
         super.init(frame: frame)
         fill = Theme.well
         rightLine = true
-        search.placeholderString = "Filter notes"
+        search.placeholderAttributedString = NSAttributedString(string: "Filter notes", attributes: [.font: Theme.font, .foregroundColor: Theme.muted])
         search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(filterChanged)
         search.controlSize = .small
-        let newNote = NSButton(image: NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "New note")!,
+        let filter = SettingsFieldBox(search, height: 24, side: 7)
+        let newNote = HandButton(image: NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "New note")!,
                                target: self, action: #selector(newNote))
-        let newNotebook = NSButton(image: NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: "New notebook")!,
+        let newNotebook = HandButton(image: NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: "New notebook")!,
                                    target: self, action: #selector(newNotebook))
         for button in [newNote, newNotebook] { button.isBordered = false; button.contentTintColor = Theme.muted }
         newNoteButton = newNote; newNotebookButton = newNotebook
-        let header = NSStackView(views: [search, newNote, newNotebook])
+        let header = NSStackView(views: [filter, newNote, newNotebook])
         header.spacing = 6
         header.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
         header.translatesAutoresizingMaskIntoConstraints = false
@@ -297,6 +303,10 @@ private final class Outline: NSOutlineView {
         outline.scrollRowToVisible(row)
         field.isEditable = true
         window?.makeFirstResponder(field)
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.insertionPointColor = Theme.ink
+            editor.selectedTextAttributes = [.backgroundColor: Theme.accent.withAlphaComponent(0.34), .foregroundColor: Theme.ink]
+        }
         field.selectText(nil)
     }
 

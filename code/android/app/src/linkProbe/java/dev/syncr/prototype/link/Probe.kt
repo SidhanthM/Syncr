@@ -61,7 +61,10 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                     .also { p -> f.outputStream().use { p.store(it, "syncr probe pairing") } }
             }
         }
-        override fun forget() { pairing = null; file?.delete() }
+        override fun forget() { pairing = null; paperDark = null; file?.delete() }
+        private var paperDark: Boolean? = null
+        override fun paper() = paperDark
+        override fun savePaper(dark: Boolean) { paperDark = dark }
     }
 
     internal class Library(val root: File) : NoteSource {

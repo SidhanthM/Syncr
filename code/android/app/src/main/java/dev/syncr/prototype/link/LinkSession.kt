@@ -21,6 +21,8 @@ sealed interface LinkEvent {
     data class Tool(val tool: PadToolMessage) : LinkEvent
     /** Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3). */
     data class Layout(val layout: LinkMessage.Layout) : LinkEvent
+    /** The Mac said whether its page is dark, and the store has it (themes-v1). */
+    data object Paper : LinkEvent
 
     // For the client alone: it acts on these and does not pass them on.
     /** The session is over on the Mac's say-so or ours. [fatal]: reconnecting cannot help until the user acts. */
@@ -145,6 +147,7 @@ class LinkSession internal constructor(
                 }
             }
             is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))
+            is LinkMessage.Paper -> if (phase == Phase.CONNECTED) { store.savePaper(c.dark); events(LinkEvent.Paper) }
             is LinkMessage.Udp -> if (phase == Phase.CONNECTED) {
                 events(LinkEvent.Datagrams(c.port, java.lang.Long.parseUnsignedLong(c.key, 16)))
             }

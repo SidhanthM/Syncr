@@ -31,16 +31,17 @@ private final class SettingsKnob: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        (on ? Theme.page : Theme.muted).setFill()
+        (on ? Theme.buttonText : Theme.muted).setFill()
         NSBezierPath(ovalIn: bounds).fill()
     }
 }
 
 /// A drawn pill: ink when on, a hollow well when off. The knob slides.
-@MainActor package final class SettingsSwitch: NSView {
+@MainActor package final class SettingsSwitch: HandView {
     var onChange: ((Bool) -> Void)?
     package var state: NSControl.StateValue { didSet { if state != oldValue { place() } } }
-    package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.4 } }
+    package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.4; window?.invalidateCursorRects(for: self) } }
+    package override var clickable: Bool { isEnabled }
     private let knob = SettingsKnob()
     private static let size = NSSize(width: 40, height: 24)
 
@@ -67,8 +68,8 @@ private final class SettingsKnob: NSView {
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
         let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 10, yRadius: 10)
-        (state == .on ? Theme.ink : Theme.well).setFill(); pill.fill()
-        (state == .on ? Theme.ink : Theme.hairlineStrong).setStroke(); pill.stroke()
+        (state == .on ? Theme.button : Theme.well).setFill(); pill.fill()
+        (state == .on ? Theme.button : Theme.hairlineStrong).setStroke(); pill.stroke()
         drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 11)
     }
     package func performClick(_ sender: Any?) {
@@ -91,12 +92,12 @@ private final class SettingsThumb: NSView {
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        SheetKit.chosen.setFill(); shape.fill()
+        Theme.lifted.setFill(); shape.fill()
         Theme.hairlineStrong.setStroke(); shape.stroke()
     }
 }
 
-private final class SettingsSegment: NSView {
+private final class SettingsSegment: HandView {
     let title: String
     var chosen = false { didSet { needsDisplay = true } }
     var run: (() -> Void)?
@@ -182,7 +183,7 @@ private final class SettingsSegment: NSView {
 // MARK: Picker
 
 /// A field that opens a list of its own in place of the system pop-up. Items are told apart by ID: two may share a title.
-@MainActor package final class SettingsPicker: NSView {
+@MainActor package final class SettingsPicker: HandView {
     package struct Item: Equatable {
         package let id: String, title: String
         package init(id: String, title: String) { self.id = id; self.title = title }
@@ -192,7 +193,8 @@ private final class SettingsSegment: NSView {
     /// Shown while nothing is selected.
     var placeholder = "" { didSet { needsDisplay = true } }
     package var onChange: ((String) -> Void)?
-    package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.6; if !isEnabled { list?.close() } } }
+    package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.6; if !isEnabled { list?.close() }; window?.invalidateCursorRects(for: self) } }
+    package override var clickable: Bool { isEnabled }
     private var list: SettingsList?
 
     package init(label: String) {
@@ -262,7 +264,7 @@ private final class SettingsSegment: NSView {
     package override func accessibilityPerformPress() -> Bool { open(keyboard: true); return isEnabled }
 }
 
-private final class SettingsListRow: NSView {
+private final class SettingsListRow: HandView {
     let title: String, chosen: Bool
     var lit = false { didSet { if lit != oldValue { needsDisplay = true } } }
     var run: (() -> Void)?
@@ -297,6 +299,7 @@ private final class SettingsListRow: NSView {
 }
 
 private final class SettingsListSurface: RaisedSurface {
+    override func updateLayer() { super.updateLayer(); layer?.backgroundColor = Theme.highest.cgColor }
     override func mouseDown(with event: NSEvent) {}
     override func scrollWheel(with event: NSEvent) {}
 }
@@ -417,14 +420,16 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
 
 // MARK: Links and fields
 
-/// A text action: quiet words that take a fill under the pointer.
-@MainActor final class SettingsLink: NSButton {
+/// A small outlined button for what a row or a page offers beside its one main action (`SheetButton`).
+@MainActor final class SettingsButton: HandButton {
     var run: (() -> Void)?
     private let size: CGFloat
+    /// It takes something away for good: its words say so by colour.
+    private let deletes: Bool
     private var hovering = false { didSet { needsDisplay = true } }
 
-    init(_ title: String, size: CGFloat = 12, run: @escaping () -> Void) {
-        self.size = size; self.run = run
+    init(_ title: String, size: CGFloat = 12, deletes: Bool = false, run: @escaping () -> Void) {
+        self.size = size; self.deletes = deletes; self.run = run
         super.init(frame: .zero)
         self.title = title
         isBordered = false; focusRingType = .none; target = self; action = #selector(clicked)
@@ -434,11 +439,11 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     required init?(coder: NSCoder) { fatalError("not used") }
     @objc private func clicked() { run?() }
     private var words: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.45) : hovering || isHighlighted ? Theme.ink : Theme.muted]
+        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.45) : deletes ? Theme.disconnected : Theme.ink]
     }
     override var intrinsicContentSize: NSSize {
         let text = (title as NSString).size(withAttributes: words)
-        return NSSize(width: ceil(text.width) + 16, height: ceil(text.height) + 10)
+        return NSSize(width: ceil(text.width) + 24, height: ceil(text.height) + 11)
     }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { isEnabled }
@@ -448,11 +453,10 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        if isEnabled, hovering || isHighlighted {
-            (isHighlighted ? Theme.wash : Theme.hover).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-        }
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 6)
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
+        if isEnabled { (isHighlighted ? Theme.pressed : hovering ? Theme.hover : .clear).setFill(); shape.fill() }
+        (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.stroke()
+        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 6.5)
         let text = (title as NSString).size(withAttributes: words)
         (title as NSString).draw(at: NSPoint(x: (bounds.width - text.width) / 2, y: (bounds.height - text.height) / 2), withAttributes: words)
     }
@@ -462,6 +466,8 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
 /// scroller): a well with a hairline that turns rose while you type in it.
 @MainActor final class SettingsFieldBox: NSView {
     private weak var field: NSView?
+    /// Shown in the needs-you colour: what was typed cannot be used.
+    var invalid = false { didSet { if invalid != oldValue { needsDisplay = true } } }
     private var watch: NSKeyValueObservation?
 
     /// `content` fills the box; `focus` is what holds the keyboard when that is not `content` itself.
@@ -471,8 +477,9 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         translatesAutoresizingMaskIntoConstraints = false
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
+        var leading = content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: side)
+        if content is NSSearchField { leading = addGlass(before: content, side: side) }
         if let text = content as? NSTextField {
-            // A search field draws its own glass and clear button; its bezel is the box's.
             text.isBezeled = false; text.isBordered = false; text.drawsBackground = false; text.focusRingType = .none
             text.font = Theme.font; text.textColor = Theme.ink
             text.cell?.usesSingleLineMode = true; text.cell?.isScrollable = true; text.cell?.wraps = false
@@ -483,10 +490,24 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         }
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: height),
-            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: side), content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -side)
+            leading, content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -side)
         ])
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+    /// The magnifier, beside the field. The field's own is taken out: without a bezel its words begin under it once they are edited.
+    private func addGlass(before field: NSView, side: CGFloat) -> NSLayoutConstraint {
+        ((field as? NSSearchField)?.cell as? NSSearchFieldCell)?.searchButtonCell = nil
+        let glass = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
+        glass.symbolConfiguration = .init(pointSize: 12, weight: .regular); glass.contentTintColor = Theme.muted
+        glass.setAccessibilityElement(false)
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(glass)
+        NSLayoutConstraint.activate([
+            glass.leadingAnchor.constraint(equalTo: leadingAnchor, constant: side), glass.centerYAnchor.constraint(equalTo: centerYAnchor),
+            glass.widthAnchor.constraint(equalToConstant: 15), glass.heightAnchor.constraint(equalToConstant: 15)
+        ])
+        return field.leadingAnchor.constraint(equalTo: glass.trailingAnchor, constant: 5)
+    }
     private var focused: Bool {
         guard let field, let first = window?.firstResponder else { return false }
         return first === field || (first as? NSTextView)?.delegate === field
@@ -514,7 +535,7 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
         Theme.well.setFill(); shape.fill()
-        (focused ? Theme.accent : Theme.hairlineStrong).setStroke(); shape.lineWidth = focused ? 1.5 : 1; shape.stroke()
+        (invalid ? Theme.needsYou : focused ? Theme.accent : Theme.hairlineStrong).setStroke(); shape.lineWidth = focused || invalid ? 1.5 : 1; shape.stroke()
     }
 }
 
@@ -529,7 +550,7 @@ final class SettingsSliderCell: NSSliderCell {
     override func drawKnob(_ knobRect: NSRect) {
         let circle = NSRect(x: knobRect.midX - 7, y: knobRect.midY - 7, width: 14, height: 14)
         let shape = NSBezierPath(ovalIn: circle)
-        SheetKit.chosen.setFill(); shape.fill()
+        Theme.lifted.setFill(); shape.fill()
         Theme.ink.setStroke(); shape.lineWidth = 1.5; shape.stroke()
         guard let view = controlView, view.window?.firstResponder === view else { return }
         let ring = NSBezierPath(ovalIn: circle.insetBy(dx: -2.5, dy: -2.5))

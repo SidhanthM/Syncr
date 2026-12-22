@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -205,6 +206,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     val sketch by repo.sketch.collectAsState()
     var sketchSlot by remember { mutableStateOf<android.graphics.PointF?>(null) }
     Box(Modifier.fillMaxSize()) {
+    val c = Syncr.colors
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
         if (canvasMode != null) canvas.attachCanvas(canvasMode)
         canvas.restoredViewport = vm.canvasViewport
@@ -258,6 +260,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 },
                 onTask = { block, line -> vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } },
             )
+            canvas.minimapColours = dev.syncr.prototype.canvas.MinimapColours(c.surface2.copy(alpha = 0.9f).toArgb(), c.lineStrong.toArgb(), c.muted.toArgb(), c.accent.toArgb())
             canvas.update(state, dark)
             canvas.play(sketch)
         })
@@ -346,7 +349,7 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
     val displayed = if (temporaryEraser) tools.copy(eraser = true, lasso = false, typing = false) else tools
     // The ring wears the tool's ink (a highlighter at its own alpha over the surface); tools without ink get the neutral line colour.
     val ringInk = if (displayed.eraser || displayed.lasso || displayed.typing) c.lineStrong
-        else Color(inkColour(displayed.brush, c.dark)).let { if (displayed.brush.family == BrushFamily.HIGHLIGHTER) it.copy(alpha = RING_HIGHLIGHTER_ALPHA) else it }.compositeOver(c.surface2)
+        else c.onChrome { inkColour(displayed.brush, it) }.let { if (displayed.brush.family == BrushFamily.HIGHLIGHTER) it.copy(alpha = RING_HIGHLIGHTER_ALPHA) else it }.compositeOver(c.surface2)
     FloatingChrome(open = tools.barOpen, optionsOpen = tools.optionsOpen && !displayed.eraser && !displayed.aiLasso,
         optionsAnchorDp = if (displayed.lasso && tools.optionsOpen) BarLayout.edges(LocalConfiguration.current.screenWidthDp.toFloat())[3].let { (it.start + it.endInclusive) / 2f } else null,
         spot = host.spot,
@@ -403,5 +406,5 @@ fun StatusBarScrim(visible: Boolean, modifier: Modifier = Modifier) {
     val alpha by animateFloatAsState(if (visible) 1f else 0f, Motion.fade(Syncr.reducedMotion), label = "status scrim")
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     androidx.compose.foundation.layout.Box(modifier.fillMaxWidth().height(top).graphicsLayer { this.alpha = alpha }
-        .background(Syncr.colors.desk.copy(alpha = 0.9f)))
+        .background(Syncr.colors.paperDesk.copy(alpha = 0.9f)))
 }

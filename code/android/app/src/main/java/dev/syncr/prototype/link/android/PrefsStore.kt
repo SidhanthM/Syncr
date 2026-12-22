@@ -25,6 +25,8 @@ class PrefsPairingStore(private val prefs: SharedPreferences) : PairingStore {
 
     @Synchronized
     override fun save(pairing: Pairing) = prefs.edit {
+        // Another Mac's paper says nothing about this one.
+        if (prefs.getString(MAC_ID, null) != pairing.macId) remove(PAPER_DARK)
         putString(MAC_ID, pairing.macId)
         putString(MAC_NAME, pairing.macName)
         putString(TOKEN, pairing.token)
@@ -34,7 +36,14 @@ class PrefsPairingStore(private val prefs: SharedPreferences) : PairingStore {
     override fun forget() = prefs.edit {
         remove(MAC_ID); remove(MAC_NAME); remove(TOKEN)
         remove(LAST_HOST); remove(LAST_PORT)
+        remove(PAPER_DARK)
     }
+
+    @Synchronized
+    override fun paper(): Boolean? = if (prefs.contains(PAPER_DARK)) prefs.getBoolean(PAPER_DARK, false) else null
+
+    @Synchronized
+    override fun savePaper(dark: Boolean) = prefs.edit { putBoolean(PAPER_DARK, dark) }
 
     @Synchronized
     fun lastEndpoint(): Pair<String, Int>? {
@@ -53,5 +62,6 @@ class PrefsPairingStore(private val prefs: SharedPreferences) : PairingStore {
         const val TOKEN = "token"
         const val LAST_HOST = "last_host"
         const val LAST_PORT = "last_port"
+        const val PAPER_DARK = "mac_paper_dark"
     }
 }

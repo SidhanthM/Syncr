@@ -36,7 +36,11 @@ interface PairingStore {
     fun phoneId(): String
     fun pairing(): Pairing?
     fun save(pairing: Pairing)
+    /** Forgets the pairing, and with it what the Mac's paper was. */
     fun forget()
+    /** Whether the Mac's page was dark when it last said (themes-v1); null before it has. */
+    fun paper(): Boolean?
+    fun savePaper(dark: Boolean)
 }
 
 /** The phone's notes as the sync sender sees them. Both calls block and may run on any link-side thread. */

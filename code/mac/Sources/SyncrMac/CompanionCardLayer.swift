@@ -228,7 +228,7 @@ import SyncrCore
         }
         // Every thread: its card, built once, then placed under its passage or in the margin.
         let itemByID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-        let rule = colour === Theme.muted ? Theme.accent : colour
+        let rule = colour === Paper.muted ? Paper.accent : colour
         let whole = NSRange(location: 0, length: text.utf16.count)
         // The passage a margin note answers carries a thin muted underline: the only link between text and margin.
         var passages: [NSRange] = []
@@ -529,7 +529,7 @@ import SyncrCore
         streamText?.removeFromSuperview(); streamText = nil
         if let text {
             let label = NSTextField(wrappingLabelWithString: text)
-            label.font = Theme.serif(50); label.textColor = Theme.ink; label.preferredMaxLayoutWidth = 1000
+            label.font = Theme.serif(50); label.textColor = Paper.ink; label.preferredMaxLayoutWidth = 1000
             streamOverlay.addSubview(label); streamText = label
         }
         onReposition()

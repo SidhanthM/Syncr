@@ -7,7 +7,7 @@ import AppKit
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        fill = Theme.panel
+        fill = Theme.lifted
         radius = 12
         wantsLayer = true
         shadow = NSShadow()

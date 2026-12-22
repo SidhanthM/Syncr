@@ -55,7 +55,11 @@ package func emptyArtSchedule(_ lengths: [CGFloat]) -> [(start: Double, share: D
     private var layers: [CAShapeLayer] = []
     private let schedule: [(start: Double, share: Double)]
 
-    init(_ strokes: [ArtStroke]) {
+    /// The sidebar's is themed; the page's is drawn on paper.
+    private let onPaper: Bool
+
+    init(_ strokes: [ArtStroke], onPaper: Bool = false) {
+        self.onPaper = onPaper
         self.strokes = strokes
         let paths = strokes.map { emptyArtPath($0.d) }
         schedule = emptyArtSchedule(paths.map(emptyArtLength))
@@ -80,7 +84,8 @@ package func emptyArtSchedule(_ lengths: [CGFloat]) -> [(start: Double, share: D
     private func tint() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             for (layer, stroke) in zip(layers, strokes) {
-                layer.strokeColor = stroke.faint ? Theme.muted.withAlphaComponent(0.55).cgColor : Theme.ink.cgColor
+                layer.strokeColor = stroke.faint ? (onPaper ? Paper.muted : Theme.muted).withAlphaComponent(0.55).cgColor
+                    : (onPaper ? Paper.ink : Theme.ink).cgColor
             }
         }
     }

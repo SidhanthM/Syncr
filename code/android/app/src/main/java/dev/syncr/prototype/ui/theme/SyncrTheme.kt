@@ -1,7 +1,6 @@
 package dev.syncr.prototype.ui.theme
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -12,8 +11,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import dev.syncr.core.Theme
+import dev.syncr.core.themePalette
 
-private val LocalColors = staticCompositionLocalOf { LightColors }
+private val LocalColors = staticCompositionLocalOf<SyncrColors> { error("SyncrTheme is missing") }
 private val LocalType = staticCompositionLocalOf { SyncrTypeScale }
 private val LocalReducedMotion = staticCompositionLocalOf { false }
 
@@ -25,16 +26,16 @@ object Syncr {
 }
 
 /**
- * Light or dark, following the caller (the system setting or the user's choice). Material's primary is the ink
+ * The chrome in [theme] and the page dark or light ([paperDark]), as the caller chose them. Material's primary is the ink
  * colour so stock controls stay monochrome, and Material's type roles map onto [SyncrType] so dialogs, menus and
  * text fields share the one scale.
  */
 @Composable
-fun SyncrTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val c = if (dark) DarkColors else LightColors
+fun SyncrTheme(theme: Theme, paperDark: Boolean, content: @Composable () -> Unit) {
+    val c = remember(theme, paperDark) { syncrColors(themePalette(theme), paperDark) }
     val context = LocalContext.current
     val reduced = remember(context) { runCatching { Motion.reducedMotion(context) }.getOrDefault(false) }
-    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val base = if (c.dark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = c.ink, onPrimary = c.surface2, primaryContainer = c.tint, onPrimaryContainer = c.ink,
         secondary = c.muted, onSecondary = c.surface2, secondaryContainer = c.tint, onSecondaryContainer = c.ink,

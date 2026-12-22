@@ -73,7 +73,7 @@ import SyncrCore
     package func begin(at point: CGPoint) {
         clear()
         active = true; rest = point
-        for head in heads { head.strokeColor = Theme.accent.cgColor }
+        for head in heads { head.strokeColor = Paper.accent.cgColor }
         place(0, point, drawing: false)
         tip.isHidden = AppPreferences.shared.reducedMotion
     }

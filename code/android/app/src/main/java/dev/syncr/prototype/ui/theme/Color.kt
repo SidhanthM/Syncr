@@ -2,68 +2,69 @@ package dev.syncr.prototype.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
-
-/** The one accent (design `--accent`): active tool, selection and the ring. A mark, never text on light paper. */
-val DustyRose = Color(PhoneColours.accent(false))
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import dev.syncr.core.ThemePalette
 
 /**
- * Paper and chrome colours as ARGB ints, shared with the Android [dev.syncr.prototype.notes.NoteCanvasView].
- * The paper itself comes from the generated [NotePalette] so the phone and the Mac agree; ink colours stay
- * in `inkColour()` and the paper never competes with them.
+ * The page and what is drawn straight on it, as ARGB ints for the [dev.syncr.prototype.notes.NoteCanvasView]. It comes from the
+ * generated [PaperColours], the same on the Mac: dark or light, never a theme's.
  */
 object PaperPalette {
-    fun desk(dark: Boolean): Int = NotePalette.desk(dark)
-    fun paper(dark: Boolean): Int = NotePalette.paper(dark)
+    fun desk(dark: Boolean): Int = PaperColours.desk(dark)
+    fun paper(dark: Boolean): Int = PaperColours.page(dark)
     /** Hairline page edge; dotted lines are reserved for lasso and selection. */
-    fun hairline(dark: Boolean): Int = PhoneColours.hairline(dark)
-    fun quiet(dark: Boolean): Int = PhoneColours.faint(dark) // --faint
+    fun hairline(dark: Boolean): Int = PaperColours.hairline(dark)
+    fun quiet(dark: Boolean): Int = PaperColours.muted(dark)
+    fun accent(dark: Boolean): Int = PaperColours.accent(dark)
 }
 
 /**
- * Colour tokens. Light values are the design's `:root`; dark values follow its dark sheet
- * (`#sheet-dark`: #161616 ground, #f0efea text, #8f8e88 quiet, #3a3a38 rules). Names predating the
- * design are kept where code uses them ([desk], [dots]).
+ * What the app draws with: the chrome's colours, from the chosen theme ([syncrColors]), and the paper's ([paper], [paperDesk]),
+ * which may be dark inside light chrome and the other way round. A thing with its own surface takes chrome for its ground and
+ * words; a thing drawn on the page takes [PaperColours].
  *
- * Surfaces rise in four steps ([desk], [surface1], [surface2], [surface3]); in dark mode each is lighter than the
- * last and the raised ones draw a faint top edge, in light mode they stay near white and cast a shadow
- * ([raised]). Pressed and selected fills are the ink colour at 6% and 10%, so they work on every level.
- *
- * Text contrast (WCAG AA, 4.5:1) holds for [ink], [muted] and [destructive] on all four surfaces (`ColorContrastTest`).
- * [faint], [accent] and [attention] are for marks and decoration only.
+ * Surfaces rise in four steps ([desk], [surface1], [surface2], [surface3]); a dark theme's raised ones draw a faint top edge, a
+ * light theme's cast a shadow ([raised]). [faint], [accent] and [attention] are for marks and decoration, not for reading.
  */
 @Immutable
 data class SyncrColors(
-    /** `--page`: the ground behind the library and settings. */
+    /** The ground behind the library (the theme's sidebar colour). */
     val desk: Color,
-    /** The note's paper ([NotePalette]); also the card thumbnails' ground. */
+    /** The note's page; also the card thumbnails' ground. */
     val paper: Color,
+    /** The ground round the page on the note screen. */
+    val paperDesk: Color,
     /** Note cards, the editing field's backing, inline panels. */
     val surface1: Color,
     /** Sheets, the tool bubble and its bar, the editor toolbar, the ask sheet. */
     val surface2: Color,
     /** Menus, popovers, dialogs and toasts: the highest level. */
     val surface3: Color,
-    /** `--tint`: the pressed fill, the ink colour at 6%; also quiet placeholders. */
+    /** The hover fill; also quiet placeholders. */
     val tint: Color,
-    /** The selected fill, the ink colour at 10%. */
+    /** The selected fill: a light tint of the accent. */
     val selectedFill: Color,
-    /** `--ink`: primary text and glyphs. */
+    /** Primary text and glyphs. */
     val ink: Color,
-    /** `--muted`: secondary text. */
+    /** Secondary text. */
     val muted: Color,
-    /** `--faint`: disabled glyphs, decoration and the "not connected" ring. Not for reading text. */
+    /** Disabled glyphs, decoration and the "not connected" ring. Not for reading text. */
     val faint: Color,
-    /** `--line`: hairline dividers and card edges. */
+    /** Hairline dividers and card edges. */
     val dots: Color,
-    /** `--line-strong`: chip outlines, dashed "New note" edge, floating chrome edge. */
+    /** Chip outlines, the dashed "New note" edge, the floating chrome's edge. */
     val lineStrong: Color,
-    /** `--accent`. */
     val accent: Color,
-    /** `--accent-soft`: the selected tool's fill. */
+    /** The selected tool's fill. */
     val accentSoft: Color,
-    /** `--amber`: needs-attention marks. */
+    /** The button that goes ahead, and switches that are on. */
+    val button: Color,
+    /** The words on [button]. */
+    val buttonText: Color,
+    /** Needs-attention marks. */
     val attention: Color,
-    /** `--amber-soft`: the attention banner's ground. */
+    /** The attention banner's ground. */
     val attentionSoft: Color,
     /** Text and glyphs for permanent or destructive actions; also the Tablet mark while the Mac link is down. */
     val destructive: Color,
@@ -71,51 +72,50 @@ data class SyncrColors(
     val linked: Color,
     /** Behind sheets and dialogs. */
     val scrim: Color,
+    /** The theme's mark: the chrome is dark. */
     val dark: Boolean,
-)
+    /** The page is dark; ink on it takes its dark colours. */
+    val paperDark: Boolean,
+) {
+    /**
+     * A pen's colour ([argb] for dark or light paper) as a mark on a themed surface: as the page has it, unless it would be lost
+     * there (black ink's dot on a dark bar), then the theme's kind of it.
+     */
+    fun onChrome(argb: (dark: Boolean) -> Int): Color {
+        val asWritten = Color(argb(paperDark))
+        val a = asWritten.compositeOver(surface2).luminance(); val b = surface2.luminance()
+        return if ((maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f) >= MARK_CONTRAST) asWritten else Color(argb(dark))
+    }
 
-internal val LightColors = SyncrColors(
-    desk = Color(PhoneColours.desk(false)),
-    paper = Color(NotePalette.paper(false)),
-    surface1 = Color(PhoneColours.surface1(false)),
-    surface2 = Color(PhoneColours.surface2(false)),
-    surface3 = Color(PhoneColours.surface3(false)),
-    tint = Color(PhoneColours.tint(false)),
-    selectedFill = Color(PhoneColours.selectedFill(false)),
-    ink = Color(PhoneColours.ink(false)),
-    muted = Color(PhoneColours.muted(false)),
-    faint = Color(PhoneColours.faint(false)),
-    dots = Color(PhoneColours.dots(false)),
-    lineStrong = Color(PhoneColours.lineStrong(false)),
-    accent = DustyRose,
-    accentSoft = Color(PhoneColours.accentSoft(false)),
-    attention = Color(PhoneColours.attention(false)),
-    attentionSoft = Color(PhoneColours.attentionSoft(false)),
-    destructive = Color(PhoneColours.destructive(false)),
-    linked = Color(PhoneColours.linked(false)),
-    scrim = Color(PhoneColours.scrim(false)),
-    dark = false,
-)
+    private companion object { const val MARK_CONTRAST = 1.6f }
+}
 
-internal val DarkColors = SyncrColors(
-    desk = Color(PhoneColours.desk(true)),
-    paper = Color(NotePalette.paper(true)),
-    surface1 = Color(PhoneColours.surface1(true)),
-    surface2 = Color(PhoneColours.surface2(true)),
-    surface3 = Color(PhoneColours.surface3(true)),
-    tint = Color(PhoneColours.tint(true)),
-    selectedFill = Color(PhoneColours.selectedFill(true)),
-    ink = Color(PhoneColours.ink(true)),
-    muted = Color(PhoneColours.muted(true)),
-    faint = Color(PhoneColours.faint(true)),
-    dots = Color(PhoneColours.dots(true)),
-    lineStrong = Color(PhoneColours.lineStrong(true)),
-    accent = DustyRose,
-    accentSoft = Color(PhoneColours.accentSoft(true)),
-    attention = Color(PhoneColours.attention(true)),
-    attentionSoft = Color(PhoneColours.attentionSoft(true)),
-    destructive = Color(PhoneColours.destructive(true)),
-    linked = Color(PhoneColours.linked(true)),
-    scrim = Color(PhoneColours.scrim(true)),
-    dark = true,
+private fun colour(argb: UInt) = Color(argb.toLong())
+
+/** [palette] (the core's blend of a theme's ten colours) and the page, dark or light. */
+fun syncrColors(palette: ThemePalette, paperDark: Boolean) = SyncrColors(
+    desk = colour(palette.sidebar),
+    paper = Color(PaperColours.page(paperDark)),
+    paperDesk = Color(PaperColours.desk(paperDark)),
+    surface1 = colour(palette.panel),
+    surface2 = colour(palette.lifted),
+    surface3 = colour(palette.highest),
+    tint = colour(palette.hover),
+    selectedFill = colour(palette.selected),
+    ink = colour(palette.text),
+    muted = colour(palette.quiet),
+    faint = colour(palette.faint),
+    dots = colour(palette.hairline),
+    lineStrong = colour(palette.hairlineStrong),
+    accent = colour(palette.accent),
+    accentSoft = colour(palette.accentSoft),
+    button = colour(palette.button),
+    buttonText = colour(palette.buttonText),
+    attention = colour(palette.needsYou),
+    attentionSoft = colour(palette.needsYouSoft),
+    destructive = colour(palette.disconnected),
+    linked = colour(palette.connected),
+    scrim = colour(palette.scrim),
+    dark = palette.dark,
+    paperDark = paperDark,
 )

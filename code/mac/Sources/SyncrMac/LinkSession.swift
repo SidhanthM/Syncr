@@ -286,7 +286,7 @@ package final class LinkSession: @unchecked Sendable {
         case .pad(let on): padOpen = on; emit(.message(self, control))
         case .padMode, .frame, .scroll, .tool, .path, .history: emit(.message(self, control))
         // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
-        case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .pointerState, .strokeAck: notExpected(control)
+        case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .paper, .pointerState, .strokeAck: notExpected(control)
         }
     }
 

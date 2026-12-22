@@ -986,6 +986,17 @@ bluetooth/t [1e999 NaN]	error InvalidInput { detail: "not JSON", retryable: fals
 bluetooth/t [""]	none ignored=Some("") skipped=0
 bluetooth/t ["x"]	none ignored=Some("x") skipped=0
 bluetooth/t ["bad id!"]	none ignored=Some("bad id!") skipped=0
+paper base	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
+paper extra_field	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
+paper/dark [removed null 0 1 -1 1.5 2.0 1e3 -0.0 65536 2147483647 2147483648 4294967295 4294967296 9223372036854775807 9223372036854775808 18446744073709551615 18446744073709551616 -9223372036854775808 -9223372036854775809 9.19e18 9.3e18 1e308 -1e308 5e-324 "" "x" "bad id!" [] {} [1] {"x":1} ["x"] wrapped_in_array]	error InvalidInput { detail: "a required boolean is missing", retryable: false }
+paper/dark [true]	read ignored=None skipped=0 Paper { dark: true } | bytes={"t":"paper","dark":true} framed=0000001a+same
+paper/dark [false]	read ignored=None skipped=0 Paper { dark: false } | bytes={"t":"paper","dark":false} framed=0000001b+same
+paper/dark [1e999 NaN]	error InvalidInput { detail: "not JSON", retryable: false }
+paper/t [removed null true false 0 1 -1 1.5 2.0 1e3 -0.0 65536 2147483647 2147483648 4294967295 4294967296 9223372036854775807 9223372036854775808 18446744073709551615 18446744073709551616 -9223372036854775808 -9223372036854775809 9.19e18 9.3e18 1e308 -1e308 5e-324 [] {} [1] {"x":1} ["x"] wrapped_in_array as_unit_variant]	error InvalidInput { detail: "t is not a string", retryable: false }
+paper/t [1e999 NaN]	error InvalidInput { detail: "not JSON", retryable: false }
+paper/t [""]	none ignored=Some("") skipped=0
+paper/t ["x"]	none ignored=Some("x") skipped=0
+paper/t ["bad id!"]	none ignored=Some("bad id!") skipped=0
 pointermode base	read ignored=None skipped=0 PointerMode { v: 1, on: true } | bytes={"t":"pointermode","v":1,"on":true} framed=00000024+same
 pointermode extra_field	read ignored=None skipped=0 PointerMode { v: 1, on: true } | bytes={"t":"pointermode","v":1,"on":true} framed=00000024+same
 pointermode/on [removed null 0 1 -1 1.5 2.0 1e3 -0.0 65536 2147483647 2147483648 4294967295 4294967296 9223372036854775807 9223372036854775808 18446744073709551615 18446744073709551616 -9223372036854775808 -9223372036854775809 9.19e18 9.3e18 1e308 -1e308 5e-324 "" "x" "bad id!" [] {} [1] {"x":1} ["x"] wrapped_in_array]	error InvalidInput { detail: "a required boolean is missing", retryable: false }

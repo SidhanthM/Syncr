@@ -1,5 +1,8 @@
 package dev.syncr.prototype
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
@@ -61,6 +64,8 @@ import dev.syncr.prototype.tablet.streamPadState
 import dev.syncr.prototype.ui.SharedTools
 import dev.syncr.prototype.ui.linkPath
 import dev.syncr.prototype.ui.theme.SyncrTheme
+import dev.syncr.prototype.ui.theme.ThemeStore
+import dev.syncr.prototype.ui.theme.paperIsDark
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -145,6 +150,12 @@ class PointerActivity : ComponentActivity() {
                 PadNoteFeed(link.notes).follow(link.state.map { it.target.noteId }).collect { pad.setCopy(it, noteNight()) }
             }
         }
+        // The Mac's paper or the person's choice of it changed: the note on the pad is drawn again.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(ThemeStore.state(this@PointerActivity), link.state) { _, _ -> noteNight() }.distinctUntilChanged().collect(pad::setNight)
+            }
+        }
         // Where the Mac put its text lines and cards: the pad sets the note's text by it (native pad v1 N.3). The pad only; the notes screen never hears.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { link.macLayout.collect { pad.setMacLayout(it?.let(::MacLayout)) } }
@@ -186,7 +197,9 @@ class PointerActivity : ComponentActivity() {
         }
 
         setContent {
-            SyncrTheme(dark = true) {
+            val choices by remember { ThemeStore.state(this) }.collectAsState()
+            // Tablet mode's chrome is the chosen dark theme over its black ground; the note on it is paper, by the paper rule.
+            SyncrTheme(choices.theme(dark = true), paperDark = true) {
                 Box(Modifier.fillMaxSize()) {
                     // The pad (or trackpad) takes the whole screen; the buttons float over its right edge, clear of the camera cutout.
                     androidx.compose.runtime.key(ui.trackpad) {
@@ -272,10 +285,12 @@ class PointerActivity : ComponentActivity() {
         pushPadWish()
     }
 
-    /** The theme the pad shows the note in: the phone's own appearance setting, as the notes screen reads it. */
+    /** Whether the pad shows the note's page dark: the paper rule, as the notes screen reads it. */
     private fun noteNight(): Boolean {
         val system = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        return AppPreferencesStore.appearance(this).isDark(system)
+        val mac = link.state.value
+        return paperIsDark(ThemeStore.state(this).value.paper, mac.pairedMac != null, mac.macPaperDark,
+            AppPreferencesStore.appearance(this).isDark(system))
     }
 
     /** What the pad asks of the Mac: its shape (the pad draws the note itself). Nothing before the shape is known. */

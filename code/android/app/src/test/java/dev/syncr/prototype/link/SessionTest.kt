@@ -185,6 +185,21 @@ class SessionTest {
         h.cleanup()
     }
 
+    @Test fun theMacsPaperIsStoredOnlyOnceWelcomedAndGoesWithThePairing() {
+        val h = SessionHarness()
+        h.session.start(); h.drain()
+        h.mac(LinkMessage.Paper(true))
+        assertNull(h.store.paper())
+        h.welcome()
+        h.mac(LinkMessage.Paper(true))
+        assertEquals(true, h.store.paper())
+        h.mac(LinkMessage.Paper(false))
+        assertEquals(false, h.store.paper())
+        h.mac(LinkMessage.Bye("unpaired"))
+        assertNull(h.store.paper())
+        h.cleanup()
+    }
+
     @Test fun messagesThatOnlyThePhoneSendsAreIgnoredFromTheMac() {
         val h = SessionHarness()
         h.session.start(); h.drain(); h.welcome(); h.drain()

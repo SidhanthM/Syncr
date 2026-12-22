@@ -1,7 +1,7 @@
 import AppKit
 
 /// Shared button styles for document controls and inline settings.
-@MainActor final class ActionButton: NSButton {
+@MainActor final class ActionButton: HandButton {
     var run: (() -> Void)?
     convenience init(_ title: String, action: @escaping () -> Void) {
         self.init(title: title, target: nil, action: nil)

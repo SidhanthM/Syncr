@@ -2,9 +2,7 @@
 package dev.syncr.prototype.ui.theme
 
 object NotePalette {
-    fun paper(dark: Boolean): Int = if (dark) 0xff1b1b1d.toInt() else 0xffffffff.toInt()
-    fun desk(dark: Boolean): Int = if (dark) 0xff0e0e0f.toInt() else 0xfff4f3f1.toInt()
-    fun ink(dark: Boolean): Int = if (dark) 0xffeee7ed.toInt() else 0xff29252b.toInt()
+    fun ink(dark: Boolean): Int = if (dark) 0xffe9e6df.toInt() else 0xff1c1b19.toInt()
     fun red(dark: Boolean): Int = if (dark) 0xffbe3544.toInt() else 0xffbe3544.toInt()
     fun green(dark: Boolean): Int = if (dark) 0xff278052.toInt() else 0xff278052.toInt()
     fun blue(dark: Boolean): Int = if (dark) 0xff356dc1.toInt() else 0xff356dc1.toInt()

@@ -84,7 +84,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
     LaunchedEffect(editor.selected) { if (editor.selected == 0) editor.styleOpen = false }
     // Read mode closes an open text field (the view has already let go of its gesture and selection).
     LaunchedEffect(reading) { if (reading) editor.contentId = null }
-    Box(Modifier.fillMaxSize().background(Syncr.colors.desk).imePadding()) {
+    Box(Modifier.fillMaxSize().background(Syncr.colors.paperDesk).imePadding()) {
         NoteCanvas(vm, state, dark, tools, actions, editor, screen, reading, canvasMode)
         chrome()
         SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,

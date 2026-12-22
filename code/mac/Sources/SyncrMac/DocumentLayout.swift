@@ -77,7 +77,7 @@ package struct DocumentLayoutLine: Equatable {
     }
     /// `lines` is `Markdown.lines(text)` where the caller already holds it.
     package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
-        let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Theme.ink])
+        let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Paper.ink])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * AppPreferences.shared.values.lineSpacing.multiplier
         paragraph.paragraphSpacing = 10 * AppPreferences.shared.textScale
@@ -110,7 +110,7 @@ package struct DocumentLayoutLine: Equatable {
             // The line of a drawing made before the companion wrote ink: it stays in the note and reads as nothing.
             // Skipping the rest also keeps its `[[...]]` from becoming a link.
             if line.kind == .plain, raw.hasPrefix("![[syncr-drawing:"), raw.hasSuffix("]]") {
-                out.addAttribute(.foregroundColor, value: active ? Theme.muted : NSColor.clear, range: line.range)
+                out.addAttribute(.foregroundColor, value: active ? Paper.muted : NSColor.clear, range: line.range)
                 continue
             }
             var hiddenPrefix = false
@@ -118,19 +118,19 @@ package struct DocumentLayoutLine: Equatable {
             case .heading(let level):
                 let font = headingFont(level)
                 out.addAttributes([.font: font, .kern: -0.02 * font.pointSize], range: line.range); hiddenPrefix = true
-            case .quote: out.addAttribute(.foregroundColor, value: Theme.soft, range: line.range); hiddenPrefix = true
+            case .quote: out.addAttribute(.foregroundColor, value: Paper.soft, range: line.range); hiddenPrefix = true
             case .task, .bullet, .numbered: hiddenPrefix = true
             case .fence:
                 // Hidden fences keep their font (and so the line's height); only the ink goes.
-                out.addAttributes([.font: lineFont, .foregroundColor: active ? Theme.muted : NSColor.clear], range: line.range)
+                out.addAttributes([.font: lineFont, .foregroundColor: active ? Paper.muted : NSColor.clear], range: line.range)
             case .code:
                 out.addAttribute(.font, value: NSFont.monospacedSystemFont(ofSize: 42 * AppPreferences.shared.textScale, weight: .regular), range: line.range)
-            case .rule: out.addAttribute(.foregroundColor, value: active ? Theme.muted : NSColor.clear, range: line.range)
+            case .rule: out.addAttribute(.foregroundColor, value: active ? Paper.muted : NSColor.clear, range: line.range)
             default: break
             }
             if active, line.prefix.length > 0 {
                 switch line.kind {
-                case .heading, .quote, .task, .bullet, .numbered: out.addAttribute(.foregroundColor, value: Theme.muted, range: line.prefix)
+                case .heading, .quote, .task, .bullet, .numbered: out.addAttribute(.foregroundColor, value: Paper.muted, range: line.prefix)
                 default: break
                 }
             }
@@ -149,17 +149,17 @@ package struct DocumentLayoutLine: Equatable {
                 case .bold: out.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: bodySize), range: span.range)
                 case .italic: out.addAttribute(.font, value: NSFontManager.shared.convert(.systemFont(ofSize: bodySize), toHaveTrait: .italicFontMask), range: span.range)
                 case .strike: out.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: span.range)
-                case .highlight: out.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.25), range: span.range)
-                case .code: out.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 44 * AppPreferences.shared.textScale, weight: .regular), .backgroundColor: NSColor.quaternaryLabelColor], range: span.range)
+                case .highlight: out.addAttribute(.backgroundColor, value: Paper.highlight, range: span.range)
+                case .code: out.addAttributes([.font: NSFont.monospacedSystemFont(ofSize: 44 * AppPreferences.shared.textScale, weight: .regular), .backgroundColor: Paper.wash], range: span.range)
                 // Colour means state only: links and tags are ink with an underline.
-                case .link(let url): out.addAttributes([.link: url, .foregroundColor: Theme.ink, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Theme.muted], range: span.range)
+                case .link(let url): out.addAttributes([.link: url, .foregroundColor: Paper.ink, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Paper.muted], range: span.range)
                 case .wiki(let title):
                     let missing = resolving?(title) == false
-                    out.addAttributes([.link: "syncr-wiki:" + title, .foregroundColor: missing ? Theme.muted : Theme.ink,
-                                       .underlineStyle: NSUnderlineStyle.single.rawValue | (missing ? NSUnderlineStyle.patternDot.rawValue : 0), .underlineColor: Theme.muted], range: span.range)
-                case .tag: out.addAttributes([.foregroundColor: Theme.ink, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Theme.hairlineStrong], range: span.range)
+                    out.addAttributes([.link: "syncr-wiki:" + title, .foregroundColor: missing ? Paper.muted : Paper.ink,
+                                       .underlineStyle: NSUnderlineStyle.single.rawValue | (missing ? NSUnderlineStyle.patternDot.rawValue : 0), .underlineColor: Paper.muted], range: span.range)
+                case .tag: out.addAttributes([.foregroundColor: Paper.ink, .underlineStyle: NSUnderlineStyle.single.rawValue, .underlineColor: Paper.hairlineStrong], range: span.range)
                 }
-                if !active { span.syntax.forEach(hide) } else { span.syntax.forEach { if $0.length > 0 { out.addAttribute(.foregroundColor, value: Theme.muted, range: $0) } } }
+                if !active { span.syntax.forEach(hide) } else { span.syntax.forEach { if $0.length > 0 { out.addAttribute(.foregroundColor, value: Paper.muted, range: $0) } } }
             }
         }
         if onCodeReady != nil { CodeHighlight.beginPass() }
@@ -175,7 +175,7 @@ package struct DocumentLayoutLine: Equatable {
             let active = activeSet.contains(lineIndex)
             let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
             func label(_ text: String, size: CGFloat = 48, x: CGFloat = 0) {
-                (text as NSString).draw(at: CGPoint(x: origin.x + x, y: rect.minY), withAttributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Theme.muted])
+                (text as NSString).draw(at: CGPoint(x: origin.x + x, y: rect.minY), withAttributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: Paper.muted])
             }
             switch line.kind {
             case .fence(let language) where !language.isEmpty && !active:
@@ -183,15 +183,15 @@ package struct DocumentLayoutLine: Equatable {
                 label(language, size: 30, x: max(0, width - size.width))
             case .bullet where !active: label("•", x: indent)
             case .numbered(let n) where !active: label("\(n).", x: indent)
-            case .quote: NSColor.separatorColor.setFill(); CGRect(x: origin.x, y: rect.minY + 4, width: 5, height: rect.height - 8).fill()
+            case .quote: Paper.hairlineStrong.setFill(); CGRect(x: origin.x, y: rect.minY + 4, width: 5, height: rect.height - 8).fill()
             case .task(let checked) where !active:
                 let box = CGRect(x: origin.x + indent, y: rect.minY + 10, width: 34, height: 34)
-                Theme.muted.setStroke(); NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).stroke()
-                if checked { ("✓" as NSString).draw(in: box.offsetBy(dx: 5, dy: -2), withAttributes: [.font: NSFont.systemFont(ofSize: 30, weight: .medium), .foregroundColor: Theme.ink]) }
+                Paper.muted.setStroke(); NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).stroke()
+                if checked { ("✓" as NSString).draw(in: box.offsetBy(dx: 5, dy: -2), withAttributes: [.font: NSFont.systemFont(ofSize: 30, weight: .medium), .foregroundColor: Paper.ink]) }
             case .rule(let type) where !active:
                 let path = NSBezierPath(); path.move(to: CGPoint(x: origin.x, y: rect.midY)); path.line(to: CGPoint(x: origin.x + width, y: rect.midY)); path.lineWidth = 3
                 if type != "---" { path.setLineDash(type == "..." ? [3, 10] : [24, 15], count: 2, phase: 0) }
-                NSColor.separatorColor.setStroke(); path.stroke()
+                Paper.hairlineStrong.setStroke(); path.stroke()
             default: break
             }
         }
@@ -201,7 +201,7 @@ package struct DocumentLayoutLine: Equatable {
         var block: CGRect?
         func flush() {
             guard let rect = block else { return }
-            NSColor.quaternaryLabelColor.withAlphaComponent(0.12).setFill()
+            Paper.wash.setFill()
             NSBezierPath(roundedRect: CGRect(x: origin.x - 24, y: rect.minY, width: width + 48, height: rect.height), xRadius: 14, yRadius: 14).fill()
             block = nil
         }
@@ -245,9 +245,9 @@ package struct DocumentLayoutLine: Equatable {
         let crop = region ?? CGRect(x:0,y:0,width:width + note.x * 2,height:height)
         let image = NSImage(size: CGSize(width: crop.width * scale, height: crop.height * scale))
         image.lockFocusFlipped(true)
-        NSColor.textBackgroundColor.setFill(); CGRect(origin: .zero, size: image.size).fill()
+        Paper.page.setFill(); CGRect(origin: .zero, size: image.size).fill()
         let transform = NSAffineTransform(); transform.scale(by: scale); transform.translateX(by:-crop.minX,yBy:-crop.minY); transform.concat()
-        (note.title as NSString).draw(at: CGPoint(x: note.x, y: 80), withAttributes: [.font: titleFont, .kern: -1.5, .foregroundColor: Theme.ink])
+        (note.title as NSString).draw(at: CGPoint(x: note.x, y: 80), withAttributes: [.font: titleFont, .kern: -1.5, .foregroundColor: Paper.ink])
         let range = NSRange(location: 0, length: manager.numberOfGlyphs)
         backgrounds(lines: parsed, manager: manager, origin: CGPoint(x: note.x, y: note.y), width: width)
         manager.drawBackground(forGlyphRange: range, at: CGPoint(x: note.x, y: note.y))

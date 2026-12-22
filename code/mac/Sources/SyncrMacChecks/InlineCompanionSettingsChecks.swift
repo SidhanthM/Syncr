@@ -1,5 +1,6 @@
 import AppKit
 import SyncrCompanion
+import SyncrCore
 import SyncrMacKit
 
 @MainActor private final class SettingsCompanionSource: CompanionSettingsSource {
@@ -240,7 +241,7 @@ import SyncrMacKit
             return (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSResponder : nil } ?? first
         }
     }
-    let labels = tabbed(14).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+    let labels = tabbed(18).compactMap { ($0 as? NSView)?.accessibilityLabel() }
     for wanted in ["Search all settings", "General", "Library", "Close Settings", "Colour mode", "Reduce motion"] {
         try check(labels.contains(wanted), "Tab reaches \(wanted): \(labels)")
     }
@@ -361,6 +362,45 @@ import SyncrMacKit
             try picture("appearance-focused-\(name)")
             settings.close()
         }
+        // Themes: the grids in three pairs, then the editor (which leaves copies behind, so it comes last).
+        let themes = ThemeStore(preferences: preferences)
+        let presets = Dictionary(uniqueKeysWithValues: presetThemes().map { ($0.id, $0) })
+        @MainActor func appearancePage(_ id: String) throws {
+            try themes.choose(presets[id]!)
+            window.appearance = NSAppearance(named: presets[id]!.dark ? .darkAqua : .aqua)
+            settings.show(page: .appearance); content.layoutSubtreeIfNeeded()
+            window.makeFirstResponder(nil)
+        }
+        let pairs = ["syncr-dark", "syncr-light", "gruvbox-dark", "gruvbox-light", "catppuccin-mocha", "catppuccin-latte"]
+        for id in pairs {
+            try appearancePage(id)
+            try picture("themes-grids-\(id)")
+            settings.close()
+        }
+        for id in pairs.dropFirst() {
+            try appearancePage(id)
+            try find(NSButton.self, "Edit the \(presets[id]!.dark ? "dark" : "light") theme, \(presets[id]!.name)", in: content).performClick(nil)
+            content.layoutSubtreeIfNeeded(); window.makeFirstResponder(nil)
+            try picture("themes-editor-\(id)")
+            // As it is while a colour is edited, in a narrow window, and at the end of the page.
+            for colour in id == "gruvbox-dark" ? ["Accent", "Raised"] : id == "catppuccin-latte" ? ["Panels", "Buttons"] : [] {
+                window.makeFirstResponder(try find(NSTextField.self, "\(colour) colour, hex code", in: content))
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                try picture("themes-editor-\(id)-\(colour.lowercased())")
+            }
+            if id == "gruvbox-dark" {
+                window.setContentSize(NSSize(width: 820, height: 848)); content.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)); try picture("themes-editor-narrow")
+                window.setContentSize(NSSize(width: 1280, height: 848)); content.layoutSubtreeIfNeeded()
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                let search = try find(NSSearchField.self, "Search all settings", in: content)
+                window.makeFirstResponder(search); try picture("search-focused")
+            }
+            settings.close()
+        }
+        NSApp.appearance = nil
+        try preferences.update { $0 = AppPreferenceValues() }
+        Theme.use(dark: themePalette(theme: presets["syncr-dark"]!), light: themePalette(theme: presets["syncr-light"]!))
         window.appearance = nil
     }
     settings.show(page: .companion); content.layoutSubtreeIfNeeded()

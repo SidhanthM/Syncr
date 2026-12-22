@@ -38,7 +38,7 @@ use layout::{Element, Layout, Role};
 use reader::{MAX_ITEM_BYTES, MAX_STROKES, ParsedItem, Shape, Skeleton};
 use std::sync::{Arc, Mutex};
 
-/// The accent (`mac-theme.json`, #d39999) as an ink, for everything a callout draws.
+/// The accent (`paper.json`, #d39999) as an ink, for everything a callout draws.
 const ACCENT: Oklch = Oklch {
     l: 0.7385,
     c: 0.0699,

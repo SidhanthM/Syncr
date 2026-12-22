@@ -56,6 +56,7 @@ import dev.syncr.prototype.notes.Thumbnail
 import dev.syncr.prototype.notes.drawThumbnail
 import dev.syncr.prototype.stipple.Stipple
 import dev.syncr.prototype.ui.theme.Motion
+import dev.syncr.prototype.ui.theme.PaperColours
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -103,7 +104,7 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, modifier: Modi
     pressable: Boolean = false) {
     val c = Syncr.colors
     val canvas = note.kind == NoteKind.CANVAS
-    val image = rememberThumbnail(note.id, thumbnail, c.dark, canvas)
+    val image = rememberThumbnail(note.id, thumbnail, c.paperDark, canvas)
     val reduced = Syncr.reducedMotion
     val fade = remember { Animatable(if (HomeEntrance.active() && !reduced) 0f else 1f) }
     val fading by remember(fade) { derivedStateOf { fade.value < 1f } }
@@ -131,9 +132,9 @@ internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, modifier: Modi
             Box(Modifier.fillMaxSize().revealsWhenReady(image != null)) {
                 if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
             }
-            if (image == null && (thumbnail == null || thumbnail.strokes.isEmpty())) Box(Modifier.fillMaxSize().stippledPaper())
+            if (image == null && (thumbnail == null || thumbnail.strokes.isEmpty())) Box(Modifier.fillMaxSize().stippledPaper(androidx.compose.ui.graphics.Color(PaperColours.hairlineStrong(c.paperDark))))
             // Over the picture, so the hairline is whole all the way round.
-            Box(Modifier.fillMaxSize().border(1.dp, c.lineStrong, shape))
+            Box(Modifier.fillMaxSize().border(1.dp, androidx.compose.ui.graphics.Color(PaperColours.hairlineStrong(c.paperDark)), shape))
         }
     }
 }
@@ -316,6 +317,8 @@ internal fun renderThumbnail(t: Thumbnail, dark: Boolean, grainEdges: Boolean = 
     val scale = (THUMB_W - 2 * margin) / t.width
     canvas.translate(margin, margin)
     canvas.scale(scale, scale)
+    // A canvas card has no sheet under it, so the picture brings its own page: ink is coloured for that, not for the home page.
+    if (grainEdges) canvas.drawColor(PaperColours.page(dark))
     // CanvasStrokeRenderer expects the Canvas already transformed; its matrix is for screen-space rendering quality.
     drawThumbnail(canvas, t, dark, scale)
     if (grainEdges) breakEdges(bitmap)

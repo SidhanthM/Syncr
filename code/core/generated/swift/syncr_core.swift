@@ -11270,6 +11270,484 @@ public func FfiConverterTypeTextStyle_lower(_ value: TextStyle) -> RustBuffer {
 }
 
 
+public struct Theme: Equatable, Hashable {
+    /**
+     * A preset's fixed name in `themes.json`, or what the app files a person's own theme under.
+     */
+    public var id: String
+    public var name: String
+    /**
+     * Marked by whoever made it, never worked out from its colours: the page follows it.
+     */
+    public var dark: Bool
+    public var colours: ThemeColours
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * A preset's fixed name in `themes.json`, or what the app files a person's own theme under.
+         */id: String, name: String, 
+        /**
+         * Marked by whoever made it, never worked out from its colours: the page follows it.
+         */dark: Bool, colours: ThemeColours) {
+        self.id = id
+        self.name = name
+        self.dark = dark
+        self.colours = colours
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Theme: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTheme: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Theme {
+        return
+            try Theme(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                dark: FfiConverterBool.read(from: &buf), 
+                colours: FfiConverterTypeThemeColours.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Theme, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.dark, into: &buf)
+        FfiConverterTypeThemeColours.write(value.colours, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTheme_lift(_ buf: RustBuffer) throws -> Theme {
+    return try FfiConverterTypeTheme.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTheme_lower(_ value: Theme) -> RustBuffer {
+    return FfiConverterTypeTheme.lower(value)
+}
+
+
+/**
+ * What an editor shows for one colour.
+ */
+public struct ThemeColourRow: Equatable, Hashable {
+    public var colour: ThemeColour
+    public var title: String
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(colour: ThemeColour, title: String, detail: String) {
+        self.colour = colour
+        self.title = title
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThemeColourRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThemeColourRow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThemeColourRow {
+        return
+            try ThemeColourRow(
+                colour: FfiConverterTypeThemeColour.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThemeColourRow, into buf: inout [UInt8]) {
+        FfiConverterTypeThemeColour.write(value.colour, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColourRow_lift(_ buf: RustBuffer) throws -> ThemeColourRow {
+    return try FfiConverterTypeThemeColourRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColourRow_lower(_ value: ThemeColourRow) -> RustBuffer {
+    return FfiConverterTypeThemeColourRow.lower(value)
+}
+
+
+/**
+ * The ten colours, each `0xFFRRGGBB`.
+ */
+public struct ThemeColours: Equatable, Hashable {
+    public var sidebar: UInt32
+    public var panel: UInt32
+    public var raised: UInt32
+    public var text: UInt32
+    public var quiet: UInt32
+    public var accent: UInt32
+    public var button: UInt32
+    public var connected: UInt32
+    public var needsYou: UInt32
+    public var disconnected: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sidebar: UInt32, panel: UInt32, raised: UInt32, text: UInt32, quiet: UInt32, accent: UInt32, button: UInt32, connected: UInt32, needsYou: UInt32, disconnected: UInt32) {
+        self.sidebar = sidebar
+        self.panel = panel
+        self.raised = raised
+        self.text = text
+        self.quiet = quiet
+        self.accent = accent
+        self.button = button
+        self.connected = connected
+        self.needsYou = needsYou
+        self.disconnected = disconnected
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThemeColours: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThemeColours: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThemeColours {
+        return
+            try ThemeColours(
+                sidebar: FfiConverterUInt32.read(from: &buf), 
+                panel: FfiConverterUInt32.read(from: &buf), 
+                raised: FfiConverterUInt32.read(from: &buf), 
+                text: FfiConverterUInt32.read(from: &buf), 
+                quiet: FfiConverterUInt32.read(from: &buf), 
+                accent: FfiConverterUInt32.read(from: &buf), 
+                button: FfiConverterUInt32.read(from: &buf), 
+                connected: FfiConverterUInt32.read(from: &buf), 
+                needsYou: FfiConverterUInt32.read(from: &buf), 
+                disconnected: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThemeColours, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.sidebar, into: &buf)
+        FfiConverterUInt32.write(value.panel, into: &buf)
+        FfiConverterUInt32.write(value.raised, into: &buf)
+        FfiConverterUInt32.write(value.text, into: &buf)
+        FfiConverterUInt32.write(value.quiet, into: &buf)
+        FfiConverterUInt32.write(value.accent, into: &buf)
+        FfiConverterUInt32.write(value.button, into: &buf)
+        FfiConverterUInt32.write(value.connected, into: &buf)
+        FfiConverterUInt32.write(value.needsYou, into: &buf)
+        FfiConverterUInt32.write(value.disconnected, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColours_lift(_ buf: RustBuffer) throws -> ThemeColours {
+    return try FfiConverterTypeThemeColours.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColours_lower(_ value: ThemeColours) -> RustBuffer {
+    return FfiConverterTypeThemeColours.lower(value)
+}
+
+
+/**
+ * Every colour an app draws its window with, `0xAARRGGBB`. The see-through ones lie over whatever is under them.
+ */
+public struct ThemePalette: Equatable, Hashable {
+    public var dark: Bool
+    public var sidebar: UInt32
+    public var panel: UInt32
+    public var raised: UInt32
+    /**
+     * Floating chrome and the chosen part of a strip: a step above `panel`.
+     */
+    public var lifted: UInt32
+    /**
+     * Menus and dialogs: the highest step.
+     */
+    public var highest: UInt32
+    public var text: UInt32
+    /**
+     * Between `text` and `quiet`.
+     */
+    public var soft: UInt32
+    public var quiet: UInt32
+    /**
+     * Disabled words and decoration. Not for reading.
+     */
+    public var faint: UInt32
+    public var hairline: UInt32
+    public var hairlineStrong: UInt32
+    public var hover: UInt32
+    public var pressed: UInt32
+    /**
+     * The selected row: a light tint of the accent.
+     */
+    public var selected: UInt32
+    public var accent: UInt32
+    public var accentSoft: UInt32
+    public var button: UInt32
+    /**
+     * The words on `button`: near-black or near-white, whichever reads better.
+     */
+    public var buttonText: UInt32
+    public var connected: UInt32
+    public var needsYou: UInt32
+    public var needsYouSoft: UInt32
+    public var disconnected: UInt32
+    /**
+     * Dims the window behind a sheet.
+     */
+    public var scrim: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(dark: Bool, sidebar: UInt32, panel: UInt32, raised: UInt32, 
+        /**
+         * Floating chrome and the chosen part of a strip: a step above `panel`.
+         */lifted: UInt32, 
+        /**
+         * Menus and dialogs: the highest step.
+         */highest: UInt32, text: UInt32, 
+        /**
+         * Between `text` and `quiet`.
+         */soft: UInt32, quiet: UInt32, 
+        /**
+         * Disabled words and decoration. Not for reading.
+         */faint: UInt32, hairline: UInt32, hairlineStrong: UInt32, hover: UInt32, pressed: UInt32, 
+        /**
+         * The selected row: a light tint of the accent.
+         */selected: UInt32, accent: UInt32, accentSoft: UInt32, button: UInt32, 
+        /**
+         * The words on `button`: near-black or near-white, whichever reads better.
+         */buttonText: UInt32, connected: UInt32, needsYou: UInt32, needsYouSoft: UInt32, disconnected: UInt32, 
+        /**
+         * Dims the window behind a sheet.
+         */scrim: UInt32) {
+        self.dark = dark
+        self.sidebar = sidebar
+        self.panel = panel
+        self.raised = raised
+        self.lifted = lifted
+        self.highest = highest
+        self.text = text
+        self.soft = soft
+        self.quiet = quiet
+        self.faint = faint
+        self.hairline = hairline
+        self.hairlineStrong = hairlineStrong
+        self.hover = hover
+        self.pressed = pressed
+        self.selected = selected
+        self.accent = accent
+        self.accentSoft = accentSoft
+        self.button = button
+        self.buttonText = buttonText
+        self.connected = connected
+        self.needsYou = needsYou
+        self.needsYouSoft = needsYouSoft
+        self.disconnected = disconnected
+        self.scrim = scrim
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThemePalette: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThemePalette: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThemePalette {
+        return
+            try ThemePalette(
+                dark: FfiConverterBool.read(from: &buf), 
+                sidebar: FfiConverterUInt32.read(from: &buf), 
+                panel: FfiConverterUInt32.read(from: &buf), 
+                raised: FfiConverterUInt32.read(from: &buf), 
+                lifted: FfiConverterUInt32.read(from: &buf), 
+                highest: FfiConverterUInt32.read(from: &buf), 
+                text: FfiConverterUInt32.read(from: &buf), 
+                soft: FfiConverterUInt32.read(from: &buf), 
+                quiet: FfiConverterUInt32.read(from: &buf), 
+                faint: FfiConverterUInt32.read(from: &buf), 
+                hairline: FfiConverterUInt32.read(from: &buf), 
+                hairlineStrong: FfiConverterUInt32.read(from: &buf), 
+                hover: FfiConverterUInt32.read(from: &buf), 
+                pressed: FfiConverterUInt32.read(from: &buf), 
+                selected: FfiConverterUInt32.read(from: &buf), 
+                accent: FfiConverterUInt32.read(from: &buf), 
+                accentSoft: FfiConverterUInt32.read(from: &buf), 
+                button: FfiConverterUInt32.read(from: &buf), 
+                buttonText: FfiConverterUInt32.read(from: &buf), 
+                connected: FfiConverterUInt32.read(from: &buf), 
+                needsYou: FfiConverterUInt32.read(from: &buf), 
+                needsYouSoft: FfiConverterUInt32.read(from: &buf), 
+                disconnected: FfiConverterUInt32.read(from: &buf), 
+                scrim: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThemePalette, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.dark, into: &buf)
+        FfiConverterUInt32.write(value.sidebar, into: &buf)
+        FfiConverterUInt32.write(value.panel, into: &buf)
+        FfiConverterUInt32.write(value.raised, into: &buf)
+        FfiConverterUInt32.write(value.lifted, into: &buf)
+        FfiConverterUInt32.write(value.highest, into: &buf)
+        FfiConverterUInt32.write(value.text, into: &buf)
+        FfiConverterUInt32.write(value.soft, into: &buf)
+        FfiConverterUInt32.write(value.quiet, into: &buf)
+        FfiConverterUInt32.write(value.faint, into: &buf)
+        FfiConverterUInt32.write(value.hairline, into: &buf)
+        FfiConverterUInt32.write(value.hairlineStrong, into: &buf)
+        FfiConverterUInt32.write(value.hover, into: &buf)
+        FfiConverterUInt32.write(value.pressed, into: &buf)
+        FfiConverterUInt32.write(value.selected, into: &buf)
+        FfiConverterUInt32.write(value.accent, into: &buf)
+        FfiConverterUInt32.write(value.accentSoft, into: &buf)
+        FfiConverterUInt32.write(value.button, into: &buf)
+        FfiConverterUInt32.write(value.buttonText, into: &buf)
+        FfiConverterUInt32.write(value.connected, into: &buf)
+        FfiConverterUInt32.write(value.needsYou, into: &buf)
+        FfiConverterUInt32.write(value.needsYouSoft, into: &buf)
+        FfiConverterUInt32.write(value.disconnected, into: &buf)
+        FfiConverterUInt32.write(value.scrim, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemePalette_lift(_ buf: RustBuffer) throws -> ThemePalette {
+    return try FfiConverterTypeThemePalette.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemePalette_lower(_ value: ThemePalette) -> RustBuffer {
+    return FfiConverterTypeThemePalette.lower(value)
+}
+
+
+/**
+ * Words that are hard to read in a theme. It may be used all the same.
+ */
+public struct ThemeWarning: Equatable, Hashable {
+    /**
+     * The words' colour, and the ground they are hard to read on.
+     */
+    public var colour: ThemeColour
+    public var on: ThemeColour
+    public var message: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The words' colour, and the ground they are hard to read on.
+         */colour: ThemeColour, on: ThemeColour, message: String) {
+        self.colour = colour
+        self.on = on
+        self.message = message
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ThemeWarning: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThemeWarning: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThemeWarning {
+        return
+            try ThemeWarning(
+                colour: FfiConverterTypeThemeColour.read(from: &buf), 
+                on: FfiConverterTypeThemeColour.read(from: &buf), 
+                message: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ThemeWarning, into buf: inout [UInt8]) {
+        FfiConverterTypeThemeColour.write(value.colour, into: &buf)
+        FfiConverterTypeThemeColour.write(value.on, into: &buf)
+        FfiConverterString.write(value.message, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeWarning_lift(_ buf: RustBuffer) throws -> ThemeWarning {
+    return try FfiConverterTypeThemeWarning.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeWarning_lower(_ value: ThemeWarning) -> RustBuffer {
+    return FfiConverterTypeThemeWarning.lower(value)
+}
+
+
 public struct ThreadMessageRow: Equatable, Hashable {
     public var who: MessageWho
     public var text: String
@@ -14573,6 +15051,12 @@ public enum LinkMessage: Equatable, Hashable {
      */
     case bluetooth(service: String, key: String
     )
+    /**
+     * Mac (themes-v1): whether its page is dark, after welcome and when it changes. The phone's page follows unless its owner
+     * chose otherwise.
+     */
+    case paper(dark: Bool
+    )
     case pointerMode(v: Int32, on: Bool
     )
     case pointerState(v: Int32, ready: Bool, message: String
@@ -14690,28 +15174,31 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 24: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 25: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
+        case 25: return .paper(dark: try FfiConverterBool.read(from: &buf)
         )
         
-        case 26: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
+        case 26: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 27: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
+        case 27: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
         )
         
-        case 28: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
+        case 28: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
         )
         
-        case 29: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
+        case 29: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 30: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
+        case 30: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
         )
         
-        case 31: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        case 31: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
         )
         
-        case 32: return .history(redo: try FfiConverterBool.read(from: &buf)
+        case 32: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        )
+        
+        case 33: return .history(redo: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -14869,21 +15356,26 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterString.write(key, into: &buf)
             
         
-        case let .pointerMode(v,on):
+        case let .paper(dark):
             writeInt(&buf, Int32(25))
+            FfiConverterBool.write(dark, into: &buf)
+            
+        
+        case let .pointerMode(v,on):
+            writeInt(&buf, Int32(26))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .pointerState(v,ready,message):
-            writeInt(&buf, Int32(26))
+            writeInt(&buf, Int32(27))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(ready, into: &buf)
             FfiConverterString.write(message, into: &buf)
             
         
         case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts):
-            writeInt(&buf, Int32(27))
+            writeInt(&buf, Int32(28))
             FfiConverterInt64.write(seq, into: &buf)
             FfiConverterDouble.write(dx, into: &buf)
             FfiConverterDouble.write(dy, into: &buf)
@@ -14896,31 +15388,31 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .strokeAck(id,ok,why):
-            writeInt(&buf, Int32(28))
+            writeInt(&buf, Int32(29))
             FfiConverterString.write(id, into: &buf)
             FfiConverterBool.write(ok, into: &buf)
             FfiConverterOptionString.write(why, into: &buf)
             
         
         case let .strokeRev(id,rev,vp):
-            writeInt(&buf, Int32(29))
+            writeInt(&buf, Int32(30))
             FfiConverterString.write(id, into: &buf)
             FfiConverterInt64.write(rev, into: &buf)
             FfiConverterOptionSequenceDouble.write(vp, into: &buf)
             
         
         case let .tool(tool):
-            writeInt(&buf, Int32(30))
+            writeInt(&buf, Int32(31))
             FfiConverterTypePadToolMessage.write(tool, into: &buf)
             
         
         case let .path(path):
-            writeInt(&buf, Int32(31))
+            writeInt(&buf, Int32(32))
             FfiConverterTypePadPath.write(path, into: &buf)
             
         
         case let .history(redo):
-            writeInt(&buf, Int32(32))
+            writeInt(&buf, Int32(33))
             FfiConverterBool.write(redo, into: &buf)
             
         }
@@ -17281,6 +17773,131 @@ public func FfiConverterTypeTextRole_lower(_ value: TextRole) -> RustBuffer {
 
 
 
+/**
+ * One of a theme's ten colours, in the order the editors list them.
+ */
+
+public enum ThemeColour: Equatable, Hashable {
+    
+    case sidebar
+    case panel
+    case raised
+    case text
+    case quiet
+    case accent
+    case button
+    case connected
+    case needsYou
+    case disconnected
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ThemeColour: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeThemeColour: FfiConverterRustBuffer {
+    typealias SwiftType = ThemeColour
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ThemeColour {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .sidebar
+        
+        case 2: return .panel
+        
+        case 3: return .raised
+        
+        case 4: return .text
+        
+        case 5: return .quiet
+        
+        case 6: return .accent
+        
+        case 7: return .button
+        
+        case 8: return .connected
+        
+        case 9: return .needsYou
+        
+        case 10: return .disconnected
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ThemeColour, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .sidebar:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .panel:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .raised:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .text:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .quiet:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .accent:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .button:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .connected:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .needsYou:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .disconnected:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColour_lift(_ buf: RustBuffer) throws -> ThemeColour {
+    return try FfiConverterTypeThemeColour.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeThemeColour_lower(_ value: ThemeColour) -> RustBuffer {
+    return FfiConverterTypeThemeColour.lower(value)
+}
+
+
+
 
 public enum WatchAction: Equatable, Hashable {
     
@@ -19294,6 +19911,81 @@ fileprivate struct FfiConverterSequenceTypeTextBlockView: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTheme: FfiConverterRustBuffer {
+    typealias SwiftType = [Theme]
+
+    public static func write(_ value: [Theme], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTheme.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Theme] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Theme]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTheme.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeThemeColourRow: FfiConverterRustBuffer {
+    typealias SwiftType = [ThemeColourRow]
+
+    public static func write(_ value: [ThemeColourRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeThemeColourRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ThemeColourRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ThemeColourRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeThemeColourRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeThemeWarning: FfiConverterRustBuffer {
+    typealias SwiftType = [ThemeWarning]
+
+    public static func write(_ value: [ThemeWarning], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeThemeWarning.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ThemeWarning] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ThemeWarning]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeThemeWarning.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeThreadMessageRow: FfiConverterRustBuffer {
     typealias SwiftType = [ThreadMessageRow]
 
@@ -20586,6 +21278,126 @@ public func wireLimits() -> WireLimits  {
     )
 })
 }
+/**
+ * A theme's name as it is kept: one line, no control characters, 1 to 40 characters.
+ */
+public func cleanThemeName(name: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_clean_theme_name(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * `#rrggbb`, as the editors show a colour.
+ */
+public func colourHex(argb: UInt32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_colour_hex(
+        FfiConverterUInt32.lower(argb),uniffiCallStatus
+    )
+})
+}
+/**
+ * A colour a person typed: three or six hex digits, with or without `#`, spaces around it ignored. None when it is not one.
+ */
+public func parseColourHex(text: String) -> UInt32?  {
+    return try!  FfiConverterOptionUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_parse_colour_hex(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The themes both apps offer, dark ones first; the first of each kind is Syncr's own and the default.
+ */
+public func presetThemes() -> [Theme]  {
+    return try!  FfiConverterSequenceTypeTheme.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_preset_themes(uniffiCallStatus
+    )
+})
+}
+public func themeColour(theme: Theme, colour: ThemeColour) -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_colour(
+        FfiConverterTypeTheme_lower(theme),
+        FfiConverterTypeThemeColour_lower(colour),uniffiCallStatus
+    )
+})
+}
+/**
+ * The colours of a theme in the editors' order, with their names.
+ */
+public func themeColourRows() -> [ThemeColourRow]  {
+    return try!  FfiConverterSequenceTypeThemeColourRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_colour_rows(uniffiCallStatus
+    )
+})
+}
+/**
+ * The theme `text` describes, filed under `id`. The text comes from a file or a paste, so nothing in it is trusted.
+ */
+public func themeFromText(text: String, id: String)throws  -> Theme  {
+    return try  FfiConverterTypeTheme_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_from_text(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * The colours to draw `theme` with.
+ */
+public func themePalette(theme: Theme) -> ThemePalette  {
+    return try!  FfiConverterTypeThemePalette_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_palette(
+        FfiConverterTypeTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * `theme` as text, for its file or to paste into Syncr on another device. The ID stays behind: it is this device's.
+ */
+public func themeToText(theme: Theme)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_to_text(
+        FfiConverterTypeTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * The words of `theme` that are hard to read, worst ground first for each; none when all is well.
+ */
+public func themeWarnings(theme: Theme) -> [ThemeWarning]  {
+    return try!  FfiConverterSequenceTypeThemeWarning.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_warnings(
+        FfiConverterTypeTheme_lower(theme),uniffiCallStatus
+    )
+})
+}
+/**
+ * `theme` with one colour changed (`0xRRGGBB`, made opaque).
+ */
+public func themeWithColour(theme: Theme, colour: ThemeColour, argb: UInt32) -> Theme  {
+    return try!  FfiConverterTypeTheme_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_theme_with_colour(
+        FfiConverterTypeTheme_lower(theme),
+        FfiConverterTypeThemeColour_lower(colour),
+        FfiConverterUInt32.lower(argb),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -20774,6 +21586,39 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wire_limits() != 10863) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_clean_theme_name() != 43471) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_colour_hex() != 57251) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_parse_colour_hex() != 42010) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_preset_themes() != 62303) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_colour() != 3056) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_colour_rows() != 6395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_from_text() != 64713) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_palette() != 36123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_to_text() != 29717) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_warnings() != 60517) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_theme_with_colour() != 47575) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() != 59112) {

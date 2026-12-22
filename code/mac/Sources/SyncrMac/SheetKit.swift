@@ -1,19 +1,13 @@
 import AppKit
 
 /// The app's own sheets and dialogs (prettify-v1): one look in the window's colours, in place of stock AppKit controls.
-/// The action that goes ahead is ink on paper, the rest are hairlines; rose only marks what is chosen or focused, never
-/// text or a fill. Everything draws in `draw(_:)`, so `snapshot` pictures a sheet without putting it on screen.
+/// The action that goes ahead takes the theme's button colour, the rest are hairlines; the accent only marks what is chosen or
+/// focused, never text. Everything draws in `draw(_:)`, so `snapshot` pictures a sheet without putting it on screen.
 @MainActor package enum SheetKit {
     static let inset: CGFloat = 28
     static let controlHeight: CGFloat = 30
     static let radius: CGFloat = 8
     static let font = NSFont.systemFont(ofSize: 13)
-    /// The chosen segment of a strip: paper in light, the raised grey in dark, so it always sits above the well.
-    static let chosen = NSColor(name: nil) { appearance in
-        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return NSColor(argb: dark ? ThemeTokens.raise(true) : ThemeTokens.page(false))
-    }
-
     /// A section's name: small, uppercase and tracked, like the file tree's groups.
     static func section(_ text: String) -> NSTextField { NSTextField(labelWithAttributedString: Theme.groupLabel(text)) }
     /// A sheet's heading.
@@ -33,7 +27,7 @@ import AppKit
 
     /// The sheet's surface: `rows` stacked down a `width`-wide panel with the standard margins.
     static func surface(_ rows: [NSView], width: CGFloat, spacing: CGFloat = 8) -> (view: ThemedView, stack: NSStackView) {
-        let surface = ThemedView(); surface.fill = Theme.panel
+        let surface = ThemedView(); surface.fill = Theme.highest
         let stack = NSStackView(views: rows)
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = spacing
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -61,7 +55,7 @@ import AppKit
     static func panel(_ content: NSView) -> NSPanel {
         content.layoutSubtreeIfNeeded()
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: content.fittingSize), styleMask: [.titled], backing: .buffered, defer: false)
-        panel.backgroundColor = Theme.panel
+        panel.backgroundColor = Theme.highest
         panel.isReleasedWhenClosed = false
         panel.contentView = content
         panel.autorecalculatesKeyViewLoop = true
@@ -82,7 +76,7 @@ import AppKit
 // MARK: Buttons
 
 /// A sheet's button. Primary is ink with paper-coloured words; destructive is the disconnected red; secondary is a hairline.
-@MainActor final class SheetButton: NSButton {
+@MainActor final class SheetButton: HandButton {
     enum Role { case primary, secondary, destructive }
     let role: Role
     var run: (() -> Void)?
@@ -129,12 +123,12 @@ import AppKit
             let words: NSColor
             switch role {
             case .primary, .destructive:
-                let base = role == .primary ? Theme.ink : Theme.disconnected
+                let base = role == .primary ? Theme.button : Theme.disconnected
                 let press: CGFloat = !isEnabled ? 1 : isHighlighted ? 0.72 : hovering ? 0.88 : 1
                 base.withAlphaComponent(alpha * press).setFill(); shape.fill()
-                words = Theme.page.withAlphaComponent(isEnabled ? 1 : 0.8)
+                words = (role == .primary ? Theme.buttonText : Theme.highest).withAlphaComponent(isEnabled ? 1 : 0.8)
             case .secondary:
-                if isEnabled, isHighlighted || hovering { (isHighlighted ? Theme.wash : Theme.hover).setFill(); shape.fill() }
+                if isEnabled, isHighlighted || hovering { (isHighlighted ? Theme.pressed : Theme.hover).setFill(); shape.fill() }
                 (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.lineWidth = 1; shape.stroke()
                 words = isEnabled ? Theme.ink : Theme.muted
             }

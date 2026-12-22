@@ -56,7 +56,7 @@ package enum CompanionMarkup {
     package static let codeBlock = NSAttributedString.Key("syncr.codeBlock")
 
     /// `size` is the body size in the caller's units; code is a little smaller, in the system monospace.
-    @MainActor package static func attributed(_ text: String, size: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> NSAttributedString {
+    @MainActor package static func attributed(_ text: String, size: CGFloat, colour: NSColor = Paper.ink, font: NSFont? = nil) -> NSAttributedString {
         let body = font ?? Theme.serif(size)
         let mono = NSFont.monospacedSystemFont(ofSize: size * 0.86, weight: .regular)
         let out = NSMutableAttributedString()
@@ -73,7 +73,7 @@ package enum CompanionMarkup {
             for (i, part) in parts.enumerated() where !part.isEmpty {
                 // Odd parts sit between backticks; a final unmatched backtick leaves its text plain.
                 if i % 2 == 1, i < parts.count - 1 {
-                    var code = attributes; code[.font] = mono; code[.backgroundColor] = Theme.wash
+                    var code = attributes; code[.font] = mono; code[.backgroundColor] = Paper.wash
                     result.append(NSAttributedString(string: part, attributes: code))
                 } else { result.append(NSAttributedString(string: (i % 2 == 1 ? "`" : "") + part, attributes: attributes)) }
             }
@@ -137,7 +137,7 @@ package enum CompanionMarkup {
         textContainer?.widthTracksTextView = false
     }
     /// Lays the text out at `width` and returns the height it needs, in the units of `size`.
-    @discardableResult package func show(_ text: String, size: CGFloat, width: CGFloat, colour: NSColor = Theme.ink, font: NSFont? = nil) -> CGFloat {
+    @discardableResult package func show(_ text: String, size: CGFloat, width: CGFloat, colour: NSColor = Paper.ink, font: NSFont? = nil) -> CGFloat {
         codePad = size * 0.4
         textStorage?.setAttributedString(CompanionMarkup.attributed(text, size: size, colour: colour, font: font))
         textContainer?.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
@@ -164,8 +164,8 @@ package enum CompanionMarkup {
         super.drawBackground(in: rect)
         for r in codeRects() {
             let path = NSBezierPath(roundedRect: r, xRadius: codePad * 0.8, yRadius: codePad * 0.8)
-            Theme.wash.setFill(); path.fill()
-            Theme.hairline.setStroke(); path.lineWidth = max(0.5, codePad * 0.04); path.stroke()
+            Paper.wash.setFill(); path.fill()
+            Paper.hairline.setStroke(); path.lineWidth = max(0.5, codePad * 0.04); path.stroke()
         }
     }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }

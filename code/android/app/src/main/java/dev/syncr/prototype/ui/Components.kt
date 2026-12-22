@@ -83,15 +83,27 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     }
 }
 
-/** The one filled button of a sheet: ink on the page, as the selected chip is. */
+/** The one filled button of a sheet: the button that goes ahead. */
 @Composable
 fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Syncr.colors
     val act = rememberDialogAction(onClick)
-    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill).background(if (enabled) c.ink else c.dots)
+    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill).background(if (enabled) c.button else c.dots)
         .clickable(enabled = enabled, role = Role.Button, onClick = act).padding(horizontal = Space.xl),
         contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = if (enabled) c.surface1 else c.muted, maxLines = 1)
+        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = if (enabled) c.buttonText else c.muted, maxLines = 1)
+    }
+}
+
+/** An action that looks like a button beside [PrimaryAction]: an outlined pill, 48dp. */
+@Composable
+fun OutlinedAction(text: String, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT, onClick: () -> Unit) {
+    val c = Syncr.colors
+    val act = rememberDialogAction(onClick)
+    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill).background(c.surface1).border(1.dp, c.lineStrong, Radius.pill)
+        .clickable(role = Role.Button, onClick = act).padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
+        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold),
+            color = if (tone == ActionTone.DESTRUCTIVE) c.destructive else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -131,7 +143,7 @@ fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, ic
 }
 
 /**
- * A notebook chip (design `.chip`): a pill with a strong hairline; the selected one is filled with ink.
+ * A notebook chip (design `.chip`): a pill with a strong hairline; the selected one takes the accent's tint and edge.
  * [quiet] chips (Archived, Recently deleted) drop the outline so they read as secondary places.
  * The visible pill is 32dp tall inside a 48dp target.
  */
@@ -142,7 +154,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: I
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = Syncr.colors
     val content = when {
-        selected -> c.surface1
+        selected -> c.ink
         !enabled -> c.faint
         quiet -> c.muted
         else -> c.ink
@@ -158,7 +170,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: I
         }, contentAlignment = Alignment.Center) {
         Row(Modifier.heightIn(min = 32.dp).clip(Radius.pill).indication(press, LocalIndication.current)
             .then(when {
-                selected -> Modifier.background(c.ink, Radius.pill)
+                selected -> Modifier.background(c.selectedFill, Radius.pill).border(1.dp, c.accent, Radius.pill)
                 quiet -> Modifier
                 else -> Modifier.border(1.dp, c.lineStrong, Radius.pill)
             })

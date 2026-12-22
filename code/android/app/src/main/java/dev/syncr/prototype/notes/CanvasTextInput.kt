@@ -31,6 +31,7 @@ import dev.syncr.prototype.editor.EditorStyler
 import dev.syncr.prototype.editor.TextSel
 import dev.syncr.prototype.editor.Typing
 import kotlin.math.abs
+import dev.syncr.prototype.ui.theme.PaperColours
 
 /**
  * The actual IME/selection surface lives on the paper, not in a dialog. The field is laid out in canvas units, in the
@@ -117,7 +118,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         field.pivotX = 0f; field.pivotY = 0f
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, MacMetrics.BODY)
         field.setTextColor(painter.colour(Tok.INK))
-        field.highlightColor = if (night) 0x55d39999 else 0x55c46f6f
+        field.highlightColor = (PaperColours.accent(night) and 0x00ffffff) or 0x55000000
         field.contentDescription = "Note text"
         field.setText(text)
         field.setSelection(0)

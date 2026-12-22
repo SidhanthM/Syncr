@@ -1,7 +1,7 @@
 import AppKit
 
 /// A quiet, comfortably sized icon target shared by the title-bar controls and Settings.
-@MainActor final class ChromeIconButton: NSButton {
+@MainActor final class ChromeIconButton: HandButton {
     var onClick: (() -> Void)?
     private var hovering = false
 
@@ -145,7 +145,7 @@ import AppKit
 
 /// "Reading" or "Editing", with a small eye or pencil: the state, and a click switches it. A note that cannot be
 /// written says "Read-only" and takes no click.
-package final class ModeButton: NSView {
+package final class ModeButton: HandView {
     package var onClick: (() -> Void)?
     var shortcut = "⌘E" { didSet { update() } }
     var inert = false { didSet { alphaValue = inert ? 0.35 : 1; hover = false } }
@@ -154,6 +154,7 @@ package final class ModeButton: NSView {
     private var hover = false { didSet { needsDisplay = true; update() } }
     private var reading = false
     private var readOnly = false
+    package override var clickable: Bool { !readOnly && !inert }
     package override var isFlipped: Bool { true }
 
     package override init(frame: NSRect) {
@@ -189,6 +190,7 @@ package final class ModeButton: NSView {
         label.stringValue = readOnly ? "Read-only" : reading ? "Reading" : "Editing"
         icon.image = NSImage(systemSymbolName: readOnly || reading ? "eye" : "pencil", accessibilityDescription: nil)
         let hint = shortcut.isEmpty ? "" : " (\(shortcut))"
+        window?.invalidateCursorRects(for: self)
         toolTip = readOnly ? "From the phone · read-only until sync"
             : (reading ? "Reading view: nothing can be changed. Switch to editing" : "Editing: switch to Reading view") + hint
         setAccessibilityLabel(label.stringValue)
@@ -198,7 +200,7 @@ package final class ModeButton: NSView {
     }
     package override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        if hover && !readOnly { Theme.hairline.withAlphaComponent(0.35).setFill(); path.fill() }
+        if hover && !readOnly { Theme.hover.setFill(); path.fill() }
         Theme.hairline.setStroke(); path.lineWidth = 1; path.stroke()
     }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); update(); needsDisplay = true }
@@ -213,5 +215,5 @@ package final class ModeButton: NSView {
     package override var mouseDownCanMoveWindow: Bool { false }
     package override func mouseDown(with event: NSEvent) { click() }
     package override func accessibilityPerformPress() -> Bool { click(); return true }
-    private func click() { if !readOnly && !inert { onClick?() } }
+    private func click() { if clickable { onClick?() } }
 }

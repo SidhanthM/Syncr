@@ -392,7 +392,7 @@ class LinkClient(
                 openCarrier(event)
             }
             is LinkEvent.Log -> cfg.log(event.line)
-            is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout,
+            is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout, LinkEvent.Paper,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
     }

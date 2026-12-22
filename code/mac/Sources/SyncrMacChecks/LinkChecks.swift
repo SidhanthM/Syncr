@@ -38,6 +38,7 @@ import SyncrCheckKit
     Check("link.coalescer", "link") { try coalescerChecks() },
     Check("link.layout-publisher", "link") { try layoutPublisherChecks() },
     Check("link.pad", "link") { try padChecks() },
+    Check("link.paper", "link") { try paperLinkChecks() },
     Check("link.tools", "link") { try toolsChecks() },
     Check("link.relay", "link") { try relayChecks() },
     Check("link.loopback-end-to-end", "link") { try loopbackEndToEnd() },

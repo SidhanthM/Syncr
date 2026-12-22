@@ -23,6 +23,7 @@ mod store;
 mod store_tests;
 #[cfg(test)]
 mod test_support;
+mod theme;
 mod types;
 
 pub use companion::{
@@ -90,6 +91,11 @@ pub use pages::{
     MAX_PATTERN_SPACING, MAX_WAYPOINT_NAME_CHARS, MAX_WAYPOINTS, MIN_PATTERN_SPACING, NoteKind,
     PAGE_MAX_SIDE, PAGE_MIN_SIDE, PagePattern, PageStyle, PageStyleView, PageView, Rgba,
     UNITS_PER_MM, Waypoint, WaypointsView,
+};
+pub use theme::{
+    Theme, ThemeColour, ThemeColourRow, ThemeColours, ThemePalette, ThemeWarning, clean_theme_name,
+    colour_hex, parse_colour_hex, preset_themes, theme_colour, theme_colour_rows, theme_from_text,
+    theme_palette, theme_to_text, theme_warnings, theme_with_colour,
 };
 pub use types::*;
 

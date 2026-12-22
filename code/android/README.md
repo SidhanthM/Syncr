@@ -8,6 +8,15 @@ UniFFI/JNA bindings (`../core/generated/kotlin`, `../core/generated/jniLibs`, ar
 
 App ID `dev.syncr.prototype`, minSdk 26, target/compile SDK 36, JVM 17.
 
+## Themes
+
+Two sets of colours, and every colour the app draws comes from one of them. The **theme** (`ui/theme/ThemeStore.kt`, blended by the
+core's `theme_palette`) colours what surrounds a note; the **paper** (`PaperColours`, generated from `../shared/paper.json`) is the
+page and everything drawn straight on it, dark or light. The exceptions are pen ink, shadows and the Tablet pad's black ground.
+Settings > Appearance has Colour mode, a dark and a light theme, Add for one of your own from Syncr's, the editor for it (one
+file each in `filesDir/themes/`, copied and pasted as text; `ui/ThemePreview.kt` draws the theme being edited, and a tap on a
+part finds its colour) and Paper: Automatic (the paired Mac's, else the theme's), Light or Dark.
+
 ## Commands
 
 From the repo root (the `syncr` script picks the device; set `ANDROID_SERIAL` when more than one
@@ -71,7 +80,7 @@ What to look for in the Perfetto UI:
 
 | Path | What |
 | --- | --- |
-| `MainActivity.kt` | Compose host, theme/appearance, system bar colours. |
+| `MainActivity.kt` | Compose host: which theme shows and whether the page is dark. |
 | `ui/` | Compose screens: library, note screen and chrome, settings, dialogs, `NotesViewModel`. `EditorShell.kt` is what the note and canvas editors share. Emulator-only debug hooks are in `src/debug`, with no-ops of the same names in `src/release`. |
 | `notes/NotesRepository.kt` | The only door to the core. Public API used by `ui/`. One per app (`NotesRepository.get`), shared by the notes screen and the Mac link. |
 | `notes/CoreSession.kt` | Published state, core handles, the one serialized IO worker. |

@@ -19,4 +19,11 @@ class AppearanceTest {
         assertTrue(Appearance.DARK.isDark(false))
         assertFalse(Appearance.LIGHT.isDark(true))
     }
+
+    @Test fun choosingAThemeSwitchesAFixedModeButNeverSystem() {
+        assertEquals(Appearance.SYSTEM, Appearance.SYSTEM.showing(true))
+        assertEquals(Appearance.DARK, Appearance.LIGHT.showing(true))
+        assertEquals(Appearance.LIGHT, Appearance.DARK.showing(false))
+        assertEquals(Appearance.DARK, Appearance.DARK.showing(true))
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SyncrCore
 
 package enum SettingsCategory: String, CaseIterable, Identifiable {
     case general, connection, appearance, editor, hotkeys, companion, library
@@ -18,7 +19,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
 }
 
 package struct SettingItem: Identifiable {
-    package enum ID: String { case phoneLink, pairPhone, bluetoothInk, trackpadAccess, restoreSession, appearance, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
+    package enum ID: String { case phoneLink, pairPhone, bluetoothInk, trackpadAccess, restoreSession, appearance, themes, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, libraryFolder, revealLibrary, importNote, importMarkdown }
     package let id: ID
     package let category: SettingsCategory
     let title: String
@@ -37,6 +38,8 @@ package enum SettingsCatalog {
         .init(id: .trackpadAccess, category: .connection, title: "Trackpad permission", detail: "The macOS permission Trackpad mode needs to move the pointer.", keywords: "accessibility mouse cursor pointer privacy security allow"),
         .init(id: .restoreSession, category: .general, title: "Restore session", detail: "Restore the note you were reading when Syncr starts.", keywords: "startup launch session reopen remember"),
         .init(id: .appearance, category: .appearance, title: "Colour mode", detail: "Follow your Mac, or make Syncr always light or dark.", keywords: "theme appearance system light dark color"),
+        .init(id: .themes, category: .appearance, title: "Themes", detail: "Choose a dark and a light theme for the window, or make your own. The page stays paper.",
+              keywords: "theme colour color palette accent button dark light custom edit copy paste hex \(presetThemes().map(\.name).joined(separator: " "))"),
         .init(id: .reduceMotion, category: .appearance, title: "Reduce motion", detail: "Keep sidebar transitions and companion indicators still. Your Mac’s accessibility preference is also respected.", keywords: "animation accessibility pulse movement"),
         .init(id: .textSize, category: .editor, title: "Text size", detail: "Scale the document preview and editor on this Mac. Your note’s text and ink are not changed.", keywords: "font typography zoom size reading"),
         .init(id: .lineSpacing, category: .editor, title: "Line spacing", detail: "Set the spacing between lines to compact, default or relaxed.", keywords: "line height paragraph leading density"),

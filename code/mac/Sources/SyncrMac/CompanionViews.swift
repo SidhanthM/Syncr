@@ -5,7 +5,11 @@ import SyncrCore
 @MainActor package final class CompanionOverlay: NSView {
     static func colour(_ value: InkColour) -> NSColor {
         // Plain ink is the quiet default: a muted mark, since colour means state.
-        switch value { case .ink: Theme.muted; case .red: .systemRed; case .green: .systemGreen; case .blue: .systemBlue; case .orange: .systemOrange }
+        if value == .ink { return Paper.muted }
+        return NSColor(name: nil) { appearance in
+            let rgba = NotePalette.colour(value, dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, highlighter: false)
+            return NSColor(srgbRed: CGFloat(rgba.x), green: CGFloat(rgba.y), blue: CGFloat(rgba.z), alpha: 1)
+        }
     }
     package override var isFlipped: Bool { true }
     package override func hitTest(_ point: NSPoint) -> NSView? {
@@ -33,13 +37,13 @@ import SyncrCore
         super.init(frame: .zero)
         fittedHeight = Self.height(caption, width: width)
         let label = NSTextField(wrappingLabelWithString: caption)
-        label.font = Self.font; label.textColor = Theme.ink; label.preferredMaxLayoutWidth = width
+        label.font = Self.font; label.textColor = Paper.ink; label.preferredMaxLayoutWidth = width
         label.frame = CGRect(x: 0, y: 0, width: width, height: fittedHeight - ThreadCard.control)
         addSubview(label)
         var x: CGFloat = 0
         for (art, name, run) in [(PenArtData.page_replay, "Replay the drawing", replay), (PenArtData.page_bin, "Remove the drawing", remove)] {
             guard let run else { continue }
-            let b = InkGlyphButton(art, label: name, cell: ThreadCard.control, glyph: 72, run: run)
+            let b = InkGlyphButton(art, label: name, cell: ThreadCard.control, glyph: 72, onPaper: true, run: run)
             b.frame.origin = CGPoint(x: x, y: fittedHeight - ThreadCard.control); x += ThreadCard.control
             addSubview(b)
         }

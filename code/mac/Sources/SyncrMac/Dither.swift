@@ -196,7 +196,7 @@ package enum Motion {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { tint() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); tint() }
-    private func tint() { effectiveAppearance.performAsCurrentDrawingAppearance { fill.backgroundColor = Theme.muted.cgColor } }
+    private func tint() { effectiveAppearance.performAsCurrentDrawingAppearance { fill.backgroundColor = Paper.muted.cgColor } }
     // Started as soon as the view is on screen, not only from a layout pass: a card swapped in for another one in
     // the same turn does not always get one.
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); built = .zero; refresh() }

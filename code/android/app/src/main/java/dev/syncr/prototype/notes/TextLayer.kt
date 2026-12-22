@@ -29,6 +29,8 @@ import dev.syncr.prototype.ui.PenOutline
 import dev.syncr.prototype.ui.theme.CodeColours
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.PaperPalette
+import dev.syncr.prototype.ui.theme.NotePalette
+import dev.syncr.prototype.ui.theme.PaperColours
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
@@ -397,26 +399,26 @@ internal fun drawGlyph(canvas: Canvas, art: PenArt, x: Float, y: Float, size: Fl
 
 private val glyphPaths = java.util.concurrent.ConcurrentHashMap<PenArt, Path>()
 
-/** Draws [Prim]s with Android paints. Colours follow the Mac's tokens (`code/shared/mac-theme.json`). */
+/** Draws [Prim]s with Android paints. What is written on the page takes the paper's colours, and colour names are the pens'. */
 internal class TextPainter(private val dark: Boolean) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     fun colour(t: Tok): Int = when (t) {
-        Tok.INK -> if (dark) 0xffe9e6df else 0xff1c1b19
-        Tok.SOFT -> if (dark) 0xffb9b5ac else 0xff4a4741
-        Tok.MUTED -> if (dark) 0xff85827a else 0xff7d7a72
-        Tok.HAIRLINE -> alpha(colour(Tok.INK), 0x17)
+        Tok.INK -> PaperColours.ink(dark).toLong()
+        Tok.SOFT -> PaperColours.soft(dark).toLong()
+        Tok.MUTED -> PaperColours.muted(dark).toLong()
+        Tok.HAIRLINE -> PaperColours.hairline(dark).toLong()
         Tok.SEPARATOR -> alpha(colour(Tok.INK), 0x40)
         Tok.CODE_FILL -> colour(Tok.INK).toLong() and 0xffffffffL
         Tok.INLINE_CODE -> alpha(colour(Tok.INK), 0x1a)
-        Tok.HIGHLIGHT -> 0x40ffcc00L
+        Tok.HIGHLIGHT -> PaperColours.highlight(dark).toLong()
         Tok.CLEAR -> 0L
-        Tok.GREEN -> if (dark) 0xff6cc58a else 0xff2f8f4e
-        Tok.ORANGE -> if (dark) 0xffe0a458 else 0xffc77c1e
-        Tok.RED -> if (dark) 0xffff6b60 else 0xffc43c32
-        Tok.BLUE -> if (dark) 0xff6aa3ff else 0xff2f6fd0
-        Tok.PAGE -> PaperPalette.paper(dark).toLong() and 0xffffffffL
-        Tok.ACCENT -> 0xffd39999
+        Tok.GREEN -> NotePalette.green(dark).toLong()
+        Tok.ORANGE -> NotePalette.orange(dark).toLong()
+        Tok.RED -> NotePalette.red(dark).toLong()
+        Tok.BLUE -> NotePalette.blue(dark).toLong()
+        Tok.PAGE -> PaperPalette.paper(dark).toLong()
+        Tok.ACCENT -> PaperColours.accent(dark).toLong()
         Tok.CODE_KEYWORD -> CodeColours.keyword(dark).toLong()
         Tok.CODE_STRING -> CodeColours.string(dark).toLong()
         Tok.CODE_COMMENT -> CodeColours.comment(dark).toLong()

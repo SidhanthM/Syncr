@@ -1,6 +1,6 @@
 import AppKit
 
-@MainActor final class SettingsNavButton: NSButton {
+@MainActor final class SettingsNavButton: HandButton {
     let category: SettingsCategory
     var selected = false { didSet { state = selected ? .on : .off; needsDisplay = true } }
     var onClick: (() -> Void)?
@@ -40,7 +40,7 @@ final class SettingsHighlight: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        Theme.raise.setFill()
+        Theme.selected.setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
     }
 }

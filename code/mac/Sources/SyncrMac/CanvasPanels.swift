@@ -9,14 +9,14 @@ import SyncrCore
     var onJump: ((Waypoint) -> Void)?
     var onRemove: ((Waypoint) -> Void)?
     private var table: NSTableView?
-    private let name = NSTextField()
+    private let name = SheetField()
 
     init(waypoints: [Waypoint]) { self.waypoints = waypoints; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func loadView() {
-        name.placeholderString = "Name this view"; name.stringValue = suggestedName(); name.font = Theme.font
-        let save = ActionButton("Save view") { [weak self] in
+        name.field.setAccessibilityLabel("Name this view"); name.stringValue = suggestedName()
+        let save = SheetButton("Save view", role: .primary) { [weak self] in
             guard let self else { return }
             self.onSave?(self.name.stringValue); self.name.stringValue = self.suggestedName()
         }
@@ -33,13 +33,18 @@ import SyncrCore
         let stack = NSStackView(views: [head, scroll]); stack.orientation = .vertical; stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
         name.widthAnchor.constraint(equalToConstant: 170).isActive = true
-        view = stack
+        let ground = ThemedView(); ground.fill = Theme.highest
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        ground.addSubview(stack)
+        NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: ground.leadingAnchor), stack.trailingAnchor.constraint(equalTo: ground.trailingAnchor),
+                                     stack.topAnchor.constraint(equalTo: ground.topAnchor), stack.bottomAnchor.constraint(equalTo: ground.bottomAnchor)])
+        view = ground
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { waypoints.count }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let w = waypoints[row]
-        let label = NSTextField(labelWithString: w.name); label.font = Theme.font; label.lineBreakMode = .byTruncatingTail
+        let label = NSTextField(labelWithString: w.name); label.font = Theme.font; label.textColor = Theme.ink; label.lineBreakMode = .byTruncatingTail
         let zoom = NSTextField(labelWithString: "\(Int((Double(w.zoom) * 100).rounded()))%"); zoom.font = Theme.smallFont; zoom.textColor = Theme.muted
         let remove = ActionButton(symbol: "xmark", label: "Remove \(w.name)") { [weak self] in self?.onRemove?(w) }
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -95,12 +100,12 @@ import SyncrCore
     required init?(coder: NSCoder) { fatalError("not used") }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = Theme.panel.withAlphaComponent(0.92).cgColor
+        layer?.backgroundColor = Theme.lifted.withAlphaComponent(0.92).cgColor
         layer?.borderColor = Theme.muted.withAlphaComponent(0.35).cgColor
     }
     func show(zoom: Double, minimap: Bool) {
         zoomLabel.stringValue = zoom >= 0.995 ? "\(Int((zoom * 100).rounded()))%" : String(format: "%.0f%%", zoom * 100)
-        minimapButton.contentTintColor = minimap ? NSColor.controlAccentColor : Theme.muted
+        minimapButton.contentTintColor = minimap ? Theme.accent : Theme.muted
     }
     override func hitTest(_ point: NSPoint) -> NSView? { isHidden ? nil : super.hitTest(point) }
 }

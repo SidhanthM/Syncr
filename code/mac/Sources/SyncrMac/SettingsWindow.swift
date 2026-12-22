@@ -28,6 +28,12 @@ import AppKit
     private let contentStack = NSStackView()
     private let contentScroll = NSScrollView()
     private let preferences: AppPreferences
+    private let themes: ThemeStore
+    /// The theme of a person's own that is open in the editor.
+    private var editingTheme: String?
+    private var pasteFailure: String?
+    /// Where Copy theme writes and Paste a theme reads; checks use one of their own.
+    package var pasteboard = NSPasteboard.general
     private var selectedPage: Page = .general
     private let hotkeysScroll = NSScrollView()
     /// Where the page showing at the last close was scrolled; kept while the app runs.
@@ -42,6 +48,7 @@ import AppKit
 
     package init(store: HotkeyStore, preferences: AppPreferences = .shared, host: NSWindow) {
         self.store = store; self.preferences = preferences; self.host = host
+        themes = preferences === AppPreferences.shared ? .shared : ThemeStore(preferences: preferences)
         super.init()
         let root = overlay.card
         let sidebar = ThemedView(); sidebar.fill = Theme.well; sidebar.rightLine = true
@@ -56,7 +63,7 @@ import AppKit
             button.onClick = { [weak self] in self?.select(category) }
             return button
         }
-        let searchBox = SettingsFieldBox(globalSearch, height: 32, side: 4)
+        let searchBox = SettingsFieldBox(globalSearch, height: 32)
         let navStack = NSStackView(views: [heading, searchBox] + nav)
         navStack.orientation = .vertical; navStack.alignment = .leading; navStack.spacing = 6
         navStack.setCustomSpacing(18, after: heading)
@@ -139,6 +146,13 @@ import AppKit
         closeList()
         for view in contentStack.arrangedSubviews { contentStack.removeArrangedSubview(view); view.removeFromSuperview() }
         let searching = !query.isEmpty
+        if !searching, selectedPage == .appearance, let theme = themes.own.first(where: { $0.id == editingTheme }) {
+            addContent(pageHeader("Edit theme"))
+            addContent(editor(theme))
+            addContent(SettingsUI.label("Changes save automatically · Just for this Mac", size: 10.5, colour: Theme.muted))
+            contentStack.needsLayout = true
+            return
+        }
         let matches = searching ? SettingsCatalog.results(query) : SettingsCatalog.items.filter { $0.category == selectedPage }
         let commands = searching ? HotkeyStore.commands.filter { SettingsCatalog.matches(query, in: "Hotkeys keyboard shortcuts \($0.title) \($0.category) \(store.binding(for: $0)?.display ?? "")") } : []
         let heading = searching ? "Search results" : selectedPage.title
@@ -162,21 +176,30 @@ import AppKit
                 }
                 continue
             }
-            let group = NSStackView(); group.orientation = .vertical; group.alignment = .leading; group.spacing = 10
-            let caption = SettingsUI.label(searching ? category.title.uppercased() : sectionTitle(category), size: 10, colour: Theme.muted, weight: .medium)
-            group.addArrangedSubview(caption)
-            let rows = items.enumerated().map { index, item in
-                connection.row(item, separator: index < items.count - 1)
-                    ?? SettingsUI.row(title: item.title, detail: item.detail, control: settingControl(item), separator: index < items.count - 1)
+            var caption: String? = searching ? category.title.uppercased() : sectionTitle(category)
+            // The rows go in cards; the theme grids stand between them.
+            var waiting: [SettingItem] = []
+            func flush() {
+                guard !waiting.isEmpty else { return }
+                let group = NSStackView(); group.orientation = .vertical; group.alignment = .leading; group.spacing = 10
+                if let text = caption { group.addArrangedSubview(SettingsUI.label(text, size: 10, colour: Theme.muted, weight: .medium)); caption = nil }
+                let rows = waiting.enumerated().map { index, item in
+                    connection.row(item, separator: index < waiting.count - 1)
+                        ?? SettingsUI.row(title: item.title, detail: item.detail, control: settingControl(item), separator: index < waiting.count - 1)
+                }
+                let card = SettingsCard(rows: rows); group.addArrangedSubview(card)
+                card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
+                addContent(group); waiting = []
             }
-            let card = SettingsCard(rows: rows); group.addArrangedSubview(card)
-            card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-            addContent(group)
+            for item in items {
+                if item.id == .themes { flush(); addThemeGrids() } else { waiting.append(item) }
+            }
+            flush()
         }
         if !commands.isEmpty {
             let caption = SettingsUI.label("HOTKEYS · COMMANDS", size: 10, colour: Theme.muted, weight: .medium); addContent(caption)
             let rows = commands.sorted { $0.title < $1.title }.enumerated().map { index, command in
-                let button = SettingsLink(store.binding(for: command)?.display ?? "Set shortcut", size: 11.5) { [weak self] in
+                let button = SettingsButton(store.binding(for: command)?.display ?? "Set shortcut", size: 11.5) { [weak self] in
                     self?.select(.hotkeys); self?.filter = .all; self?.search.stringValue = command.title; self?.reload()
                 }
                 button.setAccessibilityLabel("Edit shortcut for \(command.title)")
@@ -193,6 +216,80 @@ import AppKit
         addContent(SettingsUI.label(footer, size: 10.5, colour: Theme.muted))
         contentStack.needsLayout = true
     }
+    // MARK: Themes
+
+    private func addThemeGrids() {
+        for dark in [true, false] {
+            let chosen = themes.chosen(dark: dark), kind = dark ? "Dark" : "Light"
+            let edit = SettingsButton("Edit \(chosen.name)…") { [weak self] in self?.edit(themes: dark) }
+            edit.setAccessibilityLabel("Edit the \(kind.lowercased()) theme, \(chosen.name)")
+            let new = SettingsButton("Add custom \(kind.lowercased()) theme") { [weak self] in self?.addTheme(dark: dark) }
+            let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+            let head = NSStackView(views: [SettingsUI.label(kind.uppercased(), size: 10, colour: Theme.muted, weight: .medium), spacer, edit, new])
+            let grid = ThemeGrid(themes.themes(dark: dark), chosen: chosen.id, label: "\(kind) themes") { [weak self] in self?.choose($0) }
+            let group = NSStackView(views: [head, grid]); group.orientation = .vertical; group.alignment = .leading; group.spacing = 8
+            for view in [head, grid] { view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true }
+            addContent(group)
+        }
+        let paste = SettingsButton("Paste a theme") { [weak self] in self?.pasteTheme() }
+        let row = NSStackView(views: [paste]); row.orientation = .vertical; row.alignment = .leading; row.spacing = 6
+        if let pasteFailure { row.addArrangedSubview(SettingsUI.label(pasteFailure, size: 11.5, colour: Theme.needsYou)) }
+        addContent(row)
+    }
+    /// Draws the page again where it was, with the keys on the tile they were on.
+    private func renderKeeping(tile: String? = nil) {
+        let at = contentScroll.contentView.bounds.origin
+        renderContent()
+        overlay.layoutSubtreeIfNeeded()
+        contentScroll.contentView.scroll(to: at); contentScroll.reflectScrolledClipView(contentScroll.contentView)
+        func find(_ view: NSView) -> ThemeTile? {
+            if let found = view as? ThemeTile, found.theme.id == tile { return found }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        if tile != nil, let found = find(contentStack) { host.makeFirstResponder(found) }
+    }
+    private func choose(_ theme: CoreTheme) {
+        pasteFailure = nil
+        do { try themes.choose(theme) } catch { SheetDialog.error(error, over: host) }
+        renderKeeping(tile: theme.id)
+    }
+    /// Edit: a preset is copied first and never changed. Either way it is chosen, so changes are seen.
+    private func edit(themes dark: Bool) {
+        openEditor {
+            let theme = themes.chosen(dark: dark)
+            return themes.isOwn(theme.id) ? theme : try themes.copy(of: theme)
+        }
+    }
+    private func addTheme(dark: Bool) { openEditor { try themes.new(dark: dark) } }
+    private func openEditor(_ make: () throws -> CoreTheme) {
+        pasteFailure = nil
+        do {
+            let theme = try make()
+            try themes.choose(theme)
+            editingTheme = theme.id
+        } catch { SheetDialog.error(error, over: host); return }
+        renderContent()
+        contentScroll.contentView.scroll(to: .zero); contentScroll.reflectScrolledClipView(contentScroll.contentView)
+    }
+    private func pasteTheme() {
+        pasteFailure = nil
+        do { try themes.paste(pasteboard.string(forType: .string) ?? "") } catch { pasteFailure = ThemeStore.message(error) }
+        renderKeeping()
+    }
+    private func editor(_ theme: CoreTheme) -> ThemeEditor {
+        ThemeEditor(theme, store: themes, pasteboard: pasteboard,
+                    rekind: { [weak self] in self?.renderKeeping() },
+                    remove: { [weak self] in
+                        guard let self, let name = themes.own.first(where: { $0.id == theme.id })?.name else { return }
+                        SheetDialog.confirm(over: host, title: "Delete “\(name)”?", detail: "This theme is removed from this Mac.", ok: "Delete", destructive: true) { [weak self] ok in
+                            guard ok, let self else { return }
+                            do { try themes.delete(theme.id); editingTheme = nil; renderContent() }
+                            catch { SheetDialog.error(error, over: host) }
+                        }
+                    },
+                    done: { [weak self] in self?.editingTheme = nil; self?.renderContent() })
+    }
+
     /// Checks only: the Connection page as it is with `state`.
     package func showConnection(_ state: ConnectionState?) { connection.shown = state }
     /// The phone link's state changed.
@@ -231,7 +328,7 @@ import AppKit
             case .hotkeys: "Customize →"
             default: "Open"
             }
-            let button = SettingsLink(title) { [weak self] in self?.activate(item.id) }
+            let button = SettingsButton(title) { [weak self] in self?.activate(item.id) }
             button.setAccessibilityLabel("\(title) \(item.title)")
             return button
         }
@@ -285,7 +382,7 @@ import AppKit
     }
     private func buildHotkeys() {
         let title = pageHeader("Hotkeys")
-        let resetAll = SettingsLink("Restore defaults") { [weak self] in self?.resetAll() }
+        let resetAll = SettingsButton("Restore defaults") { [weak self] in self?.resetAll() }
         let header = NSStackView(views: [title, NSView(), resetAll]); header.spacing = 12
         search.placeholderString = "Search commands…"
         search.controlSize = .large
@@ -300,7 +397,7 @@ import AppKit
         }
         let filters = NSStackView(views: chips); filters.spacing = 8
         count.font = Theme.smallFont; count.textColor = Theme.muted
-        let searchBox = SettingsFieldBox(search, height: 34, side: 4)
+        let searchBox = SettingsFieldBox(search, height: 34)
         let toolbar = NSStackView(views: [header, searchBox, filters, count])
         toolbar.orientation = .vertical; toolbar.alignment = .leading; toolbar.spacing = 12
         toolbar.setCustomSpacing(20, after: header)
@@ -364,6 +461,7 @@ import AppKit
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.holdFocus() } }
             }
             onVisibility?(true)
+            host.resetCursorRects() // what the panel covers gives the hand up
             // The scrim fades in and the panel rises a little onto it.
             Dither.fade(overlay)
             rise(overlay.card, by: 12)
@@ -377,6 +475,7 @@ import AppKit
         // Search results are not a place to come back to.
         leftAt = query.isEmpty ? (selectedPage, scroll(of: selectedPage).contentView.bounds.origin) : nil
         globalSearch.stringValue = ""
+        editingTheme = nil; pasteFailure = nil
         focusWatch = nil
         closeList()
         recorder?.finish()
@@ -397,6 +496,7 @@ import AppKit
         }
         if let view = returnFocus as? NSView, view.window === host { host.makeFirstResponder(view) }
         onVisibility?(false)
+        host.resetCursorRects()
     }
     private func scroll(of page: Page) -> NSScrollView { page == .hotkeys ? hotkeysScroll : contentScroll }
     private func holdFocus() {
@@ -408,7 +508,7 @@ import AppKit
         closeList()
         let moving = animated && isShown && !AppPreferences.shared.reducedMotion && (page != selectedPage || !query.isEmpty)
         // A typed key does not go along to another page, nor into the picture of this one.
-        if page != selectedPage { companionPage?.clearSensitiveInput() }
+        if page != selectedPage { companionPage?.clearSensitiveInput(); editingTheme = nil; pasteFailure = nil }
         dropGhosts()
         let leaving = moving ? picture(of: generalPage.isHidden ? hotkeysPage : generalPage) : nil
         selectedPage = page; globalSearch.stringValue = ""
@@ -445,6 +545,7 @@ import AppKit
     private func stops(in view: NSView) -> [NSView] {
         if view.isHidden { return [] }
         if view === table { return rows.isEmpty ? [] : [table] }
+        if let grid = view as? ThemeGrid { return grid.tabStop.map { [$0] } ?? [] }
         let stop: Bool = switch view {
         case let field as NSTextField: field.isEditable && field.isEnabled
         case let text as NSTextView: text.isEditable
@@ -642,7 +743,7 @@ private final class SettingsGhost: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-private final class FilterChip: NSButton {
+private final class FilterChip: HandButton {
     private var hovering = false { didSet { needsDisplay = true } }
     var selected = false { didSet { needsDisplay = true; setAccessibilityValue(selected ? "Selected" : "Not selected") } }
     var onClick: (() -> Void)?
@@ -660,7 +761,7 @@ private final class FilterChip: NSButton {
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 13, yRadius: 13)
-        if selected || hovering || isHighlighted { (selected ? Theme.raise : Theme.hover).setFill(); path.fill() }
+        if selected || hovering || isHighlighted { (selected ? Theme.selected : Theme.hover).setFill(); path.fill() }
         defer { drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 13) }
         (selected ? Theme.hairlineStrong : Theme.hairline).setStroke(); path.stroke()
         let attrs: [NSAttributedString.Key: Any] = [.font: Theme.font, .foregroundColor: selected ? Theme.ink : Theme.muted]

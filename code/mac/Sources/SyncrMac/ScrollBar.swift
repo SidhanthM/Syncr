@@ -138,9 +138,9 @@ package struct ScrollBarState {
     private func style() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             CATransaction.begin(); CATransaction.setDisableActions(true)
-            thumb.backgroundColor = shownOpen ? nil : Theme.accent.cgColor
-            thumb.borderColor = Theme.accent.withAlphaComponent(0.8).cgColor
-            hatch.strokeColor = Theme.accent.withAlphaComponent(0.55).cgColor
+            thumb.backgroundColor = shownOpen ? nil : Paper.accent.cgColor
+            thumb.borderColor = Paper.accent.withAlphaComponent(0.8).cgColor
+            hatch.strokeColor = Paper.accent.withAlphaComponent(0.55).cgColor
             CATransaction.commit()
         }
     }

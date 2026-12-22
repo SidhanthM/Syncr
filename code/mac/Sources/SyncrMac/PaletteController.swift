@@ -34,19 +34,19 @@ private final class PalettePanel: NSPanel {
         panel.onResign = { [weak self] in self?.dismiss() }
 
         let card = ThemedView(frame: panel.contentView!.bounds)
-        card.fill = Theme.panel
+        card.fill = Theme.highest
         card.radius = 10
         card.autoresizingMask = [.width, .height]
         card.wantsLayer = true
         card.layer?.cornerRadius = 10
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = Theme.hairlineStrong.cgColor
+        card.edge = Theme.hairlineStrong
         panel.contentView!.addSubview(card)
 
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 17)
+        field.textColor = Theme.ink
         field.delegate = self
         field.translatesAutoresizingMaskIntoConstraints = false
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("item"))
@@ -87,7 +87,7 @@ private final class PalettePanel: NSPanel {
                  choose: @escaping (PaletteItem) -> Void) {
         source = items
         self.choose = choose
-        field.placeholderString = placeholder
+        field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: NSFont.systemFont(ofSize: 17), .foregroundColor: Theme.muted])
         field.stringValue = ""
         reload()
         let frame = window.frame

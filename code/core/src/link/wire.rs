@@ -498,6 +498,11 @@ pub enum LinkMessage {
         service: String,
         key: String,
     },
+    /// Mac (themes-v1): whether its page is dark, after welcome and when it changes. The phone's page follows unless its owner
+    /// chose otherwise.
+    Paper {
+        dark: bool,
+    },
     PointerMode {
         v: i32,
         on: bool,
@@ -790,6 +795,7 @@ impl Serialize for LinkMessage {
             M::Bluetooth { service, key } => {
                 put!("t": "bluetooth", "service": service, "key": key)
             }
+            M::Paper { dark } => put!("t": "paper", "dark": dark),
             M::PointerMode { v, on } => put!("t": "pointermode", "v": v, "on": on),
             M::PointerState { v, ready, message } => {
                 put!("t": "pointerstate", "v": v, "ready": ready, "message": message)
@@ -1431,6 +1437,9 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
         "bluetooth" => M::Bluetooth {
             service: m.uuid("service")?,
             key: m.hex("key", 16)?,
+        },
+        "paper" => M::Paper {
+            dark: m.boolean("dark")?,
         },
         "pointermode" => M::PointerMode {
             v: m.small("v", 100)?,

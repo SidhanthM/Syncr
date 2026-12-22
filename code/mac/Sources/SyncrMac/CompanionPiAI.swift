@@ -134,7 +134,7 @@ extension PiAIProvider: PiAIAccounts {}
 
     init(model: PiAISignInModel) {
         self.model = model
-        panel.backgroundColor = Theme.panel
+        panel.backgroundColor = Theme.highest
         panel.isReleasedWhenClosed = false
         panel.autorecalculatesKeyViewLoop = true
     }

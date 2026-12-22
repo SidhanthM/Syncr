@@ -19,7 +19,7 @@ extension NoteSnapshot {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        label.font = .systemFont(ofSize: 14); label.textColor = Theme.muted; label.alignment = .center
+        label.font = .systemFont(ofSize: 14); label.textColor = Paper.muted; label.alignment = .center
         button.run = { [weak self] in self?.onDelete?() }
         let stack = NSStackView(views: [label, button])
         stack.orientation = .vertical; stack.alignment = .centerX; stack.spacing = 16
@@ -28,7 +28,7 @@ extension NoteSnapshot {
         NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: centerXAnchor), stack.centerYAnchor.constraint(equalTo: centerYAnchor)])
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); label.textColor = Theme.muted }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); label.textColor = Paper.muted }
 }
 
 /// What the note area says in place of a note with fixed pages.

@@ -22,7 +22,7 @@ import SyncrCompanion
     private let readerStack = NSStackView()
     private let readerState = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private var readerEditors: [CompanionReaderEditor] = []
-    private var addReader: SettingsLink!
+    private var addReader: SettingsButton!
     private var models: [ProviderModel] = []
     private let pi: PiAISignInModel
     private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = SettingsPicker(label: "pi-ai sign-in to add")
@@ -113,7 +113,7 @@ import SyncrCompanion
         provider.set(Self.providers, selected: "codex")
         provider.onChange = { [weak self] _ in self?.providerChanged() }
         provider.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        let refresh = SettingsLink("Refresh models") { [weak self] in self?.refresh() }
+        let refresh = SettingsButton("Refresh models") { [weak self] in self?.refresh() }
         let header = horizontal([provider, NSView(), refresh])
         accountState.setAccessibilityLabel("Provider connection status")
         accountActions.orientation = .horizontal
@@ -126,7 +126,7 @@ import SyncrCompanion
         let buttons = horizontal([
             keyBox,
             SheetButton("Save key") { [weak self] in self?.saveKey() },
-            SettingsLink("Remove key") { [weak self] in self?.removeKey() }
+            SettingsButton("Remove key", deletes: true) { [weak self] in self?.removeKey() }
         ])
         keyControls.addArrangedSubview(buttons)
         buttons.widthAnchor.constraint(equalTo: keyControls.widthAnchor).isActive = true
@@ -147,7 +147,7 @@ import SyncrCompanion
         for view in piAccounts.arrangedSubviews { piAccounts.removeArrangedSubview(view); view.removeFromSuperview() }
         for id in pi.signedIn {
             let name = pi.name(id)
-            let out = SettingsLink("Sign out") { [weak self] in self?.piSignOut(id) }
+            let out = SettingsButton("Sign out") { [weak self] in self?.piSignOut(id) }
             out.setAccessibilityLabel("Sign out of \(name)")
             let row = horizontal([SettingsUI.label("\(name) · Signed in", size: 12.5), NSView(), out])
             piAccounts.addArrangedSubview(row)
@@ -241,7 +241,7 @@ import SyncrCompanion
     }
     private func buildReaders() {
         readerStack.orientation = .vertical; readerStack.alignment = .leading; readerStack.spacing = 12
-        addReader = SettingsLink("Add reader") { [weak self] in self?.appendReader() }
+        addReader = SettingsButton("Add reader") { [weak self] in self?.appendReader() }
         let save = SheetButton("Save readers") { [weak self] in self?.saveReaderChanges() }
         save.setAccessibilityLabel("Save readers")
         let actions = horizontal([addReader, NSView(), save])
@@ -426,7 +426,7 @@ import SyncrCompanion
     private let id: String
     private let name = NSTextField()
     private let instructions = NSTextView()
-    let remove = SettingsLink("Remove", size: 11.5) {}
+    let remove = SettingsButton("Remove", size: 11.5, deletes: true) {}
     var onRemove: (() -> Void)?
     var onChange: (() -> Void)?
     var value: Reader { Reader(id: id, name: name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), description: instructions.string) }

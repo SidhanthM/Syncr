@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import dev.syncr.prototype.ui.theme.PaperColours
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -190,7 +191,6 @@ class TabletPadView(
     private fun u(v: Float, min: Float, max: Float) = (v * unit).coerceIn(dp(min), dp(max))
 
     private val captionPaint = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(140, 255, 255, 255) // white at 55%
         typeface = Typeface.DEFAULT
     }
 
@@ -732,10 +732,9 @@ class TabletPadView(
         if (copyMissingSince == 0L || SystemClock.uptimeMillis() - copyMissingSince < CATCHING_UP_MS) return
         captionPaint.textSize = u(8.5f, 10f, 13f)
         val edge = u(8f, 8f, 14f)
-        val resting = captionPaint.color
-        captionPaint.color = Color.argb(150, 120, 120, 120)
-        canvas.drawText("catching up", a.left.toFloat() + edge, a.top.toFloat() + edge + captionPaint.textSize, captionPaint)
-        captionPaint.color = resting
+        val x = a.left.toFloat() + edge; val y = a.top.toFloat() + edge + captionPaint.textSize
+        captionPaint.color = PaperColours.muted(darkUnder(x, y))
+        canvas.drawText("catching up", x, y, captionPaint)
     }
 
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK
@@ -743,7 +742,9 @@ class TabletPadView(
     /** What the pad shows of a path tool's pen ([PadPathPen.draw]). The ink pen shows nothing of its own: the wet stroke, and the system's hover cursor. */
     private fun drawPathTool(canvas: Canvas) {
         val down = penId != -1
-        pathPen.draw(canvas, if (down) gestureTool else penTool, if (down) lastX else hoverX, if (down) lastY else hoverY, down, ACCENT, u(2.5f, 2f, 3.5f))
+        val x = if (down) lastX else hoverX; val y = if (down) lastY else hoverY
+        val dark = darkUnder(x, y)
+        pathPen.draw(canvas, if (down) gestureTool else penTool, x, y, down, PaperColours.accent(dark), PaperColours.ink(dark), u(2.5f, 2f, 3.5f))
     }
 
     /**
@@ -757,15 +758,17 @@ class TabletPadView(
         val visible = android.text.TextUtils.ellipsize(caption, captionPaint,
             (a.width.toFloat() - 2 * pad - dp(16f)).coerceAtLeast(1f), android.text.TextUtils.TruncateAt.MIDDLE).toString()
         val textLeft = a.right.toFloat() - pad - captionPaint.measureText(visible)
-        val resting = captionPaint.color
+        val dark = darkUnder(textLeft, baseline)
         captionPaint.color = when (link) {
-            LinkState.CONNECTED -> GREEN
-            LinkState.NOT_CONNECTED -> RED
-            LinkState.ATTENTION -> AMBER
+            LinkState.CONNECTED -> PaperColours.connected(dark)
+            LinkState.NOT_CONNECTED -> PaperColours.disconnected(dark)
+            LinkState.ATTENTION -> PaperColours.needsYou(dark)
         }
         canvas.drawText(visible, textLeft, baseline, captionPaint)
-        captionPaint.color = resting
     }
+
+    /** Whether what lies under pad pixel ([x], [y]) is dark: the note's page where one is drawn, else the pad's black ground. */
+    private fun darkUnder(x: Float, y: Float) = noteLayer.night || target.noteId == null || !noteBounds.contains(x, y)
 
     companion object {
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
@@ -774,9 +777,5 @@ class TabletPadView(
         private const val STRETCH_LIMIT = 0.01
         /** A target note with no copy on the phone says "catching up" after this long. */
         private const val CATCHING_UP_MS = 1_000L
-        private val ACCENT = Color.rgb(0xd3, 0x99, 0x99) // --accent
-        private val GREEN = Color.rgb(0x7a, 0xd1, 0x9c) // dark linked
-        private val RED = Color.rgb(0xee, 0x8a, 0x82) // dark destructive
-        private val AMBER = Color.rgb(0xe0, 0xb2, 0x5c) // dark --amber
     }
 }

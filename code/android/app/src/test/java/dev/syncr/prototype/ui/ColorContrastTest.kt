@@ -1,15 +1,17 @@
 package dev.syncr.prototype.ui
 
 import androidx.compose.ui.graphics.Color
-import dev.syncr.prototype.ui.theme.DarkColors
-import dev.syncr.prototype.ui.theme.LightColors
+import androidx.compose.ui.graphics.compositeOver
+import dev.syncr.core.presetThemes
+import dev.syncr.core.themePalette
 import dev.syncr.prototype.ui.theme.SyncrColors
+import dev.syncr.prototype.ui.theme.syncrColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-/** Mobile polish C.1: text keeps 4.5:1 on every level of the surface ladder, and dark surfaces rise. */
+/** Every preset, as the phone draws it: text keeps 4.5:1 on every level of the ladder and quiet text 3:1, as the core has it. */
 class ColorContrastTest {
     private fun channel(v: Float): Double = if (v <= 0.03928f) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
     private fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
@@ -18,31 +20,39 @@ class ColorContrastTest {
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
 
+    private val all = presetThemes().map { it to syncrColors(themePalette(it), paperDark = it.dark) }
     private fun levels(c: SyncrColors) = listOf("desk" to c.desk, "surface1" to c.surface1, "surface2" to c.surface2, "surface3" to c.surface3)
 
-    @Test fun inkMutedAndDestructiveKeepFourPointFiveOnEveryLevelInBothThemes() {
-        for ((theme, c) in listOf("light" to LightColors, "dark" to DarkColors)) {
-            for ((level, ground) in levels(c)) for ((name, text) in listOf("ink" to c.ink, "muted" to c.muted, "destructive" to c.destructive)) {
+    @Test fun wordsCanBeReadOnEveryLevelOfEveryPreset() {
+        assertTrue(all.size > 2)
+        for ((theme, c) in all) {
+            for ((level, ground) in levels(c)) for ((name, text, least) in listOf(Triple("ink", c.ink, 4.5), Triple("muted", c.muted, 3.0))) {
                 val r = ratio(text, ground)
-                assertTrue("$theme $name on $level is $r", r >= 4.5)
+                assertTrue("${theme.id} $name on $level is $r", r >= least)
             }
+            val button = ratio(c.buttonText, c.button)
+            assertTrue("${theme.id} button is $button", button >= 4.0)
         }
     }
 
-    @Test fun darkSurfacesGetLighterAsTheyRise() {
-        val d = DarkColors
-        val l = listOf(d.desk, d.surface1, d.surface2, d.surface3).map(::luminance)
-        for (i in 1 until l.size) assertTrue("level $i is lighter", l[i] > l[i - 1])
-    }
-
-    @Test fun lightSurfacesStayNearWhite() {
-        for ((_, c) in levels(LightColors)) assertTrue(luminance(c) > 0.95)
-    }
-
-    @Test fun pressedAndSelectedAreTheInkColourAtSixAndTenPercent() {
-        for (c in listOf(LightColors, DarkColors)) {
-            assertEquals(c.ink.red, c.tint.red, 0.01f); assertEquals(0.06f, c.tint.alpha, 0.01f)
-            assertEquals(c.ink.red, c.selectedFill.red, 0.01f); assertEquals(0.10f, c.selectedFill.alpha, 0.01f)
+    @Test fun theSelectedRowIsALightTintOfTheAccentAndStaysReadable() {
+        for ((theme, c) in all) {
+            assertEquals(c.accent.red, c.selectedFill.red, 0.01f)
+            assertTrue(c.selectedFill.alpha < 0.25f)
+            // The core does not count the tint as a ground; Solarized's soft text is just under 4.5 on it.
+            assertTrue(theme.id, ratio(c.ink, c.selectedFill.compositeOver(c.surface2)) >= 3.5)
         }
+    }
+
+    @Test fun thePapersColoursFollowThePaperNotTheTheme() {
+        val (theme, _) = all.first { !it.first.dark }
+        val dark = syncrColors(themePalette(theme), paperDark = true)
+        assertTrue(!dark.dark && dark.paperDark)
+        assertTrue(luminance(dark.paper) < 0.1 && luminance(dark.paperDesk) < 0.1)
+        // Black ink's mark would be lost on a dark bar over light paper; it takes the theme's kind there.
+        val (night, c) = all.first { it.first.id == "syncr-dark" }
+        val lightPaper = syncrColors(themePalette(night), paperDark = false)
+        assertEquals(Color.White, lightPaper.onChrome { if (it) -0x1 else -0x1000000 })
+        assertEquals(Color.White, c.onChrome { if (it) -0x1 else -0x1000000 })
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Metal
@@ -197,4 +198,24 @@ func padChecks() throws {
               "a phone change that crossed the Mac's is dropped")
     try check(model.adopt(PadToolMessage(tool: .typing, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,
               "one made after seeing the Mac's latest is taken")
+}
+
+/// `paper` goes to the phone after welcome and when the Mac's page turns, never twice for one state.
+@MainActor func paperLinkChecks() throws {
+    let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
+    defer { NSApp.appearance = nil }
+    NSApp.appearance = NSAppearance(named: .darkAqua)
+    let link = LinkController(model: rig.model, workspace: rig.workspace, live: rig.live, options: .init(port: nil, loopbackOnly: true, advertise: false))
+    let phone = SessionRig()
+    try phone.welcome()
+    var told: [Bool] { phone.controls.compactMap { if case .paper(let dark) = $0 { dark } else { nil } } }
+    try check(told.isEmpty, "nothing before the app has welcomed the session")
+    link.handle(.welcomed(phone.session))
+    try check(told == [true], "told after welcome (\(told))")
+    link.paperChanged()
+    try check(told == [true], "not twice for one state")
+    NSApp.appearance = NSAppearance(named: .aqua)
+    try spinMainLoop("the paper's turn", timeout: 5) { told.count == 2 }
+    link.paperChanged()
+    try check(told == [true, false], "told when the page turns light, once (\(told))")
 }

@@ -1,7 +1,6 @@
 package dev.syncr.prototype.tablet
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -35,7 +34,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
         pathEffect = DashPathEffect(floatArrayOf(dp(7f), dp(6f)), 0f)
     }
     private val lassoPath = Path()
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = dp(1.5f) }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f) }
 
     private fun dp(v: Float) = v * density
 
@@ -82,7 +81,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
      * Draws [tool]'s trail with the pen at ([x], [y]) (NaN: not over the pad); [down] while it touches. The Lasso has no mark at the pen
      * (the system's hover cursor shows it): only its dashed trail.
      */
-    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, lassoWidth: Float) {
+    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, ring: Int, lassoWidth: Float) {
         val now = SystemClock.uptimeMillis()
         if (lassoEndedAt != 0L && now - lassoEndedAt > LASSO_HOLD_MS) { lasso.clear(); lassoEndedAt = 0L }
         if (tool == TabletPadView.PenTool.SELECT || lasso.isNotEmpty()) {
@@ -98,6 +97,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
             if (lassoEndedAt != 0L) view.postInvalidateDelayed(LASSO_HOLD_MS - (now - lassoEndedAt) + 20)
         }
         if (!x.isNaN()) {
+            ringPaint.color = ring
             ringPaint.alpha = if (down) 230 else 130
             when (tool) {
                 TabletPadView.PenTool.TYPE -> canvas.drawCircle(x, y, dp(7f), ringPaint)

@@ -87,6 +87,8 @@ data class LinkUi(
     val found: List<FoundMac> = emptyList(),
     /** The paired Mac's name, or null when this phone is not paired. */
     val pairedMac: String? = null,
+    /** Whether the paired Mac's page was dark when it last said; kept across restarts and drops. */
+    val macPaperDark: Boolean? = null,
     val target: StreamTarget = StreamTarget(),
     val pointer: PointerStatus = PointerStatus(),
     /** The pairing screen's subject while one is open (a scanned code, or a Mac picked from the list); null otherwise. */
@@ -113,7 +115,7 @@ class LinkController private constructor(private val app: Application) {
     private val prefs = app.getSharedPreferences("syncr-link", Context.MODE_PRIVATE)
     private val store = PrefsPairingStore(prefs)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val ui = MutableStateFlow(LinkUi(enabled = prefs.getBoolean(ENABLED, LinkPolicy.ENABLED_BY_DEFAULT), pairedMac = store.pairing()?.macName))
+    private val ui = MutableStateFlow(LinkUi(enabled = prefs.getBoolean(ENABLED, LinkPolicy.ENABLED_BY_DEFAULT), pairedMac = store.pairing()?.macName, macPaperDark = store.paper()))
     val state: StateFlow<LinkUi> = ui.asStateFlow()
 
     private val layoutFlow = MutableStateFlow<LinkMessage.Layout?>(null)
@@ -291,7 +293,7 @@ class LinkController private constructor(private val app: Application) {
     fun forget() {
         client?.forget() ?: store.forget()
         target = StreamTarget()
-        ui.update { it.copy(pairedMac = null, status = SessionStatus(), target = target) }
+        ui.update { it.copy(pairedMac = null, macPaperDark = null, status = SessionStatus(), target = target) }
     }
 
     /** The pad opened or closed in Stream. */
@@ -468,7 +470,7 @@ class LinkController private constructor(private val app: Application) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                         // The pad goes on through a drop: its target stays, so ink drawn meanwhile is kept.
                         if (status.phase != Phase.CONNECTED) layoutFlow.value = null
-                        ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, target = target,
+                        ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, macPaperDark = store.paper(), target = target,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
                             bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
                         updateWifiLock()
@@ -481,6 +483,7 @@ class LinkController private constructor(private val app: Application) {
                     ui.update { it.copy(target = target) }
                 }
                 is LinkEvent.Layout -> if (client === self) layoutFlow.value = event.layout
+                LinkEvent.Paper -> if (client === self) ui.update { it.copy(macPaperDark = store.paper()) }
                 is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
                 is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)

@@ -72,9 +72,9 @@ import SyncrMacKit
         host.effectiveAppearance.performAsCurrentDrawingAppearance {
             panel.updateLayer(); bar.updateLayer()
             surface = panel.layer?.backgroundColor
-            expected = Theme.panel.cgColor
+            expected = Theme.lifted.cgColor
         }
-        try ok(surface != nil && surface == expected, "the options are the app's panel colour in \(name)")
+        try ok(surface != nil && surface == expected, "the options are the theme's floating colour in \(name)")
         let luminance: CGFloat = NSColor(cgColor: surface!)?.usingColorSpace(.sRGB).map { (c: NSColor) -> CGFloat in 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent } ?? -1
         try ok(dark ? luminance < 0.3 : luminance > 0.7, "and read as \(dark ? "dark" : "light") (\(luminance))")
     }

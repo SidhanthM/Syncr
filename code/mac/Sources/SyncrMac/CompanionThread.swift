@@ -36,14 +36,19 @@ package struct CompanionThreadContent: Equatable {
     init(width: CGFloat, size: CGFloat) {
         super.init(frame: CGRect(x: 0, y: 0, width: width, height: size * 1.5))
         isBordered = false; drawsBackground = false; focusRingType = .none
-        font = Theme.serif(size); textColor = Theme.ink
-        placeholderAttributedString = NSAttributedString(string: "Reply…", attributes: [.font: Theme.serif(size), .foregroundColor: Theme.muted])
+        font = Theme.serif(size); textColor = Paper.ink
+        placeholderAttributedString = NSAttributedString(string: "Reply…", attributes: [.font: Theme.serif(size), .foregroundColor: Paper.muted])
         cell?.isScrollable = true; cell?.wraps = false
         (cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
         target = self; action = #selector(submit)
         setAccessibilityLabel("Reply to Syncr")
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+    package override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { dressPageEditor() }
+        return ok
+    }
     @objc package func submit() {
         let words = stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty, send?(words) == true { stringValue = "" }
@@ -75,20 +80,20 @@ package struct CompanionThreadContent: Equatable {
     private var head: NSTextField?
     package override var isFlipped: Bool { true }
 
-    init(_ content: CompanionThreadContent, width: CGFloat, rule: NSColor = Theme.accent, reply: ReplyField? = nil, controls: Controls = Controls()) {
+    init(_ content: CompanionThreadContent, width: CGFloat, rule: NSColor = Paper.accent, reply: ReplyField? = nil, controls: Controls = Controls()) {
         self.content = content; self.controls = controls; self.rule = rule
         super.init(frame: .zero)
         let inner = max(200, width - Self.inset)
         // The head: who speaks, the folded line, and the glyphs from the right.
         var right = width
-        func button(_ art: PenArtData.Art, _ label: String, selected: Bool = false, tint: NSColor = Theme.ink, run: @escaping () -> Void) {
+        func button(_ art: PenArtData.Art, _ label: String, selected: Bool = false, tint: NSColor = Paper.ink, run: @escaping () -> Void) {
             right -= Self.control
-            let b = InkGlyphButton(art, label: label, tint: tint, cell: Self.control, glyph: Self.glyph, run: run)
+            let b = InkGlyphButton(art, label: label, tint: tint, cell: Self.control, glyph: Self.glyph, onPaper: true, run: run)
             b.selected = selected
             b.frame.origin = CGPoint(x: right, y: 0)
             addSubview(b); buttons.insert(label, at: 0)
         }
-        if let stop = controls.stop, content.writing { button(PenArtData.page_stop, "Stop writing", tint: Theme.needsYou, run: stop) }
+        if let stop = controls.stop, content.writing { button(PenArtData.page_stop, "Stop writing", tint: Paper.needsYou, run: stop) }
         if !content.writing {
             if let dismiss = controls.dismiss { button(PenArtData.page_close, "Dismiss", run: dismiss) }
             if !content.folded, controls.addToNote != nil || controls.readAloud != nil {
@@ -98,14 +103,14 @@ package struct CompanionThreadContent: Equatable {
             if let pin = controls.pin, !content.folded { button(PenArtData.page_pin, content.pinned ? "Unpin" : "Pin to the margin", selected: content.pinned, run: pin) }
         }
         // The name in the owner's hand (the wordmark's signature), then the step while it writes.
-        let name = WordmarkView(height: Self.nameHeight, ink: Theme.accent)
+        let name = WordmarkView(height: Self.nameHeight, ink: Paper.accent, accent: Paper.accent)
         name.frame = CGRect(origin: CGPoint(x: Self.inset, y: (Self.control - Self.nameHeight) / 2), size: name.intrinsicContentSize)
         addSubview(name)
         var nameWidth = name.frame.width
         let nameHeight = ceil(Theme.serif(Self.textSize).boundingRectForFont.height)
         if let step = content.step {
             let label = NSTextField(labelWithString: "· " + step)
-            label.font = Theme.serif(Self.textSize); label.textColor = Theme.ink; label.lineBreakMode = .byTruncatingTail
+            label.font = Theme.serif(Self.textSize); label.textColor = Paper.ink; label.lineBreakMode = .byTruncatingTail
             let x = name.frame.maxX + 16
             label.frame = CGRect(x: x, y: (Self.control - nameHeight) / 2, width: min(ceil(label.intrinsicContentSize.width) + 8, max(0, right - x)), height: nameHeight)
             addSubview(label); head = label
@@ -114,7 +119,7 @@ package struct CompanionThreadContent: Equatable {
         var y = Self.control
         if content.folded {
             let line = NSTextField(labelWithString: content.summary)
-            line.font = NSFontManager.shared.convert(Theme.serif(Self.textSize), toHaveTrait: .italicFontMask); line.textColor = Theme.soft
+            line.font = NSFontManager.shared.convert(Theme.serif(Self.textSize), toHaveTrait: .italicFontMask); line.textColor = Paper.soft
             line.lineBreakMode = .byTruncatingTail
             let x = Self.inset + nameWidth + 24
             line.frame = CGRect(x: x, y: (Self.control - nameHeight) / 2, width: max(0, right - x - 12), height: nameHeight)
@@ -122,7 +127,7 @@ package struct CompanionThreadContent: Equatable {
         } else {
             if !content.meta.isEmpty {
                 let meta = NSTextField(labelWithString: content.meta)
-                meta.font = .systemFont(ofSize: 30); meta.textColor = Theme.muted; meta.lineBreakMode = .byTruncatingTail
+                meta.font = .systemFont(ofSize: 30); meta.textColor = Paper.muted; meta.lineBreakMode = .byTruncatingTail
                 meta.frame = CGRect(x: Self.inset, y: y - 16, width: inner, height: 40); addSubview(meta); y += 32
             }
             words.frame = CGRect(x: Self.inset, y: y, width: inner, height: 0)
@@ -131,7 +136,7 @@ package struct CompanionThreadContent: Equatable {
             func add(_ message: CompanionThreadContent.Message) {
                 let view = RichTextView(), indent: CGFloat = message.companion ? 0 : 36
                 let size = message.companion ? Self.textSize : Self.textSize * 0.9
-                let height = view.show(message.text, size: size, width: inner - indent, colour: message.companion ? Theme.ink : Theme.soft,
+                let height = view.show(message.text, size: size, width: inner - indent, colour: message.companion ? Paper.ink : Paper.soft,
                                        font: message.companion ? nil : .systemFont(ofSize: size))
                 if h > 0 { h += 22 }
                 view.frame = CGRect(x: indent, y: h, width: inner - indent, height: height)
@@ -148,7 +153,7 @@ package struct CompanionThreadContent: Equatable {
             y += h + 8
             if !content.sources.isEmpty {
                 let list = NSTextField(wrappingLabelWithString: content.sources.map { "↗ \($0.title) — \(URL(string: $0.url)?.host ?? $0.url)" }.joined(separator: "\n"))
-                list.font = .systemFont(ofSize: 32); list.textColor = Theme.muted; list.isSelectable = true
+                list.font = .systemFont(ofSize: 32); list.textColor = Paper.muted; list.isSelectable = true
                 list.preferredMaxLayoutWidth = inner; list.toolTip = content.sources.map(\.url).joined(separator: "\n")
                 let height = ceil(list.sizeThatFits(NSSize(width: inner, height: 10_000)).height)
                 list.frame = CGRect(x: Self.inset, y: y + 8, width: inner, height: height); addSubview(list); y += height + 16
@@ -158,9 +163,9 @@ package struct CompanionThreadContent: Equatable {
                 reply.frame = CGRect(x: Self.inset, y: y + (Self.control - line) / 2, width: width - Self.inset - Self.control - 16, height: line)
                 addSubview(reply)
                 let rule = ThemedView()
-                rule.fill = Theme.hairlineStrong
+                rule.fill = Paper.hairlineStrong
                 rule.frame = CGRect(x: Self.inset, y: reply.frame.maxY + 6, width: reply.frame.width, height: 3); addSubview(rule)
-                let send = InkGlyphButton(PenArtData.page_send, label: "Send", cell: Self.control, glyph: Self.glyph) { [weak reply] in reply?.submit() }
+                let send = InkGlyphButton(PenArtData.page_send, label: "Send", cell: Self.control, glyph: Self.glyph, onPaper: true) { [weak reply] in reply?.submit() }
                 send.frame.origin = CGPoint(x: width - Self.control, y: y); addSubview(send)
                 y += Self.control
             }

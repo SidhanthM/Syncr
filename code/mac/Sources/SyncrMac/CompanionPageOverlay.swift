@@ -308,7 +308,7 @@ package struct CompanionInkChoice: Equatable {
             let outline = NSBezierPath(roundedRect: toView(ink.box).insetBy(dx: -6, dy: -6), xRadius: 6, yRadius: 6)
             outline.lineWidth = 1.2
             outline.setLineDash([5, 4], count: 2, phase: 0)
-            Theme.accent.setStroke(); outline.stroke()
+            Paper.accent.setStroke(); outline.stroke()
         }
         guard loop.count > 1 else { return }
         let path = NSBezierPath()
@@ -317,7 +317,7 @@ package struct CompanionInkChoice: Equatable {
         path.line(to: loop[0])
         path.lineWidth = 1.6; path.lineCapStyle = .round; path.lineJoinStyle = .round
         path.setLineDash([6, 5], count: 2, phase: 0)
-        Theme.accent.setStroke(); path.stroke()
+        Paper.accent.setStroke(); path.stroke()
     }
 }
 
@@ -344,7 +344,7 @@ package struct CompanionInkChoice: Equatable {
 }
 
 /// One of the pill's words, drawn from the generated strands.
-@MainActor package final class PillWord: NSView {
+@MainActor package final class PillWord: HandView {
     private let word: PenArtData.Word
     private let run: () -> Void
     private var hovering = false { didSet { needsDisplay = true } }
@@ -384,7 +384,7 @@ package struct CompanionInkChoice: Equatable {
 }
 
 /// The salmon ring in the gutter beside a paragraph.
-@MainActor package final class GutterRing: NSView {
+@MainActor package final class GutterRing: HandView {
     var run: () -> Void = {}
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 44, height: 44))
@@ -400,6 +400,6 @@ package struct CompanionInkChoice: Equatable {
     package override func draw(_ dirtyRect: NSRect) {
         let ring = NSBezierPath(ovalIn: NSRect(x: bounds.midX - 8.5, y: bounds.midY - 8.5, width: 17, height: 17))
         ring.lineWidth = 1.6
-        Theme.accent.setStroke(); ring.stroke()
+        Paper.accent.setStroke(); ring.stroke()
     }
 }

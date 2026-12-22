@@ -580,6 +580,7 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
                 key: s(HEX16),
             },
         ),
+        ("paper", M::Paper { dark: true }),
         ("pointermode", M::PointerMode { v: 1, on: true }),
         (
             "pointerstate",
@@ -939,6 +940,7 @@ fn bases() -> Vec<Value> {
         json!({"t":"frame","x":1.0,"y":2.0,"w":3.0,"h":4.0}),
         json!({"t":"udp","port":5000,"key":HEX16}),
         json!({"t":"bluetooth","service":UUID,"key":HEX16}),
+        json!({"t":"paper","dark":true}),
         json!({"t":"pointermode","v":1,"on":true}),
         json!({"t":"pointerstate","v":1,"ready":true,"message":"ok"}),
         json!({"t":"pointer","v":1,"seq":1,"dx":1.0,"dy":2.0,"sx":3.0,"sy":4.0,"buttons":1,"click":2,"se":true,"ts":5}),

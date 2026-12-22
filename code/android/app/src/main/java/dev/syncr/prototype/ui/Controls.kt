@@ -86,7 +86,7 @@ private val SwitchTrackHeight = 28.dp
 private val SwitchThumb = 20.dp
 
 /**
- * A pill switch: an ink track when on, a hairline outline when off, a surface thumb that slides on [Motion.quick].
+ * A pill switch: a button-coloured track when on, a hairline outline when off, a surface thumb that slides on [Motion.quick].
  * It only draws; the row that holds it owns the toggling (and the Switch role).
  */
 @Composable
@@ -95,10 +95,10 @@ fun SyncrSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val inset = (SwitchTrackHeight - SwitchThumb) / 2
     val x by animateDpAsState(if (checked) SwitchTrackWidth - SwitchThumb - inset else inset, Motion.quick(Syncr.reducedMotion), label = "thumb")
     Box(modifier.size(SwitchTrackWidth, SwitchTrackHeight).clip(CircleShape)
-        .then(if (checked) Modifier.background(c.ink) else Modifier.border(1.5.dp, c.lineStrong, CircleShape))) {
+        .then(if (checked) Modifier.background(c.button) else Modifier.border(1.5.dp, c.lineStrong, CircleShape))) {
         Box(Modifier.offset(x, inset).size(SwitchThumb)
             .dropShadow(CircleShape, Shadow(radius = 3.dp, color = Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = if (c.dark) 0.5f else 0.2f))
-            .background(c.surface1, CircleShape)
+            .background(if (checked) c.buttonText else c.surface1, CircleShape)
             .then(if (checked) Modifier else Modifier.border(1.dp, c.lineStrong, CircleShape)))
     }
 }

@@ -11,7 +11,7 @@ import AppKit
         super.init(frame: frame)
         wantsLayer = true
         label.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-        label.textColor = Theme.muted
+        label.textColor = Paper.muted
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -24,7 +24,7 @@ import AppKit
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = Theme.page.withAlphaComponent(0.94).cgColor }
+    override func updateLayer() { layer?.backgroundColor = Paper.page.withAlphaComponent(0.94).cgColor }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func set(title: String) { label.stringValue = title.isEmpty ? "Untitled" : title }
 

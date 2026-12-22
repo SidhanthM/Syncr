@@ -791,6 +791,28 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_wire_limits(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_clean_theme_name(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_colour_hex(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_parse_colour_hex(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_preset_themes(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_colour(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_colour_rows(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_from_text(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_palette(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_to_text(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_warnings(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_theme_with_colour(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_bluetooth(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkin_accept_datagram(
@@ -1515,6 +1537,28 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wire_limits(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_clean_theme_name(`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_colour_hex(`argb`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_parse_colour_hex(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_preset_themes(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_colour(`theme`: RustBuffer.ByValue,`colour`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_func_theme_colour_rows(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_from_text(`text`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_palette(`theme`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_to_text(`theme`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_warnings(`theme`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_theme_with_colour(`theme`: RustBuffer.ByValue,`colour`: RustBuffer.ByValue,`argb`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_syncr_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1806,6 +1850,39 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wire_limits() and 0xFFFF) != 10863) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_clean_theme_name() and 0xFFFF) != 43471) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_colour_hex() and 0xFFFF) != 57251) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_parse_colour_hex() and 0xFFFF) != 42010) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_preset_themes() and 0xFFFF) != 62303) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_colour() and 0xFFFF) != 3056) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_colour_rows() and 0xFFFF) != 6395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_from_text() and 0xFFFF) != 64713) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_palette() and 0xFFFF) != 36123) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_to_text() and 0xFFFF) != 29717) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_warnings() and 0xFFFF) != 60517) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_theme_with_colour() and 0xFFFF) != 47575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_accept_bluetooth() and 0xFFFF) != 59112) {
@@ -13592,6 +13669,408 @@ public object FfiConverterTypeTextStyle: FfiConverterRustBuffer<TextStyle> {
 
 
 
+data class Theme (
+    /**
+     * A preset's fixed name in `themes.json`, or what the app files a person's own theme under.
+     */
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    /**
+     * Marked by whoever made it, never worked out from its colours: the page follows it.
+     */
+    var `dark`: kotlin.Boolean
+    , 
+    var `colours`: ThemeColours
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTheme: FfiConverterRustBuffer<Theme> {
+    override fun read(buf: ByteBuffer): Theme {
+        return Theme(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeThemeColours.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Theme) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`dark`) +
+            FfiConverterTypeThemeColours.allocationSize(value.`colours`)
+    )
+
+    override fun write(value: Theme, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`dark`, buf)
+            FfiConverterTypeThemeColours.write(value.`colours`, buf)
+    }
+}
+
+
+
+/**
+ * What an editor shows for one colour.
+ */
+data class ThemeColourRow (
+    var `colour`: ThemeColour
+    , 
+    var `title`: kotlin.String
+    , 
+    var `detail`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThemeColourRow: FfiConverterRustBuffer<ThemeColourRow> {
+    override fun read(buf: ByteBuffer): ThemeColourRow {
+        return ThemeColourRow(
+            FfiConverterTypeThemeColour.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThemeColourRow) = (
+            FfiConverterTypeThemeColour.allocationSize(value.`colour`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`detail`)
+    )
+
+    override fun write(value: ThemeColourRow, buf: ByteBuffer) {
+            FfiConverterTypeThemeColour.write(value.`colour`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+    }
+}
+
+
+
+/**
+ * The ten colours, each `0xFFRRGGBB`.
+ */
+data class ThemeColours (
+    var `sidebar`: kotlin.UInt
+    , 
+    var `panel`: kotlin.UInt
+    , 
+    var `raised`: kotlin.UInt
+    , 
+    var `text`: kotlin.UInt
+    , 
+    var `quiet`: kotlin.UInt
+    , 
+    var `accent`: kotlin.UInt
+    , 
+    var `button`: kotlin.UInt
+    , 
+    var `connected`: kotlin.UInt
+    , 
+    var `needsYou`: kotlin.UInt
+    , 
+    var `disconnected`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThemeColours: FfiConverterRustBuffer<ThemeColours> {
+    override fun read(buf: ByteBuffer): ThemeColours {
+        return ThemeColours(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThemeColours) = (
+            FfiConverterUInt.allocationSize(value.`sidebar`) +
+            FfiConverterUInt.allocationSize(value.`panel`) +
+            FfiConverterUInt.allocationSize(value.`raised`) +
+            FfiConverterUInt.allocationSize(value.`text`) +
+            FfiConverterUInt.allocationSize(value.`quiet`) +
+            FfiConverterUInt.allocationSize(value.`accent`) +
+            FfiConverterUInt.allocationSize(value.`button`) +
+            FfiConverterUInt.allocationSize(value.`connected`) +
+            FfiConverterUInt.allocationSize(value.`needsYou`) +
+            FfiConverterUInt.allocationSize(value.`disconnected`)
+    )
+
+    override fun write(value: ThemeColours, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`sidebar`, buf)
+            FfiConverterUInt.write(value.`panel`, buf)
+            FfiConverterUInt.write(value.`raised`, buf)
+            FfiConverterUInt.write(value.`text`, buf)
+            FfiConverterUInt.write(value.`quiet`, buf)
+            FfiConverterUInt.write(value.`accent`, buf)
+            FfiConverterUInt.write(value.`button`, buf)
+            FfiConverterUInt.write(value.`connected`, buf)
+            FfiConverterUInt.write(value.`needsYou`, buf)
+            FfiConverterUInt.write(value.`disconnected`, buf)
+    }
+}
+
+
+
+/**
+ * Every colour an app draws its window with, `0xAARRGGBB`. The see-through ones lie over whatever is under them.
+ */
+data class ThemePalette (
+    var `dark`: kotlin.Boolean
+    , 
+    var `sidebar`: kotlin.UInt
+    , 
+    var `panel`: kotlin.UInt
+    , 
+    var `raised`: kotlin.UInt
+    , 
+    /**
+     * Floating chrome and the chosen part of a strip: a step above `panel`.
+     */
+    var `lifted`: kotlin.UInt
+    , 
+    /**
+     * Menus and dialogs: the highest step.
+     */
+    var `highest`: kotlin.UInt
+    , 
+    var `text`: kotlin.UInt
+    , 
+    /**
+     * Between `text` and `quiet`.
+     */
+    var `soft`: kotlin.UInt
+    , 
+    var `quiet`: kotlin.UInt
+    , 
+    /**
+     * Disabled words and decoration. Not for reading.
+     */
+    var `faint`: kotlin.UInt
+    , 
+    var `hairline`: kotlin.UInt
+    , 
+    var `hairlineStrong`: kotlin.UInt
+    , 
+    var `hover`: kotlin.UInt
+    , 
+    var `pressed`: kotlin.UInt
+    , 
+    /**
+     * The selected row: a light tint of the accent.
+     */
+    var `selected`: kotlin.UInt
+    , 
+    var `accent`: kotlin.UInt
+    , 
+    var `accentSoft`: kotlin.UInt
+    , 
+    var `button`: kotlin.UInt
+    , 
+    /**
+     * The words on `button`: near-black or near-white, whichever reads better.
+     */
+    var `buttonText`: kotlin.UInt
+    , 
+    var `connected`: kotlin.UInt
+    , 
+    var `needsYou`: kotlin.UInt
+    , 
+    var `needsYouSoft`: kotlin.UInt
+    , 
+    var `disconnected`: kotlin.UInt
+    , 
+    /**
+     * Dims the window behind a sheet.
+     */
+    var `scrim`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThemePalette: FfiConverterRustBuffer<ThemePalette> {
+    override fun read(buf: ByteBuffer): ThemePalette {
+        return ThemePalette(
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThemePalette) = (
+            FfiConverterBoolean.allocationSize(value.`dark`) +
+            FfiConverterUInt.allocationSize(value.`sidebar`) +
+            FfiConverterUInt.allocationSize(value.`panel`) +
+            FfiConverterUInt.allocationSize(value.`raised`) +
+            FfiConverterUInt.allocationSize(value.`lifted`) +
+            FfiConverterUInt.allocationSize(value.`highest`) +
+            FfiConverterUInt.allocationSize(value.`text`) +
+            FfiConverterUInt.allocationSize(value.`soft`) +
+            FfiConverterUInt.allocationSize(value.`quiet`) +
+            FfiConverterUInt.allocationSize(value.`faint`) +
+            FfiConverterUInt.allocationSize(value.`hairline`) +
+            FfiConverterUInt.allocationSize(value.`hairlineStrong`) +
+            FfiConverterUInt.allocationSize(value.`hover`) +
+            FfiConverterUInt.allocationSize(value.`pressed`) +
+            FfiConverterUInt.allocationSize(value.`selected`) +
+            FfiConverterUInt.allocationSize(value.`accent`) +
+            FfiConverterUInt.allocationSize(value.`accentSoft`) +
+            FfiConverterUInt.allocationSize(value.`button`) +
+            FfiConverterUInt.allocationSize(value.`buttonText`) +
+            FfiConverterUInt.allocationSize(value.`connected`) +
+            FfiConverterUInt.allocationSize(value.`needsYou`) +
+            FfiConverterUInt.allocationSize(value.`needsYouSoft`) +
+            FfiConverterUInt.allocationSize(value.`disconnected`) +
+            FfiConverterUInt.allocationSize(value.`scrim`)
+    )
+
+    override fun write(value: ThemePalette, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`dark`, buf)
+            FfiConverterUInt.write(value.`sidebar`, buf)
+            FfiConverterUInt.write(value.`panel`, buf)
+            FfiConverterUInt.write(value.`raised`, buf)
+            FfiConverterUInt.write(value.`lifted`, buf)
+            FfiConverterUInt.write(value.`highest`, buf)
+            FfiConverterUInt.write(value.`text`, buf)
+            FfiConverterUInt.write(value.`soft`, buf)
+            FfiConverterUInt.write(value.`quiet`, buf)
+            FfiConverterUInt.write(value.`faint`, buf)
+            FfiConverterUInt.write(value.`hairline`, buf)
+            FfiConverterUInt.write(value.`hairlineStrong`, buf)
+            FfiConverterUInt.write(value.`hover`, buf)
+            FfiConverterUInt.write(value.`pressed`, buf)
+            FfiConverterUInt.write(value.`selected`, buf)
+            FfiConverterUInt.write(value.`accent`, buf)
+            FfiConverterUInt.write(value.`accentSoft`, buf)
+            FfiConverterUInt.write(value.`button`, buf)
+            FfiConverterUInt.write(value.`buttonText`, buf)
+            FfiConverterUInt.write(value.`connected`, buf)
+            FfiConverterUInt.write(value.`needsYou`, buf)
+            FfiConverterUInt.write(value.`needsYouSoft`, buf)
+            FfiConverterUInt.write(value.`disconnected`, buf)
+            FfiConverterUInt.write(value.`scrim`, buf)
+    }
+}
+
+
+
+/**
+ * Words that are hard to read in a theme. It may be used all the same.
+ */
+data class ThemeWarning (
+    /**
+     * The words' colour, and the ground they are hard to read on.
+     */
+    var `colour`: ThemeColour
+    , 
+    var `on`: ThemeColour
+    , 
+    var `message`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThemeWarning: FfiConverterRustBuffer<ThemeWarning> {
+    override fun read(buf: ByteBuffer): ThemeWarning {
+        return ThemeWarning(
+            FfiConverterTypeThemeColour.read(buf),
+            FfiConverterTypeThemeColour.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ThemeWarning) = (
+            FfiConverterTypeThemeColour.allocationSize(value.`colour`) +
+            FfiConverterTypeThemeColour.allocationSize(value.`on`) +
+            FfiConverterString.allocationSize(value.`message`)
+    )
+
+    override fun write(value: ThemeWarning, buf: ByteBuffer) {
+            FfiConverterTypeThemeColour.write(value.`colour`, buf)
+            FfiConverterTypeThemeColour.write(value.`on`, buf)
+            FfiConverterString.write(value.`message`, buf)
+    }
+}
+
+
+
 data class ThreadMessageRow (
     var `who`: MessageWho
     , 
@@ -17375,6 +17854,19 @@ sealed class LinkMessage {
         companion object
     }
     
+    /**
+     * Mac (themes-v1): whether its page is dark, after welcome and when it changes. The phone's page follows unless its owner
+     * chose otherwise.
+     */
+    data class Paper(
+        val `dark`: kotlin.Boolean) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
     data class PointerMode(
         val `v`: kotlin.Int, 
         val `on`: kotlin.Boolean) : LinkMessage()
@@ -17585,16 +18077,19 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            25 -> LinkMessage.PointerMode(
+            25 -> LinkMessage.Paper(
+                FfiConverterBoolean.read(buf),
+                )
+            26 -> LinkMessage.PointerMode(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            26 -> LinkMessage.PointerState(
+            27 -> LinkMessage.PointerState(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterString.read(buf),
                 )
-            27 -> LinkMessage.Pointer(
+            28 -> LinkMessage.Pointer(
                 FfiConverterLong.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -17605,23 +18100,23 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalLong.read(buf),
                 )
-            28 -> LinkMessage.StrokeAck(
+            29 -> LinkMessage.StrokeAck(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            29 -> LinkMessage.StrokeRev(
+            30 -> LinkMessage.StrokeRev(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterOptionalSequenceDouble.read(buf),
                 )
-            30 -> LinkMessage.Tool(
+            31 -> LinkMessage.Tool(
                 FfiConverterTypePadToolMessage.read(buf),
                 )
-            31 -> LinkMessage.Path(
+            32 -> LinkMessage.Path(
                 FfiConverterTypePadPath.read(buf),
                 )
-            32 -> LinkMessage.History(
+            33 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -17822,6 +18317,13 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 4UL
                 + FfiConverterString.allocationSize(value.`service`)
                 + FfiConverterString.allocationSize(value.`key`)
+            )
+        }
+        is LinkMessage.Paper -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`dark`)
             )
         }
         is LinkMessage.PointerMode -> {
@@ -18046,21 +18548,26 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
-            is LinkMessage.PointerMode -> {
+            is LinkMessage.Paper -> {
                 buf.putInt(25)
+                FfiConverterBoolean.write(value.`dark`, buf)
+                Unit
+            }
+            is LinkMessage.PointerMode -> {
+                buf.putInt(26)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.PointerState -> {
-                buf.putInt(26)
+                buf.putInt(27)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`ready`, buf)
                 FfiConverterString.write(value.`message`, buf)
                 Unit
             }
             is LinkMessage.Pointer -> {
-                buf.putInt(27)
+                buf.putInt(28)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
@@ -18073,31 +18580,31 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.StrokeAck -> {
-                buf.putInt(28)
+                buf.putInt(29)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterBoolean.write(value.`ok`, buf)
                 FfiConverterOptionalString.write(value.`why`, buf)
                 Unit
             }
             is LinkMessage.StrokeRev -> {
-                buf.putInt(29)
+                buf.putInt(30)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterLong.write(value.`rev`, buf)
                 FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
                 Unit
             }
             is LinkMessage.Tool -> {
-                buf.putInt(30)
+                buf.putInt(31)
                 FfiConverterTypePadToolMessage.write(value.`tool`, buf)
                 Unit
             }
             is LinkMessage.Path -> {
-                buf.putInt(31)
+                buf.putInt(32)
                 FfiConverterTypePadPath.write(value.`path`, buf)
                 Unit
             }
             is LinkMessage.History -> {
-                buf.putInt(32)
+                buf.putInt(33)
                 FfiConverterBoolean.write(value.`redo`, buf)
                 Unit
             }
@@ -20601,6 +21108,51 @@ public object FfiConverterTypeTextRole: FfiConverterRustBuffer<TextRole> {
 
 
 
+/**
+ * One of a theme's ten colours, in the order the editors list them.
+ */
+
+enum class ThemeColour {
+    
+    SIDEBAR,
+    PANEL,
+    RAISED,
+    TEXT,
+    QUIET,
+    ACCENT,
+    BUTTON,
+    CONNECTED,
+    NEEDS_YOU,
+    DISCONNECTED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeThemeColour: FfiConverterRustBuffer<ThemeColour> {
+    override fun read(buf: ByteBuffer) = try {
+        ThemeColour.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ThemeColour) = 4UL
+
+    override fun write(value: ThemeColour, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class WatchAction {
     
     object Nothing : WatchAction()
@@ -22990,6 +23542,90 @@ public object FfiConverterSequenceTypeTextBlockView: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeTheme: FfiConverterRustBuffer<List<Theme>> {
+    override fun read(buf: ByteBuffer): List<Theme> {
+        val len = buf.getInt()
+        return List<Theme>(len) {
+            FfiConverterTypeTheme.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Theme>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTheme.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Theme>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTheme.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeThemeColourRow: FfiConverterRustBuffer<List<ThemeColourRow>> {
+    override fun read(buf: ByteBuffer): List<ThemeColourRow> {
+        val len = buf.getInt()
+        return List<ThemeColourRow>(len) {
+            FfiConverterTypeThemeColourRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ThemeColourRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeThemeColourRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ThemeColourRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeThemeColourRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeThemeWarning: FfiConverterRustBuffer<List<ThemeWarning>> {
+    override fun read(buf: ByteBuffer): List<ThemeWarning> {
+        val len = buf.getInt()
+        return List<ThemeWarning>(len) {
+            FfiConverterTypeThemeWarning.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ThemeWarning>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeThemeWarning.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ThemeWarning>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeThemeWarning.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeThreadMessageRow: FfiConverterRustBuffer<List<ThreadMessageRow>> {
     override fun read(buf: ByteBuffer): List<ThreadMessageRow> {
         val len = buf.getInt()
@@ -24342,6 +24978,161 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_wire_limits(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * A theme's name as it is kept: one line, no control characters, 1 to 40 characters.
+         */ fun `cleanThemeName`(`name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_clean_theme_name(
+    
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `#rrggbb`, as the editors show a colour.
+         */ fun `colourHex`(`argb`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_colour_hex(
+    
+        
+        FfiConverterUInt.lower(`argb`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A colour a person typed: three or six hex digits, with or without `#`, spaces around it ignored. None when it is not one.
+         */ fun `parseColourHex`(`text`: kotlin.String): kotlin.UInt? {
+            return FfiConverterOptionalUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_parse_colour_hex(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The themes both apps offer, dark ones first; the first of each kind is Syncr's own and the default.
+         */ fun `presetThemes`(): List<Theme> {
+            return FfiConverterSequenceTypeTheme.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_preset_themes(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `themeColour`(`theme`: Theme, `colour`: ThemeColour): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_colour(
+    
+        
+        FfiConverterTypeTheme.lower(`theme`),
+        FfiConverterTypeThemeColour.lower(`colour`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The colours of a theme in the editors' order, with their names.
+         */ fun `themeColourRows`(): List<ThemeColourRow> {
+            return FfiConverterSequenceTypeThemeColourRow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_colour_rows(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The theme `text` describes, filed under `id`. The text comes from a file or a paste, so nothing in it is trusted.
+         */
+    @Throws(CoreException::class) fun `themeFromText`(`text`: kotlin.String, `id`: kotlin.String): Theme {
+            return FfiConverterTypeTheme.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_from_text(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The colours to draw `theme` with.
+         */ fun `themePalette`(`theme`: Theme): ThemePalette {
+            return FfiConverterTypeThemePalette.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_palette(
+    
+        
+        FfiConverterTypeTheme.lower(`theme`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `theme` as text, for its file or to paste into Syncr on another device. The ID stays behind: it is this device's.
+         */
+    @Throws(CoreException::class) fun `themeToText`(`theme`: Theme): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_to_text(
+    
+        
+        FfiConverterTypeTheme.lower(`theme`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The words of `theme` that are hard to read, worst ground first for each; none when all is well.
+         */ fun `themeWarnings`(`theme`: Theme): List<ThemeWarning> {
+            return FfiConverterSequenceTypeThemeWarning.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_warnings(
+    
+        
+        FfiConverterTypeTheme.lower(`theme`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `theme` with one colour changed (`0xRRGGBB`, made opaque).
+         */ fun `themeWithColour`(`theme`: Theme, `colour`: ThemeColour, `argb`: kotlin.UInt): Theme {
+            return FfiConverterTypeTheme.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_theme_with_colour(
+    
+        
+        FfiConverterTypeTheme.lower(`theme`),
+        FfiConverterTypeThemeColour.lower(`colour`),
+        FfiConverterUInt.lower(`argb`),_status)
 }
     )
     }

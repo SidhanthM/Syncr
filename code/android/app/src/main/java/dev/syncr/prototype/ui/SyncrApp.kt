@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
@@ -41,6 +42,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val repo = vm.repository
     AppDebugHooks(vm)
     val state by repo.state.collectAsStateWithLifecycle()
+    SystemBars(noteOpen = state.snapshot != null)
     val guard = remember(vm) { ClosureGuard(vm) }
     var paper by remember { mutableStateOf<NoteCanvasView?>(null) }
     var filter by remember { mutableStateOf<LibraryFilter>(LibraryFilter.All) }
@@ -171,6 +173,22 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     ClosureGuardDialogs(guard, state, onChooseExport = {
         export.launch("Syncr-${snapshot?.noteId ?: "unsaved"}.syncr-recovery.json")
     })
+}
+
+/** The window follows the theme, and the system bars' icons what is under them: the page while a note is open, else the chrome. */
+@Composable
+private fun SystemBars(noteOpen: Boolean) {
+    val c = dev.syncr.prototype.ui.theme.Syncr.colors
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val dark = if (noteOpen) c.paperDark else c.dark
+        androidx.core.view.WindowInsetsControllerCompat(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable((if (noteOpen) c.paperDesk else c.desk).toArgb()))
+    }
 }
 
 /** Library actions, each a call on the repository's worker. */

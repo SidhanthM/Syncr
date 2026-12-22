@@ -36,7 +36,7 @@ package enum PadInkColour {
 
 /// One cell: a 22 pt glyph, the selected look, and the key that chooses it set under the glyph at the cell's bottom right, small and
 /// quiet like Excalidraw's shortcut letters, so a chip of any width never touches the glyph.
-@MainActor package final class PadToolCell: NSView {
+@MainActor package final class PadToolCell: HandView {
     package static let size: CGFloat = 40
     static let glyph: CGFloat = 22
     static let chipHeight: CGFloat = 9
@@ -45,7 +45,8 @@ package enum PadInkColour {
     var selected = false { didSet { needsDisplay = true } }
     /// Around Pen and Highlighter: the tool's ink. Others use the accent.
     var ring: NSColor? { didSet { needsDisplay = true } }
-    var enabled = true { didSet { needsDisplay = true; setAccessibilityEnabled(enabled) } }
+    var enabled = true { didSet { needsDisplay = true; setAccessibilityEnabled(enabled); window?.invalidateCursorRects(for: self) } }
+    package override var clickable: Bool { enabled }
     var onClick: (() -> Void)?
     private var hovering = false { didSet { needsDisplay = true } }
     private var pressing = false { didSet { needsDisplay = true } }
@@ -192,7 +193,7 @@ private final class PadBarRule: NSView {
 
     package override var wantsUpdateLayer: Bool { true }
     package override func updateLayer() {
-        layer?.backgroundColor = Theme.panel.withAlphaComponent(0.96).cgColor
+        layer?.backgroundColor = Theme.lifted.withAlphaComponent(0.96).cgColor
         layer?.borderColor = Theme.hairlineStrong.cgColor
     }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); refresh() }
@@ -422,7 +423,7 @@ extension KeyBinding {
 }
 
 /// A round option cell of the options: a glyph or a sample line, the selected one in the soft fill with an accent ring.
-@MainActor final class PadChoice: NSView {
+@MainActor final class PadChoice: HandView {
     let art: PenArtData.Art?
     let side: CGFloat, glyph: CGFloat
     let selected: Bool
@@ -472,11 +473,12 @@ extension KeyBinding {
 }
 
 /// An ink swatch of the options: the current ink's ring, a dot, or the ring of colours that opens the colour panel.
-@MainActor final class PadSwatch: NSView {
+@MainActor final class PadSwatch: HandView {
     enum Kind { case ring, dot, spectrum }
     let kind: Kind
     let colour: NSColor
     var onClick: (() -> Void)?
+    override var clickable: Bool { onClick != nil }
     init(kind: Kind, colour: NSColor, label: String, action: (() -> Void)? = nil) {
         self.kind = kind; self.colour = colour; onClick = action
         super.init(frame: NSRect(x: 0, y: 0, width: 34, height: 34))

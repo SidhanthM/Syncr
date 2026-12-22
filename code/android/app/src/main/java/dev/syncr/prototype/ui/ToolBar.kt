@@ -240,9 +240,9 @@ fun ToolOptions(brush: Brush, onSize: (BrushSize) -> Unit, onColour: (InkColour)
     onCustomInk: (Oklch) -> Unit = {}, onOpenPicker: () -> Unit = {}) {
     val c = Syncr.colors
     val highlighter = brush.family == BrushFamily.HIGHLIGHTER
-    val current = Color(inkColour(brush, c.dark)).compositeOver(c.surface2)
+    val current = c.onChrome { inkColour(brush, it) }.compositeOver(c.surface2)
     // The ring swatch matches the bubble's ring (a highlighter's is stronger than its stroke); the samples show the stroke itself.
-    val ringColour = if (highlighter) Color(inkColour(brush, c.dark)).copy(alpha = 0.9f).compositeOver(c.surface2) else current
+    val ringColour = if (highlighter) c.onChrome { inkColour(brush, it) }.copy(alpha = 0.9f).compositeOver(c.surface2) else current
     val screen = LocalConfiguration.current.screenWidthDp.toFloat()
     Column(modifier.width(BarLayout.width(screen).dp).floatingSurface(Radius.card).padding(Space.s),
         verticalArrangement = Arrangement.spacedBy(Space.m)) {
@@ -269,12 +269,12 @@ fun ToolOptions(brush: Brush, onSize: (BrushSize) -> Unit, onColour: (InkColour)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val room = (maxWidth / INK_CELL).toInt()
             val count = (room - 2).coerceIn(0, MAX_SWATCHES)
-            val choices = remember(recentInks, brush.colour, brush.customInk, c.dark, count) {
+            val choices = remember(recentInks, brush.colour, brush.customInk, c, count) {
                 val recent = recentInks.filter { it != brush.customInk }.map { oklch ->
-                    InkChoice(Color(oklch.strokeArgb(c.dark)), "Ink: ${oklch.inkName()}, recent") { onCustomInk(oklch) }
+                    InkChoice(c.onChrome { oklch.strokeArgb(it) }, "Ink: ${oklch.inkName()}, recent") { onCustomInk(oklch) }
                 }
                 val presets = InkColour.entries.filter { brush.customInk != null || it != brush.colour }.map { colour ->
-                    InkChoice(Color(inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), c.dark)), "Ink: ${colour.inkName()}, preset") { onColour(colour) }
+                    InkChoice(c.onChrome { inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), it) }, "Ink: ${colour.inkName()}, preset") { onColour(colour) }
                 }
                 (recent + presets).take(count)
             }

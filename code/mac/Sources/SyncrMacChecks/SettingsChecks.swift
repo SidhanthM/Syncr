@@ -88,7 +88,7 @@ import SyncrMacKit
     for category in SettingsCategory.allCases {
         try check(SettingsCatalog.items.contains { $0.category == category }, "every category has searchable settings")
     }
-    try check(SettingsCatalog.results("dark theme").map(\.id) == [.appearance], "multiword theme aliases")
+    try check(SettingsCatalog.results("dark theme").map(\.id) == [.appearance, .themes], "multiword theme aliases")
     try check(SettingsCatalog.results("FONT size").map(\.id) == [.textSize], "case-insensitive font alias")
     try check(SettingsCatalog.results("natural scroll").map(\.id) == [.naturalScroll], "canvas scroll option is searchable")
     try check(SettingsCatalog.results("daily tokens").map(\.id) == [.limits], "nested companion settings are discoverable")

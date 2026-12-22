@@ -60,7 +60,7 @@ package struct CanvasMinimapMap: Equatable {
     required init?(coder: NSCoder) { fatalError("not used") }
     override var intrinsicContentSize: NSSize { CanvasMinimapMap.size }
     override func updateLayer() {
-        layer?.backgroundColor = Theme.panel.withAlphaComponent(0.92).cgColor
+        layer?.backgroundColor = Theme.lifted.withAlphaComponent(0.92).cgColor
         layer?.borderColor = Theme.muted.withAlphaComponent(0.35).cgColor
     }
     override var wantsUpdateLayer: Bool { true }
@@ -73,10 +73,11 @@ package struct CanvasMinimapMap: Equatable {
         for item in items { NSBezierPath.fill(map.itemRect(item)) }
         let outline = NSBezierPath(rect: map.rect(viewport))
         outline.lineWidth = 1.5
-        NSColor.controlAccentColor.setStroke()
+        Theme.accent.setStroke()
         outline.stroke()
     }
 
+    override func resetCursorRects() { super.resetCursorRects(); addHand() }
     override func mouseDown(with event: NSEvent) { centre(event) }
     override func mouseDragged(with event: NSEvent) { centre(event) }
     private func centre(_ event: NSEvent) {

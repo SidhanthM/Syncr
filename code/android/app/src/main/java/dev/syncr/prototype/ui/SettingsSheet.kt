@@ -45,6 +45,8 @@ import kotlin.math.roundToInt
 
 enum class Appearance { SYSTEM, LIGHT, DARK;
     fun isDark(systemDark: Boolean) = when (this) { SYSTEM -> systemDark; LIGHT -> false; DARK -> true }
+    /** The mode that shows a theme of the [dark] kind just chosen: System stays, a fixed mode follows. */
+    fun showing(dark: Boolean) = if (this == SYSTEM) this else if (dark) DARK else LIGHT
     companion object { fun fromStored(value: String?) = entries.firstOrNull { it.name == value } ?: SYSTEM }
 }
 
@@ -138,8 +140,7 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
                 detail = { "Pinch on the home page to switch between them" }) { choice -> app { it.copy(homeList = choice) } }
         }
         SettingsPage.APPEARANCE -> {
-            SettingsChoices(null, Appearance.entries, appearance, label = { appearanceName(it) }, onSelect = onAppearance)
-            Text("Tablet mode always uses its black pen pad.", style = Syncr.type.caption, color = c.muted)
+            AppearanceSettings(appearance, onAppearance)
         }
         SettingsPage.INK -> {
             Text("How strokes look on this phone. Your saved ink doesn't change.", style = Syncr.type.caption, color = c.muted)
@@ -192,7 +193,7 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, locatio
     }
 }
 
-private fun appearanceName(a: Appearance) = when (a) { Appearance.SYSTEM -> "System"; Appearance.LIGHT -> "Light"; Appearance.DARK -> "Dark" }
+internal fun appearanceName(a: Appearance) = when (a) { Appearance.SYSTEM -> "System"; Appearance.LIGHT -> "Light"; Appearance.DARK -> "Dark" }
 
 private fun appVersion(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"

@@ -308,7 +308,7 @@ package final class MeshRenderer {
         // Whether the pages rule what is drawn: the ink of a deleted page is not.
         let showPaper = geometry.drawsPaper && !paperless
         // The whole view is paper: a note is one auto-height page with no box.
-        let paper = NotePalette.rgba(ThemeTokens.page(dark))
+        let paper = NotePalette.rgba(PaperColours.page(dark))
         let overlay = drawing?.overlay ?? InkOverlay()
         func passDescriptor(resolving resolve: MTLTexture, clearing: Bool) -> MTLRenderPassDescriptor {
             let pass = MTLRenderPassDescriptor()
@@ -500,20 +500,20 @@ extension MeshRenderer {
         return MeshRenderer.colour(resolved: made, dark: dark, highlighter: highlighter)
     }
     /// The writer's own ink as the core resolved it: gamut-mapped and drawn as chosen in both themes; near-black and near-white
-    /// greys take the window's ink so writing stays readable.
+    /// greys take the page's ink so writing stays readable.
     private static func colour(resolved: ResolvedInk, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
-        let rgb = resolved.themeInk ? ThemeTokens.ink(dark) : resolved.argb
+        let rgb = resolved.themeInk ? PaperColours.ink(dark) : resolved.argb
         return NotePalette.rgba(highlighter ? (rgb & 0x00ffffff) | (NotePalette.highlighterAlpha << 24) : rgb)
     }
 }
 
 extension MeshRenderer {
-    /// Pen colours on the Mac's page. Plain ink is the window's Ink token so handwriting matches typed text
+    /// Pen colours on the Mac's page. Plain ink is the paper's ink so handwriting matches typed text
     /// at full strength; the other pen colours are the shared ones.
     package static func colour(_ colour: InkColour, custom: Oklch? = nil, dark: Bool, highlighter: Bool) -> SIMD4<Float> {
         if let custom { return Self.colour(resolved: resolveCustomInk(ink: custom), dark: dark, highlighter: highlighter) }
         guard colour == .ink else { return NotePalette.colour(colour, dark: dark, highlighter: highlighter) }
-        let rgb = ThemeTokens.ink(dark)
+        let rgb = PaperColours.ink(dark)
         return NotePalette.rgba(highlighter ? (rgb & 0x00ffffff) | (NotePalette.highlighterAlpha << 24) : rgb)
     }
 }

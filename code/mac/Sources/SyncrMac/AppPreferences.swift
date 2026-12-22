@@ -13,6 +13,9 @@ package struct AppPreferenceValues: Codable, Equatable {
         var multiplier: CGFloat { switch self { case .compact: 0.2; case .standard: 1.0 / 3.0; case .relaxed: 0.6 } }
     }
     package var appearance: Appearance = .system
+    /// The chosen theme of each kind, by ID (`ThemeStore`); one that is gone falls back to the first of its kind.
+    package var darkTheme = "syncr-dark"
+    package var lightTheme = "syncr-light"
     package var textSize: TextSize = .standard
     package var lineSpacing: LineSpacing = .standard
     package var reduceMotion = false
@@ -29,10 +32,12 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var readingNotes: [String] = []
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage, readingNotes }
+    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage, readingNotes }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
+        darkTheme = (try? c.decode(String.self, forKey: .darkTheme)) ?? "syncr-dark"
+        lightTheme = (try? c.decode(String.self, forKey: .lightTheme)) ?? "syncr-light"
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .standard
         lineSpacing = (try? c.decode(LineSpacing.self, forKey: .lineSpacing)) ?? .standard
         reduceMotion = (try? c.decode(Bool.self, forKey: .reduceMotion)) ?? false
@@ -51,6 +56,8 @@ package struct AppPreferenceValues: Codable, Equatable {
     static let didChange = Notification.Name("SyncrPresentationPreferencesChanged")
     private struct File: Codable { var version = 1; var values: AppPreferenceValues }
     private let url: URL
+    /// Where the preferences file is; custom themes are kept beside it.
+    var folder: URL { url.deletingLastPathComponent() }
     package private(set) var values = AppPreferenceValues()
     package private(set) var loadWarning: String?
     private var unsupportedVersion = false

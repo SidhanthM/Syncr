@@ -102,15 +102,16 @@ fun PadCurrentTool(dimmed: Boolean, modifier: Modifier = Modifier) {
     }
     val inked = !tools.typing && !tools.lasso && !tools.eraser
     val badgeShape = RoundedCornerShape(16.dp)
+    val c = Syncr.colors
     Column(modifier
         .shadow(4.dp, badgeShape, clip = false)
-        .background(Color(0xE02F2F2D), badgeShape)
-        .border(1.dp, Color(0x4DFFFFFF), badgeShape)
+        .background(c.surface3.copy(alpha = 0.88f), badgeShape)
+        .border(1.dp, c.lineStrong, badgeShape)
         .padding(horizontal = 8.dp, vertical = 6.dp)
         .semantics { contentDescription = "Current tool: ${head.spoken}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-        PenHead(head, size = 44.dp, line = if (dimmed) Color(0x73F0EFEA) else Color(0xFFFAF9F5), playKey = head)
+        PenHead(head, size = 44.dp, line = if (dimmed) c.faint else c.ink, playKey = head)
         Box(Modifier.padding(top = 3.dp).width(24.dp).height(3.dp)
-            .background(if (inked && !dimmed) Color(inkColour(tools.brush, dark = true)) else Color.Transparent, RoundedCornerShape(1.5.dp)))
+            .background(if (inked && !dimmed) c.onChrome { inkColour(tools.brush, it) } else Color.Transparent, RoundedCornerShape(1.5.dp)))
     }
 }
 
@@ -122,19 +123,15 @@ private fun RailButton(art: PenArt, on: Boolean, label: String, onClick: () -> U
     val c = Syncr.colors
     val press = remember { MutableInteractionSource() }
     val fill = when {
-        !enabled -> Color(0xCC242423)
-        on -> c.accent
-        else -> Color(0xFF3A3A38)
+        !enabled -> c.surface1.copy(alpha = 0.8f)
+        on -> c.button
+        else -> c.surface2
     }
-    val rim = when {
-        !enabled -> Color(0x29FFFFFF)
-        on -> Color(0xFFF3D1D1)
-        else -> Color(0x66FFFFFF)
-    }
+    val rim = if (on) c.accent else c.lineStrong
     val glyph = when {
-        !enabled -> Color(0x66F0EFEA)
-        on -> Color(0xFF181414)
-        else -> Color(0xFFFAF9F5)
+        !enabled -> c.faint
+        on -> c.buttonText
+        else -> c.ink
     }
     Box(Modifier.size(TouchTarget)
         .shadow(if (enabled) 6.dp else 0.dp, Radius.pill, clip = false)

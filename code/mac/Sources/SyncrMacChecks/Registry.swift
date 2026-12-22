@@ -36,6 +36,7 @@ import SyncrCheckKit
         Check("settings.margin-layout", "settings") { try marginLayoutChecks() },
         Check("settings.note-geometry", "settings") { try noteGeometryChecks() },
         Check("settings.window", "settings") { try settingsChecks() },
+        Check("settings.themes", "settings") { try themeChecks() },
         Check("settings.companion-inline", "settings") { try inlineCompanionSettingsChecks() },
         Check("settings.companion-pi-ai", "settings") { try piAISettingsChecks() },
         Check("canvas.rules", "canvas") { try canvasChecks() },

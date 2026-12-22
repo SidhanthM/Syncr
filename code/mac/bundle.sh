@@ -29,7 +29,8 @@ if [ -d ../companion-helper ]; then
   if [ -d ../companion-helper/node_modules ]; then
     cp -R ../companion-helper/node_modules "$out/Contents/Resources/companion-helper/node_modules"
     # Development packages (the offline trial's) stay out: the bundle carries only what `npm ls --omit=dev` lists.
-    npm prune --prefix "$out/Contents/Resources/companion-helper" --omit=dev --offline --ignore-scripts --no-audit --no-fund
+    # npm needs the real path: through a link such as /tmp it does not know the copied packages and tries to download them all.
+    npm prune --prefix "$(cd "$out/Contents/Resources/companion-helper" && pwd -P)" --omit=dev --offline --ignore-scripts --no-audit --no-fund
   fi
 fi
 cp ".build/$config/SyncrMac" "$out/Contents/MacOS/"

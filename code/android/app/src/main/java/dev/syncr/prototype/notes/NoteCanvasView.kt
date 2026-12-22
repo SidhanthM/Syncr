@@ -15,7 +15,6 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.OverScroller
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.syncr.prototype.canvas.CanvasMode
@@ -24,7 +23,7 @@ import dev.syncr.core.Affine
 import dev.syncr.core.Brush
 import dev.syncr.prototype.link.InkMirror
 import dev.syncr.prototype.ui.TITLE_BAND_HEIGHT
-import dev.syncr.prototype.ui.theme.DustyRose
+import dev.syncr.prototype.canvas.MinimapColours
 import dev.syncr.prototype.ui.theme.PaperPalette
 import kotlin.math.hypot
 import kotlinx.coroutines.CoroutineScope
@@ -188,7 +187,10 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     private val density = context.resources.displayMetrics.density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val accent = DustyRose.toArgb()
+    private val accent = PaperPalette.accent(false) // the same on dark and light paper
+    /** The minimap floats on its own surface, so it takes the theme's colours. */
+    internal var minimapColours = MinimapColours(PaperPalette.paper(false), PaperPalette.hairline(false), PaperPalette.quiet(false), accent)
+        set(value) { if (value != field) { field = value; invalidate() } }
     private var dark = false
     /** Whether what is written on the paper (ink and text) uses the dark theme's colours. */
     internal var contentDark = false
@@ -676,7 +678,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         drawRing(canvas, m)
         showPill(m)
         reportSlot(m)
-        mode?.drawMinimap(canvas, width, height, m, dark)
+        mode?.drawMinimap(canvas, width, height, m, minimapColours)
     }
 
     /** What the gutter ring or the AI Lasso chose: its words, if any, its box in canvas units, the loop and the crop of its ink. */

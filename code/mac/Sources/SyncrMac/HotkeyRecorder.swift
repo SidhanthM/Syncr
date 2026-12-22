@@ -1,7 +1,7 @@
 import AppKit
 
 /// Drawn keycaps stay crisp at any display scale and expose one readable accessibility label.
-@MainActor final class BindingButton: NSButton {
+@MainActor final class BindingButton: HandButton {
     var binding: KeyBinding? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true; setAccessibilityLabel(binding?.display ?? "Unassigned. Click to bind.") } }
     private let keycapFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
     private var keycapWidths: [CGFloat] {
@@ -42,7 +42,7 @@ import AppKit
         for (index, key) in binding.keycaps.enumerated() {
             let rect = NSRect(x: x, y: (bounds.height - 24) / 2, width: widths[index], height: 24)
             let cap = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-            Theme.raise.setFill(); cap.fill()
+            Theme.raised.setFill(); cap.fill()
             Theme.hairlineStrong.setStroke(); cap.stroke()
             let size = (key as NSString).size(withAttributes: [.font: font])
             (key as NSString).draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: [.font: font, .foregroundColor: Theme.ink])
@@ -72,9 +72,9 @@ import AppKit
         super.init()
         panel.title = "Record Hotkey"
         panel.isReleasedWhenClosed = false
-        panel.backgroundColor = Theme.panel
+        panel.backgroundColor = Theme.highest
         panel.delegate = self
-        let content = ThemedView(); content.fill = Theme.panel
+        let content = ThemedView(); content.fill = Theme.highest
         let title = NSTextField(labelWithString: command.title)
         title.font = .systemFont(ofSize: 19, weight: .semibold); title.textColor = Theme.ink
         let hint = NSTextField(wrappingLabelWithString: "Hold your modifiers and press a key. You can try another combination before saving.")

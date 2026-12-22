@@ -28,6 +28,6 @@ internal fun Wordmark() {
     Box(Modifier.height(40.dp).aspectRatio(WORDMARK_RATIO).semantics { heading(); contentDescription = "Notes" }) {
         Image(painterResource(R.drawable.syncr_wordmark_ink), null, Modifier.fillMaxSize(),
             contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Syncr.colors.ink))
-        Image(painterResource(R.drawable.syncr_wordmark_pencil), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        Image(painterResource(R.drawable.syncr_wordmark_pencil), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Syncr.colors.accent))
     }
 }

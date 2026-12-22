@@ -142,7 +142,7 @@ import SyncrMacKit
     }
     // Plain paper: every pixel is the theme's paper, light and dark, at any zoom and far from the origin.
     for dark in [false, true] {
-        let paper = NotePalette.rgba(ThemeTokens.page(dark))
+        let paper = NotePalette.rgba(PaperColours.page(dark))
         let want = [UInt8(paper.z * 255 + 0.5), UInt8(paper.y * 255 + 0.5), UInt8(paper.x * 255 + 0.5)]
         for cam in [CanvasCamera(left: 10, top: 10, zoom: 1), CanvasCamera(left: -9e5, top: 3e5, zoom: 0.02), CanvasCamera(left: 5, top: 5, zoom: 64)] {
             let p = try render(cam, dark: dark)

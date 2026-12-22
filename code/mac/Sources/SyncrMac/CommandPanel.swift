@@ -94,6 +94,7 @@ struct PanelRow {
         }
         return nil
     }
+    package override func resetCursorRects() { super.resetCursorRects(); addHand(bounds.insetBy(dx: 1, dy: 6)) }
     package override func mouseMoved(with event: NSEvent) {
         if let r = row(at: convert(event.locationInWindow, from: nil)), r != selected { selected = r; needsDisplay = true }
     }
@@ -114,7 +115,7 @@ struct PanelRow {
     package override func draw(_ dirtyRect: NSRect) {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let card = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-            Theme.panel.setFill(); card.fill()
+            Theme.highest.setFill(); card.fill()
             Theme.hairlineStrong.setStroke(); card.lineWidth = 1; card.stroke()
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 9, yRadius: 9).addClip()

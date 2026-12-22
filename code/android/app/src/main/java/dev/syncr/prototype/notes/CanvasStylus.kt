@@ -4,9 +4,7 @@ import android.content.Context
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
-import dev.syncr.prototype.ui.theme.DustyRose
 import dev.syncr.prototype.ui.theme.PaperPalette
-import androidx.compose.ui.graphics.toArgb
 
 /**
  * The S Pen's button and hover over [NoteCanvasView]: the tool fan, the temporary eraser and the hover pointer. The view says
@@ -125,7 +123,7 @@ internal class CanvasStylus(
             else -> brushWidth(p.brush)
         }
         val selecting = p.lasso && !p.eraser && !temporaryEraser
-        val colour = if (selecting) DustyRose.toArgb() else PaperPalette.quiet(dark)
+        val colour = if (selecting) PaperPalette.accent(dark) else PaperPalette.quiet(dark)
         return hoverIcon.icon(units * scale, colour, dashed = selecting)
     }
 

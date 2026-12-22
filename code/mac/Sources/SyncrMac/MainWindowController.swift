@@ -10,7 +10,7 @@ import SyncrCore
     private var hotkeyMonitor: Any?
     /// ⌘V on ink: taken only when the pad's selection or clipboard has ink and no text is being edited (or a selection is up).
     private var inkPasteMonitor: Any?
-    let window: NSWindow
+    package let window: NSWindow
     private let sidebar = SidebarView()
     let notebook: NotebookController
     private let detail: NoteDetailView
@@ -57,7 +57,11 @@ import SyncrCore
         let dropView = DocumentDropView()
         root.view = dropView
         root.addChild(split)
-        for view in [split.view, statusBar] {
+        // The line under the title bar, as the bottom bar has one over it.
+        let titleLine = ThemedView(); titleLine.topLine = true
+        // The page's colour under the split, whose divider would show the title bar's.
+        let ground = ThemedView(); ground.fill = Paper.page
+        for view in [ground, split.view, statusBar, titleLine] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.view.addSubview(view)
         }
@@ -65,7 +69,11 @@ import SyncrCore
             split.view.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), split.view.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
             split.view.topAnchor.constraint(equalTo: root.view.topAnchor), split.view.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             statusBar.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), statusBar.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
-            statusBar.bottomAnchor.constraint(equalTo: root.view.bottomAnchor)
+            statusBar.bottomAnchor.constraint(equalTo: root.view.bottomAnchor),
+            ground.leadingAnchor.constraint(equalTo: split.view.leadingAnchor), ground.trailingAnchor.constraint(equalTo: split.view.trailingAnchor),
+            ground.topAnchor.constraint(equalTo: split.view.topAnchor), ground.bottomAnchor.constraint(equalTo: split.view.bottomAnchor),
+            titleLine.leadingAnchor.constraint(equalTo: root.view.leadingAnchor), titleLine.trailingAnchor.constraint(equalTo: root.view.trailingAnchor),
+            titleLine.topAnchor.constraint(equalTo: root.view.topAnchor), titleLine.heightAnchor.constraint(equalToConstant: 1)
         ])
         phone = PadLinkBinding(model: model, workspace: workspace, notebook: notebook, detail: detail,
                                titleBar: titleTrailing, sidebar: sidebar, hotkeys: hotkeys)
@@ -77,7 +85,8 @@ import SyncrCore
         window.contentViewController = root
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = Theme.page
+        // The title bar shows it, in one with the bar at the bottom.
+        window.backgroundColor = Theme.panel
         window.setContentSize(NSSize(width: 1280, height: 820))
         window.minSize = NSSize(width: 720, height: 480)
         window.center()

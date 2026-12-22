@@ -8,6 +8,7 @@ import android.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
 import dev.syncr.prototype.stipple.Strands
 import dev.syncr.prototype.ui.PenShapes
+import dev.syncr.prototype.ui.theme.PaperColours
 
 /**
  * Draws the selection box (flow-v1 S.2, R1.8): its outline is a dashed line written in ink out of feathered strands, its handles round,
@@ -38,8 +39,8 @@ internal class SelectionPaint(private val density: Float, private val accent: In
     fun draw(canvas: Canvas, frame: SelectionFrame, dark: Boolean) {
         val m = frame.mapping
         val outline = frame.outline
-        val ink = if (outline != null) accent else if (dark) 0xfff0efea.toInt() else 0xff1b1b1b.toInt()
-        val paper = if (dark) 0xff1e1e1e.toInt() else 0xffffffff.toInt()
+        val ink = if (outline != null) accent else PaperColours.ink(dark)
+        val paper = PaperColours.page(dark)
         // A freeform selection is only its shape: no box and no handles (it is moved by a drag and scaled by a pinch).
         if (outline != null) { drawOutline(canvas, outline, frame); return }
         drawBox(canvas, frame, ink)

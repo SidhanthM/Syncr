@@ -1,0 +1,18 @@
+{
+  "_comment": "The page and what is written on it, the same on the phone and the Mac (themes-v1). A theme never changes these: it only says dark or light. Pen colours are in colours.json. Values are ARGB.",
+  "page":            {"dark": "ff131312", "light": "fff7f5f0"},
+  "desk":            {"dark": "ff0e0e0d", "light": "ffe7e4dd"},
+  "ink":             {"dark": "ffe9e6df", "light": "ff1c1b19"},
+  "soft":            {"dark": "ffb9b5ac", "light": "ff4a4741"},
+  "muted":           {"dark": "ff85827a", "light": "ff7d7a72"},
+  "hairline":        {"dark": "17e9e6df", "light": "171c1b19"},
+  "hairline_strong": {"dark": "29e9e6df", "light": "291c1b19"},
+  "hover":           {"dark": "0fe9e6df", "light": "0f1c1b19"},
+  "wash":            {"dark": "12e9e6df", "light": "121c1b19"},
+  "accent":          {"dark": "ffd39999", "light": "ffd39999"},
+  "accent_soft":     {"dark": "33d39999", "light": "29d39999"},
+  "highlight":       {"dark": "40ffcc00", "light": "40ffcc00"},
+  "needs_you":       {"dark": "ffd08a5a", "light": "ffb5683a"},
+  "connected":       {"dark": "ff8fb596", "light": "ff5f8a67"},
+  "disconnected":    {"dark": "ffd9726f", "light": "ffb94a48"}
+}

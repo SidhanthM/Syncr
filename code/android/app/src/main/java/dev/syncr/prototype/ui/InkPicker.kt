@@ -195,7 +195,7 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit:
     val paper = c.surface2.toArgb(); val dots = c.lineStrong.toArgb()
     val density = LocalDensity.current.density
     val fieldPx = (100 * density).toInt()
-    LaunchedEffect(hueKey, c.dark, fieldPx) { field = hueKey to withContext(Dispatchers.Default) { fieldImage(hueKey * 2f, fieldPx, density, paper, dots) } }
+    LaunchedEffect(hueKey, paper, dots, fieldPx) { field = hueKey to withContext(Dispatchers.Default) { fieldImage(hueKey * 2f, fieldPx, density, paper, dots) } }
     val ringColours = remember { IntArray(90) { PickerMath.argb(PickerMath.RING_L, PickerMath.RING_C, it * 4f) } }
     Column(modifier.width(264.dp).dissolve { presence.value }.floatingSurface(Radius.card).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -250,7 +250,7 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit:
             }
         }
         val preset = named?.takeUnless { dragging }
-        val swatch = preset?.let { Color(inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, it), c.dark)) }
+        val swatch = preset?.let { c.onChrome { dark -> inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, it), dark) } }
             ?: Color(PickerMath.argb(ink.l, ink.c, ink.h))
         var showValues by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,7 +267,7 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit:
             InkColour.entries.forEach { colour ->
                 Box(Modifier.size(TouchTarget).selectable(named == colour, role = Role.RadioButton, onClick = { onNamed(colour) })
                     .semantics { contentDescription = colour.label() }, contentAlignment = Alignment.Center) {
-                    ColourDot(Color(inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), c.dark)), named == colour)
+                    ColourDot(c.onChrome { inkColour(Brush(BrushFamily.PEN, BrushSize.MEDIUM, colour), it) }, named == colour)
                 }
             }
         }

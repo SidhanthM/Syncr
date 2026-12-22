@@ -18,6 +18,7 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppPreferences.shared.applyAppearance()
+        ThemeStore.shared.apply()
         #if SYNCR_HITCH
         HitchHunt.start()
         #endif

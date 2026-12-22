@@ -1336,6 +1336,63 @@ RustBuffer uniffi_syncr_core_fn_func_wire_limits(RustCallStatus *_Nonnull out_st
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CLEAN_THEME_NAME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CLEAN_THEME_NAME
+RustBuffer uniffi_syncr_core_fn_func_clean_theme_name(RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_COLOUR_HEX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_COLOUR_HEX
+RustBuffer uniffi_syncr_core_fn_func_colour_hex(uint32_t argb, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PARSE_COLOUR_HEX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PARSE_COLOUR_HEX
+RustBuffer uniffi_syncr_core_fn_func_parse_colour_hex(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PRESET_THEMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PRESET_THEMES
+RustBuffer uniffi_syncr_core_fn_func_preset_themes(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_COLOUR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_COLOUR
+uint32_t uniffi_syncr_core_fn_func_theme_colour(RustBuffer theme, RustBuffer colour, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_COLOUR_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_COLOUR_ROWS
+RustBuffer uniffi_syncr_core_fn_func_theme_colour_rows(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_FROM_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_FROM_TEXT
+RustBuffer uniffi_syncr_core_fn_func_theme_from_text(RustBuffer text, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_PALETTE
+RustBuffer uniffi_syncr_core_fn_func_theme_palette(RustBuffer theme, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_TO_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_TO_TEXT
+RustBuffer uniffi_syncr_core_fn_func_theme_to_text(RustBuffer theme, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_WARNINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_WARNINGS
+RustBuffer uniffi_syncr_core_fn_func_theme_warnings(RustBuffer theme, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_WITH_COLOUR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_THEME_WITH_COLOUR
+RustBuffer uniffi_syncr_core_fn_func_theme_with_colour(RustBuffer theme, RustBuffer colour, uint32_t argb, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
 #define UNIFFI_FFIDEF_FFI_SYNCR_CORE_RUSTBUFFER_ALLOC
 RustBuffer ffi_syncr_core_rustbuffer_alloc(uint64_t size, RustCallStatus *_Nonnull out_status
@@ -1941,6 +1998,72 @@ uint16_t uniffi_syncr_core_checksum_func_layout_text_stamp(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WIRE_LIMITS
 uint16_t uniffi_syncr_core_checksum_func_wire_limits(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CLEAN_THEME_NAME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CLEAN_THEME_NAME
+uint16_t uniffi_syncr_core_checksum_func_clean_theme_name(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_COLOUR_HEX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_COLOUR_HEX
+uint16_t uniffi_syncr_core_checksum_func_colour_hex(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PARSE_COLOUR_HEX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PARSE_COLOUR_HEX
+uint16_t uniffi_syncr_core_checksum_func_parse_colour_hex(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PRESET_THEMES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PRESET_THEMES
+uint16_t uniffi_syncr_core_checksum_func_preset_themes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_COLOUR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_COLOUR
+uint16_t uniffi_syncr_core_checksum_func_theme_colour(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_COLOUR_ROWS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_COLOUR_ROWS
+uint16_t uniffi_syncr_core_checksum_func_theme_colour_rows(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_FROM_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_FROM_TEXT
+uint16_t uniffi_syncr_core_checksum_func_theme_from_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_PALETTE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_PALETTE
+uint16_t uniffi_syncr_core_checksum_func_theme_palette(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_TO_TEXT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_TO_TEXT
+uint16_t uniffi_syncr_core_checksum_func_theme_to_text(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_WARNINGS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_WARNINGS
+uint16_t uniffi_syncr_core_checksum_func_theme_warnings(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_WITH_COLOUR
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_THEME_WITH_COLOUR
+uint16_t uniffi_syncr_core_checksum_func_theme_with_colour(void
     
 );
 #endif

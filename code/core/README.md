@@ -65,6 +65,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `link/outbox.rs` | `StrokeOutbox`: the phone keeps each finished pad stroke until the Mac's verdict |
 | `highlight.rs` | Code-block colouring with tree-sitter; vendored queries in `highlight/queries/` |
 | `editor_rules.rs` | The slash command table and the typing throttle |
+| `theme.rs` | Themes: ten named colours and a dark or light mark; the presets (`code/shared/themes.json`), the blended colours an app draws with (`theme_palette`), words that are hard to read (`theme_warnings`), typed hex codes, and a theme as text. The page is not a theme's: `code/shared/paper.json` |
 | `store.rs` | The note SQLite file: schema, version check, log, projection, backup/export |
 | `store_tests.rs` | The note file's one schema: what a new document holds, and a file of any other version refused and left byte for byte |
 | `files.rs` | fsync, temporaries, no-overwrite rename publication, sidecars |

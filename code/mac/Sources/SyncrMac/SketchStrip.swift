@@ -160,7 +160,7 @@ package struct SketchWait: Equatable {
         paragraph.lineBreakMode = .byTruncatingTail
         for (word, box) in zip(words, boxes(for: bounds.width)) {
             let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-            Theme.raise.setFill(); shape.fill()
+            Theme.raised.setFill(); shape.fill()
             Theme.hairline.setStroke(); shape.stroke()
             (word as NSString).draw(in: box.insetBy(dx: 7, dy: 3), withAttributes: [.font: Self.font, .foregroundColor: Theme.soft, .paragraphStyle: paragraph])
         }
@@ -190,7 +190,7 @@ package struct SketchWait: Equatable {
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
         }
         line.path = path
-        effectiveAppearance.performAsCurrentDrawingAppearance { line.strokeColor = Theme.accent.cgColor }
+        effectiveAppearance.performAsCurrentDrawingAppearance { line.strokeColor = Paper.accent.cgColor }
         isHidden = false
         guard id != drawn else { return }
         drawn = id

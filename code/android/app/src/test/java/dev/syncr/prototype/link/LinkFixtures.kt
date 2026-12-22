@@ -85,7 +85,10 @@ class MemoryStore(private val id: String = "0123456789abcdef0123456789abcdef", v
     override fun phoneId() = id
     override fun pairing() = current
     override fun save(pairing: Pairing) { current = pairing }
-    override fun forget() { current = null; forgets++ }
+    override fun forget() { current = null; macPaper = null; forgets++ }
+    var macPaper: Boolean? = null
+    override fun paper() = macPaper
+    override fun savePaper(dark: Boolean) { macPaper = dark }
 }
 
 /** Posted tasks wait for [runPosted]; background work runs at once, so a test controls only the return to the link thread. */
@@ -292,7 +295,7 @@ class SessionHarness(
             is LinkEvent.Log -> logs += event.line
             is LinkEvent.Pointer -> pointerStatuses += event.status
             is LinkEvent.Datagrams -> datagramOffers += event
-            is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout -> Unit
+            is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout, LinkEvent.Paper -> Unit
         }
     }
 

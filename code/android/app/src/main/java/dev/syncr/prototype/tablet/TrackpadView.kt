@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import dev.syncr.prototype.link.PointerInput
+import dev.syncr.prototype.ui.theme.PaperColours
 
 /** Local contact feedback never waits for Wi-Fi and is never saved as note ink. */
 class TrackpadView(context: Context) : View(context) {
@@ -127,6 +128,8 @@ class TrackpadView(context: Context) : View(context) {
     }
 
     companion object {
-        private val CONTACT_COLOURS = intArrayOf(0xffd39999.toInt(), 0xffa8bfd0.toInt(), 0xffb8c7a3.toInt(), 0xffcfb18c.toInt(), 0xffb8a7c7.toInt())
+        // Contacts on the black ground: the dark paper's marks, one a finger.
+        private val CONTACT_COLOURS = intArrayOf(PaperColours.accent(true), PaperColours.connected(true), PaperColours.needsYou(true),
+            PaperColours.soft(true), PaperColours.disconnected(true))
     }
 }

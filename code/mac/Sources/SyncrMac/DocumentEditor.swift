@@ -103,7 +103,7 @@ import AppKit
         // A separate sibling layer; never rasterize the Metal layer or an ancestor of it.
         layer?.masksToBounds = false
         title.isBordered = false; title.drawsBackground = false
-        title.font = DocumentLayout.titleFont; title.textColor = Theme.ink; title.delegate = self
+        title.font = DocumentLayout.titleFont; title.textColor = Paper.ink; title.delegate = self
         title.focusRingType = .none
         title.onDrag = { [weak self] dx, dy in if self?.canEdit == true { self?.onMove?(dx, dy) } }
         textView.isRichText = false; textView.importsGraphics = false
@@ -118,7 +118,8 @@ import AppKit
         textView.delegate = self
         textView.registerForDraggedTypes([.png, .tiff, .fileURL])
         textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
-        textView.insertionPointColor = Theme.ink
+        textView.insertionPointColor = Paper.ink
+        textView.selectedTextAttributes = [.backgroundColor: Paper.accent.withAlphaComponent(0.34)]
         textView.onScroll = { [weak self] x, y in self?.onScroll?(x, y) }
         textView.onReveal = { [weak self] in self?.onReveal?($0) }
         textView.onLinkClick = { [weak self] link in self?.followLink(link) ?? false }
@@ -139,14 +140,14 @@ import AppKit
     @objc private func geometryChanged() { if menuOpen { placeMenu() } }
     @objc private func preferencesChanged() {
         textView.isContinuousSpellCheckingEnabled = AppPreferences.shared.values.spellCheck
-        textView.insertionPointColor = Theme.ink
+        textView.insertionPointColor = Paper.ink
         let old = columnRight
         loadColumn(); style()
         if columnRight != old { onColumnChanged?() }
     }
     package override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        textView.insertionPointColor = Theme.ink
+        textView.insertionPointColor = Paper.ink
         style()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -245,7 +246,7 @@ import AppKit
         styling = false
         resizeText()
     }
-    private func setTypingAttributes() { textView.typingAttributes = [.font: NSFont.systemFont(ofSize: DocumentLayout.bodySize), .foregroundColor: Theme.ink] }
+    private func setTypingAttributes() { textView.typingAttributes = [.font: NSFont.systemFont(ofSize: DocumentLayout.bodySize), .foregroundColor: Paper.ink] }
     /// The storage is already styled for this text and selection: a caret move that shows and hides the same lines, or the second
     /// of the two notices TextKit sends for one keystroke. Styling and layout are then left as they are.
     private func alreadyStyled() -> Bool {
@@ -548,7 +549,7 @@ import AppKit
         guard let manager = layoutManager else { return }
         DocumentLayout.decorations(lines: markdownLines, manager: manager, width: bounds.width, selection: isEditable ? selectedRange() : nil)
         guard let container = textContainer else { return }
-        Theme.muted.setFill()
+        Paper.muted.setFill()
         for passage in passages where NSMaxRange(passage) <= string.utf16.count {
             let glyphs = manager.glyphRange(forCharacterRange: passage, actualCharacterRange: nil)
             // One rule per visual line, just under the text (line spacing sits below the used rect's text).
@@ -557,6 +558,24 @@ import AppKit
             }
         }
     }
+    /// Where the task line whose box is at `p` begins in the text.
+    private func task(at p: NSPoint) -> Int? {
+        guard let manager = layoutManager, let container = textContainer else { return nil }
+        let glyph = manager.glyphIndex(for: p, in: container)
+        guard glyph < manager.numberOfGlyphs else { return nil }
+        let offset = manager.characterIndexForGlyph(at: glyph)
+        guard let line = markdownLines.first(where: { NSLocationInRange(offset, $0.range) }), case .task = line.kind else { return nil }
+        let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
+        return p.x >= indent && p.x <= indent + 50 ? line.range.location : nil
+    }
+    /// The text view sets its own pointer wherever the mouse is within it, also under a pill, a card or Settings: those keep theirs.
+    private func pointer(_ event: NSEvent, otherwise: () -> Void) {
+        guard let window, let root = window.contentView?.superview ?? window.contentView, root.hitTest(event.locationInWindow)?.isDescendant(of: self) == true else { return }
+        if isEditable, task(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() } else { otherwise() }
+    }
+    package override func mouseMoved(with event: NSEvent) { pointer(event) { super.mouseMoved(with: event) } }
+    package override func cursorUpdate(with event: NSEvent) { pointer(event) { super.cursorUpdate(with: event) } }
+
     package override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if let manager = layoutManager, let container = textContainer {
@@ -565,12 +584,9 @@ import AppKit
                 let offset = manager.characterIndexForGlyph(at: glyph)
                 let rect = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
                 if rect.contains(p), let storage = textStorage, offset < storage.length, let link = storage.attribute(.link, at: offset, effectiveRange: nil), onLinkClick?(link) == true { return }
-                if let line = markdownLines.first(where: { NSLocationInRange(offset, $0.range) }), case .task = line.kind {
-                    let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
-                    if p.x >= indent && p.x <= indent + 50 { onTask?(line.range.location); return }
-                }
             }
         }
+        if let task = task(at: p) { onTask?(task); return }
         onSelecting?(true)
         defer { onSelecting?(false) }
         super.mouseDown(with: event)
@@ -579,6 +595,11 @@ import AppKit
 @MainActor package final class DragTextField: NSTextField {
     package var onDrag: ((CGFloat, CGFloat) -> Void)?
     private var start: CGPoint?
+    package override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { dressPageEditor() }
+        return ok
+    }
     package override func mouseDown(with event: NSEvent) {
         if !isEditable { start = superview?.convert(event.locationInWindow, from: nil) }
         else { super.mouseDown(with: event) }

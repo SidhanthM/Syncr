@@ -1,15 +1,15 @@
 import AppKit
 
 /// The signature (small cut), drawn from the generated outlines (`BrandWordmarkData`): the line in the theme's ink, the
-/// pencil in the accent. Still, and quiet by design; it follows the appearance through `Theme.ink`.
+/// pencil in the accent. Still, and quiet by design; it follows the appearance through its two colours.
 @MainActor final class WordmarkView: NSView {
-    private static let salmon = NSColor(srgbRed: 0xd3 / 255, green: 0x99 / 255, blue: 0x99 / 255, alpha: 1)
-    private static let ink = outlines(BrandWordmarkData.ink), accent = outlines(BrandWordmarkData.accent)
+    private static let ink = outlines(BrandWordmarkData.ink), pencil = outlines(BrandWordmarkData.accent)
     private let height: CGFloat
     private let line: NSColor
+    private let accent: NSColor
 
-    init(height: CGFloat = 22, ink: NSColor = Theme.ink) {
-        self.height = height; line = ink
+    init(height: CGFloat = 22, ink: NSColor = Theme.ink, accent: NSColor = Theme.accent) {
+        self.height = height; line = ink; self.accent = accent
         super.init(frame: .zero)
         setAccessibilityRole(.image)
         setAccessibilityLabel("Syncr")
@@ -37,7 +37,7 @@ import AppKit
     override func draw(_ dirtyRect: NSRect) {
         NSAppearance.current = effectiveAppearance
         let transform = AffineTransform(scale: scale)
-        for (colour, outline) in [(line, Self.ink), (Self.salmon, Self.accent)] {
+        for (colour, outline) in [(line, Self.ink), (accent, Self.pencil)] {
             let path = outline.copy() as! NSBezierPath
             path.transform(using: transform)
             colour.setFill()

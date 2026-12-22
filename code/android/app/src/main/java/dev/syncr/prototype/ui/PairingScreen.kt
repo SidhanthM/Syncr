@@ -92,7 +92,7 @@ internal fun PairingScreen(ui: LinkUi, stage: PairingStage, onDigits: (String) -
     LaunchedEffect(ui.status.triesLeft, stage) { if (stage != PairingStage.PAIRED) digits = "" }
     LaunchedEffect(stage) { if (stage == PairingStage.PAIRED) { delay(1_600); onClose() } }
     val name = ui.pairing?.name ?: "your Mac"
-    Box(Modifier.fillMaxSize().background(c.paper)) {
+    Box(Modifier.fillMaxSize().background(c.desk)) {
         IconAction(SyncrIcons.Close, "Close", onClose, Modifier.align(Alignment.TopStart).padding(Space.s))
         Column(Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxWidth().padding(horizontal = Space.xl),
             horizontalAlignment = Alignment.CenterHorizontally) {

@@ -96,7 +96,7 @@ import SyncrCore
     private var lastVersion: UInt64 = .max
     private var redrawWanted = true
     private let empty = NSTextField(labelWithString: "")
-    private let emptyArt = EmptyArtView(EmptyArtData.notebook)
+    private let emptyArt = EmptyArtView(EmptyArtData.notebook, onPaper: true)
     private var emptyPlayed = false
     private let pairingCard = PairingCard()
     var onError: ((Error) -> Void)?
@@ -192,7 +192,7 @@ import SyncrCore
         documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
 
         empty.font = .systemFont(ofSize: 14)
-        empty.textColor = Theme.muted
+        empty.textColor = Paper.muted
         wantsLayer = true
         empty.alignment = .center
         empty.stringValue = "No note open\n⌘N new note   ⌘O open note   ⌘P commands"
@@ -248,7 +248,7 @@ import SyncrCore
     }
     package required init?(coder: NSCoder) { fatalError("not used") }
     package override var wantsUpdateLayer: Bool { true }
-    package override func updateLayer() { layer?.backgroundColor = Theme.page.cgColor }
+    package override func updateLayer() { layer?.backgroundColor = Paper.page.cgColor }
 
     /// nil title = nothing open (empty state, canvas hidden).
     package func show(title: String?, readOnly: Bool) {
@@ -975,8 +975,9 @@ private final class PadFrameOutline: NSView {
         wantsLayer = true
         layer?.borderWidth = 1.5
         layer?.cornerRadius = 6
-        layer?.borderColor = NSColor(calibratedRed: 0.83, green: 0.60, blue: 0.60, alpha: 0.7).cgColor
     }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { layer?.borderColor = Paper.accent.withAlphaComponent(0.7).cgColor }
     required init?(coder: NSCoder) { fatalError("not used") }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }

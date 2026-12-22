@@ -222,7 +222,7 @@ import SyncrCompanion
         closeEngines(except: Set([workspace.active, noteID].compactMap { $0 }))
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
             if noteID != nil { discardPass(forceSketch: true); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
-            detail.showCompanion(items: [], colour: .systemBlue, controller: self)
+            detail.showCompanion(items: [], colour: CompanionOverlay.colour(.blue), controller: self)
             return
         }
         if noteID != id {
@@ -231,7 +231,7 @@ import SyncrCompanion
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
             previousPassText = detail.documentEditor.textView.string; pendingChange = false; changedSincePause = false
             renderText = ""; renderItems = []; renderImages = []; renderColour = nil
-            detail.showCompanion(items: [], colour: .systemBlue, controller: self)
+            detail.showCompanion(items: [], colour: CompanionOverlay.colour(.blue), controller: self)
         }
         let key = model.folder.path + id + String(model.notes.first { $0.id == id }?.localSequence ?? 0)
         guard key != revision else { return }; revision = key

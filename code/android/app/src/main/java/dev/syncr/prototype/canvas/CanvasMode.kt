@@ -7,8 +7,9 @@ import dev.syncr.prototype.notes.CanvasScene
 import dev.syncr.prototype.notes.ContentHit
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.SheetMapping
-import dev.syncr.prototype.ui.theme.DustyRose
-import androidx.compose.ui.graphics.toArgb
+
+/** The minimap's ground, edge, content and view rectangle, from the theme (ARGB). */
+internal data class MinimapColours(val back: Int, val line: Int, val item: Int, val accent: Int)
 
 /**
  * Everything the note view needs to be an infinite canvas, kept out of the view itself: the ruling and paper from the
@@ -18,7 +19,6 @@ import androidx.compose.ui.graphics.toArgb
 internal class CanvasMode(context: Context) {
     val store = CanvasViewStore(context)
     private val density = context.resources.displayMetrics.density
-    private val accent = DustyRose.toArgb()
 
     var minimapOn = store.minimap
         set(v) { field = v; store.minimap = v }
@@ -119,16 +119,13 @@ internal class CanvasMode(context: Context) {
         return minimap.toCanvas(x, y, minimap.extent(bounds, vp.visible()), panel, density)
     }
 
-    fun drawMinimap(canvas: Canvas, w: Int, h: Int, m: SheetMapping, dark: Boolean) {
+    fun drawMinimap(canvas: Canvas, w: Int, h: Int, m: SheetMapping, colours: MinimapColours) {
         if (!minimapOn) return
         val vp = viewport(m, w, h)
         val visible = vp.visible()
         val panel = minimapPanel(w, h)
         val extent = minimap.extent(bounds, visible)
-        val back = if (dark) 0xE61E1E1E.toInt() else 0xE6FFFFFF.toInt()
-        val line = if (dark) 0x40FFFFFF else 0x33000000
-        val item = if (dark) 0xFFB9B9B9.toInt() else 0xFF555555.toInt()
-        minimap.draw(canvas, panel, extent, rects, count, version * 31 + item, visible, density, back, line, item, accent)
+        minimap.draw(canvas, panel, extent, rects, count, version * 31 + colours.item, visible, density, colours.back, colours.line, colours.item, colours.accent)
     }
 
     companion object {
