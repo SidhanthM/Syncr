@@ -16,9 +16,6 @@ private func rgb(_ colour: NSColor?) -> UInt32 {
     guard let c = colour?.usingColorSpace(.sRGB) else { return 0 }
     return UInt32((c.redComponent * 255).rounded()) << 16 | UInt32((c.greenComponent * 255).rounded()) << 8 | UInt32((c.blueComponent * 255).rounded())
 }
-private func close(_ a: UInt32, _ b: UInt32) -> Bool {
-    [16, 8, 0].allSatisfy { abs(Int(a >> $0 & 255) - Int(b >> $0 & 255)) <= 3 }
-}
 /// The colour drawn at `point` (from the top left) of `view`.
 @MainActor private func drawn(_ view: NSView, _ point: NSPoint) throws -> UInt32 {
     view.layoutSubtreeIfNeeded(); view.window?.displayIfNeeded()
@@ -60,7 +57,11 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     try check(was == themePalette(theme: preset("syncr-dark")).lifted & 0xffffff, "a floating surface's layer takes the theme (\(String(was, radix: 16)))")
     try store.choose(preset("gruvbox-dark"))
     let after = (try drawn(content, spot), try drawn(content, paper))
-    try check(close(after.0, 0x1d2021) && after.0 != before.0, "choosing a theme changes a drawn sidebar pixel (\(String(before.0, radix: 16)) to \(String(after.0, radix: 16)))")
+    // Against Gruvbox's sidebar colour drawn the same way: what a pixel reads as depends on the display's colour profile.
+    sidebar.fill = NSColor(srgbRed: 0x1d / 255, green: 0x20 / 255, blue: 0x21 / 255, alpha: 1)
+    let wanted = try drawn(content, spot)
+    sidebar.fill = Theme.well
+    try check(after.0 == wanted && after.0 != before.0, "choosing a theme changes a drawn sidebar pixel (\(String(before.0, radix: 16)) to \(String(after.0, radix: 16)))")
     try check(after.1 == before.1, "and leaves the page's pixels the same (\(String(after.1, radix: 16)))")
     try check(floating() == themePalette(theme: preset("gruvbox-dark")).lifted & 0xffffff && floating() != was,
               "a repaint reaches a layer-backed view (\(String(floating(), radix: 16)))")
