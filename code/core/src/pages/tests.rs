@@ -750,7 +750,7 @@ fn canvas_background_and_waypoints_default_set_replace_and_clamp() {
     assert_eq!(
         (bg.pattern, bg.pattern_colour, bg.spacing, bg.paper),
         (
-            PagePattern::Grid,
+            PagePattern::None,
             Rgba {
                 r: 150,
                 g: 150,

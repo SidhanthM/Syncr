@@ -29,10 +29,9 @@ package struct AppPreferenceValues: Codable, Equatable {
     /// The Settings page that was open last (`SettingsCategory`); nil before the first opening.
     package var settingsPage: String?
     /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
-    package var readingNotes: [String] = []
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage, readingNotes }
+    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
@@ -47,7 +46,6 @@ package struct AppPreferenceValues: Codable, Equatable {
         readableLineLength = (try? c.decode(Bool.self, forKey: .readableLineLength)) ?? true
         inkInMargins = (try? c.decode(Bool.self, forKey: .inkInMargins)) ?? true
         settingsPage = try? c.decodeIfPresent(String.self, forKey: .settingsPage)
-        readingNotes = (try? c.decodeIfPresent([String].self, forKey: .readingNotes)) ?? []
     }
 }
 

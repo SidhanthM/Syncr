@@ -144,7 +144,7 @@ import SyncrCompanion
     /// Whether the pill, the ring and the AI Lasso may offer anything now.
     private var canBeAsked: Bool {
         guard let s = snapshot, let id = noteID, pass == nil, sketchRun == nil else { return false }
-        return CompanionStore.settings(s).mode != .off && model.isWritable(id) && !workspace.isReading(id)
+        return CompanionStore.settings(s).mode != .off && model.isWritable(id)
     }
     private func makeProvider() -> any CompanionProvider { recordedProvider ?? preferences.makeProvider() }
     private var modelSettings: ModelSettings {
@@ -374,7 +374,7 @@ import SyncrCompanion
     }
 
     func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, sketch: SketchRun? = nil, done: (() -> Void)? = nil) {
-        guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id), !workspace.isReading(id) else { done?(); return }
+        guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id) else { done?(); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(); return }
         var reading = false; if case .pause = kind { reading = true }
@@ -625,7 +625,6 @@ import SyncrCompanion
             if let asked { try CompanionStore.dropUnanswered(asked, note: $0) }
         }, done: { state.done?() })
         // Reading view refuses that write without calling back: what waits on this pass is still told it is over.
-        if workspace.isReading(state.noteID) { state.done?() }
     }
     private func dropUnanswered(_ thread: String, in note: String) {
         guard model.notes.contains(where: { $0.id == note }) else { return }
@@ -657,7 +656,6 @@ import SyncrCompanion
     }
     func edit(_ id:String,work:@escaping @Sendable (Note) throws -> Void,done:(() -> Void)? = nil) {
         // Reading view: the companion changes nothing in the note, not even a pin or a reply.
-        guard !workspace.isReading(id) else { setStatus("Switch to Editing to change this note"); return }
         model.editNote(id:id,work:work) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -715,7 +713,6 @@ import SyncrCompanion
     @discardableResult package func reply(_ id: String, text: String) -> Bool {
         guard let note = noteID, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { setStatus("Companion is off for this note"); return false }
         guard pass == nil else { setStatus("Syncr is still writing"); return false }
-        guard !workspace.isReading(note) else { setStatus("Switch to Editing to change this note"); return false }
         edit(note,work:{try CompanionStore.userReply(id,text:text,note:$0)}) { [weak self] in
             guard let self else { return }
             self.startPass(.reply(thread: id), passage: self.span(ofThread: id))

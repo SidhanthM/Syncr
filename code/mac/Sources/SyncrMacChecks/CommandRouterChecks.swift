@@ -5,7 +5,6 @@ import SyncrMacKit
 
 @MainActor let commandRouterSuite: [Check] = [
     Check("router.dispatch", "router") { try routerDispatchChecks() },
-    Check("router.reading-guard", "router") { try routerReadingChecks() },
     Check("router.workspace-and-history", "router") { try routerWorkspaceChecks() },
     Check("router.free-text", "router") { try routerFreeTextChecks() },
 ]
@@ -71,7 +70,7 @@ import SyncrMacKit
         .toggleCompanionOff: ["toggle-companion-off"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],
-        .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleReading: [],
+        .undo: [], .redo: [], .browseTags: ["open tags"], .outline: ["open outline"], .toggleDrawType: [],
         .bold: ["shortcut bold"], .italic: ["shortcut italic"], .insertLink: ["shortcut link"], .toggleTask: ["shortcut task"],
         .findInNote: ["find"], .searchNotes: ["open searchNotes"], .documentView: ["document-view"],
         .importMarkdown: ["open importMarkdown"], .exportMarkdown: ["open exportMarkdown"], .slashMenu: ["open slashMenu"], .freeText: [],
@@ -96,25 +95,6 @@ import SyncrMacKit
         host.sidebarCollapsed = false
         router.run(.toggleSidebar); router.run(.toggleSidebar)
         try check(host.take() == ["sidebar true", "sidebar false"], "the sidebar toggles from where it is")
-    }
-}
-
-@MainActor private func routerReadingChecks() throws {
-    try withRouter { router, host, model, workspace in
-        let id = try workspace.newNote()
-        let before = try storedSnapshot(model, id).localSequence
-        router.run(.toggleReading)
-        try check(workspace.isReading(id) && host.take() == ["flush"], "Reading starts after the text is flushed")
-        for command in AppCommand.changesNote {
-            router.run(command)
-            let got = host.take()
-            try check(got.isEmpty, "\(command.rawValue) is refused in Reading view, but asked \(got)")
-        }
-        try check(try storedSnapshot(model, id).localSequence == before, "nothing is written in Reading view")
-        router.run(.fit); router.run(.outline)
-        try check(host.take() == ["fit", "open outline"], "commands that change nothing still run")
-        router.run(.toggleReading)
-        try check(!workspace.isReading(id), "and Reading is left again")
     }
 }
 

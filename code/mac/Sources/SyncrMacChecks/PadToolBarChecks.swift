@@ -56,7 +56,7 @@ import SyncrMacKit
     try ok(!bar.isHidden && bar.alphaValue == 1, "the bar shows (at once with reduced motion)")
     func cells(_ view: NSView) -> [PadToolCell] { view.subviews.flatMap { ($0 as? PadToolCell).map { [$0] } ?? cells($0) } }
     func named(_ label: String) -> PadToolCell? { cells(bar).first { $0.accessibilityLabel() == label } }
-    try ok(cells(bar).count == 8, "Pen, Highlighter, Eraser, Lasso, Typing, Undo, Redo, More")
+    try ok(cells(bar).count == 7, "Pen, Highlighter, Eraser, Lasso, Undo, Redo, More")
     try ok(named("Eraser")?.key == "E" && named("Undo")?.key == "⌘Z", "each cell shows its key, the bare tool letters and the existing Undo")
     bar.bindings = { $0 == .toolEraser ? KeyBinding("e", [.option]) : KeyBinding.defaultBinding(for: $0) }
     bar.refresh()

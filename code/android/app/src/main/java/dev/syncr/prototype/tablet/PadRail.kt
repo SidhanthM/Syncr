@@ -58,7 +58,6 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 /** What the pad's buttons do. Tools are not here: they are chosen on the Mac's tool bar. */
 class PadRailActions(
     val toggleTrackpad: () -> Unit,
-    val toggleRead: () -> Unit,
     val more: () -> Unit,
     val closeMore: () -> Unit,
     val toggleLocal: () -> Unit,
@@ -67,7 +66,7 @@ class PadRailActions(
 )
 
 /**
- * The pad's three buttons floating at its right edge: Pen or Trackpad, Read, and More (the view, settings and Leave), in the app's
+ * The pad's two buttons floating at its right edge: Pen or Trackpad, and More (the view, settings and Leave), in the app's
  * hand-drawn glyphs. The tool the pen is on sits apart, in the top right corner ([PadCurrentTool]). Taps are finger input on Compose,
  * never pad input.
  */
@@ -78,10 +77,6 @@ fun PadRail(state: TabletUiState, actions: PadRailActions, modifier: Modifier = 
         RailButton(PenArtData.TRACKPAD, on = state.trackpad,
             label = if (state.trackpad) "Trackpad is on: fingers move the Mac's pointer. Switch to the pen tablet" else "Switch to the finger trackpad",
             onClick = actions.toggleTrackpad)
-        RailButton(PenArtData.EYE, on = state.streamRead, enabled = !state.trackpad,
-            label = if (state.streamRead) "Read is on: the pad scrolls and zooms the Mac's view, nothing is written. Switch to Edit"
-            else "Switch to Read, which scrolls and zooms the Mac's view without writing",
-            onClick = actions.toggleRead)
         RailButton(PenArtData.MORE, on = false, label = "More: view, settings and Leave", onClick = actions.more)
     }
 }
@@ -119,28 +114,18 @@ fun PadCurrentTool(dimmed: Boolean, modifier: Modifier = Modifier) {
 val RailWidth = TouchTarget + 8.dp
 
 @Composable
-private fun RailButton(art: PenArt, on: Boolean, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+private fun RailButton(art: PenArt, on: Boolean, label: String, onClick: () -> Unit) {
     val c = Syncr.colors
     val press = remember { MutableInteractionSource() }
-    val fill = when {
-        !enabled -> c.surface1.copy(alpha = 0.8f)
-        on -> c.button
-        else -> c.surface2
-    }
     val rim = if (on) c.accent else c.lineStrong
-    val glyph = when {
-        !enabled -> c.faint
-        on -> c.buttonText
-        else -> c.ink
-    }
     Box(Modifier.size(TouchTarget)
-        .shadow(if (enabled) 6.dp else 0.dp, Radius.pill, clip = false)
-        .background(fill, Radius.pill)
+        .shadow(6.dp, Radius.pill, clip = false)
+        .background(if (on) c.button else c.surface2, Radius.pill)
         .border(if (on) 1.5.dp else 1.25.dp, rim, Radius.pill)
-        .pressSonar(Radius.pill, enabled = enabled)
-        .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+        .pressSonar(Radius.pill)
+        .clickable(press, indication = null, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; selected = on }, contentAlignment = Alignment.Center) {
-        PenAction(art, glyph, size = 24.dp)
+        PenAction(art, if (on) c.buttonText else c.ink, size = 24.dp)
     }
 }
 

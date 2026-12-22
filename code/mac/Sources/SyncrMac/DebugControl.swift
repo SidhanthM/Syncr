@@ -438,7 +438,6 @@ import SyncrCore
         case "quit": NSApplication.shared.terminate(nil)
         case "report": report()
         case "open": if words.count == 2 { workspace.open(words[1]); say("ack open \(words[1])") }
-        case "reading": if words.count == 2, let id = workspace.active { say("ack reading \(workspace.setReading(id, words[1] == "on"))") }
         case "view":
             if words.count == 4, let l = Float(words[1]), let t = Float(words[2]), let z = Float(words[3]) {
                 detail.debug.viewport = Viewport(left: l, top: t, zoom: z); say("ack view \(l),\(t),\(z)")

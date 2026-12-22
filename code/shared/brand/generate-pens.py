@@ -210,7 +210,15 @@ def heads():
         edge(L((0, -8.6), (0, 8.6)), over=(0.0, 0.5)),
         edge(L((-3.3, -8.6), (3.3, -8.6)), n=2, over=(0.1, 0.8)), edge(L((-3.3, 8.6), (3.3, 8.6)), n=2, over=(0.1, 0.8)),
     ])
+    # the Mac's Draw/Type button: the caret again, and a pen over the line it has drawn
+    mode_type = caret
+    mode_draw = dict(place=(45, 13.2, 9.8), parts=[
+        edge(L((-2.8, -9.4), (-2.8, 4.4))), edge(L((2.8, -9.4), (2.8, 4.4))),
+        detail(L((-2.8, -9.4), (2.8, -9.4)), n=1), detail(L((-2.8, 4.4), (2.8, 4.4)), n=1),
+        edge(L((-2.8, 4.4), (0, 10.2)), n=2, over=(0.0, 0.5)), edge(L((2.8, 4.4), (0, 10.2)), n=2, over=(0.0, 0.5)),
+    ], flat=[edge(L((3.5, 21.0), (21.0, 21.0)), n=3, over=(0.2, 1.0))])
     glyphs = more_glyphs(E, line, cubic, arc, spline, dashes)
+    glyphs.update(mode_draw=mode_draw, mode_type=mode_type)
     glyphs.update(row_glyphs(E, glyphs))
     glyphs.update(page_glyphs(E, glyphs, more, bean))
     return dict(fountain=fountain, ballpoint=ballpoint, fineliner=fineliner, highlighter=highlighter, eraser=eraser, lasso=lasso, caret=caret,
@@ -381,7 +389,7 @@ def word(name):
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
-        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye"]
+        "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye", "mode_draw", "mode_type"]
 NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music"]  # as the core's list
 ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive", "row_bin"]
 PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_replay", "page_bin", "page_send", "page_more"]
@@ -438,7 +446,7 @@ def render(name, weight=1.0, more=0, spread=1.0, reach=1.0):
 
 
 def art(name):
-    return render(name, **(ROW_PARAMS if name in ROWS else PAGE_PARAMS if name in PAGE else PARAMS))
+    return render(name, **(ROW_PARAMS if name in ROWS else PAGE_PARAMS if name in PAGE or name.startswith("mode_") else PARAMS))
 
 
 # ---- encoding ----

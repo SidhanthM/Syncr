@@ -84,7 +84,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
     }
 
     package func run(_ command: AppCommand) {
-        if workspace.activeIsReading && AppCommand.changesNote.contains(command) { return }
         switch command {
         case .settings: host.open(.settings)
         case .hotkeys: host.open(.hotkeys)
@@ -104,7 +103,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .undo, .redo: history(redo: command == .redo)
         case .browseTags: host.open(.tags)
         case .outline: host.open(.outline)
-        case .toggleReading: toggleReading()
+        case .toggleDrawType: host.link?.tools.toggleTyping()
         case .bold: host.editorShortcut("bold")
         case .italic: host.editorShortcut("italic")
         case .insertLink: host.editorShortcut("link")
@@ -157,14 +156,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
             if redo { field.undoManager?.redo() } else { field.undoManager?.undo() }
         } else if let id = workspace.active {
             host.noteView.flushText(); notebook.document(note: id).history(redo: redo)
-        }
-    }
-
-    private func toggleReading() {
-        guard let id = workspace.active else { return }
-        host.noteView.flushText()
-        if !workspace.setReading(id, !workspace.isReading(id)) {
-            host.fail(NSError(domain: "Syncr", code: 1, userInfo: [NSLocalizedDescriptionKey: "The reading choice could not be saved."]))
         }
     }
 

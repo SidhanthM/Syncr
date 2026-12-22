@@ -18,11 +18,11 @@ func padChecks() throws {
     let first = frame.rect(in: view)
     try check(abs(first.width - 1280) < 0.5 && abs(first.width / first.height - 2.05) < 1e-6 && abs(first.midX - 1301) < 0.5 && first.minY == 0, "default frame \(first)")
     try check(abs(frame.rect(in: view.offsetBy(dx: 598, dy: 0)).width - first.width) < 1e-6, "panning onto more paper does not resize the frame")
-    // It follows the Mac's scrolling and zoom, and stays inside the view.
+    // Until it is pinned it starts inside whatever the view shows.
     let scrolled = frame.rect(in: view.offsetBy(dx: 0, dy: 900))
-    try check(scrolled.minY == 900 && scrolled.width == first.width, "frame follows a scroll (\(scrolled))")
+    try check(scrolled.minY == 900 && scrolled.width == first.width, "an unpinned frame starts in the scrolled view (\(scrolled))")
     let zoomed = frame.rect(in: CGRect(x: 0, y: 0, width: 1600, height: 1100))
-    try check(abs(zoomed.width - 640) < 0.5 && zoomed.maxX <= 1600, "frame follows a zoom (\(zoomed))")
+    try check(abs(zoomed.width - 640) < 0.5 && zoomed.maxX <= 1600, "an unpinned frame starts in the zoomed view (\(zoomed))")
     // A request keeps its centre, takes the pad's shape and is limited to the view and to the smallest width.
     let asked = frame.sized(CGRect(x: 300, y: 200, width: 900, height: 400), view: view)
     try check(abs(asked.width - 900) < 1e-6 && abs(asked.midX - 750) < 1e-6 && abs(asked.midY - 400) < 1e-6 && abs(asked.height - 900 / 2.05) < 1e-6, "sized request \(asked)")
@@ -31,24 +31,20 @@ func padChecks() throws {
     try check(abs(widest.width - 2602) < 0.5 && widest.minX >= 0 && widest.maxX <= 4800, "largest frame is the usable view (\(widest))")
     try check(frame.sized(CGRect(x: CGFloat.nan, y: 0, width: CGFloat.infinity, height: 1), view: view) == frame.rect(in: view), "a nonsense request changes nothing")
     try check(frame.sized(CGRect(x: -900, y: -900, width: 900, height: 400), view: view).origin == .zero, "a request off the paper is pulled on")
-    // Placing it reproduces it; a request past the view's edge says how far to scroll first.
-    frame.place(asked, view: view)
-    let placed = frame.rect(in: view)
-    try check(abs(placed.minX - asked.minX) < 0.01 && abs(placed.minY - asked.minY) < 0.01 && abs(placed.width - asked.width) < 0.01, "placed frame \(placed)")
+    // Pinned, it ignores the view; a request past the view's edge says how far to scroll first.
+    frame.pinned = asked
+    let placed = frame.rect(in: CGRect(x: 0, y: 900, width: 1600, height: 1100))
+    try check(abs(placed.minX - asked.minX) < 0.01 && abs(placed.minY - asked.minY) < 0.01 && abs(placed.width - asked.width) < 0.01, "a pinned frame stays through a scroll and a zoom \(placed)")
     let below = CGRect(x: 300, y: 2100, width: 900, height: 439)
     let scroll = PadFrame.scroll(toShow: below, view: view)
     try check(scroll.dx == 0 && abs(scroll.dy - 256) < 0.01, "scroll to show a frame past the bottom (\(scroll))")
     try check(PadFrame.scroll(toShow: asked, view: view) == .zero, "no scroll for a frame in view")
-    let after = view.offsetBy(dx: 0, dy: scroll.dy)
-    frame.place(below, view: after)
-    try check(abs(frame.rect(in: after).maxY - after.maxY) < 0.01, "after the scroll the frame sits at the bottom edge")
     try check(PadFrame.cleanAspect(CGFloat.nan) == 1.6 && PadFrame.cleanAspect(99) == 4 && PadFrame.cleanAspect(0.01) == 0.25, "aspect limits")
     // On pages the frame keeps to the paper, not the old 4800-wide canvas: never past a page's right edge.
     var paged = PadFrame(aspect: 1.6)
     paged.paper = CGRect(x: 0, y: 0, width: 1700, height: 2200)
     let wide = CGRect(x: -300, y: 0, width: 2400, height: 1500)
-    paged.place(CGRect(x: 9_999, y: 0, width: 600, height: 375), view: wide) // as far right as it may go
-    let right = paged.rect(in: wide)
+    let right = paged.sized(CGRect(x: 9_999, y: 0, width: 600, height: 375), view: wide) // as far right as it may go
     try check(right.maxX <= 1700.5 && right.minX >= 0, "a frame at the right edge stays on the page (\(right))")
     let pushed = paged.sized(CGRect(x: 1500, y: 100, width: 800, height: 500), view: wide)
     try check(pushed.maxX <= 1700.5, "a request past the page's edge is pulled back onto it (\(pushed))")

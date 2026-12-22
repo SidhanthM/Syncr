@@ -156,6 +156,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         frame.mapping = SheetMapping(kx, -source.x.toFloat() * kx, -source.y.toFloat() * kx)
         frame.width = ceil(dest.width()).toInt(); frame.height = ceil(dest.height() / stretch).toInt()
         frame.density = density; frame.dark = night
+        frame.background(shown?.snapshot)
         frame.columnPaper = if (mode == null) column else emptyList()
         frame.canvasMode = mode
         mode?.sync(scene, text.boxes(), text.version)

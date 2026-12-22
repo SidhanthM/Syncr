@@ -9,7 +9,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     case importExport, exportCopy, chooseFolder
     case askSyncr, askAllReaders, sketchSelection, sketchWithInstruction, challengeSelection, choosePassage, aiLasso, toggleCompanionOff, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
-    case toggleReading, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
+    case toggleDrawType, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
     /// The phone link: on/off, Follow phone, and forgetting a paired phone.
     case pairPhone, phoneLink, followPhone, forgetPhone
@@ -40,7 +40,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .outline: "Go to Heading…"
         case .undo: "Undo Text or Ink"
         case .redo: "Redo Text or Ink"
-        case .toggleReading: "Switch Reading and Editing"
+        case .toggleDrawType: "Switch Draw and Type"
         case .bold: "Bold"
         case .italic: "Italic"
         case .insertLink: "Insert Link"
@@ -89,10 +89,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
     /// Default hint for model-only consumers. Live UI uses HotkeyStore's effective binding.
     package var shortcut: String { KeyBinding.defaultBinding(for: self)?.compact ?? "" }
 
-    /// Commands that would change the open note: refused in Reading view, wherever they come from.
-    package static let changesNote: Set<AppCommand> = [.undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .renameNote, .moveNote,
-                                               .askSyncr, .askAllReaders, .sketchSelection, .sketchWithInstruction, .challengeSelection, .choosePassage, .aiLasso, .toggleCompanionOff, .undoCompanion, .redoCompanion]
-
     /// The tool a pad-tool command chooses.
     package var padTool: PadTool? {
         switch self {
@@ -117,7 +113,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .settings, .hotkeys, .commandPalette: "Application"
         case .toggleSidebar, .goBack, .goForward, .zoomIn, .zoomOut, .fit, .documentView: "Workspace"
         case .pairPhone, .phoneLink, .followPhone, .forgetPhone, .toolPen, .toolHighlighter, .toolEraser, .toolLasso, .toolTyping: "Phone"
-        case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .toggleReading: "Editor"
+        case .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText, .toggleDrawType: "Editor"
         default: "Notes"
         }
     }

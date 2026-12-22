@@ -54,8 +54,6 @@ struct SessionState: Codable, Equatable {
     /// At least one phone is paired (the link controller sets it): Forget Phone is listed.
     var hasPairedPhones = false
     static let sessionFile = "session.json"
-    /// Where the per-note Reading choice is kept (the app's presentation preferences).
-    package var preferences = AppPreferences.shared
 
     package init(model: LibraryModel) { self.model = model }
 
@@ -66,16 +64,6 @@ struct SessionState: Codable, Equatable {
     func displayTitle(_ title: String) -> String { title.isEmpty ? "Untitled" : title }
     func isReadOnly(_ id: String) -> Bool { !model.isWritable(id) }
     package var activeIsWritable: Bool { active.map(model.isWritable) ?? false }
-    package func isReading(_ id: String) -> Bool { preferences.values.readingNotes.contains(id) }
-    var activeIsReading: Bool { active.map(isReading) ?? false }
-    /// Reading view for a note on or off; kept across restarts. Returns false when the preference file could not be written.
-    @discardableResult package func setReading(_ id: String, _ on: Bool) -> Bool {
-        guard isReading(id) != on else { return true }
-        do { try preferences.update { $0.readingNotes.removeAll { $0 == id }; if on { $0.readingNotes.append(id) } } } catch { return false }
-        changed(save: false)
-        return true
-    }
-
     // MARK: Sidebar
 
     package var sidebar: [SidebarSection] {
@@ -138,8 +126,8 @@ struct SessionState: Codable, Equatable {
         var set: Set<AppCommand> = [.newNote, .newCanvas, .newNotebook, .quickSwitcher, .toggleSidebar, .importExport, .chooseFolder, .pairPhone, .phoneLink, .followPhone]
         set.formUnion([.settings, .hotkeys, .commandPalette,
                        .searchNotes, .importMarkdown, .browseTags])
-        if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleReading]) }
-        let editing = activeIsWritable && !activeIsReading
+        if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleDrawType]) }
+        let editing = activeIsWritable
         if editing { set.formUnion([.askSyncr, .askAllReaders, .sketchSelection, .sketchWithInstruction, .challengeSelection, .choosePassage, .aiLasso, .toggleCompanionOff, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }
         if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit]) }

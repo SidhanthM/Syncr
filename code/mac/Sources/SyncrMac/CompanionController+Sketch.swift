@@ -68,7 +68,7 @@ extension CompanionController {
             if sketchRun == nil { stopReplay() }
         }
         let why: String? = noteID != id ? Self.anotherNote
-            : !model.isWritable(id) || workspace.isReading(id) ? "This note cannot be changed now"
+            : !model.isWritable(id) ? "This note cannot be changed now"
             : pass != nil || sketchRun != nil || detail.sketchPen.active ? Self.stillAnswering : nil
         if typed, let why { setStatus(why) }
         return why == nil
@@ -179,7 +179,6 @@ extension CompanionController {
     private func redraw(_ next: SketchRun) {
         // A read-along gives way, as it does to typed words: no answer is being written.
         if let state = pass, state.reading { end(state, commit: false, cancelEngine: true) }
-        guard !workspace.isReading(next.noteID) else { endSketch(next); setStatus("Switch to Editing to change this note"); return }
         guard next.source == nil, let state = pass else { next.plan = nil; start(next); return }
         // An ask is still writing its words: the new drawing is asked for when they are done, and the strip says only that.
         sketchRun = next
@@ -344,7 +343,6 @@ extension CompanionController {
     /// Stores the sketch once the item is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
     func storeSketchIfWhole(_ run: SketchRun) {
         guard sketchRun === run, run.finished, !run.storing, run.plan?.held != true, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
-        guard !workspace.isReading(run.noteID) else { endSketch(run); setStatus("Switch to Editing to change this note"); return }
         run.storing = true
         showPlan()
         let span = run.span, text = run.text, note = run.noteID, crop = run.crop, stored = WorkerBox(false)

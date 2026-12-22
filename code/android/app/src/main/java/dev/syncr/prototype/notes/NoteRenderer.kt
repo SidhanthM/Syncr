@@ -28,6 +28,15 @@ internal class NoteFrame {
     var columnPaper: List<CanvasRect> = emptyList()
     /** Set for an unbounded canvas note: no page, no clip. */
     var canvasMode: CanvasMode? = null
+    /** The note's background and its spacing in note units, drawn behind its text and ink. */
+    var pattern = dev.syncr.core.PagePattern.NONE
+    var spacing = 0f
+    fun background(snapshot: dev.syncr.core.NoteSnapshot?) {
+        val canvas = snapshot?.canvasBackground
+        val page = snapshot?.pageStyle?.style
+        pattern = canvas?.pattern ?: page?.template ?: dev.syncr.core.PagePattern.NONE
+        spacing = canvas?.spacing ?: page?.spacing ?: 82.6f
+    }
 }
 
 /** How far past the view's sides an open page's paper is drawn, px, so its edge lines stay out of sight. */
@@ -111,6 +120,7 @@ internal class NoteRenderer(
         val m = f.mapping
         // The column has no sides: its paper is drawn for what the view shows, and a little past it so no edge line is on screen.
         for (page in f.columnPaper) drawPaper(canvas, m, page.copy(left = (-m.tx - OFF_SCREEN) / m.scale, right = (f.width - m.tx + OFF_SCREEN) / m.scale), f)
+        drawMarks(canvas, f)
         pageRect.set(0f, m.ty, f.width.toFloat(), f.height.toFloat())
         canvas.withClip(pageRect) {
             translate(m.tx, m.ty)
@@ -146,10 +156,31 @@ internal class NoteRenderer(
         canvas.drawLine(m.tx + page.right * m.scale, top, m.tx + page.right * m.scale, f.height.toFloat(), edge)
     }
 
+    /** Dots or rulings over the view, left out when the zoom would crowd them. */
+    private fun drawMarks(canvas: Canvas, f: NoteFrame) {
+        val m = f.mapping
+        val step = f.spacing * m.scale
+        if (f.pattern == dev.syncr.core.PagePattern.NONE || step < 6f * f.density) return
+        edge.color = 0x59969696
+        val x0 = m.tx.mod(step)
+        val y0 = m.ty.mod(step)
+        val xs = generateSequence(x0) { it + step }.takeWhile { it <= f.width }
+        val ys = generateSequence(y0) { it + step }.takeWhile { it <= f.height }
+        if (f.pattern == dev.syncr.core.PagePattern.DOTS) {
+            edge.strokeWidth = 2f * f.density
+            for (x in xs) for (y in ys) canvas.drawPoint(x, y, edge)
+            return
+        }
+        edge.strokeWidth = 1f * f.density
+        for (y in ys) canvas.drawLine(0f, y, f.width.toFloat(), y, edge)
+        if (f.pattern == dev.syncr.core.PagePattern.GRID) for (x in xs) canvas.drawLine(x, 0f, x, f.height.toFloat(), edge)
+    }
+
     /** The unbounded canvas: ruling on the paper, then text and ink culled to the view. No clip anywhere. (Selection and minimap are the editing view's.) */
     private fun drawUnbounded(canvas: Canvas, f: NoteFrame, overlay: NoteOverlay, mode: CanvasMode) {
         val m = f.mapping
         mode.drawBackground(canvas, PaperPalette.paper(f.dark))
+        drawMarks(canvas, f)
         canvas.save()
         canvas.translate(m.tx, m.ty)
         canvas.scale(m.scale, m.scale)

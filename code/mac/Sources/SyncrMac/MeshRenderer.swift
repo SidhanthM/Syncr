@@ -131,6 +131,30 @@ package final class MeshRenderer {
 
     /// The committed ink, rendered once and resolved, so a wet frame only has to copy it and draw the live strokes
     /// (`render(... cacheDry:)`). `SYNCR_MAC_DRY_CACHE=0` turns it off and every frame draws as it always did.
+    /// The background's dots or rulings over what the view shows, as quads in canvas units; nil when there is nothing to draw
+    /// or the zoom would crowd them closer than a few pixels. `points` is canvas units per pixel.
+    static func marks(_ g: NoteGeometry, viewport: Viewport, visible: SIMD2<Float>, points: Float) -> (positions: [SIMD2<Float>], indices: [UInt32])? {
+        let step = Float(g.spacing)
+        guard g.pattern != .none, step > 0, step / points >= 6 else { return nil }
+        var positions: [SIMD2<Float>] = [], indices: [UInt32] = []
+        func quad(_ x: Float, _ y: Float, _ w: Float, _ h: Float) {
+            let n = UInt32(positions.count)
+            positions += [SIMD2(x, y), SIMD2(x + w, y), SIMD2(x + w, y + h), SIMD2(x, y + h)]
+            indices += [n, n + 1, n + 2, n, n + 2, n + 3]
+        }
+        let xs = stride(from: (viewport.left / step).rounded(.down) * step, through: viewport.left + visible.x, by: step)
+        let ys = stride(from: (viewport.top / step).rounded(.down) * step, through: viewport.top + visible.y, by: step)
+        let thin = max(points, 2), dot = max(points * 2, 6)
+        switch g.pattern {
+        case .dots: for x in xs { for y in ys { quad(x - dot / 2, y - dot / 2, dot, dot) } }
+        case .lines: for y in ys { quad(viewport.left, y, visible.x, thin) }
+        case .grid:
+            for y in ys { quad(viewport.left, y, visible.x, thin) }
+            for x in xs { quad(x, viewport.top, thin, visible.y) }
+        case .none: break
+        }
+        return indices.isEmpty ? nil : (positions, indices)
+    }
     private struct DryKey: Equatable { var drawing: UUID?; var strokes: Int; var sketches: Int; var width: Int; var height: Int; var viewport: Viewport; var dark: Bool; var geometry: NoteGeometry; var paper: Bool; var overlay: Int }
     package let dryCacheEnabled: Bool
     private var dryTexture: MTLTexture?
@@ -368,6 +392,13 @@ package final class MeshRenderer {
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
             }
             if committed {
+                if showPaper || (geometry.isCanvas && !paperless), let marks = Self.marks(geometry, viewport: viewport, visible: visible, points: visible.x / Float(target.width)),
+                   let positions = device.makeBuffer(bytes: marks.positions, length: marks.positions.count * MemoryLayout<SIMD2<Float>>.stride),
+                   let indices = device.makeBuffer(bytes: marks.indices, length: marks.indices.count * 4) {
+                    encoder.setDepthStencilState(unmasked); encoder.setRenderPipelineState(ordinary)
+                    let grey = SIMD4<Float>(150 / 255, 150 / 255, 150 / 255, 1)
+                    draw(positions, indices, count: marks.indices.count, origin: .zero, colour: paper + (grey - paper) * 0.35)
+                }
                 func drawUpload(_ upload: Upload, extraShift: SIMD2<Float> = .zero) {
                     let stroke = upload.stroke, mesh = stroke.mesh
                     if showPaper && geometry.hidden.contains(stroke.sheetId) { return }

@@ -85,6 +85,7 @@ package final class Drawing {
     /// Where the paper is; `.legacy` (which draws no paper) until the snapshot says otherwise.
     package private(set) var geometry = NoteGeometry.legacy
     private var pages: [PageView] = []
+    private var background: (pattern: PagePattern, spacing: Float) = (.none, 0)
     private var kind = NoteKind.note
     /// A Canvas's saved views and waypoints, from the snapshot; nil for a Note.
     package var canvas: CanvasState?
@@ -92,12 +93,15 @@ package final class Drawing {
     func adopt(_ snapshot: NoteSnapshot) {
         pages = snapshot.pages; kind = snapshot.kind
         canvas = CanvasState(snapshot: snapshot)
+        if let c = snapshot.canvasBackground { background = (c.pattern, c.spacing) }
+        else { let s = snapshot.pageStyle?.style; background = (s?.template ?? .none, s?.spacing ?? 82.6) }
         relayout()
     }
     func relayout() {
         var next = NoteGeometry(kind: kind, pages: pages)
         // The old page is as tall as its content really is, which only the editor knows.
         if let h = legacyHeight, next.isBarePage { next.setLegacyHeight(h) }
+        next.pattern = background.pattern; next.spacing = CGFloat(background.spacing)
         geometry = next
     }
     /// The old page's real height (the text and ink below the core's estimate); nil until the editor says.
@@ -563,6 +567,30 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 return try note.snapshot()
             }
             DispatchQueue.main.async { MainActor.assumeIsolated { if case .success = result { self.invalidateDrawingCache(id); self.onCommit?(id) }; completion(result) } }
+        }
+    }
+
+    /// The note's background, from the page menu. Stored in the note, so the phone draws it too.
+    package func setBackground(id: String, _ pattern: PagePattern, done: @escaping @MainActor (Error?) -> Void) {
+        editNote(id: id, work: { note in
+            let s = try note.snapshot()
+            let body: CommandBody, head: EntityHead
+            if let c = s.canvasBackground {
+                head = c.head
+                body = .setCanvasBackground(pattern: pattern, patternColour: c.patternColour, spacing: c.spacing, paper: c.paper, base: NotebookController.base(head))
+            } else if let p = s.pageStyle {
+                head = p.head
+                body = .setPageStyle(sheetId: nil, template: pattern, paper: p.style?.paper, patternColour: p.style?.patternColour, spacing: p.style?.spacing, base: NotebookController.base(head))
+            } else { return }
+            _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: body))
+        }) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let s):
+                if self.shownNote == id { self.drawing?.adopt(s) }
+                self.publishText(s); done(nil)
+            case .failure(let e): done(e)
+            }
         }
     }
 

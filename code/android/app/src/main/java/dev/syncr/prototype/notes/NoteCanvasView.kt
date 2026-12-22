@@ -673,6 +673,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         typer.input.position(m, contentDark)
         frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = dark
         frame.columnPaper = if (mode == null) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
+        frame.background(textSnapshot)
         renderer.draw(canvas, frame, overlay)
         drawLassoAndSelection(canvas, m)
         drawRing(canvas, m)

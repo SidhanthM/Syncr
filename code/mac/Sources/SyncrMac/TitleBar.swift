@@ -77,32 +77,28 @@ import AppKit
     }
 }
 
-/// The controls at the right of the title bar: Back, Forward, the Editing/Reading pill, the note's menu and the
+/// The controls at the right of the title bar: Back, Forward, the
 /// phone link.
 @MainActor final class TitleBarTrailing: NSTitlebarAccessoryViewController {
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
-    var onMore: ((NSView) -> Void)?
     var onPhone: ((NSView) -> Void)?
-    let mode = ModeButton()
     private let backButton = ChromeIconButton(symbol: "arrow.left", label: "Go Back")
     private let forwardButton = ChromeIconButton(symbol: "arrow.right", label: "Go Forward")
-    private let more = ChromeIconButton(symbol: "ellipsis", label: "More")
     private let phone = ChromeIconButton(symbol: "iphone", label: "Phone link")
     private var steps = (back: false, forward: false)
     /// Greyed and dead while Settings covers the window.
-    var inert = false { didSet { mode.inert = inert; more.isEnabled = !inert; phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
+    var inert = false { didSet { phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
 
     init() {
         super.init(nibName: nil, bundle: nil)
         layoutAttribute = .right
         backButton.onClick = { [weak self] in self?.onBack?() }
         forwardButton.onClick = { [weak self] in self?.onForward?() }
-        more.onClick = { [weak self] in guard let self else { return }; self.onMore?(self.more) }
         phone.onClick = { [weak self] in guard let self else { return }; self.onPhone?(self.phone) }
         // The link's state is the Tablet mark's colour, never a second indicator (tablet-tools-v1 B.7).
         phone.image = PenGlyphView.image(PenArtData.tablet, points: 20)
-        view = titleBarRow([backButton, forwardButton, mode, more, phone], width: 250, edge: .trailing)
+        view = titleBarRow([backButton, forwardButton, phone], width: 250, edge: .trailing)
         show(canGoBack: false, canGoForward: false)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -120,7 +116,6 @@ import AppKit
     func updateHotkeys(_ store: HotkeyStore) {
         backButton.toolTip = store.hint(.goBack)
         forwardButton.toolTip = store.hint(.goForward)
-        mode.shortcut = store.binding(for: .toggleReading)?.compact ?? ""
     }
 }
 
@@ -143,32 +138,25 @@ import AppKit
     return container
 }
 
-/// "Reading" or "Editing", with a small eye or pencil: the state, and a click switches it. A note that cannot be
-/// written says "Read-only" and takes no click.
+/// The pen's mode on the shown note, one icon at the top right of the page: a pen for Draw, a caret for Type; a click
+/// switches. A note that cannot be written shows an eye and takes no click.
 package final class ModeButton: HandView {
     package var onClick: (() -> Void)?
     var shortcut = "⌘E" { didSet { update() } }
     var inert = false { didSet { alphaValue = inert ? 0.35 : 1; hover = false } }
-    private let label = NSTextField(labelWithString: "")
     private let icon = NSImageView()
     private var hover = false { didSet { needsDisplay = true; update() } }
-    private var reading = false
+    private var typing = false
     private var readOnly = false
     package override var clickable: Bool { !readOnly && !inert }
-    package override var isFlipped: Bool { true }
 
     package override init(frame: NSRect) {
         super.init(frame: frame)
-        label.font = .systemFont(ofSize: 11)
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
-        let row = NSStackView(views: [icon, label])
-        row.spacing = 4
-        row.edgeInsets = NSEdgeInsets(top: 3, left: 8, bottom: 3, right: 9)
-        row.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(icon)
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor),
-            row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor)
+            widthAnchor.constraint(equalToConstant: 30), heightAnchor.constraint(equalToConstant: 28),
+            icon.centerXAnchor.constraint(equalTo: centerXAnchor), icon.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
@@ -176,44 +164,45 @@ package final class ModeButton: HandView {
     }
     package required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// What the shown note is doing now; nil hides the pill (no note shown).
-    package func show(reading: Bool?, readOnly: Bool = false) {
-        isHidden = reading == nil
-        self.reading = reading ?? false
+    /// The pen's mode on the shown note; nil hides the button (no note shown).
+    package func show(typing: Bool?, readOnly: Bool = false) {
+        isHidden = typing == nil
+        self.typing = typing ?? false
         self.readOnly = readOnly
         update()
     }
-    package var debugTitle: String? { isHidden ? nil : label.stringValue }
+    package var debugTitle: String? { isHidden ? nil : readOnly ? "Read-only" : typing ? "Type" : "Draw" }
     package func debugClick() { click() }
+    /// The click lands on the button, so ink editing leaves it alone.
+    func owns(_ event: NSEvent) -> Bool { !isHidden && event.window === window && bounds.contains(convert(event.locationInWindow, from: nil)) }
 
     private func update() {
-        label.stringValue = readOnly ? "Read-only" : reading ? "Reading" : "Editing"
-        icon.image = NSImage(systemSymbolName: readOnly || reading ? "eye" : "pencil", accessibilityDescription: nil)
+        icon.image = readOnly ? NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
+            : PenGlyphView.image(typing ? PenArtData.mode_type : PenArtData.mode_draw, points: 26)
+        icon.contentTintColor = hover && !readOnly ? Theme.ink : Theme.muted
         let hint = shortcut.isEmpty ? "" : " (\(shortcut))"
         window?.invalidateCursorRects(for: self)
         toolTip = readOnly ? "From the phone · read-only until sync"
-            : (reading ? "Reading view: nothing can be changed. Switch to editing" : "Editing: switch to Reading view") + hint
-        setAccessibilityLabel(label.stringValue)
+            : "Current view: \(typing ? "typing" : "drawing")\nClick to \(typing ? "draw" : "type")" + hint
+        setAccessibilityLabel(debugTitle)
         setAccessibilityEnabled(!readOnly && !inert)
-        let colour = readOnly || reading || hover ? Theme.ink : Theme.muted
-        label.textColor = colour; icon.contentTintColor = colour
     }
     package override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        if hover && !readOnly { Theme.hover.setFill(); path.fill() }
-        Theme.hairline.setStroke(); path.lineWidth = 1; path.stroke()
+        guard hover && !readOnly else { return }
+        Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
     }
-    package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); update(); needsDisplay = true }
-    package override func updateTrackingAreas() {
+    override package func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
     package override func mouseEntered(with event: NSEvent) { hover = !inert }
     package override func mouseExited(with event: NSEvent) { hover = false }
-    // The title bar would otherwise take the press to drag the window.
-    package override var mouseDownCanMoveWindow: Bool { false }
-    package override func mouseDown(with event: NSEvent) { click() }
-    package override func accessibilityPerformPress() -> Bool { click(); return true }
-    private func click() { if clickable { onClick?() } }
+    private func click() {
+        guard !readOnly, !inert else { return }
+        onClick?()
+    }
+    package override func mouseDown(with event: NSEvent) {}
+    package override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { click() } }
+    package override func accessibilityPerformPress() -> Bool { click(); return clickable }
 }

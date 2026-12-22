@@ -119,6 +119,7 @@ extension LinkController: MacPadHost {
     package var padPageBottom: CGFloat { live.pageBottom() }
     package var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
     package var padPaper: CGRect? { model.drawing?.geometry.penPaper(inkInMargins: AppPreferences.shared.values.inkInMargins, across: live.sidewaysSpan()) }
+    package var padNoteId: String? { workspace.active }
     package var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
     package var padPeersHaveTools: Bool { !registry.isEmpty }
     package func padOpenNewNote() throws { _ = try workspace.newNote() }

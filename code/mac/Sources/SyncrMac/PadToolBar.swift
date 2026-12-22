@@ -148,7 +148,7 @@ private final class PadBarRule: NSView {
     /// A drag in the colour panel sends one `tool`, not hundreds.
     private let colourPanel = InkColourPanel(settle: 0.12)
 
-    private static let order: [(PadTool, AppCommand)] = [(.pen, .toolPen), (.highlighter, .toolHighlighter), (.eraser, .toolEraser), (.lasso, .toolLasso), (.typing, .toolTyping)]
+    private static let order: [(PadTool, AppCommand)] = [(.pen, .toolPen), (.highlighter, .toolHighlighter), (.eraser, .toolEraser), (.lasso, .toolLasso)]
 
     package init() {
         super.init(frame: .zero)

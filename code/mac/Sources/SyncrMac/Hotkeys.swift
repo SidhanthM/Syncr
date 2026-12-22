@@ -92,7 +92,7 @@ package struct KeyBinding: Codable, Hashable, Sendable {
         case .aiLasso: KeyBinding("l", [.command, .shift])
         case .undo: KeyBinding("z")
         case .redo: KeyBinding("z", [.command, .shift])
-        case .toggleReading: KeyBinding("e")
+        case .toggleDrawType: KeyBinding("e")
         case .bold: KeyBinding("b")
         case .italic: KeyBinding("i")
         case .insertLink: KeyBinding("k")

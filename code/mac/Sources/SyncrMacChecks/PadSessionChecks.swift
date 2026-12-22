@@ -156,6 +156,8 @@ import SyncrMacKit
     let placed = pad.shownFrame(in: host.padVisibleRect.offsetBy(dx: scrolled.dx, dy: scrolled.dy))
     try check(host.did == ["scroll", "target"] && placed != nil && abs(placed!.minX - wanted.minX) < 1 && abs(placed!.minY - wanted.minY) < 1, "pad session: the canvas frame is placed in the view to come (\(String(describing: placed)))")
     var target = TargetSnapshot()
+    let before = pad.shownFrame(in: host.padVisibleRect)
+    try check(pad.shownFrame(in: CGRect(x: 100, y: 100, width: 500, height: 300)) == before, "pad session: a Mac zoom leaves the frame where it is")
     pad.add(to: &target)
     try check(target.visible == host.padVisibleRect && target.frame != nil && target.pageHeight == nil, "pad session: no page on a canvas")
     host.padNoteIsCanvas = false; pad.noteKindChanged()

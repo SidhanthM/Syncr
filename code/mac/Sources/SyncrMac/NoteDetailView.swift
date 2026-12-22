@@ -43,6 +43,8 @@ import SyncrCore
     package var geometry: NoteGeometry { model.drawing?.geometry ?? .legacy }
     /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
     let padBar = PadToolBarView()
+    let mode = ModeButton()
+    let more = ChromeIconButton(symbol: "ellipsis", label: "Note settings")
     /// What the note area says for a note with fixed pages, and the Delete button's action (the shown note's id).
     private let fixedNotice = FixedPagesNotice()
     package var onDeleteRefused: ((String) -> Void)?
@@ -208,7 +210,7 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -237,6 +239,11 @@ import SyncrCore
             scrollBar.bottomAnchor.constraint(equalTo: canvas.bottomAnchor, constant: -ScrollBarGeometry.endInset),
             scrollBar.trailingAnchor.constraint(equalTo: canvas.trailingAnchor, constant: -ScrollBarGeometry.rightInset),
             scrollBar.widthAnchor.constraint(equalToConstant: ScrollBarGeometry.trackWidth),
+            mode.topAnchor.constraint(equalTo: canvas.topAnchor, constant: 8),
+            more.centerYAnchor.constraint(equalTo: mode.centerYAnchor),
+            more.trailingAnchor.constraint(equalTo: scrollBar.leadingAnchor, constant: -6),
+            more.widthAnchor.constraint(equalToConstant: 30), more.heightAnchor.constraint(equalToConstant: 28),
+            mode.trailingAnchor.constraint(equalTo: more.leadingAnchor, constant: -2),
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
             emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
@@ -359,15 +366,8 @@ import SyncrCore
     }
 
     /// Puts the cursor in the note's text, if it is on screen and may be typed in; a note still opening gets it when it arrives.
-    package func focusBody() { if !documentEditor.isHidden && !reading { window?.makeFirstResponder(documentEditor.textView) } }
+    package func focusBody() { if !documentEditor.isHidden { window?.makeFirstResponder(documentEditor.textView) } }
 
-    /// Reading view for the open note: the text editors stop taking changes, the rest of the page is unchanged.
-    private(set) var reading = false
-    func setReading(_ on: Bool) {
-        reading = on
-        documentEditor.reading = on
-        freeEditors.forEach { $0.editor.reading = on }
-    }
     package func showDocument(_ document: (any TextDocument)?, title: String, width: CGFloat = 1600, opening: Bool = false) {
         if opening { companionPage.reset() }
         let wasVisible = documentVisible
@@ -389,7 +389,6 @@ import SyncrCore
             let editor = previous.first { $0.editor.represents(block.document) }?.editor ?? DocumentEditor()
             editor.isFree = true
             editor.onLayout = { [weak self] in self?.textLaidOut() }
-            editor.reading = reading
             editor.show(document: block.document, title: "⋮⋮", width: block.width)
             editor.title.isEditable = false
             editor.onScroll = canvas.onScroll
@@ -535,11 +534,11 @@ import SyncrCore
 
     private func wireInkEdit() {
         let owns = inkEdit.ownsWindowPoint
-        inkEdit.ownsWindowPoint = { [weak scrollBar] event in owns(event) || scrollBar?.owns(event) == true }
+        inkEdit.ownsWindowPoint = { [weak scrollBar, weak mode, weak more] event in owns(event) || scrollBar?.owns(event) == true || mode?.owns(event) == true || more.map { !$0.isHidden && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } == true }
         inkEdit.noteId = { [weak self] in self?.model.shownNote }
         inkEdit.readOnly = { [weak self] in
             guard let self, let id = self.model.shownNote, self.model.drawing != nil else { return true }
-            return self.reading || !self.model.isWritable(id)
+            return !self.model.isWritable(id)
         }
         inkEdit.unitsPerPoint = { [weak self] in
             guard let self, self.canvas.bounds.width > 0 else { return 1 }
@@ -575,7 +574,7 @@ import SyncrCore
     /// A pen tap with the Typing tool: the caret goes where a click there would put it (on a canvas, or on empty paper, a new free text
     /// block), and the window takes key focus so the keyboard types.
     private func padTypeAt(_ point: CGPoint) {
-        guard !reading, let window else { return }
+        guard let window else { return }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         func caret(in editor: DocumentEditor) {

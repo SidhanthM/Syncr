@@ -9,6 +9,9 @@ package enum PageNumbers { package static let rules = pageRules() }
 /// `Viewport.clamp`, the zoom limits and the extent of the overlays.
 package struct NoteGeometry: Equatable, Sendable {
     package var isCanvas: Bool
+    /// The background the note asks for, drawn behind its ink; `spacing` is in canvas units.
+    package var pattern: PagePattern = .none
+    package var spacing: CGFloat = 0
     /// The live page's sheet; empty for a Canvas and for the `.legacy` placeholder (a drawing with no snapshot behind it).
     package var sheetId: String
     /// The page, from the origin; `.zero` for a Canvas.

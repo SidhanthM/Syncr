@@ -213,10 +213,6 @@ import SyncrCheckKit
     overlay.choose(loop: [CGPoint(x: 5, y: 700), CGPoint(x: 60, y: 700), CGPoint(x: 60, y: 760)])
     try check(page.editor.selectedRange() == words, "passage: a loop with no text chooses nothing")
     try check(overlay.leaveLasso() && !overlay.lassoArmed && !overlay.leaveLasso(), "passage: Escape leaves the lasso, once")
-    // Reading view offers nothing.
-    _ = page.rig.workspace.setReading(page.id, true)
-    overlay.refresh()
-    try check(overlay.pill.isHidden, "passage: no pill in Reading view")
     page.rig.model.onChange = nil
 }
 
@@ -929,23 +925,6 @@ extension Page {
         try spinMainLoop("it is stored", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
         page.rig.model.onChange = nil
 
-        // Reading view while queued: the redraw is dropped with its strip.
-        let provider = longAnswer()
-        let asked = try Page("The calls form a tree.", provider: provider)
-        asked.select()
-        asked.companion.ask()
-        try spinMainLoop("the brief", timeout: 20) { asked.shown && provider.inks == 1 }
-        try asked.press("Change…")
-        asked.key(#selector(NSResponder.insertNewline(_:)), typing: "as a side view")
-        _ = asked.rig.workspace.setReading(asked.id, true)
-        try spinMainLoop("the answer is over", timeout: 30) { !asked.companion.passInFlight }
-        settle(0.8)
-        try check(asked.bare && asked.sketched() == 0 && provider.inks == 1, "Reading view: no strip is left (\(asked.strip.shownMessage), \(provider.inks))")
-        _ = asked.rig.workspace.setReading(asked.id, false)
-        asked.select()
-        asked.companion.sketch()
-        try spinMainLoop("a new Sketch is allowed", timeout: 60) { asked.sketched() == 1 && !asked.view.sketchPen.active }
-        asked.rig.model.onChange = nil
     }
 }
 

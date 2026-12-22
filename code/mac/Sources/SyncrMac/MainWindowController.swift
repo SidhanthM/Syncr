@@ -102,11 +102,12 @@ import SyncrCore
         }
         settingsWindow.onCommand = { [weak self] in self?.run($0) }
         settingsWindow.onVisibility = { [weak self] shown in
-            self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.inkEdit.covered = shown; self?.detail.scrollBar.covered = shown
+            self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.mode.inert = shown; self?.detail.more.isEnabled = !shown; self?.detail.inkEdit.covered = shown; self?.detail.scrollBar.covered = shown
         }
         settingsWindow.companionContent = { [weak self] in self?.companion.makeSettingsView() }
         settingsWindow.link = { [weak self] in self?.link }
         phone.onChange = { [weak self] in self?.settingsWindow.linkChanged() }
+        phone.onToolChange = { [weak self] in self?.showMode() }
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }
         hotkeys.onChange = { [weak self] in self?.hotkeysChanged() }
         hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -137,7 +138,8 @@ import SyncrCore
         phone.connect()
         titleLeading.onToggleSidebar = { [weak self] in self?.run(.toggleSidebar) }
         titleLeading.onSearch = { [weak self] in self?.run(.searchNotes) }
-        titleTrailing.onMore = { [weak self] in self?.moreMenu(at: $0) }
+        detail.more.image = PenGlyphView.image(PenArtData.page_more, points: 22)
+        detail.more.onClick = { [weak self] in guard let self else { return }; self.moreMenu(at: self.detail.more) }
         titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
@@ -146,7 +148,8 @@ import SyncrCore
         detail.onDeleteRefused = { [weak self] id in self?.attempt { try self?.workspace.delete(id) } }
         titleTrailing.onBack = { [weak self] in self?.run(.goBack) }
         titleTrailing.onForward = { [weak self] in self?.run(.goForward) }
-        titleTrailing.mode.onClick = { [weak self] in self?.run(.toggleReading) }
+        detail.mode.shortcut = hotkeys.binding(for: .toggleDrawType)?.compact ?? ""
+        detail.mode.onClick = { [weak self] in self?.run(.toggleDrawType) }
         workspace.onChange = { [weak self] in self?.refresh() }
         workspace.onActivate = { [weak self] id in
             guard let self else { return }
@@ -188,13 +191,13 @@ import SyncrCore
         detail.documentEditor.onLink = { [weak self] title in self?.attempt { try self?.notebook.openLink(title) } }
         detail.onCanvasWaypoints = { [weak self] in self?.saveCanvasWaypoints($0) }
         detail.onFreeText = { [weak self] x, y in
-            guard let self, !self.reading, let id = self.workspace.active else { return }
+            guard let self, let id = self.workspace.active else { return }
             // On a page, the box belongs to the page, which starts at the origin.
             if let g = self.model.drawing?.geometry, g.drawsPaper { self.notebook.addFree(note: id, x: x, y: y, sheet: g.sheetId) }
             else { self.notebook.addFree(note: id, x: x, y: y) }
         }
         detail.onFreeMove = { [weak self] block, x, y in
-            guard let self, !self.reading, let id = self.workspace.active, let drawing = self.model.drawing,
+            guard let self, let id = self.workspace.active, let drawing = self.model.drawing,
                   let mark = drawing.shownFreeBlocks.first(where: { $0.id == block }) else { return }
             self.notebook.moveFree(note: id, block: mark, x: x, y: y)
         }
@@ -219,7 +222,7 @@ import SyncrCore
             detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, opening: opening)
             showSaveState(notebook.status(note: id))
         }
-        if opening && model.isWritable(id) && !reading && show { window.makeFirstResponder(detail.documentEditor.textView) }
+        if opening && model.isWritable(id) && show { window.makeFirstResponder(detail.documentEditor.textView) }
         let free = drawing.shownFreeBlocks
         let g = drawing.geometry
         let revision = id + free.map { $0.id + $0.head.operationId }.joined() + g.sheetId
@@ -256,7 +259,28 @@ import SyncrCore
             item.representedObject = command.rawValue
             menu.addItem(item)
         }
+        if let id = workspace.active, workspace.activeIsWritable, let shown = model.drawing?.geometry.pattern {
+            let background = NSMenu()
+            for (title, pattern) in [("Plain", PagePattern.none), ("Dotted", .dots), ("Grid", .grid), ("Lined", .lines)] {
+                let item = NSMenuItem(title: title, action: #selector(pickBackground(_:)), keyEquivalent: "")
+                item.target = self; item.representedObject = BackgroundChoice(note: id, pattern: pattern)
+                item.state = pattern == shown ? .on : .off
+                background.addItem(item)
+            }
+            let parent = NSMenuItem(title: "Background", action: nil, keyEquivalent: "")
+            parent.submenu = background
+            menu.insertItem(parent, at: 0); menu.insertItem(.separator(), at: 1)
+        }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    private final class BackgroundChoice: NSObject {
+        let note: String; let pattern: PagePattern
+        init(note: String, pattern: PagePattern) { self.note = note; self.pattern = pattern }
+    }
+    @objc private func pickBackground(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? BackgroundChoice else { return }
+        model.setBackground(id: choice.note, choice.pattern) { [weak self] error in if let error { self?.fail(error) } }
     }
 
     /// The phone's controls, from the title bar.
@@ -303,6 +327,7 @@ import SyncrCore
     }
 
     private func hotkeysChanged() {
+        detail.mode.shortcut = hotkeys.binding(for: .toggleDrawType)?.compact ?? ""
         // Menus and hints reflect the same effective registry used by keyboard dispatch.
         NSApplication.shared.mainMenu = makeMenu(self)
         titleLeading.updateHotkeys(hotkeys)
@@ -353,9 +378,8 @@ import SyncrCore
         live?.syncTarget()
         link?.stateChanged()
         sidebar.update(workspace.sidebar, active: workspace.active, live: link?.liveNote)
-        detail.setReading(workspace.activeIsReading)
         titleTrailing.show(canGoBack: !workspace.back.isEmpty, canGoForward: !workspace.forward.isEmpty)
-        titleTrailing.mode.show(reading: workspace.active.map { workspace.isReading($0) }, readOnly: workspace.active.map { workspace.isReadOnly($0) } ?? false)
+        showMode()
         if let id = workspace.active {
             window.title = workspace.title(of: id)
             detail.show(title: workspace.title(of: id), readOnly: workspace.isReadOnly(id))
@@ -364,6 +388,11 @@ import SyncrCore
             detail.show(title: nil, readOnly: false)
             statusBar.show(save: "", words: nil)
         }
+    }
+
+    private func showMode() {
+        detail.more.isHidden = workspace.active == nil
+        detail.mode.show(typing: workspace.active.map { _ in link?.tools.tool == .typing }, readOnly: workspace.active.map { workspace.isReadOnly($0) } ?? false)
     }
 
     package func fail(_ error: Error) {
@@ -391,7 +420,6 @@ import SyncrCore
         if settingsWindow.isShown && !Self.settingsCommands.contains(command) { return false }
         switch command {
         case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
-        case .toggleReading: item.title = workspace.activeIsReading ? "Switch to Editing" : "Switch to Reading"
         case .toggleCompanionOff:
             let off = companion.isCompanionOffForActiveNote
             item.title = off ? "Turn Companion On for This Note" : "Turn Companion Off for This Note"
@@ -404,8 +432,6 @@ import SyncrCore
         }
         return workspace.availableCommands().contains(command)
     }
-
-    private var reading: Bool { workspace.activeIsReading }
 
     func run(_ command: AppCommand) { router.run(command) }
 

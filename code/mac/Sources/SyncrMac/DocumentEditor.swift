@@ -21,20 +21,7 @@ import AppKit
     package let textView = MarkdownTextView()
     package let title = DragTextField()
     var isFree = false
-    /// Reading view: everything rendered, no caret, nothing the owner does changes the text. Task boxes still flip.
-    package var reading = false {
-        didSet {
-            guard reading != oldValue else { return }
-            if reading { flush() }
-            guard document != nil else { return }
-            closeMenu()
-            title.isEditable = canEdit && !isFree
-            textView.isEditable = canEdit
-            if reading, window?.firstResponder === textView { window?.makeFirstResponder(nil) }
-            style()
-        }
-    }
-    private var canEdit: Bool { document?.writable == true && !reading }
+    private var canEdit: Bool { document?.writable == true }
     var onActivity: (() -> Void)?
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?

@@ -3,19 +3,16 @@ import Foundation
 
 // The pad's Local mode (rework-v1 §V, as built 2026-11-16). Pure: no sockets, no views.
 
-/// The pen frame: the rectangle of the note's canvas that the phone's pad covers in Local mode. It is kept as
-/// fractions of the Mac's visible view, so it follows the Mac's scrolling and zoom and never leaves the view; the
-/// phone asks for a rectangle in canvas units and the Mac answers with the one it settled on.
+/// The pen frame: the rectangle of the note's canvas that the phone's pad covers in Local mode. It starts as a share of
+/// the Mac's visible view and is then pinned to the canvas: scrolling or zooming on the Mac does not move it, only the
+/// phone does, asking for a rectangle in canvas units that the Mac answers with the one it settled on.
 package struct PadFrame: Equatable, Sendable {
     package static let minWidth: CGFloat = 400
     static let canvasWidth: CGFloat = LinkLimits.referenceWidth
     /// Pad width over height.
     package var aspect: CGFloat
-    /// Width as a fraction of the view's width (all of it, so panning to or from the paper's edge does not resize it).
-    var widthFraction: CGFloat = 0.4
-    /// Position as fractions of the room left over: 0 is the left or top edge of the view, 1 the right or bottom.
-    var fx: CGFloat = 0.5
-    var fy: CGFloat = 0
+    /// Where the frame is pinned, in canvas units; nil until it has been shown once.
+    package var pinned: CGRect?
     /// A canvas has no edges: the frame is limited to the visible view only. A page keeps 0...4800 across and 0 down.
     package var unbounded = false
     /// The note's paper (its pages' bounds) in canvas units: the frame stays inside it across and below its top. Nil: the old
@@ -44,11 +41,12 @@ package struct PadFrame: Equatable, Sendable {
         return max(min(Self.minWidth, most), min(most, wanted))
     }
 
-    /// The frame in canvas units for this visible view.
+    /// The frame in canvas units: where it is pinned, or else where it starts in this visible view.
     package func rect(in view: CGRect) -> CGRect {
+        if let pinned { return CGRect(x: pinned.minX, y: pinned.minY, width: pinned.width, height: pinned.width / aspect) }
         let u = usable(view)
-        let w = width(in: u, wanted: widthFraction * view.width), h = w / aspect
-        return CGRect(x: u.minX + fx * (u.width - w), y: u.minY + fy * (u.height - h), width: w, height: h)
+        let w = width(in: u, wanted: 0.4 * view.width), h = w / aspect
+        return CGRect(x: u.minX + (u.width - w) / 2, y: u.minY, width: w, height: h)
     }
 
     /// The size the phone's request gets in this view, keeping its centre.
@@ -68,14 +66,5 @@ package struct PadFrame: Equatable, Sendable {
         if rect.minX < u.minX { dx = rect.minX - u.minX } else if rect.maxX > u.maxX { dx = rect.maxX - u.maxX }
         if rect.minY < u.minY { dy = rect.minY - u.minY } else if rect.maxY > u.maxY { dy = rect.maxY - u.maxY }
         return CGVector(dx: dx, dy: dy)
-    }
-
-    /// Adopts `rect` (already sized, the view already scrolled): the fractions that reproduce it, clamped into the view.
-    package mutating func place(_ rect: CGRect, view: CGRect) {
-        let u = usable(view)
-        let w = width(in: u, wanted: rect.width), h = w / aspect
-        widthFraction = w / max(1, view.width)
-        fx = u.width - w > 0.5 ? min(1, max(0, (rect.minX - u.minX) / (u.width - w))) : 0.5
-        fy = u.height - h > 0.5 ? min(1, max(0, (rect.minY - u.minY) / (u.height - h))) : 0
     }
 }

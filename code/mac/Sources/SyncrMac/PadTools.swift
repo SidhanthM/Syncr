@@ -170,6 +170,9 @@ package struct PadToolState: Equatable, Sendable {
     package init() {}
 
     package var tool: PadTool { state.tool }
+    /// What Draw goes back to: the last tool that was not Type, chosen on either side.
+    private var drawingTool = PadTool.pen
+    package func toggleTyping() { choose(tool == .typing ? drawingTool : .typing) }
 
     package func newPeer() { taken = 0; sent = 0 }
 
@@ -189,6 +192,7 @@ package struct PadToolState: Equatable, Sendable {
         next.lassoBox = m.lassoBox
         guard next != state else { return true }
         state = next
+        if next.tool != .typing { drawingTool = next.tool }
         onChange?()
         return true
     }
@@ -215,6 +219,7 @@ package struct PadToolState: Equatable, Sendable {
         edit(&next)
         guard next != state else { return }
         state = next
+        if next.tool != .typing { drawingTool = next.tool }
         sent &+= 1
         onChange?()
         onLocalChange?(message)

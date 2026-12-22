@@ -648,7 +648,7 @@ fn clamp_spacing(spacing: Option<f32>) -> f32 {
         .clamp(MIN_PATTERN_SPACING, MAX_PATTERN_SPACING)
 }
 
-/// A canvas background with the defaults applied: Grid, rgba(150,150,150,64), 82.6.
+/// A canvas background with the defaults applied: no pattern, rgba(150,150,150,64), 82.6.
 pub(crate) fn canvas_background(
     pattern: Option<PagePattern>,
     colour: Option<Rgba>,
@@ -657,7 +657,7 @@ pub(crate) fn canvas_background(
     head: EntityHead,
 ) -> CanvasBackgroundView {
     CanvasBackgroundView {
-        pattern: pattern.unwrap_or(PagePattern::Grid),
+        pattern: pattern.unwrap_or(PagePattern::None),
         pattern_colour: colour.unwrap_or(DEFAULT_CANVAS_PATTERN_COLOUR),
         spacing: clamp_spacing(spacing),
         paper,

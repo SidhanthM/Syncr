@@ -71,7 +71,7 @@ import SyncrCheckKit
         Check("art.scrollbar", "scrollbar") { try scrollBarChecks() },
         Check("art.code-highlight") { try codeHighlightChecks() },
         Check("art.empty") { try emptyArtChecks() },
-        Check("reading-view") { try readingViewChecks() },
+        Check("draw-type") { try drawTypeChecks() },
     ],
 ].flatMap { $0 }
 

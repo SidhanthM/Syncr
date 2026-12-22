@@ -10,6 +10,8 @@ import SyncrCore
     var padNoteIsCanvas: Bool { get }
     /// The shown note's pages' bounds in canvas units, which the pen frame stays inside; nil for a canvas or with no pages.
     var padPaper: CGRect? { get }
+    /// The shown note, so a pinned pen frame is not carried to another one.
+    var padNoteId: String? { get }
     var padHasWritableNote: Bool { get }
     /// A phone is connected.
     var padPeersHaveTools: Bool { get }
@@ -33,6 +35,7 @@ import SyncrCore
 extension MacPadHost {
     /// No paper known: the pen frame keeps the old 0...4800 across.
     package var padPaper: CGRect? { nil }
+    package var padNoteId: String? { nil }
 }
 
 /// The Mac's side of the phone's pad (rework-v1 §V, tablet-tools-v1): whether it is on, how it maps (the whole view, or a pen frame in
@@ -51,6 +54,7 @@ extension MacPadHost {
     private(set) var mode: (local: Bool, aspect: CGFloat, read: Bool)?
     /// The pen frame while the pad is in Local mode.
     package private(set) var frame: PadFrame?
+    private var pinnedNote: String?
     /// The pad is on, a writable note is open and a phone is connected: the Mac shows the phone's tool bar and listens for paths and history.
     package var toolsOn: Bool { on && host?.padPeersHaveTools == true && host?.padHasWritableNote == true }
 
@@ -101,11 +105,12 @@ extension MacPadHost {
         next.unbounded = isCanvas
         next.paper = paper
         let before = visible
-        let sized = next.sized(wanted, view: before)
+        // Limited by the paper only: how far the Mac is zoomed in must not resize the frame.
+        let sized = next.sized(wanted, view: CGRect(x: -1e7, y: -1e7, width: 2e7, height: 2e7))
         let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded, paper: next.paper)
         if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { host?.padScrollView(dx: scroll.dx, dy: scroll.dy) }
-        // A canvas camera applies its scroll a moment later: place the frame in the view the scroll will make, not the one read back now.
-        next.place(sized, view: isCanvas ? before.offsetBy(dx: scroll.dx, dy: scroll.dy) : visible)
+        next.pinned = sized
+        pinnedNote = host?.padNoteId
         frame = next
         host?.padTargetChanged()
     }
@@ -137,8 +142,18 @@ extension MacPadHost {
     /// The pen frame as the view `visible` shows it, while the pad is on and a writable note is open.
     package func shownFrame(in visible: CGRect) -> CGRect? {
         guard on, host?.padHasWritableNote == true else { return nil }
-        frame?.paper = paper
-        return frame?.rect(in: visible)
+        return pin(in: visible)
+    }
+
+    /// The frame for this view, pinned there from now on. Another note starts over.
+    private func pin(in visible: CGRect) -> CGRect? {
+        guard var next = frame else { return nil }
+        if host?.padNoteId != pinnedNote { next.pinned = nil; pinnedNote = host?.padNoteId }
+        next.paper = paper
+        let rect = next.rect(in: visible)
+        if visible.width > 1, host?.padHasWritableNote == true { next.pinned = rect }
+        frame = next
+        return rect
     }
 
     /// The pad's additions to what the phone is told about the view, for a pad that asked for them with `padmode`.
@@ -146,8 +161,7 @@ extension MacPadHost {
         guard on, mode != nil else { return }
         let visible = visible
         target.visible = visible
-        frame?.paper = paper
-        target.frame = frame?.rect(in: visible)
+        target.frame = pin(in: visible)
         // A canvas has no page: no `page` in the target is how the phone knows the frame has no edge to keep inside.
         if !isCanvas { target.pageHeight = Double((host?.padPageBottom ?? 0) + visible.height); target.paper = paper }
     }
@@ -168,7 +182,7 @@ extension MacPadHost {
         on = true
         setMode(local: local, aspect: aspect, read: read)
         if let wanted { setFrame(wanted) }
-        host?.padShowFrame(frame?.rect(in: visible))
+        host?.padShowFrame(pin(in: visible))
     }
     #endif
 }

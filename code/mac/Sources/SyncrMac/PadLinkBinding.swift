@@ -17,6 +17,8 @@ import SyncrCore
 
     /// The link's state changed (the Connection page of Settings).
     var onChange: (() -> Void)?
+    /// The shared tool changed, here or on the phone.
+    var onToolChange: (() -> Void)?
 
     init(model: LibraryModel, workspace: Workspace, notebook: NotebookController, detail: NoteDetailView,
          titleBar: TitleBarTrailing, sidebar: SidebarView, hotkeys: HotkeyStore) {
@@ -38,7 +40,7 @@ import SyncrCore
         detail.padBar.onUndo = { [weak self] in self?.history(redo: false) }
         detail.padBar.onRedo = { [weak self] in self?.history(redo: true) }
         detail.padBar.onMore = { [weak self] in self?.moreMenu(at: $0) }
-        link.tools.onChange = { [weak self] in self?.detail.padBar.refresh() }
+        link.tools.onChange = { [weak self] in self?.detail.padBar.refresh(); self?.onToolChange?() }
         link.onPadHistory = { [weak self] in self?.history(redo: $0) }
         link.onPadPath = { [weak self] in self?.detail.padPath($0) }
         link.textLayout = { [weak self] lines, cards in self?.detail.padLayout(lines: lines, cards: cards) }
@@ -79,7 +81,7 @@ import SyncrCore
 
     /// The pad's Undo or Redo, or the bar's: one step on the note the pad is writing into.
     private func history(redo: Bool) {
-        guard let id = workspace.active, workspace.activeIsWritable, !workspace.activeIsReading else { return }
+        guard let id = workspace.active, workspace.activeIsWritable else { return }
         detail.flushText(); notebook.document(note: id).history(redo: redo)
         refreshHistory()
     }
@@ -105,7 +107,7 @@ import SyncrCore
     }
 
     /// The pad's own switches, as the phone's pad bar has them. Only the phone can change these today, so they are shown, not
-    /// offered: Trackpad or Pen, Read or Edit, and whether the pad maps onto the pen frame or the whole view.
+    /// offered: Trackpad or Pen, and whether the pad maps onto the pen frame or the whole view.
     private func moreMenu(at view: NSView) {
         guard let link else { return }
         let menu = NSMenu()
@@ -116,7 +118,6 @@ import SyncrCore
         }
         line("Pad: " + (link.trackpadOn ? "Trackpad" : "Pen"))
         if let mode = link.padMode {
-            line("Mode: " + (mode.read ? "Read" : "Edit"))
             line("View: " + (mode.local ? "Local (pen frame)" : "Whole view"))
         }
         menu.addItem(.separator())

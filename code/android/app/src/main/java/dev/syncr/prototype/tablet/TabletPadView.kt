@@ -45,7 +45,7 @@ import dev.syncr.prototype.notes.CanvasRect as SheetRect
  * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn: no outline and no
  * map, edge to edge as the trackpad is; the pad's buttons ([PadRail]) float over it on the right, and the tools are chosen on the Mac's tool bar.
  * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. Fingers never write: in Local mode a two-finger
- * drag moves and, pinched, resizes the pen frame; in Read ([setRead]) fingers or the pen scroll and zoom the Mac's view.
+ * drag moves and, pinched, resizes the pen frame.
  *
  * Stream in Local mode (rework-v1 §V): the active area is the pen frame, a rectangle of the Mac's page with the pad's
  * shape. The Mac owns it; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
@@ -148,18 +148,6 @@ class TabletPadView(
     private var copyMissingSince = 0L
 
     // Read on the pad: the note's view is scrolled and pinched, nothing is written.
-    private var readMode = false
-    private var readN = 0
-    private var readX = 0f
-    private var readY = 0f
-    private var readSpan = 0f
-    private var pendDx = 0f
-    private var pendDy = 0f
-    private var pendZoom = 1.0
-    private var lastScrollMs = 0L
-    private val readRect = RectF()
-    /** Read: the Mac's view should move by this many canvas units (right, down) and have its zoom multiplied. */
-    var onScroll: (Double, Double, Double) -> Unit = { _, _, _ -> }
 
     /** Local: fingers asked for this frame (canvas units). */
     var onFrameRequest: (CanvasRect) -> Unit = {}
@@ -282,15 +270,6 @@ class TabletPadView(
         if (copyMissingSince == 0L) { copyMissingSince = SystemClock.uptimeMillis(); postInvalidateDelayed(CATCHING_UP_MS + 20) }
     }
 
-    /** Read on the pad (true) or write (false). A stroke in progress is released. */
-    fun setRead(on: Boolean) {
-        if (on == readMode) return
-        releaseAll()
-        readMode = on
-        readN = 0; pendDx = 0f; pendDy = 0f; pendZoom = 1.0
-        invalidate()
-    }
-
     /** A new connection. Kept strokes are sent again and stay on the pad until the copy has them. */
     fun linkReset() {
         askedFrame = null
@@ -342,7 +321,6 @@ class TabletPadView(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (!inputEnabled) return true
-        if (readMode) return readTouch(e)
         trackTaps(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -376,24 +354,6 @@ class TabletPadView(
         return true
     }
 
-    /** Read: one finger or the pen scrolls the Mac's view, two fingers also pinch it. Never draws, never writes. */
-    private fun readTouch(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> readAnchor(e, -1)
-            MotionEvent.ACTION_POINTER_UP -> { sendScroll(); readAnchor(e, e.actionIndex) }
-            MotionEvent.ACTION_MOVE -> {
-                val (n, cx, cy, span) = grip(e, -1)
-                if (n != readN) { readAnchor(e, -1); return true }
-                pendDx += cx - readX; pendDy += cy - readY
-                if (n >= 2 && readSpan > dp(16f) && span > dp(16f)) pendZoom *= (span / readSpan).toDouble()
-                readX = cx; readY = cy; readSpan = span
-                if (e.eventTime - lastScrollMs >= 33) sendScroll(e.eventTime)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { sendScroll(); readN = 0 }
-        }
-        return true
-    }
-
     private data class Grip(val n: Int, val x: Float, val y: Float, val span: Float)
 
     /** The pointers down (only the fingers with [fingersOnly]) less the one at index [exclude]: how many, their centre and their span. */
@@ -406,22 +366,6 @@ class TabletPadView(
         var d = 0f
         for (i in 0 until e.pointerCount) { if (skipped(i)) continue; d += kotlin.math.hypot(e.getX(i) - cx, e.getY(i) - cy) }
         return Grip(n, cx, cy, if (n >= 2) 2 * d / n else 0f)
-    }
-
-    private fun readAnchor(e: MotionEvent, exclude: Int) {
-        val g = grip(e, exclude)
-        readN = g.n; readX = g.x; readY = g.y; readSpan = g.span
-    }
-
-    private fun sendScroll(now: Long = SystemClock.uptimeMillis()) {
-        val dx = pendDx; val dy = pendDy; val zoom = pendZoom
-        if (dx == 0f && dy == 0f && zoom == 1.0) return
-        pendDx = 0f; pendDy = 0f; pendZoom = 1.0
-        val region = target.view ?: return
-        val k = region.w / readRect.width().coerceAtLeast(1f)
-        lastScrollMs = now
-        // The page follows the fingers: dragging right shows what is to the left, so the Mac's view moves the other way.
-        onScroll(-dx * k, -dy * k, zoom)
     }
 
     /** Read at the pen's up; `ACTION_CANCEL` releases on its own branch. */
@@ -678,7 +622,7 @@ class TabletPadView(
     }
 
     override fun onHoverEvent(e: MotionEvent): Boolean {
-        if (!inputEnabled || readMode || !isPen(e, 0)) return super.onHoverEvent(e)
+        if (!inputEnabled || !isPen(e, 0)) return super.onHoverEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 if (penId == -1) {
@@ -709,21 +653,15 @@ class TabletPadView(
     }
 
     /**
-     * The note itself, from the phone's own copy (native pad v1 N.2): in Edit the pen frame (the whole Mac view while the Mac has not
-     * sent one), in Read the Mac's whole view, as large as the pad allows. It is drawn from the frame being shown, asked-for or
+     * The note itself, from the phone's own copy (native pad v1 N.2): the pen frame (the whole Mac view while the Mac has not
+     * sent one). It is drawn from the frame being shown, asked-for or
      * answered, so a frame moved or resized with two fingers redraws at once with no wait for the Mac. With no copy it is blank paper.
      */
     private fun drawNote(canvas: Canvas, a: PadRect) {
         val t = target
-        val source = (if (readMode) t.view else frame ?: t.view)
-        if (t.noteId == null || source == null || source.w <= 0 || source.h <= 0) { if (readMode) readRect.setEmpty(); return }
-        if (readMode) {
-            val s = minOf(a.width / source.w, a.height / source.h).toFloat()
-            val w = (source.w * s).toFloat(); val h = (source.h * s).toFloat()
-            val x = (a.left + (a.width - w) / 2).toFloat(); val y = (a.top + (a.height - h) / 2).toFloat()
-            readRect.set(x, y, x + w, y + h)
-            noteBounds.set(readRect)
-        } else noteBounds.set(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
+        val source = frame ?: t.view
+        if (t.noteId == null || source == null || source.w <= 0 || source.h <= 0) return
+        noteBounds.set(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
         noteLayer.draw(canvas, noteBounds, source, hasCopy())
     }
 
