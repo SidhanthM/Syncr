@@ -26,7 +26,9 @@ private func traceChecks() async throws {
     try check(lines.lines.count == 1, "one trace line per pass")
     let line = lines.lines[0], parsed = json(line), stages = parsed["ms"] as? [String: Double] ?? [:]
     try check(["ask", "started", "answer.request_built", "answer.first_byte", "text_shown", "done"].allSatisfy { stages[$0] != nil }, "trace has the engine stages")
-    try check(stages["ask"] == 0 && stages["done"]! >= stages["text_shown"]! && stages["text_shown"]! >= stages["answer.first_byte"]!, "trace stages are in order")
+    // Not `ask == 0`: a machine that stalls for 0.05 ms before the first mark rounds it to 0.1.
+    let order = ["ask", "started", "answer.request_built", "answer.first_byte", "text_shown", "done"].map { stages[$0]! }
+    try check(order == order.sorted(), "trace stages are in order")
     try check(line.utf8.count < 1500 && (parsed["facts"] as? [String: String])?["outcome"] == "finished", "trace line is bounded and carries the outcome")
     for secret in ["zebra", "quartz", "walrus", "lantern", "marmalade", "sonata", "cache", "Explain"] { try check(!line.contains(secret), "trace carries no note, prompt or answer text (\(secret))") }
     let quiet = CompanionEngine(provider: RecordedStreamProvider(passes: [RecordedStreamPass(text: margin)]), models: ModelSettings(gate: "g", answer: "a"), trace: nil)
