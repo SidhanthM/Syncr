@@ -37,6 +37,7 @@ enum StrictTimer {
     /// them. The completion says whether the first target was in the group (it is not when something else came after the typing).
     var undo: ((Bool, Set<String>, @escaping @MainActor (Bool) -> Void) -> Void)?
     var onState: (() -> Void)?
+    package var onAdopt: ((String) -> Void)?
     private var waiters: [@MainActor (Bool) -> Void] = []
     private var again = false
     /// Typing runs, newest last, each the IDs of the operations its commits made (oldest first). Text is committed every
@@ -62,7 +63,7 @@ enum StrictTimer {
     }
     func adopt(_ value: String) {
         guard !dirty, !saving, !text.utf8.elementsEqual(value.utf8) else { return }
-        text = value; savedText = value; failure = nil; onState?()
+        text = value; savedText = value; failure = nil; onAdopt?(value); onState?()
     }
     package func flush() { flush(done: nil) }
     package func flush(done: (@MainActor (Bool) -> Void)?) {

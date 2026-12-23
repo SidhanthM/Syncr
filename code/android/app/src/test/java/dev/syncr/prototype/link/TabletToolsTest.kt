@@ -89,7 +89,7 @@ class TabletToolsTest {
         h.wishes.pad(true); h.wishes.tool(tool())
         h.welcome(); h.drain()
         h.mac(LinkMessage.Tool(tool(PadTool.LASSO, n = 9)))
-        h.welcome()
+        h.reconnect(); h.welcome()
         assertEquals(1L, h.controls().filterIsInstance<LinkMessage.Tool>().single().tool.n)
         h.mac(LinkMessage.Tool(tool(PadTool.ERASER, n = 1)))
         assertEquals(PadTool.ERASER, h.toolsReceived.last().tool)

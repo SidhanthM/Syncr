@@ -220,6 +220,10 @@ pub(crate) struct State {
     // For the command being applied: how the text its anchors name changed since they were made (`store::missed_text`).
     #[serde(skip)]
     pub text_missed: Vec<(MarkId, Vec<MissedEdit>)>,
+    // For the command being applied: made on this device now, so what it hangs from must still be there. Not set for a merge or a replay,
+    // where the other device may have removed it meanwhile: refusing there would leave the two devices different for good.
+    #[serde(skip)]
+    pub made_here: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companion_items: Arc<Vec<CompanionItemView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -276,6 +280,7 @@ impl State {
             text_blocks: Arc::default(),
             text_effects: vec![],
             text_missed: vec![],
+            made_here: false,
             companion_items: Arc::default(),
             companion_settings: None,
             images: Arc::default(),
@@ -293,6 +298,7 @@ impl State {
     ) -> NoteSnapshot {
         let (undo_target, undo_dependencies) = self.reachable(author, false).unzip();
         let (redo_target, redo_dependencies) = self.reachable(author, true).unzip();
+        let (companion_items, images) = self.shown_companion();
         NoteSnapshot {
             note_id: self.note_id.clone(),
             title: self.title.clone(),
@@ -308,15 +314,55 @@ impl State {
             redo_dependencies: redo_dependencies.unwrap_or_default(),
             archived: self.archived,
             text_blocks: self.text_blocks.to_vec(),
-            companion_items: self.companion_items.to_vec(),
+            companion_items,
             companion_settings: self.companion_settings.clone(),
-            images: self.images.to_vec(),
+            images,
             kind: self.kind,
             pages: self.page_views(content_bottom),
             page_style: self.page_style_view(),
             canvas_background: self.canvas_background_view(),
             waypoints: self.waypoints_view(),
         }
+    }
+    /// Companion items and images as a screen shows them: what hangs from a removed item reads as removed too. A merge keeps a note, reply,
+    /// sketch or image the other device added under something removed here (refusing it would leave the two different for good), and no
+    /// screen may show it. Undoing the removal brings it back.
+    fn shown_companion(&self) -> (Vec<CompanionItemView>, Vec<ImageMarkView>) {
+        let items = &self.companion_items;
+        let mut gone: HashSet<&MarkId> = (items.iter().filter(|v| v.tombstone))
+            .map(|v| &v.id)
+            .collect();
+        // What hangs from an anchor first: a message hangs from one of those.
+        for messages in [false, true] {
+            for v in items.iter() {
+                let parent = match &v.body {
+                    CompanionBody::Anchor { .. } => continue,
+                    CompanionBody::ThreadMessage { margin_id, .. } if messages => margin_id,
+                    CompanionBody::MarginNote { anchor_id, .. }
+                    | CompanionBody::Picture { anchor_id, .. }
+                    | CompanionBody::OldSketch { anchor_id, .. }
+                    | CompanionBody::Sketch { anchor_id, .. }
+                        if !messages =>
+                    {
+                        anchor_id
+                    }
+                    _ => continue,
+                };
+                if gone.contains(parent) {
+                    gone.insert(&v.id);
+                }
+            }
+        }
+        let shown = items.iter().map(|v| CompanionItemView {
+            tombstone: gone.contains(&v.id),
+            ..v.clone()
+        });
+        let images = self.images.iter().map(|v| ImageMarkView {
+            tombstone: v.tombstone
+                || matches!(&v.placement, ImagePlacement::Text { anchor_id, .. } if gone.contains(anchor_id)),
+            ..v.clone()
+        });
+        (shown.collect(), images.collect())
     }
     pub(crate) fn sheet_views(&self) -> Vec<SheetView> {
         self.sheets

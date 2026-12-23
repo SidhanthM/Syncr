@@ -300,6 +300,75 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     return false
 }
 
+// MARK: - The server and its connections
+
+/// What the server made, held weakly, and what it listens on.
+private final class Made: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [() -> (AnyObject?, AnyObject?)] = []
+    private var listening: UInt16?
+    func add(_ connection: LinkConnection, _ session: LinkSession) {
+        lock.lock(); list.append { [weak connection, weak session] in (connection, session) }; lock.unlock()
+    }
+    var port: UInt16? { get { lock.lock(); defer { lock.unlock() }; return listening } set { lock.lock(); listening = newValue; lock.unlock() } }
+    var count: Int { lock.lock(); defer { lock.unlock() }; return list.count }
+    var alive: (connections: Int, sessions: Int) {
+        lock.lock(); defer { lock.unlock() }
+        let held = list.map { $0() }
+        return (held.filter { $0.0 != nil }.count, held.filter { $0.1 != nil }.count)
+    }
+}
+
+/// A server on loopback whose sessions hold their connection as the controller's do.
+@MainActor private func madeServer(_ made: Made, dir: URL) throws -> (LinkServer, UInt16) {
+    let server = LinkServer(config: .init(port: nil, loopbackOnly: true, advertise: false, macName: "Test Mac", macId: "fedcba9876543210fedcba9876543210"))
+    let store = PairedPhoneStore(folder: dir.appendingPathComponent("state"))
+    server.makeSession = { connection, _ in
+        let io = LinkSession.IO(send: { connection.send($0) }, close: { connection.close() }, liveReceive: { _, _ in }, liveReset: { _, _ in },
+                                run: { block in connection.queue.async(execute: block) }, sendBulk: nil, penActive: { false })
+        let session = LinkSession(config: .init(macName: "Test Mac", macId: "fedcba9876543210fedcba9876543210", epoch: 1,
+                                                stagingDir: dir.appendingPathComponent("staging")), store: store, io: io)
+        made.add(connection, session)
+        return session
+    }
+    server.onListening = { made.port = $0 }
+    try server.start()
+    try linkPump("listening") { made.port != nil }
+    return (server, made.port ?? 0)
+}
+
+@MainActor func closedConnectionIsFreedChecks() throws {
+    let dir = linkTemp(); defer { try? FileManager.default.removeItem(at: dir) }
+    let made = Made()
+    let (server, port) = try madeServer(made, dir: dir)
+    defer { server.stop() }
+    // One the phone closes, and one the Mac closes on a protocol error.
+    let leaving = FakePhone(port: port), hostile = FakePhone(port: port)
+    try linkPump("two connections") { made.count == 2 }
+    try check(made.alive == (2, 2), "both are held while open (\(made.alive))")
+    hostile.sendRaw(Data([0xff, 0xff, 0xff, 0xff, 1]))
+    try linkPump("hostile closed") { hostile.closed }
+    leaving.close()
+    try linkPump("closed connections and their sessions are freed") { made.alive == (0, 0) }
+}
+
+/// Sixteen connections at once, and no more; one that ends frees its place.
+@MainActor func connectionLimitChecks() throws {
+    let dir = linkTemp(); defer { try? FileManager.default.removeItem(at: dir) }
+    let made = Made()
+    let (server, port) = try madeServer(made, dir: dir)
+    var phones = (0..<16).map { _ in FakePhone(port: port) }
+    defer { phones.forEach { $0.close() }; server.stop() }
+    try linkPump("sixteen connections") { made.count == 16 }
+    let extra = FakePhone(port: port)
+    try linkPump("the seventeenth is refused", timeout: 5) { extra.closed }
+    try check(made.count == 16 && phones.allSatisfy { !$0.closed }, "no session for it, and the sixteen stay")
+    phones.removeFirst().close()
+    try linkPump("its connection is gone") { made.alive.connections == 15 }
+    phones.append(FakePhone(port: port))
+    try linkPump("its place is taken again", timeout: 5) { made.count == 17 }
+}
+
 @MainActor func loopbackEndToEnd() throws {
     let rig = try MirrorRig()
     let model = rig.model, workspace = rig.workspace

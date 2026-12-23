@@ -134,5 +134,12 @@ class StylusInputTest {
         assertEquals(1000f / 1600f, differentNote.viewport.mapping!!.scale)
     }
 
+    /** Reading view closes the field before the editor is disposed: the second close must not read as empty text, which would be stored. */
+    @Test fun aFieldAlreadyClosedHandsBackNothingRatherThanEmptyText() = onMain {
+        val view = paper()
+        view.beginTextEditing(TextDraft("note", null, null, "Typed words"), "Typed words", null) { _, _, _ -> }
+        assertEquals("Typed words", view.endTextEditing())
+        assertNull(view.endTextEditing())
+    }
     private fun onMain(block: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(block)
 }

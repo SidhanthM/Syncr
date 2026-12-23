@@ -402,8 +402,65 @@ import SyncrCheckKit
 @MainActor let notebookCoreSuite: [Check] = [
     Check("notebook.core-n1") { try notebookCoreN1Checks() },
     Check("notebook.merge") { try notebookMergeChecks() },
+    Check("notebook.editor-follows") { try notebookEditorFollowsChecks() },
     Check("notebook.free-undo") { try notebookFreeUndoChecks() },
     Check("notebook.run") { try notebookRunChecks() },
     Check("notebook.index-incremental") { try incrementalIndexChecks() },
     Check("notebook.core-n2-n3") { try notebookCoreN2N3Checks() },
 ]
+
+/// The window's editors against a real library: a merged edit reaches the field being typed in, a canvas keeps nothing of the
+/// note before it, and Add to Note leaves what is selected alone.
+@MainActor func notebookEditorFollowsChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-follow-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = LibraryModel(folder: dir), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    let id = try workspace.newNote()
+    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap { all($0) } }
+    let content = controller.window.contentView!
+    func fields() -> [MarkdownTextView] {
+        content.layoutSubtreeIfNeeded()
+        return all(content).compactMap { $0 as? MarkdownTextView }.filter { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }
+    }
+    func pause(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    func type(_ view: MarkdownTextView, _ text: String) { view.insertText(text, replacementRange: NSRange(location: view.string.utf16.count, length: 0)) }
+    func block(_ role: TextRole) throws -> TextBlockView? { try storedSnapshot(model, id).textBlocks.first { $0.role == role && !$0.tombstone } }
+
+    /// The phone's words land in the stored text while the Mac's save waits behind them on the same queue.
+    func merge(_ view: MarkdownTextView, _ role: TextRole) throws {
+        type(view, "one two"); pause(1)
+        var phoneDone = false
+        model.editNote(id: id, work: { handle in
+            let mark = try handle.snapshot().textBlocks.first { $0.role == role && !$0.tombstone }!
+            _ = try handle.submit(command: NotebookController.command(mark.head, .spliceText(markId: mark.id, base: NotebookController.base(mark.head), offset: 0, delete: 0, insert: "PHONE ")))
+        }, completion: { _ in phoneDone = true })
+        type(view, " three")
+        try pump("phone") { phoneDone }; pause(1)
+        try check(view.string == "PHONE one two three", "the field shows the merge: \(view.string)")
+        type(view, "!"); pause(1)
+        try check(try block(role)?.text == "PHONE one two three!", "the next keystroke keeps the merged words: \(try block(role)?.text ?? "")")
+    }
+    try pump("page") { fields().count == 1 }
+    let page = fields()[0]
+    try merge(page, .document)
+    controller.notebook.addFree(note: id, x: 100, y: 900)
+    try pump("box") { fields().count == 2 }
+    try merge(fields().first { $0 !== page }!, .free)
+
+    // Add to Note leaves the selected words, and goes after them on a line of its own.
+    let commands = controller.companionCommands as! CompanionController
+    page.setSelectedRange((page.string as NSString).range(of: "one two")); commands.addToNote("Answer")
+    try check(page.string == "PHONE one two\nAnswer\n three!", "Add to Note after a selection: \(page.string)")
+    page.setSelectedRange(NSRange(location: page.string.utf16.count, length: 0)); commands.addToNote("End")
+    try check(page.string == "PHONE one two\nAnswer\n three!\nEnd", "Add to Note at the end: \(page.string)")
+    pause(1)
+    let kept = try block(.document)?.text
+
+    _ = try workspace.newCanvas(title: "C")
+    try pump("canvas") { model.drawing?.geometry.isCanvas == true && page.string.isEmpty }
+    try check(!page.isEditable, "the field of a canvas takes no typing")
+    controller.editorShortcut("bold"); commands.addToNote("Stray"); pause(1)
+    try check(try block(.document)?.text == kept, "the note before the canvas is left alone")
+}

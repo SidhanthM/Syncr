@@ -49,6 +49,7 @@ import SyncrCore
         detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
         link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
         link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
+        link.consentWindow = { [weak self] in self?.detail.window }
     }
 
     func linkChanged() {

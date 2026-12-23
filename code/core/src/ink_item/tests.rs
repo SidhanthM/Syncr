@@ -329,6 +329,39 @@ fn writing_keeps_off_the_persons_ink_and_off_lines_drawn_after_it() {
 }
 
 #[test]
+fn writing_is_kept_as_it_played_never_shrunk_twice_and_with_its_own_quotes() {
+    let played = |line: &str| {
+        let events = run(line, 1 << 20);
+        lines_of(&record(&events)).to_owned()
+    };
+    // Too wide for its ring: written smaller once as it plays, and no smaller when it is kept.
+    let kept = played("O 500 300 90 30\nT 500 300 28 19 tests + more\n");
+    let size: f64 = kept
+        .lines()
+        .last()
+        .unwrap()
+        .split(' ')
+        .nth(3)
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(size >= 0.7 * 28.0 - 0.1, "{kept}");
+    for (asked, written) in [
+        ("\u{201c}hello\u{201d}", "hello"),
+        ("\"hello\"", "hello"),
+        ("\"a\" + \"b\"", "\"a\" + \"b\""),
+    ] {
+        let line = played(&format!("T 500 300 28 {asked}\n"));
+        assert!(
+            line.trim_end().ends_with(&format!(" 28 {written}")),
+            "{asked}: {line}"
+        );
+        // What is kept reads back to itself.
+        assert_eq!(played(&line), line, "{asked}");
+    }
+}
+
+#[test]
 fn a_change_is_asked_of_the_nearest_drawing_above_without_what_was_erased() {
     let anchor = |n: u32, start: u32, detached: bool| CompanionBody::Anchor {
         target: AnchorTarget::Text {

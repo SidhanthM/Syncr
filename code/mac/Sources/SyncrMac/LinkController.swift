@@ -264,6 +264,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private let bridge = LinkBridge()
     fileprivate let registry = LinkRegistry<LinkSession>()
     fileprivate let remotePointer = RemotePointer()
+    /// The window Trackpad's consent sheet goes on.
+    var consentWindow: () -> NSWindow? {
+        get { remotePointer.consentWindow }
+        set { remotePointer.consentWindow = newValue }
+    }
 
     fileprivate func pointerMode(_ session: LinkSession, version: Int, on: Bool) {
         guard registry.phoneId(of: session) != nil else { return }

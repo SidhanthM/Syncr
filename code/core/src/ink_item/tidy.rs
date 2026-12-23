@@ -32,6 +32,8 @@ pub(crate) struct Around<'a> {
     pub ink: &'a [Rect],
     /// The furthest left and right it may reach.
     pub sides: (f64, f64),
+    /// The highest it may reach, when there is such a bound.
+    pub top: Option<f64>,
 }
 
 /// The box writing takes.
@@ -149,7 +151,8 @@ pub(crate) fn clear(at: P, size: f64, text: &str, around: &Around) -> (P, f64) {
     let cost = |at: P, size: f64, limit: f64| {
         let r = scaled(letters, at, size);
         let covered: f64 = boxes.iter().map(|b| r.overlap(b)).sum();
-        let out = (around.sides.0 - r.x0).max(0.0) + (r.x1 - around.sides.1).max(0.0);
+        let above = around.top.map_or(0.0, |top| (top - r.y0).max(0.0));
+        let out = (around.sides.0 - r.x0).max(0.0) + (r.x1 - around.sides.1).max(0.0) + above;
         // How far the capitals reach out of the ring round them.
         let burst = |(centre, radii): &(P, P)| {
             let half = [r.width() / 2.0, 0.5 * size];
@@ -218,6 +221,7 @@ mod tests {
             drawn: [&drawn(lines), &[]],
             ink,
             sides: (0.0, 1000.0),
+            top: None,
         };
         clear([500.0, 300.0], 28.0, text, &around)
     }
@@ -271,6 +275,7 @@ mod tests {
             drawn: [&sign, &[]],
             ink: &[],
             sides: (0.0, 1000.0),
+            top: None,
         };
         let (at, size) = clear([170.0, 380.0], 34.0, "e^3 - e^0", &around);
         let gap = writing_box(at, size, "e^3 - e^0").x0 - writing_box([60.0, 380.0], 30.0, "=").x1;
@@ -289,11 +294,30 @@ mod tests {
     }
 
     #[test]
+    fn writing_stays_below_the_top_when_there_is_one() {
+        // Ink just under the writing, which is near the top: free room is above it, off the page.
+        let ink = [Rect::centred([500.0, 48.0], 900.0, 36.0)];
+        let top_of = |top| {
+            let around = Around {
+                drawn: [&[], &[]],
+                ink: &ink,
+                sides: (0.0, 1000.0),
+                top,
+            };
+            let (at, size) = clear([500.0, 20.0], 28.0, "label", &around);
+            writing_box(at, size, "label").y0
+        };
+        assert!(top_of(None) < -5.0, "{}", top_of(None));
+        assert!(top_of(Some(0.0)) >= -2.0, "{}", top_of(Some(0.0)));
+    }
+
+    #[test]
     fn writing_stays_between_the_sides() {
         let around = Around {
             drawn: [&[], &[]],
             ink: &[],
             sides: (0.0, 1000.0),
+            top: None,
         };
         let (at, size) = clear([990.0, 100.0], 28.0, "= e^3 - 1", &around);
         assert!(writing_box(at, size, "= e^3 - 1").x1 <= 1002.0, "{at:?}");

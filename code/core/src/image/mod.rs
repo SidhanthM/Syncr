@@ -214,7 +214,7 @@ impl State {
                     .iter()
                     .find(|v| {
                         v.id == *anchor_id
-                            && !v.tombstone
+                            && !(self.made_here && v.tombstone)
                             && matches!(
                                 v.body,
                                 CompanionBody::Anchor {
@@ -223,7 +223,11 @@ impl State {
                             )
                     })
                     .ok_or_else(missing)?;
-                require(deps, &a.head.operation_id)
+                // As for companion items: the other device may have moved or removed the anchor since.
+                if self.made_here {
+                    require(deps, &a.head.operation_id)?;
+                }
+                Ok(())
             }
         }
     }

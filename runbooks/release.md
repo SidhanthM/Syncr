@@ -46,6 +46,7 @@ Build a release-config Mac bundle locally:
 ```sh
 sh code/mac/prepare.sh
 swift build -c release --package-path code/mac --product SyncrMac
+(cd code/companion-helper && npm ci --omit=dev)
 SYNCR_BUILD_CONFIG=release sh code/mac/bundle.sh /tmp/Syncr-release.app
 ```
 

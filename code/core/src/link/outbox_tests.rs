@@ -296,6 +296,24 @@ fn the_safety_net_sends_a_stroke_with_no_verdict_again() {
 }
 
 #[test]
+fn a_verdict_puts_off_only_the_strokes_behind_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
+    let (a, b, c) = (stroke(3), stroke(4), stroke(5));
+    for s in [&a, &b, &c] {
+        o.keep(s.clone()).unwrap();
+    }
+    o.connected();
+    assert_eq!(o.due(0).len(), 3);
+    // A slow link: the first is confirmed late, and the two still waiting their turn are not sent twice.
+    assert!(o.resolve(a.stroke_id.clone(), StrokeVerdict::Saved, 20_000));
+    assert!(o.due(49_999).is_empty());
+    // The third is confirmed and the second never was: it keeps its time.
+    assert!(o.resolve(c.stroke_id.clone(), StrokeVerdict::Saved, 45_000));
+    assert_eq!(ids(&o.due(50_000)), std::slice::from_ref(&b.stroke_id));
+}
+
+#[test]
 fn parking_never_overwrites_a_file_already_in_refused() {
     let tmp = tempfile::tempdir().unwrap();
     let a = stroke(3);

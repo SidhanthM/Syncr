@@ -225,6 +225,24 @@ private func codexCatalogChecks(tmp: URL) async throws {
     try check(discovered.count == 1 && discovered[0].id == "gpt-6.1-sol", "RPC provider model filtering")
 }
 
+/// Finder starts an app with a `PATH` that has no `node` (R11): a `#!/usr/bin/env node` script must still start.
+private func childPathChecks(tmp: URL) async throws {
+    let finder = "/usr/bin:/bin:/usr/sbin:/sbin"
+    let found = ChildProcess.searchFolders(["PATH": finder], hasNode: { $0 == "/opt/homebrew/bin" }, loginPath: { _ in "/never/asked" })
+    try check(found.starts(with: finder.split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin"]) && !found.contains("/never/asked"), "our PATH, then the install folders: \(found)")
+    let nvm = ChildProcess.searchFolders(["PATH": finder, "SHELL": "/bin/fake"], hasNode: { _ in false }, loginPath: { "/nvm/bin:/usr/bin:" + $0 })
+    try check(nvm.suffix(2) == ["/nvm/bin", "/bin/fake"] && nvm.filter { $0 == "/usr/bin" }.count == 1, "the login shell's PATH when node is nowhere else: \(nvm)")
+
+    // The interpreter `env` is asked for sits beside the script, as `node` does beside an npm install of `pi`.
+    for (name, text) in [("tool", "#!/usr/bin/env syncr-check-interpreter\n"), ("syncr-check-interpreter", "#!/bin/sh\nprintf found\n")] {
+        let file = tmp.appendingPathComponent(name)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+    }
+    let said = try await ChildProcess.output(of: tmp.appendingPathComponent("tool").path, [], timeout: 10)
+    try check(said == Data("found".utf8), "the script's interpreter was found")
+}
+
 /// The companion's smaller rules: anchors, ink regions, the write plan, readers, triggers, budgets and the catalog.
 private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.passage-anchors") { try await passageAnchorChecks() },
@@ -238,6 +256,7 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.claude-off") { try await claudeCaptureChecks() },
     AsyncCheck("companion.claude-stop") { try await claudeStopChecks() },
     AsyncCheck("companion.claude-defaults") { try await claudeDefaultChecks() },
+    AsyncCheck("companion.child-path") { try await withTempFolder { try await childPathChecks(tmp: $0) } },
     AsyncCheck("companion.codex-catalog") { try await withTempFolder { try await codexCatalogChecks(tmp: $0) } },
 ]
 

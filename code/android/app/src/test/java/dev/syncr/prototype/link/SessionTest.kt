@@ -11,7 +11,7 @@ class SessionTest {
     private val token = "ab".repeat(32)
 
     @Test fun firstConnectionSendsHelloWithNullTokenThenPairs() {
-        val h = SessionHarness()
+        val h = SessionHarness(MemoryStore())
         h.session.start()
         val hello = h.controls().single() as LinkMessage.Hello
         assertEquals("0123456789abcdef0123456789abcdef", hello.phoneId)
@@ -40,7 +40,7 @@ class SessionTest {
     }
 
     @Test fun wrongCodeShowsTriesLeftAndFiveWrongClose() {
-        val h = SessionHarness()
+        val h = SessionHarness(MemoryStore())
         h.session.start(); h.drain(); h.mac(LinkMessage.PairRequest)
         for (left in 4 downTo 1) {
             h.session.submitCode("0000")
@@ -73,6 +73,10 @@ class SessionTest {
         val h = SessionHarness(MemoryStore(current = other))
         h.session.start()
         assertNull((h.controls().single() as LinkMessage.Hello).token)
+        // That Mac was told no token, so its asking for a code says nothing about the pairing held for the other one.
+        h.mac(LinkMessage.PairRequest)
+        assertEquals(other, h.store.current)
+        assertEquals(0, h.store.forgets)
         h.cleanup()
     }
 
@@ -100,6 +104,43 @@ class SessionTest {
         off.session.start(); off.mac(LinkMessage.Bye("off"))
         assertEquals(false, off.closed?.second) // link turned off on the Mac: keep trying
         h.cleanup(); v.cleanup(); off.cleanup()
+    }
+
+    /** Nothing of the notes leaves, and nothing is kept, when the other end only says it is paired (R2). */
+    private fun SessionHarness.refusesTheMac() {
+        welcome()
+        assertEquals(true, closed?.second)
+        assertTrue(phase != Phase.CONNECTED)
+        assertTrue(controls().none { it is LinkMessage.Notes })
+        assertNull(store.current)
+        assertFalse(feed.enabled)
+        cleanup()
+    }
+
+    private val SessionHarness.phase get() = session.phase
+
+    @Test fun anUnpairedMacIsNotBelievedWhenItJustSaysWelcome() {
+        val h = SessionHarness(MemoryStore())
+        h.source.notes += NoteMeta("note-1", 1, "Private")
+        h.session.start(); h.drain()
+        h.refusesTheMac()
+    }
+
+    @Test fun anUnpairedMacCannotPairItselfWithoutATypedCode() {
+        val h = SessionHarness(MemoryStore())
+        h.source.notes += NoteMeta("note-1", 1, "Private")
+        h.session.start(); h.drain()
+        h.mac(LinkMessage.PairRequest); h.mac(LinkMessage.Paired(token))
+        h.refusesTheMac()
+    }
+
+    /** A wrong code takes the permission back: the same Mac cannot use the earlier typing for a token of its own. */
+    @Test fun aRefusedCodeDoesNotLetAPairedThrough() {
+        val h = SessionHarness(MemoryStore())
+        h.session.start(); h.drain(); h.mac(LinkMessage.PairRequest)
+        h.session.submitCode("0000"); h.drain()
+        h.mac(LinkMessage.Denied(4)); h.mac(LinkMessage.Paired(token))
+        h.refusesTheMac()
     }
 
     @Test fun welcomeWithAnotherVersionIsRefused() {

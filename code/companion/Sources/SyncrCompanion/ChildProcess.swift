@@ -11,7 +11,35 @@ package final class ChildProcess: @unchecked Sendable {
 
     init() { _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) }
 
-    /// `environment` nil passes ours on (pi, codex); a dictionary is the child's whole environment. `discardInput` gives the child
+    /// Where `pi`, `codex` and the `node` their scripts ask `env` for are looked for. An app opened from Finder has only
+    /// `/usr/bin:/bin:/usr/sbin:/sbin`, so the usual install folders follow our own `PATH`, and the login shell's `PATH` follows
+    /// those when `node` is in none of them (nvm, fnm, volta and the like). Found once.
+    // shortcut: the first use may wait for the login shell (5 s at most) on the caller's thread; make it async if it is ever felt.
+    static let searchPath = searchFolders(ProcessInfo.processInfo.environment)
+
+    package static func searchFolders(_ ours: [String: String], hasNode: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0 + "/node") },
+                                      loginPath: (String) -> String = loginShellPath) -> [String] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        var folders = (ours["PATH"] ?? "").split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin"]
+        if !folders.contains(where: hasNode) { folders += loginPath(ours["SHELL"] ?? "/bin/zsh").split(separator: ":").map(String.init) }
+        return unique(folders)
+    }
+
+    private static func unique(_ folders: [String]) -> [String] { var seen = Set<String>(); return folders.filter { seen.insert($0).inserted } }
+
+    private static func loginShellPath(_ shell: String) -> String {
+        let child = ChildProcess()
+        // Our environment as it is: asking for the search path here would be asking for what is being found.
+        guard (try? child.launch(shell, ["-l", "-c", "printf %s \"$PATH\""], environment: ProcessInfo.processInfo.environment, discardInput: true)) != nil else { return "" }
+        let timer = timeout(5) { child.killGroup() }; defer { timer.cancel() }
+        var data = Data()
+        while data.count < 64 * 1024 { let chunk = child.read(); if chunk.isEmpty { break }; data.append(chunk) }
+        child.end()
+        return String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
+    }
+
+    /// `environment` nil passes ours on (pi, codex), with `PATH` widened to [searchPath] and the executable's own folder; a
+    /// dictionary is the child's whole environment. `discardInput` gives the child
     /// an empty stdin instead of the pipe. Throws `CancellationError` once `cancel()` was called.
     func launch(_ executable: String, _ arguments: [String], directory: URL? = nil, environment: [String: String]? = nil,
                 quality: QualityOfService? = nil, discardInput: Bool = false) throws {
@@ -19,7 +47,13 @@ package final class ChildProcess: @unchecked Sendable {
         guard !cancelled else { throw CancellationError() }
         process.executableURL = URL(fileURLWithPath: executable); process.arguments = arguments
         process.currentDirectoryURL = directory
-        if let environment { process.environment = environment }
+        if let environment { process.environment = environment } else {
+            var ours = ProcessInfo.processInfo.environment
+            let inherited = (ours["PATH"] ?? "").split(separator: ":").map(String.init)
+            // Beside the script is where the `node` it was installed with usually is.
+            ours["PATH"] = Self.unique(inherited + [(executable as NSString).deletingLastPathComponent] + Self.searchPath).joined(separator: ":")
+            process.environment = ours
+        }
         if let quality { process.qualityOfService = quality }
         process.standardInput = discardInput ? FileHandle.nullDevice : input
         process.standardOutput = output; process.standardError = FileHandle.nullDevice

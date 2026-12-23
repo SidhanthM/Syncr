@@ -454,7 +454,8 @@ impl StrokeOutbox {
     }
 
     /// Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-    /// whose time has come, and those with no verdict 30 s after they were handed out.
+    /// whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
+    /// ahead of them: over a slow link they are still waiting their turn.
     pub fn due(&self, now_ms: u64) -> Vec<StrokeCommit> {
         let mut s = lock(&self.state);
         if !s.connected {
@@ -492,6 +493,12 @@ impl StrokeOutbox {
         else {
             return false;
         };
+        // The answer shows the queue is draining, so what was handed out behind this stroke is waiting, not lost. What is ahead of it
+        // keeps its time, so a stroke that was lost still goes again.
+        let seq = s.entries[pos].seq;
+        for e in s.entries.iter_mut().filter(|e| e.seq > seq) {
+            e.handed_ms = e.handed_ms.map(|_| now_ms);
+        }
         match verdict {
             StrokeVerdict::Saved => {
                 s.entries.remove(pos);

@@ -1148,3 +1148,301 @@ fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
     merge(&b, &a);
     assert_eq!(a.note.sync_digest().unwrap(), b.note.sync_digest().unwrap());
 }
+
+/// One companion item added, changed or removed; `deps` besides the item's own head.
+fn put(
+    d: &Device,
+    id: &MarkId,
+    tombstone: bool,
+    body: CompanionBody,
+    mut deps: Vec<OperationId>,
+) -> CoreResult<Receipt> {
+    let held = d.note.snapshot().unwrap().companion_items;
+    let head = held
+        .iter()
+        .find(|v| v.id == *id)
+        .map(|v| v.head.operation_id.clone());
+    deps.extend(head.clone());
+    d.note.submit(command(
+        CommandBody::CompanionMarks {
+            mutations: vec![CompanionMutation {
+                id: id.clone(),
+                base: head.map_or(Base::Absent, |h| base(&h)),
+                tombstone,
+                body,
+            }],
+        },
+        deps,
+    ))
+}
+
+/// A merge refused what hangs from something removed on the other side, and the side that removed nothing never rebased: the two stayed
+/// different for good. It is kept, and hidden with what it hangs from.
+#[test]
+fn what_one_device_hangs_under_what_the_other_removed_merges_and_stays_hidden() {
+    for case in ["note", "reply", "sketch", "image"] {
+        let (a, b, r) = pair();
+        let block = text(&a, &r, "some words");
+        let block_head = a.note.snapshot().unwrap().text_blocks[0]
+            .head
+            .operation_id
+            .clone();
+        let anchor: MarkId = new_id().into();
+        let margin: MarkId = new_id().into();
+        let child: MarkId = new_id().into();
+        let anchored = CompanionBody::Anchor {
+            target: AnchorTarget::Text {
+                block_id: block.clone(),
+                start: 0,
+                end: 4,
+                detached: false,
+            },
+        };
+        let noted = CompanionBody::MarginNote {
+            anchor_id: anchor.clone(),
+            kind: MarginKind::Flag,
+            text: "Why?".into(),
+            reader: "Reader".into(),
+            state: MarginState::Open,
+            sources: vec![],
+        };
+        put(
+            &a,
+            &anchor,
+            false,
+            anchored.clone(),
+            vec![block_head.clone()],
+        )
+        .unwrap();
+        if case == "reply" {
+            put(&a, &margin, false, noted.clone(), vec![]).unwrap();
+        }
+        converge(&a, &b);
+        let (parent, parent_body) = match case {
+            "reply" => (margin.clone(), noted.clone()),
+            _ => (anchor.clone(), anchored.clone()),
+        };
+        put(&a, &parent, true, parent_body, vec![block_head.clone()]).unwrap();
+        // Added on `d`, against the anchor as `d` last saw it.
+        let add = |d: &Device| -> CoreResult<Receipt> {
+            let body = match case {
+                "note" => noted.clone(),
+                "reply" => CompanionBody::ThreadMessage {
+                    margin_id: margin.clone(),
+                    order: 0,
+                    who: MessageWho::You,
+                    text: "typed on the phone".into(),
+                    sources: vec![],
+                },
+                "sketch" => CompanionBody::Sketch {
+                    anchor_id: anchor.clone(),
+                    lines: "L 0 0 100 100".into(),
+                    seed: 1,
+                    offset_x: 0.0,
+                    offset_y: 0.0,
+                    pinned: false,
+                    edits: vec![],
+                },
+                _ => {
+                    let seen = d.note.snapshot().unwrap().companion_items;
+                    let at = seen.iter().find(|v| v.id == anchor).unwrap();
+                    return d.note.submit(command(
+                        CommandBody::ImageMarks {
+                            mutations: vec![ImageMutation::Add {
+                                image_id: child.clone(),
+                                bytes: png(),
+                                media_type: ImageMediaType::Png,
+                                pixel_width: 1,
+                                pixel_height: 1,
+                                placement: ImagePlacement::Text {
+                                    anchor_id: anchor.clone(),
+                                    width: 10.0,
+                                    height: 10.0,
+                                },
+                            }],
+                        },
+                        vec![at.head.operation_id.clone()],
+                    ));
+                }
+            };
+            put(d, &child, false, body, vec![])
+        };
+        // Made where the removal is already known, it is still refused.
+        assert!(matches!(add(&a), Err(CoreError::NotFound { .. })), "{case}");
+        add(&b).unwrap();
+        converge(&a, &b);
+        let shown = |d: &Device| {
+            let s = d.note.snapshot().unwrap();
+            let item = s.companion_items.iter().find(|v| v.id == child);
+            let image = s.images.iter().find(|v| v.id == child);
+            let gone = item.map(|v| v.tombstone).or(image.map(|v| v.tombstone));
+            (
+                !gone.expect("kept"),
+                companion_threads(s.companion_items).len(),
+            )
+        };
+        for d in [&a, &b] {
+            assert_eq!(shown(d), (false, 0), "{case}");
+        }
+        // Undoing the removal brings both back.
+        undo(&a, false);
+        converge(&a, &b);
+        for d in [&a, &b] {
+            assert!(shown(d).0, "{case}");
+        }
+    }
+}
+
+fn edit_text(d: &Device, block: &MarkId, offset: u32, delete: u32, insert: &str) {
+    let h = d.note.snapshot().unwrap().text_blocks[0]
+        .head
+        .operation_id
+        .clone();
+    d.note
+        .submit(marks(
+            vec![MarkMutation::SpliceText {
+                mark_id: block.clone(),
+                base: base(&h),
+                offset,
+                delete,
+                insert: insert.into(),
+            }],
+            vec![h],
+        ))
+        .unwrap();
+}
+/// Where every anchor is: (ID, start, end, detached), by ID.
+fn places(d: &Device) -> Vec<(MarkId, u32, u32, bool)> {
+    let mut all: Vec<_> = (d.note.snapshot().unwrap().companion_items.into_iter())
+        .filter_map(|v| match v.body {
+            CompanionBody::Anchor {
+                target:
+                    AnchorTarget::Text {
+                        start,
+                        end,
+                        detached,
+                        ..
+                    },
+            } => Some((v.id, start, end, detached)),
+            _ => None,
+        })
+        .collect();
+    all.sort();
+    all
+}
+fn anchor_at(d: &Device, block: &MarkId, head: &OperationId, start: u32, end: u32) {
+    let target = AnchorTarget::Text {
+        block_id: block.clone(),
+        start,
+        end,
+        detached: false,
+    };
+    let body = CompanionBody::Anchor { target };
+    put(d, &new_id().into(), false, body, vec![head.clone()]).unwrap();
+}
+
+/// An edit keeps only the anchor places its inverse cannot work out, so typing keeps none, and Undo and Redo still put every anchor
+/// back exactly, those the other device made meanwhile too.
+#[test]
+fn an_edit_keeps_only_what_its_undo_cannot_work_out() {
+    let (a, b, r) = pair();
+    let block = text(&a, &r, &"0123456789".repeat(20));
+    let made = a.note.snapshot().unwrap().text_blocks[0]
+        .head
+        .operation_id
+        .clone();
+    for i in 0..10 {
+        anchor_at(&a, &block, &made, i * 10 + 2, i * 10 + 7);
+    }
+    // Typing all over, and deleting where no anchor is.
+    for i in 0..150 {
+        edit_text(&a, &block, (i * 7) % 180, 0, "x");
+    }
+    for _ in 0..50 {
+        edit_text(&a, &block, 300, 1, "");
+    }
+    let copy = a.root.path().join("copy");
+    std::fs::create_dir(&copy).unwrap();
+    let copy = copy.join("c.snote");
+    a.note.export_copy(path(&copy)).unwrap();
+    let kept: u32 = rusqlite::Connection::open(&copy)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM text_effects WHERE effects LIKE '%anchor_restore%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 0);
+
+    let there_and_back = |what: &str, change: &dyn Fn()| {
+        let before = places(&a);
+        change();
+        let after = places(&a);
+        for (redo, want) in [
+            (false, &before),
+            (true, &after),
+            (false, &before),
+            (true, &after),
+        ] {
+            undo(&a, redo);
+            assert_eq!(&places(&a), want, "{what}, redo {redo}");
+        }
+    };
+    let ends = |i: usize| {
+        let mut all = places(&a);
+        all.sort_by_key(|p| p.1);
+        (all[i].1, all[i].2)
+    };
+    let (s, e) = ends(2);
+    there_and_back("across the start", &|| {
+        edit_text(&a, &block, s - 2, 4, "yy")
+    });
+    let (s, e2) = ends(3);
+    there_and_back("across the end", &|| edit_text(&a, &block, e2 - 2, 4, ""));
+    there_and_back("inside", &|| edit_text(&a, &block, s + 1, 1, "zz"));
+    there_and_back("all of one", &|| {
+        edit_text(&a, &block, s - 1, e2 - s + 2, "q")
+    });
+    there_and_back("all of several", &|| edit_text(&a, &block, e, 100, ""));
+    there_and_back("a typed letter", &|| edit_text(&a, &block, s, 0, "t"));
+    there_and_back("the whole block", &|| {
+        let h = a.note.snapshot().unwrap().text_blocks[0]
+            .head
+            .operation_id
+            .clone();
+        a.note
+            .submit(marks(
+                vec![MarkMutation::DeleteText {
+                    mark_id: block.clone(),
+                    base: base(&h),
+                }],
+                vec![h],
+            ))
+            .unwrap();
+    });
+
+    // The phone anchors words before it has seen the Mac's edit; the Mac's undo leaves that anchor where the phone put it.
+    for (at, delete, insert) in [(12, 0, "typed "), (10, 10, "")] {
+        converge(&a, &b);
+        let seen = b.note.snapshot().unwrap().text_blocks[0]
+            .head
+            .operation_id
+            .clone();
+        let old = places(&b);
+        edit_text(&a, &block, at, delete, insert);
+        anchor_at(&b, &block, &seen, 11, 15);
+        let on_phone: Vec<_> = places(&b)
+            .into_iter()
+            .filter(|p| !old.contains(p))
+            .collect();
+        converge(&a, &b);
+        undo(&a, false);
+        let back = places(&a);
+        assert!(
+            on_phone.iter().all(|p| back.contains(p)),
+            "{delete} {insert}"
+        );
+        converge(&a, &b);
+    }
+}

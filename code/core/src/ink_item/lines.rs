@@ -84,12 +84,12 @@ pub(crate) fn read(line: &str, from: P, pen: &mut Option<P>) -> Option<Line> {
             let mut words = rest.splitn(4, char::is_whitespace);
             let mut next = || words.next().map(|w| w.trim_end_matches(','));
             let (x, y, size) = (number(next()?)?, number(next()?)?, number(next()?)?);
-            let text = words.next()?.trim();
-            let text = text
-                .strip_prefix('"')
-                .and_then(|t| t.strip_suffix('"'))
-                .unwrap_or(text);
-            let text = glyphs::clean(text, MAX_WRITING);
+            // Cleaned first, which makes curly quotes straight. Quotes round the whole writing are dropped; `"a" + "b"` keeps its own.
+            let text = glyphs::clean(words.next()?.trim(), MAX_WRITING);
+            let text = match text.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
+                Some(inner) if !inner.contains('"') => inner.trim().to_owned(),
+                _ => text,
+            };
             (!text.is_empty()).then(|| Element::Writing {
                 at: place(x, y),
                 size: tenth(size.clamp(8.0, 200.0)),

@@ -257,10 +257,13 @@ class NotesFixture : NoteSource {
     }
 }
 
+/** A pairing with the test Mac: a session starts with it unless a test is about pairing, as `welcome` is refused without one. */
+val PAIRED get() = Pairing(MAC_ID, "Test Mac", "cd".repeat(32))
+
 /** A session wired to fakes, driven by hand. */
 class SessionHarness(
-    val store: MemoryStore = MemoryStore(),
-    endpoint: Endpoint = Endpoint("127.0.0.1", 1, "Test Mac", MAC_ID),
+    val store: MemoryStore = MemoryStore(current = PAIRED),
+    private val endpoint: Endpoint = Endpoint("127.0.0.1", 1, "Test Mac", MAC_ID),
 ) {
     val clock = FakeClock()
     val out = FakeOut()
@@ -282,7 +285,13 @@ class SessionHarness(
     val gone = ArrayList<Set<String>>()
     /** What the app wants: changes reach the session at once, as the client's inbox would hand them over. */
     val wishes = LinkWishes()
-    val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, wishes = wishes)
+    private fun connection() = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, wishes = wishes)
+    var session = connection()
+        private set
+
+    /** A new connection for the same phone, as the client makes one after a drop: started, its hello already taken. */
+    fun reconnect() { session = connection(); session.start(); drain() }
+
     init { wishes.changed = Runnable { session.wishesChanged() } }
 
     /** One watchdog pass at the fake clock's time, with a byte just in (the link is alive) and nothing open. */

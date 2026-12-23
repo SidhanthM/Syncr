@@ -203,11 +203,17 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     var holdNs = 0L
         private set
 
+    /** The buttons of the last packet written: what the Mac holds down now. 0 again at every change of pointer mode. */
+    @Volatile private var lastPointerButtons = 0
+
     /** True while pointer motion is flowing: a large transfer's next chunk waits, as it does for the pen. */
     fun pointerActive(now: Long = clock.nowNs()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
 
     fun sendControl(c: LinkMessage) {
-        if (c is LinkMessage.PointerMode && !c.on) dropPointers()
+        if (c is LinkMessage.PointerMode) {
+            if (!c.on) dropPointers()
+            lastPointerButtons = 0
+        }
         control.add(Pending(c))
         wake?.run()
     }
@@ -297,7 +303,8 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
      * Link thread, [head] just taken from the queue: the packet to write, or null. Null with [lastControl] set: the queue rule fired
      * (every waiting packet dropped, `pointermode` off is to be written). Null alone: the session does not want pointer input now.
      * Packets that waited behind [head] are merged into it while each holds the same buttons with no click and no scroll end, so a
-     * slow write sends the motion as one packet; a click, a button change or a scroll end is never merged or moved.
+     * slow write sends the motion as one packet; a click, a button change or a scroll end is never merged or moved. A packet that
+     * changes the buttons goes alone: the Mac presses or lifts where that packet puts the pointer, not where a later one would.
      * A trackpad packet is written here, not by the core: a crossing per packet adds work to a live path.
      */
     private fun pointerPacket(head: Pending, input: PointerInput): LinkMessage.Pointer? {
@@ -307,11 +314,12 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
             val gate = pointerGate
             log("pointer queue ${if (waiting > POINTER_QUEUE_MAX) "over $POINTER_QUEUE_MAX packets" else "older than ${POINTER_MAX_AGE_NS / 1_000_000} ms"}: $dropped dropped, pointer mode off")
             if (gate != null && gate.pointerExpired()) lastControl = LinkMessage.PointerMode(1, false)
+            lastPointerButtons = 0
             return null
         }
         var merged = input
         var atMs = head.atMs
-        while (mergeable(merged)) {
+        while (input.buttons == lastPointerButtons && mergeable(merged)) {
             val next = control.peek()?.pointer ?: break
             val sum = merge(merged, next) ?: break
             atMs = control.poll()!!.atMs
@@ -321,11 +329,13 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         val gate = pointerGate ?: return null
         val seq = gate.nextPointerSeq()
         if (seq <= 0) return null
+        lastPointerButtons = merged.buttons
         return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, atMs, merged.ax, merged.ay)
     }
 
     /** Entry by entry, so the pointer count comes back to zero with the queue, even while the trackpad is still adding. */
     fun clearControl() {
+        lastPointerButtons = 0
         while (true) {
             val head = control.poll() ?: return
             if (head.pointer != null) pointersWaiting.decrementAndGet()

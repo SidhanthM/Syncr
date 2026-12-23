@@ -152,9 +152,9 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             lifecycle?.removeObserver(observer)
             over[0] = true
             // The note is closing or editing ended elsewhere: store what is typed, outside this composition's scope.
-            val last = canvas?.currentText()?.text
             val addedLine = canvas?.startedOnNewLine == true
-            canvas?.endTextEditing()
+            // Reading view closes the field before this runs, and a closed field has no words to store.
+            val last = canvas?.endTextEditing()
             if (last != null && !conflict) afterwards { storeLast(context, repo, saving, { draft }, last, addedLine) }
             else if (last != null && last != draft.text) keepWords(context, repo, last)
         }

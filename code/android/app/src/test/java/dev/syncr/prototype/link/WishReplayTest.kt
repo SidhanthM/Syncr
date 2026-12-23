@@ -133,7 +133,7 @@ class WishReplayTest {
             step("pointer on") { h.pointer(true) }
             step("pointer off before the reconnect") { h.pointer(false) }
             step("the Mac reports a frame again") { h.mac(testTarget("mac-note", "mac-sheet", true, frame = CanvasRect(10.0, 20.0, 300.0, 200.0))) }
-            step("a reconnect") { h.welcome() }
+            step("a reconnect") { h.reconnect(); h.welcome() }
             step("eraser after the reconnect") { h.tool(tool(PadTool.ERASER)) }
             step("viewing n2") { h.viewing("n2") }
             step("pad off after the reconnect") { h.pad(false) }

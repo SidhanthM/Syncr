@@ -377,6 +377,7 @@ import SyncrCore
         documentVisible = document != nil
         documentEditor.isHidden = document == nil
         if document == nil {
+            documentEditor.detach()
             cards.forgetNote()
             // Only when a shown document goes away: a canvas has none and passes here on every change (each stroke).
             if wasVisible { mover.documentClosed() }

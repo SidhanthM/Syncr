@@ -12,7 +12,7 @@ import SyncrCore
     private var inkPasteMonitor: Any?
     package let window: NSWindow
     private let sidebar = SidebarView()
-    let notebook: NotebookController
+    package let notebook: NotebookController
     private let detail: NoteDetailView
     private lazy var companion = CompanionController(model: model, workspace: workspace, notebook: notebook, detail: detail)
     private var displayedDocument: String?

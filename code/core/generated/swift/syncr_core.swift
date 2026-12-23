@@ -2529,7 +2529,8 @@ public protocol StrokeOutboxProtocol: AnyObject, Sendable {
     
     /**
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out.
+     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
+     * ahead of them: over a slow link they are still waiting their turn.
      */
     func due(nowMs: UInt64)  -> [StrokeCommit]
     
@@ -2658,7 +2659,8 @@ open func disconnected()  {try! rustCall() {
     
     /**
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out.
+     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
+     * ahead of them: over a slow link they are still waiting their turn.
      */
 open func due(nowMs: UInt64) -> [StrokeCommit]  {
     return try!  FfiConverterSequenceTypeStrokeCommit.lift(try! rustCall() {
@@ -21231,7 +21233,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 14284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 19397) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 20782) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 28580) {

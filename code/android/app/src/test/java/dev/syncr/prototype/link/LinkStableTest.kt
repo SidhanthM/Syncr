@@ -158,6 +158,15 @@ class LinkStableTest {
         assertTrue("the second retry comes after half a second", mac.await(4_000) { connects.size >= 3 })
     }
 
+    @Test fun aMacOnAnotherVersionIsNotTriedAgain() {
+        val c = client()
+        pair(c)
+        val before = mac.connections.get()
+        mac.send(LinkMessage.Bye("version"))
+        assertTrue(mac.await { phase() == Phase.IDLE })
+        assertFalse("no new connection", clock.advanceUntil(3_000, LINK) { mac.connections.get() > before })
+    }
+
     @Test fun aNetworkChangeCutsThroughTheBackoffAndAnUnansweredProbeClosesAConnection() {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)

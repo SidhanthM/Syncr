@@ -77,15 +77,26 @@ package struct PointerResume {
     nonisolated let injector = PointerInjector()
     private var owner: LinkSession? { injector.armedSession }
     /// A phone has Mac control (Trackpad mode) right now.
-    var isOn: Bool { owner != nil }
+    package var isOn: Bool { owner != nil }
     private weak var pending: LinkSession?
     private var consent: SheetDialog?
     private var consentID = UUID()
     private var timer: Timer?
     /// The pen's screen shape the phone was last told, so a change (the cursor went to another screen, a display changed size) is told again.
     private var sentAspect: Double?
+    /// The window the consent sheet goes on; it is brought up if it was put away. Never ask without one: the dialog would then
+    /// run app-modal inside this main-queue block, and no other main-queue work (saves, the pen, the link) until it was answered.
+    package var consentWindow: () -> NSWindow? = { nil }
+    /// Whether macOS lets Syncr move the pointer, asking the user to allow it when `prompt`. Checks answer for themselves.
+    private let trusted: (_ prompt: Bool) -> Bool
 
-    func request(_ session: LinkSession, version: Int, on: Bool) {
+    package init(trusted: @escaping (Bool) -> Bool = RemotePointer.accessibility) { self.trusted = trusted }
+
+    package nonisolated static func accessibility(_ prompt: Bool) -> Bool {
+        prompt ? AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) : AXIsProcessTrusted()
+    }
+
+    package func request(_ session: LinkSession, version: Int, on: Bool) {
         guard version == 1 else { report(session, false, "Update Syncr on both the phone and the Mac."); return }
         if !on {
             if let id = session.phoneId { resume.forget(phone: id) }
@@ -94,10 +105,11 @@ package struct PointerResume {
         if owner === session { report(session, true, "Trackpad connected", aspect: injector.penAspect()); return }
         if pending === session { return }
         // The link dropped under an approved session a moment ago and the same phone is back: no sheet, buttons all released.
-        if owner == nil, pending == nil, let id = session.phoneId, resume.take(phone: id, sealed: session.config.overBluetooth, at: CACurrentMediaTime()), AXIsProcessTrusted() {
+        if owner == nil, pending == nil, let id = session.phoneId, resume.take(phone: id, sealed: session.config.overBluetooth, at: CACurrentMediaTime()), trusted(false) {
             grant(session); return
         }
         guard owner == nil && pending == nil else { report(session, false, "Another phone controls the Mac."); return }
+        guard let window = consentWindow() else { report(session, false, "Open Syncr on the Mac, then ask again."); return }
         pending = session
         let requestID = UUID(); consentID = requestID
         report(session, false, "Click Allow on your Mac to use Trackpad.")
@@ -105,9 +117,8 @@ package struct PointerResume {
             guard let self, let session, self.pending === session, self.consentID == requestID else { return }
             self.consent = nil
             guard allowed else { self.pending = nil; self.report(session, false, "The Mac said no to Trackpad."); return }
-            guard AXIsProcessTrusted() else {
-                let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-                _ = AXIsProcessTrustedWithOptions(options)
+            guard self.trusted(false) else {
+                _ = self.trusted(true)
                 self.report(session, false, "On the Mac, turn on Syncr in System Settings → Privacy & Security → Accessibility. Trackpad starts by itself.")
                 self.awaitPermission(session, requestID)
                 return
@@ -115,7 +126,8 @@ package struct PointerResume {
             self.pending = nil
             self.grant(session)
         }
-        consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
+        if !window.isVisible { window.makeKeyAndOrderFront(nil) }
+        consent = SheetDialog.confirm(over: window, title: "Allow \(session.phoneName) to control the pointer?",
                                       detail: "Its pen and fingers will move the cursor, click, draw and scroll in any app. It cannot type. "
                                           + (session.config.overBluetooth ? "" : "Wi-Fi is not encrypted here, so use a network you trust. ") + "Leaving Trackpad or disconnecting stops it.",
                                       ok: "Allow", cancel: "Not now", onReturn: false, done: finish)
@@ -139,7 +151,7 @@ package struct PointerResume {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak session] in
             MainActor.assumeIsolated {
                 guard let self, let session, self.pending === session, self.consentID == requestID else { return }
-                if AXIsProcessTrusted() { self.pending = nil; self.grant(session) }
+                if self.trusted(false) { self.pending = nil; self.grant(session) }
                 else if tries > 1 { self.awaitPermission(session, requestID, tries: tries - 1) }
                 else { self.pending = nil; self.report(session, false, "The Mac still doesn't let Syncr move the pointer. Allow it under Accessibility, then ask again.") }
             }
@@ -164,7 +176,7 @@ package struct PointerResume {
 
     /// Ends the session and releases every button and scroll. `resumable`: the link dropped under it, so the same phone may take it
     /// up again for a short while without asking.
-    func stop(_ session: LinkSession, resumable: Bool = false) {
+    package func stop(_ session: LinkSession, resumable: Bool = false) {
         if resumable, owner === session, let id = session.phoneId { resume.dropped(phone: id, sealed: session.config.overBluetooth, at: CACurrentMediaTime()) }
         if pending === session {
             pending = nil; consentID = UUID()
@@ -178,7 +190,7 @@ package struct PointerResume {
 
     func forget(phone: String) { resume.forget(phone: phone) }
 
-    func stopAll() {
+    package func stopAll() {
         resume.forgetAll()
         if let pending { stop(pending) }
         if let owner { stop(owner) }
@@ -188,7 +200,7 @@ package struct PointerResume {
     /// Every 100 ms while a phone has control: the Accessibility answer is asked here, not per packet.
     private func checkLease() {
         guard let owner else { timer?.invalidate(); timer = nil; injector.releaseAll(); return }
-        switch injector.lease(trusted: AXIsProcessTrusted()) {
+        switch injector.lease(trusted: trusted(false)) {
         case .idle: break
         case .ok:
             if let aspect = injector.penAspect(), aspect != sentAspect { sentAspect = aspect; report(owner, true, "Trackpad connected", aspect: aspect) }

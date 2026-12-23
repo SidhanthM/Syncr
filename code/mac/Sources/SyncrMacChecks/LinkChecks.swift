@@ -42,5 +42,7 @@ import SyncrCheckKit
     Check("link.paper", "link") { try paperLinkChecks() },
     Check("link.tools", "link") { try toolsChecks() },
     Check("link.relay", "link") { try relayChecks() },
+    Check("link.closed-connection-freed", "link") { try closedConnectionIsFreedChecks() },
+    Check("link.connection-limit", "link") { try connectionLimitChecks() },
     Check("link.loopback-end-to-end", "link") { try loopbackEndToEnd() },
 ]

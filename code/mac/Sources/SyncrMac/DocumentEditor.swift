@@ -3,6 +3,8 @@ import AppKit
 @MainActor package protocol TextDocument: AnyObject {
     var text: String { get }
     var writable: Bool { get }
+    /// Told when the text changes from outside the editor (a merge, undo), so that the field showing it follows.
+    var onAdopt: ((String) -> Void)? { get set }
     func replace(with text: String)
     func flush()
     func history(redo: Bool)
@@ -10,6 +12,7 @@ import AppKit
 @MainActor package final class MemoryTextDocument: TextDocument {
     package var text: String
     package var writable = true
+    package var onAdopt: ((String) -> Void)?
     package init(_ text: String = "") { self.text = text }
     package func replace(with text: String) { if writable { self.text = text } }
     package func flush() {}
@@ -148,7 +151,7 @@ import AppKit
 
     package func show(document: any TextDocument, title name: String, width: CGFloat) {
         let changedDocument = self.document !== document
-        if changedDocument { flush() }
+        if changedDocument { flush(); self.document?.onAdopt = nil }
         let oldWidth = textWidth
         self.document = document; blockWidth = width; loadColumn()
         if title.currentEditor() == nil { title.stringValue = name; filledTitle = name }
@@ -156,20 +159,37 @@ import AppKit
         title.isEditable = canEdit && !isFree
         textView.isEditable = canEdit
         textView.isSelectable = true
-        var styled = false
-        if !textView.string.utf8.elementsEqual(document.text.utf8) {
-            let old = textView.string, was = textView.selectedRange()
-            quiet = true; textView.string = document.text; quiet = false
-            #if SYNCR_DEBUG_CONTROL
-            Self.onTextReplaced?(textView.string.utf16.count)
-            #endif
-            if textView.window?.firstResponder === textView || !old.isEmpty { textView.setSelectedRange(Self.carry(old, document.text, was)) }
-            style(); styled = true
-        } else if changedDocument || permissionChanged || textView.textStorage?.length == 0 {
+        document.onAdopt = { [weak self] in _ = self?.adopt($0) }
+        var styled = adopt(document.text)
+        if !styled && (changedDocument || permissionChanged || textView.textStorage?.length == 0) {
             style(); styled = true
         }
         // `style()` already calls `resizeText()`. Skip redundant full TextKit layout passes when nothing changed.
         if !styled && (textWidth != oldWidth || textWidth != lastLayoutWidth) { resizeText() }
+    }
+    /// Replaces the field's text with the document's, without that counting as typing. False when it already held it.
+    private func adopt(_ value: String) -> Bool {
+        guard !textView.string.utf8.elementsEqual(value.utf8) else { return false }
+        let old = textView.string, was = textView.selectedRange()
+        closeMenu()
+        quiet = true; textView.string = value; quiet = false
+        #if SYNCR_DEBUG_CONTROL
+        Self.onTextReplaced?(textView.string.utf16.count)
+        #endif
+        if textView.window?.firstResponder === textView || !old.isEmpty { textView.setSelectedRange(Self.carry(old, value, was)) }
+        style()
+        return true
+    }
+    /// No document is shown: what was typed is saved, and nothing of that note stays in the field to be read, asked about or edited.
+    package func detach() {
+        guard document != nil else { return }
+        flush()
+        document?.onAdopt = nil; document = nil
+        closeMenu()
+        quiet = true; textView.string = ""; textView.setSelectedRange(NSRange(location: 0, length: 0)); quiet = false
+        title.stringValue = ""; filledTitle = ""
+        textView.isEditable = false; title.isEditable = false
+        styledAs = nil
     }
     #if SYNCR_DEBUG_CONTROL
     func debugDragFree(dx: CGFloat, dy: CGFloat) {

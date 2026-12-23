@@ -88,7 +88,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     internal fun takeFreePlace(): FreePlace? = typer.takeFreePlace()
     /** The Type tool: typing starts where the caret was last, or on a new line at the end of the document. */
     fun startTyping() = typer.start()
-    fun endTextEditing() = typer.end()
+    /** Closes the field and gives what it held: null when it was already closed, which is not the same as empty. */
+    fun endTextEditing(): String? = typedText().also { typer.end() }
     fun setTextEditingEnabled(enabled: Boolean) = typer.input.setEnabled(enabled)
 
     /** The text layer shows the note as it is, leaving out the words of [editing], which the field above it shows. */

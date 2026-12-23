@@ -13,6 +13,10 @@ identity=${SYNCR_SIGN_IDENTITY:-$local_identity}
 case "$out" in *.app) ;; *) echo 'Output must end in .app' >&2; exit 1 ;; esac
 case "$config" in debug|release) ;; *) echo 'SYNCR_BUILD_CONFIG must be debug or release' >&2; exit 1 ;; esac
 [ ! -e "$out" ] || { echo 'Refusing to replace an existing path' >&2; exit 1; }
+# A release without them looks whole and cannot sign in or answer through pi-ai, and its helper hides the one in a source tree.
+if [ "$config" = release ] && [ ! -d ../companion-helper/node_modules/@earendil-works/pi-ai ]; then
+  echo 'No companion helper packages: run `npm ci --omit=dev` in code/companion-helper first.' >&2; exit 1
+fi
 version=$(sh ../../scripts/version.sh version)
 build=$(sh ../../scripts/version.sh build)
 # The debug control file drives the app from outside, so a release bundle never carries it, nor the hitch recorder. The latency

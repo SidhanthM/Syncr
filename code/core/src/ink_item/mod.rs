@@ -374,6 +374,8 @@ struct Draft {
     arrived: usize,
     done: bool,
     drawing: Drawing,
+    /// Each element of the drawing where and as large as it was asked for, before writing was moved off what was in its way.
+    asked: Vec<Element>,
     /// What the lines are measured from; none after an `AT` that names no mark.
     from: Option<P>,
     pen: Option<P>,
@@ -406,6 +408,7 @@ impl Draft {
             arrived: 0,
             done: false,
             drawing: Drawing::default(),
+            asked: vec![],
             from: Some([0.0, 0.0]),
             pen: None,
             room: None,
@@ -452,6 +455,7 @@ impl Draft {
             None => return Ok(()),
         };
         for mut element in elements {
+            self.asked.push(element.clone());
             self.place(&mut element, [&self.drawing.elements, &[]]);
             let bottom = extent(&element).y1.max(self.page.height);
             if self.room.is_none_or(|room| bottom > room) {
@@ -483,6 +487,8 @@ impl Draft {
                 drawn,
                 ink: &self.ink,
                 sides: self.page.sides,
+                // A drawing of its own starts below the person's text; marks on handwriting may reach above the topmost.
+                top: (!self.hands.marks).then_some(0.0),
             };
             (*at, *size) = tidy::clear(*at, *size, text, &around);
         }
@@ -494,9 +500,10 @@ impl Draft {
         if self.drawing.elements.is_empty() {
             return Err("Nothing to draw: answer in words".into());
         }
-        // A line that came after some writing may cross it: what is kept has that put right.
+        // A line that came after some writing may cross it: what is kept has that put right. Each is placed again from what was
+        // asked, so writing is never made smaller twice.
         for i in 0..self.drawing.elements.len() {
-            let mut element = self.drawing.elements[i].clone();
+            let mut element = self.asked[i].clone();
             let (before, after) = self.drawing.elements.split_at(i);
             self.place(&mut element, [before, &after[1..]]);
             self.drawing.elements[i] = element;

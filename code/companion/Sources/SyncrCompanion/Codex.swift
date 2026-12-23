@@ -23,8 +23,7 @@ public struct CodexProvider: CompanionProvider, Sendable {
     }
     public static func locatePi() -> String { locate("pi", or: "/opt/homebrew/bin/pi") }
     static func locate(_ name: String, or fallback: String) -> String {
-        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/local/bin:/opt/homebrew/bin:/usr/bin").split(separator: ":").map(String.init) + [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path]
-        return paths.map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) } ?? fallback
+        return ChildProcess.searchPath.map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) } ?? fallback
     }
     public func signInState() async -> String {
         if !FileManager.default.isExecutableFile(atPath: executable) { return await CodexCLIProvider().signInState() }

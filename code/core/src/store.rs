@@ -11,7 +11,7 @@ use crate::{
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Serialize, de::DeserializeOwned};
-use std::{path::Path, time::Duration};
+use std::{path::Path, sync::OnceLock, time::Duration};
 
 /// `SYNC` in ASCII, stored as the SQLite application ID of every note.
 const APPLICATION_ID: u32 = 0x53594e43;
@@ -36,6 +36,31 @@ const NOTE_SCHEMA: &str = "
     CREATE TABLE mark_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);
     CREATE TABLE text_effects(operation_id TEXT PRIMARY KEY, effects TEXT NOT NULL);
     CREATE TABLE images(image_id TEXT PRIMARY KEY, bytes BLOB NOT NULL);";
+
+/// Everything a file holds, as SQLite records it: (type, name, table, SQL).
+type Schema = Vec<(String, String, String, Option<String>)>;
+
+fn schema(db: &Connection) -> CoreResult<Schema> {
+    let mut statement = db
+        .prepare("SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY type, name")
+        .map_err(storage)?;
+    statement
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .map_err(storage)?
+        .collect::<Result<_, _>>()
+        .map_err(storage)
+}
+/// What [NOTE_SCHEMA] makes, built once: the comparison runs at every open and library scan.
+fn note_schema() -> CoreResult<&'static Schema> {
+    static EXPECTED: OnceLock<Schema> = OnceLock::new();
+    if let Some(expected) = EXPECTED.get() {
+        return Ok(expected);
+    }
+    let db = Connection::open_in_memory().map_err(storage)?;
+    db.execute_batch(NOTE_SCHEMA).map_err(storage)?;
+    let expected = schema(&db)?;
+    Ok(EXPECTED.get_or_init(|| expected))
+}
 
 /// Wall-clock Unix milliseconds. Display only, never identity.
 pub(crate) fn now_ms() -> i64 {
@@ -78,7 +103,8 @@ pub(crate) fn open(path: &Path, writable: bool) -> CoreResult<Connection> {
     }
     Ok(db)
 }
-/// Refuses a file that is not a note of [NOTE_VERSION]. Reads only.
+/// Refuses a file that is not a note of [NOTE_VERSION], or that holds anything a note does not: a trigger of the file's
+/// own would run inside the next edit. Reads only.
 pub(crate) fn check_version(db: &Connection) -> CoreResult<()> {
     let version = user_version(db)?;
     if version > NOTE_VERSION {
@@ -94,6 +120,9 @@ pub(crate) fn check_version(db: &Connection) -> CoreResult<()> {
         return Err(unsupported(
             "Note was written by an older Syncr and cannot be read",
         ));
+    }
+    if schema(db)? != *note_schema()? {
+        return Err(invalid("Not a supported Syncr note"));
     }
     Ok(())
 }

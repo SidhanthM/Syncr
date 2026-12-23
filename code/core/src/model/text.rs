@@ -246,7 +246,13 @@ impl State {
         edit: &TextEdit,
         op: &OperationId,
     ) -> CoreResult<TextEdit> {
-        let anchors_before = self.anchor_positions(&edit.mark_id);
+        // Only what takes text away can lose an anchor's place.
+        let anchors_before = match edit.change {
+            TextChange::Splice { delete: 1.., .. } | TextChange::Tombstone(_) => {
+                self.anchor_positions(&edit.mark_id)
+            }
+            _ => vec![],
+        };
         let splice_inverse = if let TextChange::Splice {
             offset,
             delete,
@@ -279,17 +285,17 @@ impl State {
             }
         };
         block.head = head(op);
-        let inverse = TextEdit {
-            mark_id: edit.mark_id.clone(),
-            change,
-            anchor_restore: anchors_before,
-        };
         if let TextChange::Tombstone(deleted) = edit.change {
             self.detach_block_anchors(&edit.mark_id, deleted);
         }
         if !edit.anchor_restore.is_empty() {
             self.restore_anchor_positions(&edit.anchor_restore);
         }
+        let inverse = TextEdit {
+            mark_id: edit.mark_id.clone(),
+            anchor_restore: self.lost_positions(&edit.mark_id, anchors_before, &change),
+            change,
+        };
         self.text_effects.push(TextEffect::Edited {
             before: inverse.clone(),
             after: edit.clone(),

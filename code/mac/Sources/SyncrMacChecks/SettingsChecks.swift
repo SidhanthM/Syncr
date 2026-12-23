@@ -7,6 +7,7 @@ import SyncrMacKit
     var text = "# A heading\nA quiet paragraph."
     var writable = true
     var writes = 0
+    var onAdopt: ((String) -> Void)?
     func replace(with text: String) { writes += 1; self.text = text }
     func flush() { writes += 1 }
     func history(redo: Bool) { writes += 1 }

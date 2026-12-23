@@ -89,6 +89,8 @@ class LinkSession internal constructor(
     private var toolTaken = -1L
     private var sentToken: String? = null
     private var pendingToken: String? = null
+    /** The owner typed a code this connection has not refused: only then is a `paired` believed, and the `welcome` after it. */
+    private var codeSubmitted = false
     private var macName: String? = null
     /** Bluetooth only: the note the Mac shows, which it was told how far this phone's copy of goes. */
     private var shown: String? = null
@@ -97,6 +99,7 @@ class LinkSession internal constructor(
         // A stored token goes only to the Mac it was issued by; a Mac that is not known yet gets a chance to say so.
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
+        codeSubmitted = false
         watch.helloSent(clock.nowMs().toULong())
         scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, Messages.limits.version))
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name)))
@@ -118,11 +121,13 @@ class LinkSession internal constructor(
                 // A token we sent was unknown: the Mac forgot this phone. Ours is useless now.
                 if (sentToken != null) { store.forget(); sentToken = null }
                 phase = Phase.NEEDS_CODE
+                codeSubmitted = false
                 events(LinkEvent.Status(SessionStatus(Phase.NEEDS_CODE, target.name)))
             }
-            is LinkMessage.Paired -> if (phase == Phase.NEEDS_CODE && c.token.isNotEmpty()) pendingToken = c.token
+            is LinkMessage.Paired -> if (phase == Phase.NEEDS_CODE && codeSubmitted && c.token.isNotEmpty()) pendingToken = c.token
             is LinkMessage.Denied -> {
                 if (phase != Phase.NEEDS_CODE) return
+                codeSubmitted = false
                 if (c.left <= 0) {
                     events(LinkEvent.Close("Too many wrong codes. Start again for a new code.", fatal = true))
                 } else {
@@ -188,8 +193,20 @@ class LinkSession internal constructor(
     }
 
     private fun onWelcome(c: LinkMessage.Welcome) {
+        if (phase == Phase.CONNECTED) return
         if (c.v != Messages.limits.version) {
             events(LinkEvent.Close("Update Syncr on your Mac and on this phone, then connect again.", fatal = true))
+            return
+        }
+        // Welcome is what hands over the notes: it counts only from a Mac this phone gave its stored token, or one just paired by a code
+        // the owner typed. Anything else on the network (or an app behind a `syncr://pair` link) may send it.
+        val known = when (phase) {
+            Phase.CONNECTING -> sentToken != null
+            Phase.NEEDS_CODE -> pendingToken != null
+            else -> false
+        }
+        if (!known) {
+            events(LinkEvent.Close("The Mac skipped pairing, so nothing was shared.", fatal = true))
             return
         }
         watch.helloDone()
@@ -199,6 +216,7 @@ class LinkSession internal constructor(
         if (token != null) store.save(Pairing(c.macId, c.mac, token))
         else if (existing != null && sentToken != null) store.save(existing.copy(macId = c.macId, macName = c.mac))
         pendingToken = null
+        codeSubmitted = false
         macName = c.mac
         phase = Phase.CONNECTED
         pump.epoch = c.epoch
@@ -266,6 +284,7 @@ class LinkSession internal constructor(
     /** The user typed the four digits the Mac shows. False if the session is not asking, or the code is not four digits. */
     fun submitCode(code: String): Boolean {
         if (phase != Phase.NEEDS_CODE || code.length != 4 || !code.all { it in '0'..'9' }) return false
+        codeSubmitted = true
         scheduler.sendControl(LinkMessage.Code(code))
         return true
     }

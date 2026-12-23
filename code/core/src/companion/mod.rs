@@ -257,6 +257,23 @@ impl State {
             },
         );
     }
+    /// Of `before`, taken ahead of an edit of `block`, the places `inverse` would not give back to the anchors as they are now: those are all an
+    /// undo has to keep. Typing moves no anchor in a way that cannot be taken back, so it keeps none.
+    pub(crate) fn lost_positions(
+        &self,
+        block: &MarkId,
+        before: Vec<AnchorRestore>,
+        inverse: &TextChange,
+    ) -> Vec<AnchorRestore> {
+        before
+            .into_iter()
+            .zip(self.anchor_positions(block))
+            .filter_map(|(was, mut now)| {
+                follow(&mut now.target, inverse);
+                (now.target != was.target).then_some(was)
+            })
+            .collect()
+    }
     pub(crate) fn detach_block_anchors(&mut self, block: &MarkId, deleted: bool) {
         let mut positions = self.anchor_positions(block);
         for position in &mut positions {
@@ -438,13 +455,13 @@ impl State {
             | CompanionBody::Picture { anchor_id, .. }
             | CompanionBody::OldSketch { anchor_id, .. }
             | CompanionBody::Sketch { anchor_id, .. } => {
-                // Live is enough here and below: a pin or a move made on the other device since changes nothing this hangs from, and asking
-                // for the head would have one device refuse what the other keeps.
+                // Live is enough here and below, and only for an edit made here: a pin, a move or a removal made on the other device since
+                // must not have one device refuse what the other keeps. What hangs from a removed item stays, hidden.
                 self.companion_items
                     .iter()
                     .find(|v| {
                         v.id == *anchor_id
-                            && !v.tombstone
+                            && !(self.made_here && v.tombstone)
                             && matches!(v.body, CompanionBody::Anchor { .. })
                     })
                     .ok_or_else(missing)?;
@@ -456,7 +473,7 @@ impl State {
                     .iter()
                     .find(|v| {
                         v.id == *margin_id
-                            && !v.tombstone
+                            && !(self.made_here && v.tombstone)
                             && matches!(v.body, CompanionBody::MarginNote { .. })
                     })
                     .ok_or_else(missing)?;

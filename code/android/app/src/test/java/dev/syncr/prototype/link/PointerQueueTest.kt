@@ -126,12 +126,12 @@ class PointerQueueTest {
         )
         inputs.forEach(scheduler::queuePointer)
         val got = pointers(sent())
-        assertEquals(listOf(2.0, 0.0, 2.0, 4.0, 1.0, 0.0, 0.0, 0.0), got.map { it.dx })
-        assertEquals(listOf(0, 0, 0, 1, 0, 0, 0, 0), got.map { it.buttons })
-        assertEquals(listOf(0, 1, 0, 0, 0, 0, 0, 0), got.map { it.click })
-        assertEquals(listOf(0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 3.0, 1.0), got.map { it.sy })
-        assertEquals(listOf(false, false, false, false, false, false, true, false), got.map { it.scrollEnd })
-        assertEquals((1L..8L).toList(), got.map { it.seq })
+        assertEquals(listOf(2.0, 0.0, 2.0, 2.0, 2.0, 1.0, 0.0, 0.0, 0.0), got.map { it.dx })
+        assertEquals(listOf(0, 0, 0, 1, 1, 0, 0, 0, 0), got.map { it.buttons })
+        assertEquals(listOf(0, 1, 0, 0, 0, 0, 0, 0, 0), got.map { it.click })
+        assertEquals(listOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 3.0, 1.0), got.map { it.sy })
+        assertEquals(listOf(false, false, false, false, false, false, false, true, false), got.map { it.scrollEnd })
+        assertEquals((1L..9L).toList(), got.map { it.seq })
         assertEquals(inputs.sumOf { it.dx }, got.sumOf { it.dx }, 0.0)
         assertEquals(inputs.sumOf { it.sy }, got.sumOf { it.sy }, 0.0)
     }
@@ -169,15 +169,30 @@ class PointerQueueTest {
         assertNull(SendScheduler.merge(PointerInput(sy = 1.0), hover1))
     }
 
-    @Test fun waitingPenMovesGoAsOnePacketWithTheLaterPlace() {
-        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.1, ay = 0.1))
-        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.2, ay = 0.3))
-        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.4, ay = 0.5))
-        scheduler.queuePointer(PointerInput(buttons = 0, ax = 0.4, ay = 0.5))
+    @Test fun aPenPressAndLiftStayWhereTheyHappenedAndWhatMovedBetweenIsOnePacket() {
+        fun pen(buttons: Int, x: Double) = PointerInput(buttons = buttons, ax = x, ay = x)
+        listOf(pen(0, 0.05), pen(1, 0.1), pen(1, 0.2), pen(1, 0.3), pen(0, 0.4), pen(0, 0.5), pen(0, 0.6)).forEach(scheduler::queuePointer)
         val got = pointers(sent())
-        assertEquals(listOf(0.4 to 0.5, 0.4 to 0.5), got.map { it.ax to it.ay })
-        assertEquals(listOf(1, 0), got.map { it.buttons })
+        assertEquals(listOf(0.05, 0.1, 0.3, 0.4, 0.6), got.map { it.ax })
+        assertEquals(listOf(0, 1, 1, 0, 0), got.map { it.buttons })
         assertTrue(got.all { it.dx == 0.0 && it.dy == 0.0 })
+    }
+
+    @Test fun aFingerReleaseDoesNotDragTheMotionThatFollowsIt() {
+        scheduler.queuePointer(PointerInput(buttons = 1))
+        assertEquals(1, pointers(sent()).size)
+        listOf(PointerInput(dx = 1.0), PointerInput(dx = 2.0), PointerInput(dx = 3.0)).forEach(scheduler::queuePointer)
+        assertEquals(listOf(1.0, 5.0), pointers(sent()).map { it.dx }) // the release alone, then the motion as one
+    }
+
+    @Test fun aButtonLeftDownWhenPointerModeChangesIsForgotten() {
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.1, ay = 0.1))
+        assertEquals(1, pointers(sent()).size)
+        scheduler.sendControl(LinkMessage.PointerMode(1, false))
+        scheduler.sendControl(LinkMessage.PointerMode(1, true))
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.2, ay = 0.2))
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.3, ay = 0.3))
+        assertEquals(listOf(0.2, 0.3), pointers(sent()).map { it.ax }) // a press again, so it goes alone
     }
 
     @Test fun aPenPacketNeedsBothPlacesWithinTheScreen() {

@@ -737,11 +737,18 @@ import SyncrCompanion
         edit(note, work: { try CompanionStore.setState(id,state,note:$0) }) { [weak self] in if state == .pinned { self?.detail.reveal(thread: id) } }
     }
     package func addToNote(_ text:String) {
+        let view = detail.documentEditor.textView
+        guard !detail.documentEditor.isHidden, view.isEditable else { return }
         if let s = snapshot, let item = s.companionItems.first(where:{ if case .marginNote(_,_,let t,_,_,_) = $0.body { return t == text && !$0.tombstone }; return false }), case .marginNote(let anchor,_,_,_,_,_) = item.body {
             let passage = CompanionRequestBuilder.quote(of: anchor, in: s, text: detail.documentEditor.textView.string), log = decisions, id = item.id
             Task { try? await log.recordFeedback(action: .addToNote, passage: passage, itemID: id) }
         }
-        detail.documentEditor.textView.insertText(text,replacementRange:detail.documentEditor.textView.selectedRange()); detail.documentEditor.flush()
+        // Added after what is selected, on a line of its own: the selected words stay.
+        let ns = view.string as NSString, end = min(NSMaxRange(view.selectedRange()), ns.length), newline: unichar = 10
+        var insert = text
+        if end > 0, ns.character(at: end - 1) != newline { insert = "\n" + insert }
+        if end < ns.length, ns.character(at: end) != newline { insert += "\n" }
+        view.insertText(insert, replacementRange: NSRange(location: end, length: 0)); detail.documentEditor.flush()
     }
     /// The passage a thread hangs from, while it still reads in the text.
     private func span(ofThread id: String) -> ByteSpan? {

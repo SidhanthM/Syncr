@@ -360,5 +360,68 @@ func pointerTraceChecks() throws {
     Check("pointer.trace", "pointer") { try pointerTraceChecks() },
     Check("pointer.injector", "pointer") { try pointerInjectorChecks() },
     Check("pointer.pen", "pointer") { try pointerPenChecks() },
+    Check("pointer.consent", "pointer") { try trackpadConsentChecks() },
     Check("pointer.main-blocked", "pointer") { try pointerMainBlockedCheck() },
 ]
+
+/// The consent sheet and what follows each answer, with real sheets on a window of the check's own. An app-modal dialog here would
+/// hang the check, as it would stall the app.
+@MainActor func trackpadConsentChecks() throws {
+    let rig = SessionRig(), other = SessionRig()
+    try rig.welcome(); try other.welcome()
+    var accessible = false
+    let pointer = RemotePointer(trusted: { _ in accessible })
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { pointer.stopAll(); window.orderOut(nil) }
+    func told(_ rig: SessionRig) -> String {
+        rig.controls.compactMap { if case .pointerState(_, let ready, let message, _) = $0 { "\(ready) \(message)" } else { nil } }.last ?? ""
+    }
+    func views(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { views($0) } }
+    func ask(_ rig: SessionRig) { pointer.request(rig.session, version: 1, on: true) }
+    func press(_ title: String) throws {
+        guard let content = window.attachedSheet?.contentView else { throw CheckFailure(description: "no sheet to press \(title) on") }
+        guard let button = views(content).lazy.compactMap({ $0 as? NSButton }).first(where: { $0.accessibilityLabel() == title }) else {
+            throw CheckFailure(description: "no \(title) button")
+        }
+        button.performClick(nil)
+        try linkPump("the sheet closed", timeout: 5) { window.attachedSheet == nil }
+    }
+
+    ask(rig)
+    try check(told(rig) == "false Open Syncr on the Mac, then ask again.", "with no window there is no dialog at all (\(told(rig)))")
+    pointer.consentWindow = { window }
+    ask(rig)
+    try check(window.isVisible && window.attachedSheet != nil, "a window that was put away is brought up, with the question on it")
+    ask(other)
+    try check(told(other) == "false Another phone controls the Mac.", "a second phone while the first is asked (\(told(other)))")
+    try press("Not now")
+    try check(!pointer.isOn && told(rig) == "false The Mac said no to Trackpad.", "Not now (\(told(rig)))")
+
+    ask(rig)
+    try press("Allow")
+    try check(!pointer.isOn && told(rig).contains("Accessibility"), "allowed, and macOS has not yet (\(told(rig)))")
+    accessible = true
+    try linkPump("granted once macOS allows it", timeout: 5) { pointer.isOn }
+    try check(told(rig) == "true Trackpad connected", "the phone is told (\(told(rig)))")
+    ask(other)
+    try check(told(other) == "false Another phone controls the Mac.", "a second phone while the first has control (\(told(other)))")
+    pointer.stop(rig.session)
+    ask(rig)
+    try press("Allow")
+    try check(pointer.isOn, "Allow arms at once")
+    pointer.stop(rig.session)
+
+    // The phone turns away with the question open, and with it waiting behind another sheet.
+    ask(rig)
+    pointer.stop(rig.session)
+    try linkPump("the question is taken down", timeout: 5) { window.attachedSheet == nil }
+    let first = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+    window.beginSheet(first)
+    ask(rig)
+    pointer.stop(rig.session)
+    window.endSheet(first)
+    try linkPump("nothing is left waiting behind", timeout: 2) { window.attachedSheet == nil }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+    try check(window.attachedSheet == nil && !pointer.isOn, "no stale question comes up")
+}

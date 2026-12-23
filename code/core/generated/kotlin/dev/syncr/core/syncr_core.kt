@@ -2078,7 +2078,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() and 0xFFFF) != 14284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 19397) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 20782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 28580) {
@@ -5669,7 +5669,8 @@ public interface StrokeOutboxInterface {
     
     /**
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out.
+     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
+     * ahead of them: over a slow link they are still waiting their turn.
      */
     fun `due`(`nowMs`: kotlin.ULong): List<StrokeCommit>
     
@@ -5849,7 +5850,8 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
     
     /**
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out.
+     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
+     * ahead of them: over a slow link they are still waiting their turn.
      */override fun `due`(`nowMs`: kotlin.ULong): List<StrokeCommit> {
             return FfiConverterSequenceTypeStrokeCommit.lift(
     callWithHandle {
