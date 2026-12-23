@@ -17,8 +17,12 @@ fun saveStatus(state: NotesState): SaveStatus = when {
     state.unsaved && state.error != null -> SaveStatus(SaveRing.ATTENTION, "Couldn't save. Your writing is still here")
     state.unsaved && state.recoveryExported -> SaveStatus(SaveRing.ATTENTION, "Copy exported. Not saved to the note yet")
     state.unsaved -> SaveStatus(SaveRing.SAVING, "Saving")
+    state.atRisk -> SaveStatus(SaveRing.ATTENTION, setAsideHeadline(state.setAside.size))
     else -> SaveStatus(SaveRing.SAVED_ON_PHONE, "Saved on this phone")
 }
+
+/** Edits the core refused for good: they are only in memory until exported or discarded. */
+internal fun setAsideHeadline(count: Int) = if (count == 1) "One change isn't saved" else "$count changes aren't saved"
 
 /**
  * Human copy for a repository or canvas message. Core diagnostics arrive as `KindName: detail`; the canvas and

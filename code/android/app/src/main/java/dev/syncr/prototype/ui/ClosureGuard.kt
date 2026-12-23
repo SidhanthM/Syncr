@@ -70,7 +70,7 @@ fun GuardDialog(state: NotesState, onStay: () -> Unit, onRetry: () -> Unit, onEx
             TextAction("Discard…", onDiscard, enabled = !state.busy, tone = ActionTone.DESTRUCTIVE,
                 description = "Discard unsaved changes")
             TextAction("Stay", onStay)
-            TextAction("Retry", onRetry, enabled = !state.busy, description = "Retry saving")
+            if (state.unsaved) TextAction("Retry", onRetry, enabled = !state.busy, description = "Retry saving")
             if (state.recoveryExported) TextAction("Leave", onLeaveAfterExport, enabled = !state.busy, description = "Leave the note")
             else TextAction("Export a copy", onExport, enabled = !state.busy)
         }
@@ -78,7 +78,8 @@ fun GuardDialog(state: NotesState, onStay: () -> Unit, onRetry: () -> Unit, onEx
         Column {
             DialogText(if (state.recoveryExported)
                 "A copy is exported. It isn't a saved note: to use it later you'd restore it by hand. You can leave now."
-            else "Your writing is still here. Retry saving, export a copy to keep it safe, or discard the changes. " +
+            else "Your writing is still here. " +
+                (if (state.unsaved) "Retry saving, export" else "Export") + " a copy to keep it safe, or discard the changes. " +
                 "Switching apps never discards them.")
             state.error?.let { DialogDetail(friendlyError(it, saving = true), Modifier.padding(top = Space.s)) }
         }

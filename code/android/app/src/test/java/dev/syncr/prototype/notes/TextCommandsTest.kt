@@ -2,6 +2,7 @@ package dev.syncr.prototype.notes
 
 import org.junit.Assert.*
 import org.junit.Test
+import dev.syncr.prototype.editor.TextSel
 
 class TextCommandsTest {
     @Test fun spliceUsesUtf8AndDoesNotSplitSurrogates() {
@@ -12,6 +13,16 @@ class TextCommandsTest {
             assertEquals(after, String(rebuilt))
         }
         assertEquals(Triple(6, 4, "😃"), TextCommands.splice("café 😀 end", "café 😃 end"))
+    }
+    @Test fun whatIsTypedRightAfterATurnGoesOntoTheWordsSavedLast() {
+        fun on(base: String, typed: String, stored: String) = TextCommands.rebased(base, TextSel(typed, typed.length), stored)
+        // The new field still showed "hello" when the last save had made it "hello wor".
+        assertEquals(TextSel("hello worl", 10), on("hello", "hellol", "hello wor"))
+        assertEquals(TextSel("Oh hello wor", 3), on("hello", "Oh hello", "hello wor")) // clear of it, before
+        assertEquals(TextSel("oh, hello 😀!", 13), on("hello 😀", "hello 😀!", "oh, hello 😀")) // and after
+        assertEquals(TextSel("hell wor", 4), on("hello", "hell", "hello wor")) // a deletion right before it
+        assertEquals(TextSel("hello big world", 10), on("hello world", "hello", "hello big world")) // one round it takes no words that were saved
+        assertEquals(TextSel("hellol", 6), on("hello", "hellol", "hello")) // nothing was saved meanwhile
     }
     @Test fun pastedLineEndingsAndNulBecomeWhatTheCoreTakes() {
         assertEquals("a\nb\nc\nd", TextCommands.plain("a\r\nb\rc\u0000\nd"))

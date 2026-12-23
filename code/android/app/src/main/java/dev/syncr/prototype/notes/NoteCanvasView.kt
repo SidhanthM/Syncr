@@ -73,13 +73,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val stylus = CanvasStylus(context, { props }, { callbacks })
 
     /** Starts typing in block [draft] (see [CanvasTyping.begin]). */
-    internal fun beginTextEditing(draft: TextDraft, value: String, state: (dev.syncr.prototype.editor.TextSel, Boolean, Boolean) -> Unit) = typer.begin(draft, value, state)
+    internal fun beginTextEditing(draft: TextDraft, value: String, caret: Int?, state: (dev.syncr.prototype.editor.TextSel, Boolean, Boolean) -> Unit) = typer.begin(draft, value, caret, state)
     internal val startedOnNewLine get() = typer.startedOnNewLine
     internal fun applyText(next: dev.syncr.prototype.editor.TextSel, step: Boolean = true) = typer.input.apply(next, step)
     internal fun currentText() = typer.input.current()
+    /** What the open field holds; null when none is open. */
+    internal fun typedText(): String? = if (typer.input.active) typer.input.current().text else null
     internal fun undoText() = typer.input.undo()
     internal fun redoText() = typer.input.redo()
-    internal fun resetText(value: String) = typer.input.reset(value)
+    internal fun resetText(value: String, caret: Int = value.length) = typer.input.reset(value, caret)
     internal fun setTextInset(px: Int) { typer.input.bottomInset = px }
     /** Puts the keyboard away; the field, its caret and the editing session stay. */
     internal fun hideKeyboard() = typer.input.hideKeyboard()
@@ -485,9 +487,11 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The paper's rules for the viewport: the open page or the canvas, whichever the note is. */
     internal fun refreshGeometry() {
         val next = if (textSnapshot?.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry
-            else scene.inkReach().let { OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins,
-                textRight = maxOf(textSnapshot?.textBlocks?.firstOrNull { b -> b.role == dev.syncr.core.TextRole.DOCUMENT && !b.tombstone }?.width ?: 0f,
-                    text.marginRight())) }
+            else scene.inkReach().let {
+                val textWidth = textSnapshot?.textBlocks?.firstOrNull { b -> b.role == dev.syncr.core.TextRole.DOCUMENT && !b.tombstone }?.width ?: 0f
+                OpenPageGeometry(maxOf(it.bottom, textBottom, typer.editorBottom), inkLeft = it.left, inkRight = it.right, inkInMargins = prefs.inkInMargins,
+                    textRight = maxOf(textWidth, text.marginRight()), textWidth = textWidth)
+            }
         viewport.setGeometry(next)
     }
 

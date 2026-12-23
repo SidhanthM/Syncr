@@ -31,7 +31,7 @@ object LegacyPage {
  * and the unbounded canvas each answer the same questions, so no caller needs to know the paper's shape. Pure (no Android types).
  */
 interface NoteGeometry {
-    /** The scale at which the phone column fills the short side of the view. */
+    /** The scale at which the phone column fills the short side of the view, or the whole text column its width when that is wider. */
     fun fitScale(viewWidth: Int, viewHeight: Int): Float
 
     /** The scales a pinch or a zoom button may reach. */
@@ -62,14 +62,19 @@ interface NoteGeometry {
 
 /**
  * An open page: one column with no bottom, panned down to the lowest ink plus one screen; nothing is above its top. Sideways it is
- * as wide as the phone shows at the fit ([LegacyPage.PHONE_COLUMN]), the text ([textRight], the document block's width) or the
+ * as wide as the phone column ([LegacyPage.PHONE_COLUMN]), the text and the cards beside it ([textRight]) or the
  * ink beyond them ([inkLeft], [inkRight]), whichever reaches further, as Obsidian's note never scrolls sideways (quiet chrome
  * L15, the Mac's L14): at the fit the view does not move sideways, zoomed in it pans within that width, zoomed out (or a landscape
  * screen wider than it) it stays centred. With [inkInMargins] off new ink is held to the old 4,800 page.
  */
 data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, val inkRight: Float = 0f, val inkInMargins: Boolean = true,
-    val textRight: Float = 0f) : NoteGeometry {
-    override fun fitScale(viewWidth: Int, viewHeight: Int) = (min(viewWidth, viewHeight).toFloat() / LegacyPage.PHONE_COLUMN).coerceAtLeast(0.001f)
+    val textRight: Float = 0f, /** The text column with its margins. */ val textWidth: Float = 0f) : NoteGeometry {
+    /** A column set wide on the Mac is shown whole, so that no line and no card's button is off the screen, unless its letters would be too small to read. */
+    override fun fitScale(viewWidth: Int, viewHeight: Int): Float {
+        val phone = (min(viewWidth, viewHeight) / LegacyPage.PHONE_COLUMN).coerceAtLeast(0.001f)
+        val whole = viewWidth / textWidth
+        return if (whole >= phone * SMALLEST_FIT) min(phone, whole) else phone // also with no size and no text yet, where `whole` is no number
+    }
 
     override fun scaleRange(fit: Float) = Xn.scaleOf(pageRules.minZoom)..Xn.scaleOf(pageRules.maxZoom) // xnotes 12%..1600%, as the Mac
 
@@ -110,6 +115,9 @@ data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, 
     override val thumbnailHeight get() = LegacyPage.VIEW_HEIGHT
 
     private val column get() = CanvasRect(Float.NEGATIVE_INFINITY, 0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+
+    /** Of the phone column's scale. The Mac's column at its largest text size (2,930 units) is still shown whole; its letters are then about 7 dp high. */
+    private companion object { const val SMALLEST_FIT = 0.54f }
 }
 
 /** No edges: pan anywhere, no paper to draw, ink clipped by nothing. The canvas editor fills in its own zoom range and fit. */

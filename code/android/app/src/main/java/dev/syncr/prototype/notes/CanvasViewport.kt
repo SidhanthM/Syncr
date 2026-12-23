@@ -28,14 +28,22 @@ internal class CanvasViewport {
         mapping = retained?.copy(tx = 0f)
     }
 
-    /** New paper: re-clamp, or place the default view once the size is known. */
+    /** New paper: re-clamp, or place the default view once the size is known. A view at the fit stays at it (the Mac made the text wider). */
     fun setGeometry(next: NoteGeometry) {
+        val fitted = atFit()
         geometry = next
         if (width > 0 && height > 0) mapping = mapping?.let(::clamp) ?: Viewport.defaultView(geometry, width, height)
+        if (fitted && !atFit()) fitColumn()
     }
 
-    /** Rotation and width changes keep the zoom but return to the left edge; a change of height alone (the keyboard) keeps the place. */
+    private fun atFit() = geometry !== CanvasGeometry && width > 0 && mapping?.let { Viewport.isFit(it.scale, fitScale) } == true
+
+    /**
+     * Rotation and width changes keep the zoom but return to the left edge, and a view at the fit goes to the new fit; a change of height
+     * alone (the keyboard) keeps the place.
+     */
     fun resize(newWidth: Int, newHeight: Int, oldWidth: Int) {
+        val fitted = newWidth != oldWidth && atFit()
         val oldW = width
         val oldH = height
         width = newWidth
@@ -49,6 +57,7 @@ internal class CanvasViewport {
             return
         }
         mapping = Viewport.resized(geometry, m?.takeIf { oldWidth > 0 }, newWidth, newHeight, keepLeft = newWidth == oldWidth)
+        if (fitted) fitColumn()
     }
 
     /** Back to the phone column at the fit scale, keeping the top canvas row. */

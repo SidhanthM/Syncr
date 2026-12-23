@@ -31,6 +31,17 @@ class NoteGeometryTest {
         val px = canvasClip(SheetMapping(2f, 40f, -100f), OpenPageGeometry().inkClip(0f, 0f), 1000, 1800)
         assertEquals(PxRect(0, 0, 1000, 1800), px)
     }
+    @Test fun theFitShowsWholeLinesWhileTheyCanBeRead() {
+        fun fit(textWidth: Float, w: Int = 1080, h: Int = 2316) = OpenPageGeometry(textWidth = textWidth).fitScale(w, h)
+        assertEquals(1080 / 1600f, fit(0f), 1e-6f); assertEquals(1080 / 1600f, fit(1600f), 1e-6f) // the phone's own column
+        for (width in listOf(2300f, 2615f, 2930f)) assertEquals(1080 / width, fit(width), 1e-6f) // typed on the Mac, at each of its text sizes: shown whole, with nothing left to scroll to
+        val g = OpenPageGeometry(textRight = 2300f, textWidth = 2300f)
+        assertEquals(0f, g.clamp(SheetMapping(g.fitScale(1080, 2316), -1e9f, 0f), 1080, 2316).tx, 0.01f)
+        assertEquals(1080 / 1600f, fit(2300f, 2316, 1080), 1e-6f) // on its side the phone has room for the line as it is
+        assertEquals(1080 / 1600f, fit(4320f), 1e-6f) // as wide as a Mac window: whole, it could not be read
+        assertEquals(0.001f, fit(0f, 0, 0), 1e-6f); assertEquals(0.001f, fit(2300f, 0, 0), 1e-6f) // before the view has a size
+    }
+
     @Test fun theNoteDoesNotScrollSidewaysPastItsWidth() {
         // A 1000 px view fits the 1600-unit phone column at 0.625: no sideways movement at all.
         val g = OpenPageGeometry()

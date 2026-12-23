@@ -82,7 +82,7 @@ internal class DraftQueue(
             refused.command?.body is CommandBody.Undo -> "Could not undo that. Nothing changed."
             refused.command?.body is CommandBody.Redo -> "Could not redo that. Nothing changed."
             kept.isEmpty() -> "One change could not be saved and was dropped. Everything after it is saved."
-            else -> "One change could not be saved and was set aside. Everything after it is saved. Use Options to export a copy of it."
+            else -> "One change couldn't be saved, so it was set aside. Everything after it is saved. Export a copy to keep it."
         }
     }
 

@@ -32,25 +32,28 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
 /** What the banner says and offers, worked out from the repository state; null when nothing needs the user. */
-data class BannerContent(val message: String, val detail: String?, val raw: String?, val unsaved: Boolean,
-    val canExport: Boolean)
+data class BannerContent(val message: String, val detail: String?, val raw: String?, val atRisk: Boolean,
+    val canRetry: Boolean, val canExport: Boolean)
 
 fun bannerContent(state: NotesState): BannerContent? {
     val error = state.error
-    val attention = state.unsaved && (error != null || state.recoveryExported)
+    // Set-aside edits keep the banner up even after a later save has cleared the line that told of them.
+    val attention = state.atRisk && (error != null || state.recoveryExported || state.setAside.isNotEmpty())
     if (!attention && error == null) return null
     val message = when {
-        error != null -> (if (state.unsaved) null else libraryTaskFailure(state.libraryTask)) ?: friendlyError(error, saving = state.unsaved)
-        else -> "Copy exported. These changes aren't saved to the note yet."
+        error != null -> (if (state.atRisk) null else libraryTaskFailure(state.libraryTask)) ?: friendlyError(error, saving = state.unsaved)
+        state.recoveryExported -> "Copy exported. These changes aren't saved to the note yet."
+        else -> "${setAsideHeadline(state.setAside.size)}. Export a copy to keep it."
     }
     return BannerContent(message,
-        detail = if (state.unsaved) "Your writing stays on screen until it's saved, exported or discarded." else null,
-        raw = error?.takeIf { it != message }, unsaved = state.unsaved, canExport = state.unsaved && !state.recoveryExported)
+        detail = if (state.atRisk) "Your writing stays on screen until it's saved, exported or discarded." else null,
+        raw = error?.takeIf { it != message }, atRisk = state.atRisk, canRetry = state.unsaved || !state.atRisk,
+        canExport = state.atRisk && !state.recoveryExported)
 }
 
 /**
- * The one place problems are shown: a save that failed or was only exported (Retry, Export a copy, Options)
- * or a plain message (Retry, Dismiss). The amber mark and the circled "!" carry the state together, the copy is
+ * The one place problems are shown: a save that failed or was only exported (Retry, Export a copy, Options),
+ * edits set aside (Export a copy, Options) or a plain message (Retry, Dismiss). The amber mark and the circled "!" carry the state together, the copy is
  * announced politely, and the technical detail is one tap away. It grows in place rather than jumping.
  */
 @Composable
@@ -89,8 +92,8 @@ private fun BannerCard(content: BannerContent, busy: Boolean, onRetry: () -> Uni
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
             if (content.raw != null) TextAction(if (details) "Hide details" else "Details", { details = !details })
-            TextAction("Retry", onRetry, enabled = !busy)
-            if (content.unsaved) {
+            if (content.canRetry) TextAction("Retry", onRetry, enabled = !busy)
+            if (content.atRisk) {
                 if (content.canExport) TextAction("Export a copy", onExport, enabled = !busy)
                 TextAction("Options", onResolve, enabled = !busy, description = "More options for unsaved changes")
             } else TextAction("Dismiss", onDismiss)

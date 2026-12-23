@@ -2,6 +2,7 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
 import dev.syncr.prototype.companion.PhoneCompanion
+import dev.syncr.prototype.editor.TextSel
 
 /** Where a new free text block goes: [blockId] is chosen up front so a retry saves the same block; [x] and [y] are sheet-local. */
 data class FreePlace(val sheetId: String, val x: Float, val y: Float, val width: Float, val blockId: String)
@@ -65,6 +66,24 @@ internal object TextCommands {
         val start = String(a, 0, prefix).toByteArray().size
         val delete = String(a, prefix, a.size - prefix - suffix).toByteArray().size
         return Triple(start, delete, String(b, prefix, b.size - prefix - suffix))
+    }
+
+    /**
+     * [typed], an edit of [base], made on [stored] instead, which this phone's last save made of it; the caret stays behind what was typed. An edit
+     * clear of that change moves with it, one at its end goes on from there, and one that overlaps it only adds its words after it: none are lost.
+     */
+    fun rebased(base: String, typed: TextSel, stored: String): TextSel {
+        val (at, cut, words) = splice(base, typed.text)
+        val (theirs, theirCut, theirWords) = splice(base, stored)
+        val grown = theirWords.toByteArray().size
+        val (start, delete) = when {
+            at >= theirs + theirCut -> at + grown - theirCut to cut
+            at + cut <= theirs -> at to cut
+            else -> theirs + grown to 0
+        }
+        val bytes = stored.toByteArray()
+        val before = String(bytes, 0, start) + words
+        return TextSel(before + String(bytes, start + delete, bytes.size - start - delete), before.length)
     }
 
     /** What [ask] built: the command and the ask thread's ID. */

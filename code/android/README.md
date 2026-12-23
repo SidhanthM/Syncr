@@ -227,9 +227,13 @@ Every note is one open page: one auto-height sheet with no box, no fixed size, a
 once (no size screen), as do imports and every other path that makes a note. Syncr has no page thumbnails, flip, Add page, Page
 size, page templates or paper colours. Canvases are separate and unchanged.
 
-A note does not scroll sideways, as Obsidian's does not (quiet chrome L15, the Mac's L14): it is as wide as the phone shows at the
-fit (the 1600-unit phone column), the text block or the ink already beyond them, whichever reaches further. At the fit the view
-does not move sideways; zoomed in it pans within that width; zoomed out, or on a landscape screen wider than it, it stays centred
+The fit (the opening view, a double tap and "Fit page to screen") shows whole lines (`OpenPageGeometry.fitScale`): the 1600-unit phone
+column, or the text column when the Mac set it wider, unless its letters would then be too small to read (under two thirds of their
+size in the phone column).
+
+A note does not scroll sideways, as Obsidian's does not (quiet chrome L15, the Mac's L14): it is as wide as the phone column, the text
+block or the ink already beyond them, whichever reaches further. At the fit the view does not move sideways; zoomed in it pans within
+that width; zoomed out, or on a landscape screen wider than it, it stays centred
 (`OpenPageGeometry.sideways`).
 
 A note that already has fixed pages (any fixed size, or more than one page) is not opened: opening it, from the library, a link or
@@ -253,7 +257,7 @@ The recovery export writes text mutations as well as stroke ones.
 - Commands and IDs are allocated once and retried or exported unchanged; a lost reply is resolved by
   `lookup`, never by a second submit. History captures target and dependencies from one snapshot.
 - One eraser, selection or recolour gesture is one atomic Marks command (max 1,024 strokes).
-- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard. An edit the core refuses for good is taken out of the queue with the edits that name it, so later writing still saves; what it held waits in `NotesState.setAside` for the recovery export (a refused Undo or Redo is dropped).
+- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard (only the last two once nothing but set-aside edits is left). An edit the core refuses for good is taken out of the queue with the edits that name it, so later writing still saves; what it held waits in `NotesState.setAside` for the recovery export (a refused Undo or Redo is dropped).
   `closeNote` must succeed before the handle is released; on failure nothing is dropped.
 - Library tasks (move/rename/archive/delete/restore/purge) run only with no note open, and are
   retained until they complete. Recently deleted is purged after 30 days on library load, and only what an earlier load on an earlier day had already found past its date (a wrong clock deletes nothing on its own).

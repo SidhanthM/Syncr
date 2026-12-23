@@ -43,7 +43,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     /** The text, its selection and whether undo and redo have anything, after every change or move. */
     var onState: (TextSel, Boolean, Boolean) -> Unit = { _, _, _ -> }
     /** A finger drag on the text pans the page; the second is a fling's velocity. */
-    var onPan: (Float) -> Unit = {}
+    var onPan: (dx: Float, dy: Float) -> Unit = { _, _ -> }
     var onFling: (Float) -> Unit = {}
     /** The canvas units the field needs below the page's top, so the page can scroll that far. */
     var onExtent: (Float) -> Unit = {}
@@ -55,7 +55,8 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         private set
     private var edit: NoteEdit? = null
     private var tap: Pair<Float, Float>? = null
-    private var wantedCaret: Int? = null
+    /** The caret was put at an exact offset, so the first layout has no tap to find a place for. */
+    private var caretGiven = false
     private var history: EditHistory? = null
     private var styler: EditorStyler? = null
     private var dark = false
@@ -95,7 +96,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     /** [tapPosition] is a point on the sheet, in canvas units, where the caret should go; [caret] is an exact offset that wins. */
     fun begin(text: String, rect: RectF, tapPosition: Pair<Float, Float>?, extras: EditorExtras, night: Boolean, caret: Int? = null) {
         if (active) return
-        bounds = rect; tap = tapPosition; wantedCaret = caret; dark = night; lastExtras = extras
+        bounds = rect; tap = tapPosition; caretGiven = caret != null; dark = night; lastExtras = extras
         val field = NoteEdit(host.context)
         edit = field
         val painter = TextPainter(night)
@@ -127,8 +128,8 @@ internal class CanvasTextInput(private val host: FrameLayout) {
             TextCommands.plain(chunk).takeIf { it != chunk }
         })
         field.setText(text)
-        field.setSelection(0)
-        history = EditHistory(TextSel(text, 0))
+        field.setSelection((caret ?: 0).coerceIn(0, field.length()))
+        history = EditHistory(TextSel(text, selEnd(field)))
         field.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
                 // Committing text and pasting collapse a selection before they replace it: use the selection they were asked over.
@@ -225,11 +226,12 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     fun undo() { history?.undo()?.let { put(it, restart = true); publish() } }
     fun redo() { history?.redo()?.let { put(it, restart = true); publish() } }
 
-    /** A new baseline (after Reload): the text as it is on the page now, with a fresh history. */
-    fun reset(text: String) {
+    /** A new baseline (after Reload, or once the save before a turn of the phone has landed): the text as it is on the page now, with a fresh history. */
+    fun reset(text: String, caret: Int) {
         if (!active) return
-        history = EditHistory(TextSel(text, text.length))
-        put(TextSel(text, text.length), restart = true); publish()
+        val now = TextSel(text, caret.coerceIn(0, text.length))
+        history = EditHistory(now)
+        put(now, restart = true); publish()
     }
 
     fun tab(outdent: Boolean) = apply(Typing.tab(current(), outdent))
@@ -263,9 +265,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
             field.post {
                 tap = null; placing = false
                 if (edit !== field) return@post
-                val offset = (wantedCaret ?: field.getOffsetForPosition(point.first - rect.left, point.second - rect.top)).coerceIn(0, field.length())
-                wantedCaret = null
-                field.setSelection(offset)
+                if (!caretGiven) field.setSelection(field.getOffsetForPosition(point.first - rect.left, point.second - rect.top).coerceIn(0, field.length()))
                 ensureCaretVisible()
                 (host.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
             }
@@ -275,19 +275,23 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     private var lastExtras = EditorExtras()
     private var placing = false
 
-    /** Scrolls the page so the caret's line is on screen, above the keyboard and the toolbar. */
+    /** Scrolls the page so the caret is on screen, above the keyboard and the toolbar. */
     fun ensureCaretVisible() {
         val field = edit ?: return
         if (tap != null) return // the caret goes where the tap landed first
         val layout = field.layout ?: return
-        val line = layout.getLineForOffset(selEnd(field).coerceIn(0, field.length()))
+        val caret = selEnd(field).coerceIn(0, field.length())
+        val line = layout.getLineForOffset(caret)
         val density = host.resources.displayMetrics.density
         val top = screenY + layout.getLineTop(line) * scale
         val bottom = screenY + layout.getLineBottom(line) * scale
         val limit = host.height - bottomInset - 16f * density
         val margin = 16f * density
         val dy = when { bottom > limit -> limit - bottom; top < margin -> margin - top; else -> 0f }
-        if (abs(dy) >= 1f) onPan(dy)
+        // Zoomed in, a line is wider than the screen: the words being typed stay in view, and so does the start of the next line.
+        val x = field.translationX + layout.getPrimaryHorizontal(caret) * scale
+        val dx = when { x > host.width - margin -> host.width - margin - x; x < margin -> MacMetrics.TEXT_X * scale - x; else -> 0f }
+        if (abs(dx) >= 1f || abs(dy) >= 1f) onPan(dx, dy)
     }
 
     fun setEnabled(enabled: Boolean) { edit?.isEnabled = enabled }
@@ -301,7 +305,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
             (host.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0)
             host.removeView(it)
         }
-        edit = null; bounds = null; tap = null; wantedCaret = null; history = null; styler = null; before = null
+        edit = null; bounds = null; tap = null; history = null; styler = null; before = null
         onExtent(0f)
         host.invalidate()
     }
@@ -417,7 +421,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
                         val cancel = MotionEvent.obtain(event); cancel.action = MotionEvent.ACTION_CANCEL
                         super.onTouchEvent(cancel); cancel.recycle()
                     }
-                    if (dragging) { onPan(event.rawY - lastY); lastY = event.rawY; return true }
+                    if (dragging) { onPan(0f, event.rawY - lastY); lastY = event.rawY; return true }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (dragging) {

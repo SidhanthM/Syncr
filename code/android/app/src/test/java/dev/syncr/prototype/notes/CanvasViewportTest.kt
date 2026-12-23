@@ -34,6 +34,27 @@ class CanvasViewportTest {
         assertEquals(0f, viewport.mapping!!.tx)
     }
 
+    @Test fun aNoteTypedOnTheMacStaysWholeWhenThePhoneTurnsAndWhenItsTextGetsWider() {
+        val wide = OpenPageGeometry(10_000f, textRight = 2300f, textWidth = 2300f)
+        val viewport = CanvasViewport()
+        viewport.resize(2340, 1080, oldWidth = 0)
+        viewport.setGeometry(wide)
+        viewport.scrollTo(0f, -675f) // row 1,000 is at the top
+        viewport.resize(1080, 2340, oldWidth = 2340)
+        assertEquals(1080 / 2300f, viewport.mapping!!.scale, 1e-6f)
+        assertEquals(-1000 * 1080 / 2300f, viewport.mapping!!.ty, 0.5f)
+        // The Mac types in a note that is open here.
+        val open = portrait()
+        open.setGeometry(wide)
+        assertEquals(1080 / 2300f, open.mapping!!.scale, 1e-6f)
+        // A zoom of the person's own stays theirs, and the keyboard changes nothing.
+        open.resize(1080, 900, oldWidth = 1080)
+        assertEquals(1080 / 2300f, open.mapping!!.scale, 1e-6f)
+        viewport.zoomTo(1.5f, 0f, 0f)
+        viewport.resize(2340, 1080, oldWidth = 1080); viewport.setGeometry(OpenPageGeometry(10_000f))
+        assertEquals(1.5f, viewport.mapping!!.scale, 1e-6f)
+    }
+
     @Test fun aHeightOnlyChangeKeepsTheHorizontalPlaceSoAnOpenKeyboardDoesNotShiftTheColumn() {
         val viewport = CanvasViewport()
         viewport.resize(1000, 2000, oldWidth = 0)

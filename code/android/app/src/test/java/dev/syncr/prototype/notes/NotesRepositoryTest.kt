@@ -300,7 +300,7 @@ class NotesRepositoryTest {
             assertFalse(repo.state.value.unsaved)
             assertEquals(listOf(first, dependent), repo.state.value.setAside.map { it.operationId })
             assertTrue(fake.commands.any { it.body is CommandBody.Marks && it.operationId !in listOf(first, dependent) })
-            assertTrue(repo.state.value.error!!.startsWith("One change could not be saved and was set aside."))
+            assertTrue(repo.state.value.error!!.startsWith("One change couldn't be saved, so it was set aside."))
             // The note cannot be left without the owner exporting or discarding what was set aside, and export hands it over.
             assertFalse(repo.leave())
             repo.exportRecovery { assertEquals(listOf(first, dependent), it.commands.map { c -> c.operationId }) }

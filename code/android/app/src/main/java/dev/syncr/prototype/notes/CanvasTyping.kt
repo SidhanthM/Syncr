@@ -34,9 +34,10 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
 
     /**
      * Starts typing in block [draft] (the note's document when it has no ID). Like Obsidian's reading view, the page is
-     * zoomed so the text column fills the screen when the text would otherwise be under 15 sp; the zoom stays.
+     * zoomed so the text column fills the screen when the text would otherwise be under 15 sp; the zoom stays. The caret goes where the
+     * tap says, else to [caret], where it was before the phone was turned.
      */
-    fun begin(draft: TextDraft, value: String, state: (TextSel, Boolean, Boolean) -> Unit) {
+    fun begin(draft: TextDraft, value: String, caret: Int?, state: (TextSel, Boolean, Boolean) -> Unit) {
         // A selection that comes, moves or goes moves the Ask pill with it; a bare caret redraws nothing.
         var selecting = false
         var paragraph = -1
@@ -48,7 +49,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
             selecting = !next.caret
             paragraph = at
         }
-        input.onPan = { dy -> view.viewport.navigate(0f, dy, 1f, 0f, 0f); view.invalidate() }
+        input.onPan = { dx, dy -> view.viewport.navigate(dx, dy, 1f, 0f, 0f); view.invalidate() }
         input.onFling = { vy -> view.fling(0f, vy) }
         input.onExtent = { bottom -> editorBottom = if (bottom > 0f) bottom + 900f else 0f; view.refreshGeometry() }
         val snapshot = view.textSnapshot
@@ -71,7 +72,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         val extras = view.text.extras()?.takeIf { it.second == value }
         val placed = caretWish?.let { TapRouter.place(it, value) }
         startedOnNewLine = placed?.third == true
-        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty()), view.contentDark, placed?.second)
+        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty()), view.contentDark, placed?.second ?: caret?.coerceAtMost(value.length))
         lastTap = null; caretWish = null
         view.showText(editingBlock)
     }
@@ -83,7 +84,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         val density = view.resources.displayMetrics.density
         if (MacMetrics.BODY * m.scale / density >= LEGIBLE_SP) return
         val target = (view.width - 2f * GUTTER_DP * density) / rect.width()
-        if (target <= m.scale) return
+        if (target <= m.scale * 1.02f) return // the fit shows the column already: no jump for a hair's breadth
         view.viewport.fitText(target, GUTTER_DP * density - rect.left * target, anchor.second, tm.toScreen(anchor.first, anchor.second).second)
         view.invalidate()
     }

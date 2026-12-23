@@ -83,6 +83,9 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val initial = rememberSaveable(saver = remember(repo) { draftSaver(repo) }) { repo.textDraft(block, canvas?.takeFreePlace()) }
     var draft by remember { mutableStateOf(initial) }
     var state by remember { mutableStateOf(TextSel(initial.text, 0)) }
+    // The caret comes back after a turn of the phone; until then -1, and the tap that opened the field says where it goes.
+    var caret by rememberSaveable { mutableIntStateOf(-1) }
+    val caretBefore = remember { caret }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -95,13 +98,17 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     var tick by remember { mutableIntStateOf(0) }
     var wikiClosed by remember { mutableStateOf<Int?>(null) }
     val menu = remember { SlashMenu() }
-    val saving = remember { Mutex() }
+    // [0]: this editor is over. The canvas has one field for all text boxes, so from then on another's words may be in it.
+    val over = remember { booleanArrayOf(false) }
+    val saving = lastSaves
     val scope = rememberCoroutineScope()
     val notes by repo.state.collectAsState()
 
-    /** Stores [text] as a splice of the draft when it differs. False when it could not be stored. */
-    suspend fun store(text: String): Boolean = saving.withLock {
+    /** Stores what is typed as a splice of the draft when it differs. False when it could not be stored. */
+    suspend fun store(typed: String): Boolean = saving.withLock {
         if (conflict) return@withLock false
+        // The field as it is now that it is this save's turn, as the one before may have changed it; [typed] once this editor is over.
+        val text = (if (over[0]) null else canvas?.typedText()) ?: typed
         val t0 = System.nanoTime(); var t1 = t0; var t2 = t0
         try {
             repo.settle()
@@ -128,27 +135,48 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         catch (e: IllegalArgumentException) { conflict = TextCommands.isConflict(e.message); error = e.message.orEmpty(); false }
         catch (e: Exception) { error = e.message ?: "Could not save. Your text is still here."; false }
     }
-    suspend fun flush(): Boolean = store(canvas?.currentText()?.text ?: draft.text)
+    suspend fun flush(): Boolean = store(canvas?.typedText() ?: draft.text)
     SideEffect { onFlusher(::flush) }
     DisposableEffect(Unit) { onDispose { onFlusher(null) } }
 
     SideEffect { canvas?.setTextEditingEnabled(!asking) }
     DisposableEffect(canvas, initial.noteId) {
-        canvas?.beginTextEditing(initial, initial.text) { next, undo, redo ->
+        canvas?.beginTextEditing(initial, initial.text, caretBefore.takeIf { it >= 0 }) { next, undo, redo ->
             if (next.text != state.text) dev.syncr.prototype.link.TextTrace.key()
-            state = next; canUndo = undo; canRedo = redo
+            state = next; canUndo = undo; canRedo = redo; caret = next.end
         }
         val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event -> if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) scope.launch { flush() } }
         lifecycle?.addObserver(observer)
         onDispose {
             lifecycle?.removeObserver(observer)
+            over[0] = true
             // The note is closing or editing ended elsewhere: store what is typed, outside this composition's scope.
             val last = canvas?.currentText()?.text
             val addedLine = canvas?.startedOnNewLine == true
             canvas?.endTextEditing()
             if (last != null && !conflict) afterwards { storeLast(context, repo, saving, { draft }, last, addedLine) }
             else if (last != null && last != draft.text) keepWords(context, repo, last)
+        }
+    }
+    // After a turn of the phone the last field's save may still be on its way: read the note again once it has landed, and put onto it what
+    // was typed here meanwhile.
+    LaunchedEffect(canvas) {
+        if (canvas == null) return@LaunchedEffect
+        saving.withLock {
+            repo.settle()
+            val fresh = runCatching { repo.textDraft(draft.blockId, draft.place) }.getOrNull() ?: return@withLock
+            val typed = canvas.currentText()
+            if (fresh.text != draft.text) {
+                // At the end of the older text, which may have been too short for the place it had.
+                if (typed.text == draft.text) canvas.resetText(fresh.text, if (typed.end == typed.text.length) maxOf(caretBefore, typed.end) else typed.end)
+                else {
+                    // Undo goes back to what was saved last, not to the older text this field began with.
+                    canvas.resetText(fresh.text)
+                    canvas.applyText(TextCommands.rebased(draft.text, typed, fresh.text))
+                }
+            }
+            draft = fresh
         }
     }
     EditorDebugHooks(repo, canvas, initial.noteId) { draft }
@@ -282,6 +310,9 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
 }
+
+/** One save at a time, across the field a turn of the phone ends and the one it makes. */
+private val lastSaves = Mutex()
 
 /** Words that cannot be stored over another device's: put on the clipboard, and said, so they are never only on a closed field. */
 private fun keepWords(context: android.content.Context, repo: NotesRepository, text: String) {

@@ -62,7 +62,7 @@ fun MoreSheet(state: NotesState, actions: MoreActions) {
             Text(status.headline, style = Syncr.type.body, color = c.ink)
         }
         state.error?.let { Text(friendlyError(it, saving = state.unsaved), style = Syncr.type.caption, color = c.ink, modifier = Modifier.padding(top = Space.xs)) }
-        if (state.unsaved) MenuRow("Export a copy", "Keep what isn't saved in a file", !state.busy,
+        if (state.atRisk) MenuRow("Export a copy", "Keep what isn't saved in a file", !state.busy,
             icon = PenArtData.SHARE, onClick = actions.onExport)
 
         Hairline(Modifier.padding(top = Space.l, bottom = Space.s))

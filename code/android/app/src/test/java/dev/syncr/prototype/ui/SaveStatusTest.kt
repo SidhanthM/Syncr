@@ -68,11 +68,25 @@ class SaveStatusTest {
         assertNull(bannerContent(NotesState()))
         assertNull(bannerContent(NotesState(pending = listOf(pending))))
         val failed = bannerContent(NotesState(pending = listOf(pending), error = "StorageFull: disk"))!!
-        assertTrue(failed.unsaved && failed.canExport)
+        assertTrue(failed.atRisk && failed.canRetry && failed.canExport)
         assertEquals("StorageFull: disk", failed.raw)
         val exported = bannerContent(NotesState(pending = listOf(pending), recoveryExported = true))!!
         assertFalse(exported.canExport)
-        assertFalse(bannerContent(NotesState(error = "Sample limit"))!!.unsaved)
+        assertFalse(bannerContent(NotesState(error = "Sample limit"))!!.atRisk)
+    }
+
+    @Test fun aSetAsideEditIsNotSavedAndHasNothingToRetry() {
+        val refused = Command("op", emptyList(), CommandBody.Marks(emptyList()))
+        val one = NotesState(setAside = listOf(refused))
+        assertEquals(SaveStatus(SaveRing.ATTENTION, "One change isn't saved"), saveStatus(one))
+        assertEquals("2 changes aren't saved", saveStatus(NotesState(setAside = listOf(refused, refused))).headline)
+        // The banner stays after a later save has cleared the queue's line.
+        for (state in listOf(one, one.copy(error = "Refused and set aside."))) {
+            val banner = bannerContent(state)!!
+            assertTrue(banner.atRisk && banner.canExport)
+            assertFalse(banner.canRetry)
+        }
+        assertTrue("edits still queued can be retried", bannerContent(one.copy(pending = listOf(pending), error = "StorageFull: x"))!!.canRetry)
     }
 
     @Test fun savedOnThePhoneIsTheGreyRingNotTheMacAccent() {
