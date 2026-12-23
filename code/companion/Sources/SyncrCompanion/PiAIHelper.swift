@@ -78,7 +78,7 @@ package actor PiAIHelper {
 
     private func start() async throws -> PiAIChild {
         let node = try await PiAINode.locate(search: search)
-        guard FileManager.default.fileExists(atPath: script) else { throw CompanionError.unavailable("The pi-ai helper is missing from this build of Syncr.") }
+        guard FileManager.default.fileExists(atPath: script) else { throw CompanionError.unavailable("This copy of Syncr cannot use another sign-in. Install Syncr again.") }
         let made = try PiAIChild(node: node.path, arguments: [script] + arguments, path: node.environmentPath)
         let lines = made.lines()
         made.send(["type": "hello", "protocol": 1])
@@ -88,7 +88,7 @@ package actor PiAIHelper {
         var iterator = lines.makeAsyncIterator()
         guard let ready = await iterator.next(), ready["type"] as? String == "ready" else {
             made.kill()
-            throw CompanionError.unavailable("The pi-ai helper did not start. Is its node_modules installed? (npm ci in companion-helper)")
+            throw CompanionError.unavailable("The sign-in service did not start. Install Syncr again.")
         }
         offered = (ready["providers"] as? [Record] ?? []).compactMap(PiAIProviderInfo.init)
         child = made
@@ -148,7 +148,7 @@ package actor PiAIHelper {
     private func ended(_ source: PiAIChild) {
         if child === source { child = nil }
         for (id, entry) in pending where entry.child === source {
-            finish(id, .failure(entry.failure ?? (entry.cancelled ? CancellationError() : CompanionError.unavailable("The pi-ai helper stopped before finishing."))))
+            finish(id, .failure(entry.failure ?? (entry.cancelled ? CancellationError() : CompanionError.unavailable("The sign-in service stopped before finishing. Try again."))))
         }
     }
 
@@ -163,7 +163,7 @@ package actor PiAIHelper {
         let limit = timeout ?? passTimeout
         let timer = Task { [weak self] in
             guard (try? await Task.sleep(nanoseconds: UInt64(limit * 1e9))) != nil else { return }
-            await self?.cancel(id, because: CompanionError.unavailable("pi-ai did not answer in time."))
+            await self?.cancel(id, because: CompanionError.unavailable("The sign-in service did not answer in time. Try again."))
         }
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
@@ -263,7 +263,7 @@ enum PiAINode {
             if parts.count >= 2 && (parts[0], parts[1]) >= minimum { return Found(path: path, environmentPath: folders.joined(separator: ":")) }
             old = old ?? version
         }
-        let need = "pi-ai needs Node \(minimum.0).\(minimum.1) or later"
-        throw CompanionError.unavailable(old.map { "Node \($0) is too old: \(need)." } ?? "Node is not installed: \(need).")
+        let need = "Another sign-in needs Node \(minimum.0).\(minimum.1) or later, from nodejs.org"
+        throw CompanionError.unavailable(old.map { "Node \($0) is too old. \(need)." } ?? "Node is not installed. \(need).")
     }
 }

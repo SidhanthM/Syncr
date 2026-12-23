@@ -47,7 +47,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -235,7 +234,7 @@ fun SyncrMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifier = Mod
 
 /** One row of a [SyncrMenu]: an optional icon, a title, 48 dp tall; destructive rows read in the destructive colour. */
 @Composable
-fun MenuItem(title: String, onClick: () -> Unit, icon: ImageVector? = null, enabled: Boolean = true, tone: ActionTone = ActionTone.DEFAULT) {
+fun MenuItem(title: String, onClick: () -> Unit, icon: PenArt? = null, enabled: Boolean = true, tone: ActionTone = ActionTone.DEFAULT) {
     val c = Syncr.colors
     val colour = when {
         !enabled -> c.faint

@@ -32,7 +32,7 @@ fun ReadingPill(onEdit: () -> Unit, modifier: Modifier = Modifier) {
         .clickable(role = Role.Button, onClick = onEdit)
         .semantics { contentDescription = "Reading. Nothing can be changed. Tap to edit" }
         .padding(horizontal = Space.m), verticalAlignment = Alignment.CenterVertically) {
-        SyncrIcon(SyncrIcons.Eye, c.ink, size = 20.dp)
+        SyncrIcon(PenArtData.EYE, c.ink, size = 20.dp)
         Spacer(Modifier.width(Space.s))
         Text("Reading", style = Syncr.type.label, color = c.ink, maxLines = 1)
         Spacer(Modifier.width(Space.s))

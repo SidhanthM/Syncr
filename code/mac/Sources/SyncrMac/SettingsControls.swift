@@ -238,10 +238,7 @@ private final class SettingsSegment: HandView {
                                                                                 .foregroundColor: title == nil ? Theme.muted : Theme.ink])
         let height = text.size().height
         text.draw(in: NSRect(x: 10, y: (bounds.height - height) / 2, width: max(0, bounds.width - 36), height: height))
-        NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .medium).applying(.init(paletteColors: [Theme.muted])))?
-            .draw(in: NSRect(x: bounds.width - 22, y: bounds.midY - 4, width: 12, height: 8), from: .zero, operation: .sourceOver, fraction: 1,
-                  respectFlipped: true, hints: nil)
+        PenGlyphView.fill(PenArtData.page_open, in: NSRect(x: bounds.width - 24, y: bounds.midY - 7, width: 14, height: 14), Theme.muted)
     }
     /// `keyboard`: closing puts the focus back here.
     package func open(keyboard: Bool) {
@@ -286,10 +283,7 @@ private final class SettingsListRow: HandView {
     override func draw(_ dirtyRect: NSRect) {
         if lit { Theme.hover.setFill(); NSBezierPath(roundedRect: bounds.insetBy(dx: 0, dy: 1), xRadius: 6, yRadius: 6).fill() }
         if chosen {
-            NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold).applying(.init(paletteColors: [Theme.accent])))?
-                .draw(in: NSRect(x: 9, y: bounds.midY - 6, width: 12, height: 12), from: .zero, operation: .sourceOver, fraction: 1,
-                      respectFlipped: true, hints: nil)
+            PenGlyphView.fill(PenArtData.check, in: NSRect(x: 7, y: bounds.midY - 8, width: 16, height: 16), Theme.accent)
         }
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
         let text = NSAttributedString(string: title, attributes: [.font: Theme.font, .foregroundColor: Theme.ink, .paragraphStyle: paragraph])
@@ -426,10 +420,12 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     private let size: CGFloat
     /// It takes something away for good: its words say so by colour.
     private let deletes: Bool
+    /// A link: no outline until the pointer is on it.
+    private let quiet: Bool
     private var hovering = false { didSet { needsDisplay = true } }
 
-    init(_ title: String, size: CGFloat = 12, deletes: Bool = false, run: @escaping () -> Void) {
-        self.size = size; self.deletes = deletes; self.run = run
+    init(_ title: String, size: CGFloat = 12, deletes: Bool = false, quiet: Bool = false, run: @escaping () -> Void) {
+        self.size = size; self.deletes = deletes; self.quiet = quiet; self.run = run
         super.init(frame: .zero)
         self.title = title
         isBordered = false; focusRingType = .none; target = self; action = #selector(clicked)
@@ -439,7 +435,7 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     required init?(coder: NSCoder) { fatalError("not used") }
     @objc private func clicked() { run?() }
     private var words: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.45) : deletes ? Theme.disconnected : Theme.ink]
+        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.45) : deletes ? Theme.disconnected : quiet ? Theme.soft : Theme.ink]
     }
     override var intrinsicContentSize: NSSize {
         let text = (title as NSString).size(withAttributes: words)
@@ -455,7 +451,7 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     override func draw(_ dirtyRect: NSRect) {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
         if isEnabled { (isHighlighted ? Theme.pressed : hovering ? Theme.hover : .clear).setFill(); shape.fill() }
-        (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.stroke()
+        if !quiet { (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.stroke() }
         drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 6.5)
         let text = (title as NSString).size(withAttributes: words)
         (title as NSString).draw(at: NSPoint(x: (bounds.width - text.width) / 2, y: (bounds.height - text.height) / 2), withAttributes: words)
@@ -497,8 +493,8 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     /// The magnifier, beside the field. The field's own is taken out: without a bezel its words begin under it once they are edited.
     private func addGlass(before field: NSView, side: CGFloat) -> NSLayoutConstraint {
         ((field as? NSSearchField)?.cell as? NSSearchFieldCell)?.searchButtonCell = nil
-        let glass = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
-        glass.symbolConfiguration = .init(pointSize: 12, weight: .regular); glass.contentTintColor = Theme.muted
+        let glass = NSImageView(image: PenGlyphView.image(PenArtData.search, points: 15))
+        glass.contentTintColor = Theme.muted
         glass.setAccessibilityElement(false)
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)

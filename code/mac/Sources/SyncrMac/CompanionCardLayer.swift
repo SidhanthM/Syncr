@@ -258,7 +258,7 @@ import SyncrCore
             }
             content.folded = folded.contains(item.id)
             if inMargin {
-                if detached { content.meta = content.meta.isEmpty ? "Detached" : "Detached · " + content.meta }
+                if detached { content.meta = content.meta.isEmpty ? "Its words are gone" : "Its words are gone · " + content.meta }
                 if range.length > 0, NSMaxRange(range) <= whole.length { passages.append(range) }
                 margins.append((item.id, a, marginAnchor, range, content))
             } else if item.id != streamingAsk, let end {

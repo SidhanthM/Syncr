@@ -156,7 +156,7 @@ fun BubbleBarScope.NoteToolBar(brush: Brush, eraser: Boolean, typing: Boolean, c
         Box(Modifier.morphItem(7, n, active).size(BarLayout.SEPARATOR.dp, 24.dp).background(Syncr.colors.lineStrong))
         BarItem("Undo", Modifier.morphItem(8, n, active), width = w, enabled = canUndo, art = PenArtData.UNDO, onClick = onUndo)
         BarItem("Redo", Modifier.morphItem(9, n, active), width = w, enabled = canRedo, art = PenArtData.REDO, onClick = onRedo)
-        BarItem("More: note, storage and modes", Modifier.morphItem(10, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
+        BarItem("More: this note and Tablet mode", Modifier.morphItem(10, n, active), width = w, art = PenArtData.MORE, onClick = onMore)
     }
 }
 

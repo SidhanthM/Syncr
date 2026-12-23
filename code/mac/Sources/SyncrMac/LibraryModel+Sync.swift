@@ -37,8 +37,8 @@ enum SyncError: Error, LocalizedError {
     case deletedNote, unavailable
     var errorDescription: String? {
         switch self {
-        case .deletedNote: "The note is in Recently deleted"
-        case .unavailable: "Library is unavailable"
+        case .deletedNote: "This note was deleted. Restore it first."
+        case .unavailable: "The library folder cannot be reached. Check it is still there."
         }
     }
 }

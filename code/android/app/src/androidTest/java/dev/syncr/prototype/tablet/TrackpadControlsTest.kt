@@ -33,10 +33,11 @@ class TrackpadControlsTest {
         compose.setContent {
             SyncrTheme(presetThemes().first { it.dark == dark }, paperDark = dark) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TrackpadControls(held) { held = it; saves++ }
+                    TrackpadControls(held, { held = it; saves++ }, TabletSettings.TRAIL_DEFAULT_MS, {})
                 }
             }
         }
+        compose.onNodeWithText("More").performScrollTo().performClick()
         for (label in listOf("Pointer speed", "Pointer acceleration", "Scroll speed", "Scroll acceleration")) {
             compose.onNodeWithContentDescription(label).assertExists()
         }
@@ -52,9 +53,9 @@ class TrackpadControlsTest {
             assertEquals(TrackpadTuning(8f, 0f, 12f, 2f), held)
             assertEquals(4, saves)
         }
-        compose.onNodeWithText("Reset Trackpad response").performScrollTo().performClick()
+        compose.onNodeWithText("Reset speeds").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(TrackpadTuning(), held); assertEquals(5, saves) }
-        compose.onNodeWithText("Reset Trackpad response").assertIsNotEnabled()
+        compose.onNodeWithText("Reset speeds").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Pointer speed").performScrollTo().performTouchInput { swipeRight() }
         compose.runOnIdle { assertTrue(held.pointerSpeed > 3f); assertEquals(6, saves) }
     }

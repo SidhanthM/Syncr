@@ -52,7 +52,6 @@ import dev.syncr.prototype.ui.AppPreferencesStore
 import dev.syncr.prototype.tablet.StreamAction
 import dev.syncr.prototype.tablet.StreamPadStatus
 import dev.syncr.prototype.tablet.PadCurrentTool
-import dev.syncr.prototype.tablet.PadMore
 import dev.syncr.prototype.tablet.PadRail
 import dev.syncr.prototype.tablet.PadRailActions
 import dev.syncr.prototype.tablet.TabletMacLinkSettings
@@ -64,6 +63,7 @@ import dev.syncr.prototype.tablet.TabletSetupActions
 import dev.syncr.prototype.tablet.TabletSetupPanel
 import dev.syncr.prototype.tablet.TabletUiState
 import dev.syncr.prototype.tablet.streamPadState
+import dev.syncr.prototype.tablet.trackpadState
 import dev.syncr.prototype.ui.SharedTools
 import dev.syncr.prototype.ui.linkPath
 import dev.syncr.prototype.ui.theme.Syncr
@@ -85,8 +85,6 @@ class PointerActivity : ComponentActivity() {
     private lateinit var trackpad: TrackpadView
     private var ui by mutableStateOf(TabletUiState())
     private var panelOpen by mutableStateOf(false)
-    /** The rail's More card is open. */
-    private var moreOpen by mutableStateOf(false)
     private val toolsOn get() = linkUi.connected && !ui.trackpad
     private var toolBarOpen = false
     private lateinit var link: LinkController
@@ -95,11 +93,7 @@ class PointerActivity : ComponentActivity() {
     private var padAspect = 0.0
     /** Local: the frame width of last time is asked for once per connection, when the Mac first says where the frame is. */
     private var frameRestored = false
-    private val streamState get() = if (settings.trackpad && linkUi.connected) {
-        dev.syncr.prototype.tablet.StreamPadState(linkUi.pointer.message,
-            if (linkUi.pointer.ready) null else linkUi.pointer.message,
-            if (!linkUi.pointer.ready && linkUi.pointer.version == 1) StreamAction.RETRY_POINTER else null)
-    } else streamPadState(linkUi.enabled, linkUi.pairedMac != null,
+    private val streamState get() = if (settings.trackpad && linkUi.connected) trackpadState(linkUi.pointer) else streamPadState(linkUi.enabled, linkUi.pairedMac != null,
         linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target, linkUi.radio.takeIf { BleInkCarriers.supported })
 
     /** What to connect by once "Nearby devices" is allowed. */
@@ -217,8 +211,7 @@ class PointerActivity : ComponentActivity() {
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End)).padding(end = 8.dp))
                     PadCurrentTool(dimmed = ui.trackpad, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End + WindowInsetsSides.Top)).padding(top = 14.dp, end = 14.dp))
-                    if (moreOpen) PadMore(ui, railActions)
-                    if (!panelOpen && !macLinkOpen && !moreOpen) {
+                    if (!panelOpen && !macLinkOpen) {
                         StreamPadStatus(streamState, Modifier.align(Alignment.TopCenter).padding(top = 8.dp), ::streamAction)
                     }
                     if (panelOpen) TabletSetupPanel(ui, setupActions)
@@ -316,14 +309,10 @@ class PointerActivity : ComponentActivity() {
         }
     }
 
-    /** The rail's buttons are finger input on Compose, never pad input; opening More also drops a stroke in progress. */
+    /** The rail's buttons are finger input on Compose, never pad input; opening the sheet also drops a stroke in progress. */
     private val railActions = PadRailActions(
         toggleTrackpad = { setTrackpad(!settings.trackpad); syncTools() },
-        more = { moreOpen = true; syncPadInput() },
-        closeMore = { moreOpen = false; syncPadInput() },
-        toggleLocal = { setLocal(!settings.streamLocal) },
-        settings = { moreOpen = false; openPanel() },
-        leave = { finish() },
+        more = { openPanel() },
     )
 
     /** The pad's paths exist while connected (the Mac's tool bar chooses them); without them the pad is pen-only. */
@@ -335,7 +324,7 @@ class PointerActivity : ComponentActivity() {
     private val paths by lazy { PadPaths(link::sendPath, SystemClock::uptimeMillis, ViewConfiguration.get(this).scaledTouchSlop.toFloat()) }
 
     private fun syncPadInput() {
-        val available = !panelOpen && !macLinkOpen && !moreOpen && !(toolsOn && toolBarOpen) && hasWindowFocus()
+        val available = !panelOpen && !macLinkOpen && !(toolsOn && toolBarOpen) && hasWindowFocus()
         pad.inputEnabled = available && !settings.trackpad // Disabling drops a stroke in progress first.
         trackpad.enabledForInput = available && settings.trackpad && linkUi.connected && linkUi.pointer.ready
         trackpad.aspect = linkUi.pointer.aspect.takeIf { linkUi.pointer.ready }
@@ -357,8 +346,7 @@ class PointerActivity : ComponentActivity() {
         val mac = linkUi.status.macName.takeIf { linkUi.connected }
         val problem = streamState.problem
         val path = linkPath(linkUi)
-        ui = ui.copy(host = mac, path = path, problem = problem, streamEnabled = linkUi.enabled,
-            streamSummary = listOfNotNull(streamState.message, path?.let { "Over $it" }).joinToString(". "))
+        ui = ui.copy(host = mac, path = path, problem = problem, streamEnabled = linkUi.enabled)
         pad.setCaption(ui.caption, ui.link, LinkStatus.caption(mac, problem, path))
     }
 

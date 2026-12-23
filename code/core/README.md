@@ -104,7 +104,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Area | Methods |
 |---|---|
 | Notes | `author_id`, `list_notes`, `create_note`, `open_note`, `lookup_creation` |
-| Recently deleted | `delete_note`, `list_deleted_notes`, `restore_note`, `purge_note`, `purge_deleted_older_than` |
+| Recently deleted | `delete_note`, `list_deleted_notes`, `restore_note`, `purge_note` |
 | Notebooks | `list_notebooks` (each with its `glyph`), `create_notebook`, `set_notebook_glyph`, `delete_notebook`, `rename_notebook` |
 | Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
@@ -271,7 +271,7 @@ The crash tests re-run the test binary as a child process (`library::failure_tes
 
 - **Discovery looks at every note file on each library call,** and the first scan of a process opens each. There is no history pruning or log compaction. The log grows forever.
 - **One bad file in the root breaks the library.** An unreadable document there, or one of another note version, makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under both extensions the `.snote` file is used.
-- **One bad file in `.trash/` breaks the listing.** It makes `list_deleted_notes` fail. Its ID stays reserved. A file that is no readable note still expires by name; a note of another version is never purged or restored.
+- **A file in `.trash/` that cannot be read** (damaged, or of another schema version) is listed as "Unreadable note", with what its name says. Its ID stays reserved. A damaged one can be purged but not restored; a note of another version is never purged or restored.
 - **The writer lock is advisory.** Roots and export paths must be app-private filesystem paths. SAF `content:` URIs are rejected. There is no encryption, and purge is not secure erasure.
 - **Crash coverage is limited.** Crash tests kill a child process at named points on the host filesystem. They do not cover power loss, mid-fsync failure or Android storage hardware. An I/O error after publication can lose a reply for a committed note; query or retry the original ID.
 - **Sync is a merge of operation logs.** An operation the other copy refuses is reported, not applied. Deletion does not sync: a deleted note stays on the other device and is not asked for or sent back. There is no sequencer: no adoption and no confirmed revisions.

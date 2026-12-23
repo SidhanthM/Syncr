@@ -420,7 +420,7 @@ class LinkClient(
             // A paired phone keeps trying; one that was never paired waits to be told.
             val retry = cfg.store.pairing() != null && !fatal && chosen.get() == null
             if (fatal) halted = true
-            status(SessionStatus(Phase.IDLE, message = closeReason ?: "connection closed"), immediate = fatal || !retry)
+            status(SessionStatus(Phase.IDLE, message = closeReason ?: "The connection to the Mac closed."), immediate = fatal || !retry)
             if (retry) {
                 val wait = if (kicked) { kicked = false; backoff.reset(); 0L } else backoff.nextMs()
                 if (wait > 0) cfg.log("reconnect in ${wait}ms")
@@ -525,7 +525,7 @@ class LinkClient(
         val s = try {
             open(endpoint)
         } catch (e: IOException) {
-            closeReason = if (endpoint.bluetooth) e.message else "Couldn't reach $endpoint."
+            closeReason = if (endpoint.bluetooth) e.message else "Couldn't reach $endpoint. Check Syncr is open on the Mac."
             cfg.log("disconnect cause=connect ${e.javaClass.simpleName} to $endpoint")
             return false
         }
@@ -626,7 +626,7 @@ class LinkClient(
         } catch (e: RuntimeException) {
             cfg.log("link session failed: ${e.javaClass.simpleName}")
             if (cause.isEmpty()) cause = "error: ${e.javaClass.simpleName}"
-            closeReason = "The link hit an error and was closed."
+            closeReason = "Something went wrong with the Mac link. If it stays, turn the link off and on."
         } finally {
             // What is queued goes first, briefly: then the queue ends, and a write still in flight ends with the socket.
             if (!running && welcomed && padSentOn && !s.isClosed) stream.flush(STOP_FLUSH_MS)

@@ -46,7 +46,7 @@ import SyncrCore
         let w = waypoints[row]
         let label = NSTextField(labelWithString: w.name); label.font = Theme.font; label.textColor = Theme.ink; label.lineBreakMode = .byTruncatingTail
         let zoom = NSTextField(labelWithString: "\(Int((Double(w.zoom) * 100).rounded()))%"); zoom.font = Theme.smallFont; zoom.textColor = Theme.muted
-        let remove = ActionButton(symbol: "xmark", label: "Remove \(w.name)") { [weak self] in self?.onRemove?(w) }
+        let remove = ActionButton(PenArtData.close, label: "Remove \(w.name)") { [weak self] in self?.onRemove?(w) }
         let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let rowView = NSStackView(views: [label, spacer, zoom, remove]); rowView.spacing = 6
         return rowView
@@ -72,18 +72,14 @@ import SyncrCore
         zoomLabel.alignment = .center
         zoomLabel.translatesAutoresizingMaskIntoConstraints = false
         zoomLabel.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        waypointsButton = ActionButton(symbol: "mappin.and.ellipse", label: "Waypoints") { [weak self] in if let s = self { s.onWaypoints?(s.waypointsButton) } }
-        minimapButton = ActionButton(symbol: "rectangle.inset.bottomright.filled", label: "Minimap") { [weak self] in self?.onMinimap?() }
+        waypointsButton = ActionButton(PenArtData.flag, label: "Waypoints") { [weak self] in if let s = self { s.onWaypoints?(s.waypointsButton) } }
+        minimapButton = ActionButton(PenArtData.minimap, label: "Minimap") { [weak self] in self?.onMinimap?() }
         let views: [NSView] = [
-            ActionButton(symbol: "minus", label: "Zoom out") { [weak self] in self?.onZoomOut?() }, zoomLabel,
-            ActionButton(symbol: "plus", label: "Zoom in") { [weak self] in self?.onZoomIn?() },
-            ActionButton(symbol: "arrow.up.left.and.arrow.down.right", label: "Fit all") { [weak self] in self?.onFit?() },
+            ActionButton(PenArtData.minus, label: "Zoom out") { [weak self] in self?.onZoomOut?() }, zoomLabel,
+            ActionButton(PenArtData.plus, label: "Zoom in") { [weak self] in self?.onZoomIn?() },
+            ActionButton(PenArtData.fit, label: "Fit all") { [weak self] in self?.onFit?() },
             waypointsButton, minimapButton]
-        // Every glyph gets the same weight and a box of its own: the plain minus is a thin bar that vanished at the default
-        // weight and size (remaining-v1 V.4).
         for case let button as ActionButton in views {
-            button.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
-            button.imageScaling = .scaleProportionallyDown
             button.imagePosition = .imageOnly
             button.translatesAutoresizingMaskIntoConstraints = false
             button.widthAnchor.constraint(equalToConstant: 24).isActive = true

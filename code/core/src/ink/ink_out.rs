@@ -933,18 +933,22 @@ impl InkOut {
     pub fn queued_preview_bytes(&self) -> u64 {
         lock(&self.state).preview_bytes as u64
     }
+}
 
-    pub fn queued_durable_bytes(&self) -> u64 {
+/// What only the tests look at.
+#[cfg(test)]
+impl InkOut {
+    pub(crate) fn queued_durable_bytes(&self) -> u64 {
         lock(&self.state).durable_bytes as u64
     }
 
     /// Preview frames discarded under pressure since creation (merged frames are not drops).
-    pub fn dropped_preview_frames(&self) -> u64 {
+    pub(crate) fn dropped_preview_frames(&self) -> u64 {
         lock(&self.state).dropped
     }
 
     /// Frames too large for one Bluetooth payload since creation; they went by the other paths only.
-    pub fn bluetooth_skipped_frames(&self) -> u64 {
+    pub(crate) fn bluetooth_skipped_frames(&self) -> u64 {
         lock(&self.state).bluetooth_skipped
     }
 }

@@ -272,7 +272,7 @@ private fun archiveAndRecentlyDeleted() {
             library.restoreNote(request.noteId)
             check(library.listNotes().single().archived && library.listDeletedNotes().isEmpty())
             library.deleteNote(request.noteId)
-            check(library.purgeDeletedOlderThan(Long.MAX_VALUE) == 1u)
+            library.purgeNote(request.noteId)
             check(library.listDeletedNotes().isEmpty() && library.lookupCreation(request.operationId) is OperationLookup.NotRecorded)
             try {
                 library.createNote(request)

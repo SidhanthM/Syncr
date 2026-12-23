@@ -105,13 +105,13 @@ internal fun choose(choice: PillChoice, subject: PillSubject, vm: NotesViewModel
         val client = SubscriptionClient.get(context)
         val model = client.model
         val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-        if (model == null && (marking || choice == PillChoice.SKETCH || !recorded)) { repo.message("Sign in to ChatGPT under Settings to ask."); return@run }
+        if (model == null && (marking || choice == PillChoice.SKETCH || !recorded)) { repo.message("To ask, sign in to ChatGPT in Settings, Companion."); return@run }
         val title = repo.state.value.snapshot?.title.orEmpty()
         if (marking) {
             // Made ahead of the tap; taken before the pill closes, which would throw it away.
             val crop = try { subject.ink!!.await() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { repo.message(e.message ?: "The handwriting could not be read."); return@run }
+            catch (e: Exception) { repo.message(e.message ?: "Couldn't read the handwriting. Try again."); return@run }
             view.dismissChosen()
             editor.contentId = null
             if (crop == null) repo.message("There is no handwriting there to mark.")

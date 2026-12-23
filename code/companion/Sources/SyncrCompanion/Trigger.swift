@@ -28,7 +28,7 @@ public struct TriggerMachine {
     }
     public mutating func ask(at time: TimeInterval, confirmedBudget: Bool = false) throws {
         guard mode != .off else { throw CompanionError.off }
-        guard !inFlight else { throw CompanionError.unavailable("A request is already in flight.") }
+        guard !inFlight else { throw CompanionError.unavailable("Syncr is still answering. Try again in a moment.") }
         guard !budgetReached || confirmedBudget else { throw CompanionError.budget }
         begin(time)
     }

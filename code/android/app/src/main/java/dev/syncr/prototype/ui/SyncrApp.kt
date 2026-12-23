@@ -143,7 +143,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     }
 
     when {
-        overlay == Overlay.SETTINGS && snapshot == null -> SettingsSheet(appearance, vm.location, onAppearance,
+        overlay == Overlay.SETTINGS && snapshot == null -> SettingsSheet(appearance, onAppearance,
             onDismiss = { overlay = Overlay.NONE })
         snapshot == null -> Unit
         overlay == Overlay.MORE -> MoreSheet(state, MoreActions(

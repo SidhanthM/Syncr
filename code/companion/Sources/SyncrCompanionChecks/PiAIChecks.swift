@@ -34,7 +34,7 @@ private func routeChecks() async throws {
     let store = PiAIMemoryStore()
     let provider = PiAIProvider(helper: helper(store))
     let before = await provider.signInState()
-    try check(before == "Not signed in to any pi-ai provider", "signed out: \(before)")
+    try check(before == "Not signed in", "signed out: \(before)")
     let none = try await provider.models()
     try check(none.isEmpty, "no models before a sign-in")
     try await expectError("asked with nothing stored", matching: says("Sign in to faux")) { _ = try await collect(provider, try request("faux:say hi")) }
@@ -56,7 +56,7 @@ private func routeChecks() async throws {
     let stored = try credential()
     try check(stored?["type"] as? String == "oauth" && stored?["refresh"] as? String == store.deviceID(), "stored by the app, naming this installation")
     let signed = try provider.signedInProviders(), state = await provider.signInState()
-    try check(signed == ["faux"] && state == "Signed in with pi-ai (faux)", "signed in: \(state)")
+    try check(signed == ["faux"] && state == "Signed in", "signed in: \(state)")
 
     let models = try await provider.models()
     // faux-small takes no pictures, so it is left out.
@@ -83,7 +83,7 @@ private func routeChecks() async throws {
     try await expectError("limit", matching: says("limit is used up")) { _ = try await collect(provider, try request("faux:fail 429 usage limit reached")) }
     try await expectError("signed out", matching: says("Sign in to faux")) { _ = try await collect(provider, try request("faux:fail 401 nope")) }
     try await expectError("cut off", matching: says("cut off")) { _ = try await collect(provider, try request("faux:length")) }
-    try await expectError("bare model id", matching: says("Pick a pi-ai model")) { _ = try await collect(provider, try request("faux:say hi", model: "faux-large")) }
+    try await expectError("bare model id", matching: says("Choose a model in Settings")) { _ = try await collect(provider, try request("faux:say hi", model: "faux-large")) }
 
     try await provider.signOut(provider: "faux")
     try check(store.list().isEmpty, "signed out")

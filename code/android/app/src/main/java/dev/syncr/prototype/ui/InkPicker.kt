@@ -230,13 +230,13 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit:
             }
             val inner = 100.dp
             Canvas(Modifier.size(inner).testTag(if (field?.first == hueKey) "ink-field-ready" else "ink-field-loading").semantics {
-                contentDescription = "Lightness and chroma"
-                stateDescription = "Lightness ${"%.2f".format(ink.l)}, chroma ${"%.2f".format(ink.c)}"
+                contentDescription = "Lightness and colour strength"
+                stateDescription = "Lightness ${"%.2f".format(ink.l)}, strength ${"%.2f".format(ink.c)}"
                 customActions = listOf(
                     CustomAccessibilityAction("Increase lightness") { adjust(l = ink.l + .05f) },
                     CustomAccessibilityAction("Decrease lightness") { adjust(l = ink.l - .05f) },
-                    CustomAccessibilityAction("Increase chroma") { adjust(chroma = ink.c + .02f) },
-                    CustomAccessibilityAction("Decrease chroma") { adjust(chroma = ink.c - .02f) },
+                    CustomAccessibilityAction("Stronger colour") { adjust(chroma = ink.c + .02f) },
+                    CustomAccessibilityAction("Weaker colour") { adjust(chroma = ink.c - .02f) },
                 )
             }.pointerInput(Unit) {
                 detectDragGestures(onDragStart = { beginDrag(); pickField(it, size) }, onDragEnd = { finishDrag() },
@@ -261,7 +261,7 @@ fun InkPicker(current: Oklch, recents: List<Oklch>, named: InkColour?, onCommit:
             }
             if (showValues) Text(preset?.label() ?: "L ${"%.2f".format(ink.l)}  C ${"%.2f".format(ink.c)}  H ${ink.h.toInt()}", style = Syncr.type.label, color = c.muted)
             Box(Modifier.size(TouchTarget).selectable(false, role = Role.Button, onClick = { close() }).semantics { contentDescription = "Done" },
-                contentAlignment = Alignment.Center) { SyncrIcon(SyncrIcons.Check, c.ink, size = 22.dp) }
+                contentAlignment = Alignment.Center) { SyncrIcon(PenArtData.CHECK, c.ink, size = 22.dp) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
             InkColour.entries.forEach { colour ->

@@ -35,12 +35,12 @@ class SaveStatusTest {
     }
 
     @Test fun friendlyErrorCopy() {
-        assertEquals("Couldn't save on this phone (storage permission denied).",
+        assertEquals("Couldn't save on this phone: Android refused access. Restart the phone and try again.",
             friendlyError("PermissionDenied: Storage permission denied", saving = true))
-        assertEquals("Couldn't open storage on this phone (storage permission denied).",
+        assertEquals("Couldn't open storage on this phone: Android refused access. Restart the phone and try again.",
             friendlyError("PermissionDenied: Storage permission denied", saving = false))
-        assertEquals("Couldn't save on this phone (storage is full).", friendlyError("StorageFull: disk", saving = true))
-        assertEquals("Couldn't save on this phone.", friendlyError("Internal: boom", saving = true))
+        assertEquals("Couldn't save on this phone: the phone is full. Free some space and try again.", friendlyError("StorageFull: disk", saving = true))
+        assertEquals("Couldn't save on this phone. Try again.", friendlyError("Internal: boom", saving = true))
         // Unknown human-written messages pass through unchanged.
         val plain = "Something new happened."
         assertEquals(plain, friendlyError(plain, saving = true))

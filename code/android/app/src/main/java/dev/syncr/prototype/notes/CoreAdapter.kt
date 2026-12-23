@@ -31,7 +31,6 @@ interface LibraryAccess {
     fun restoreNote(id: String)
     /** Permanent; only for notes in Recently deleted. */
     fun purgeNote(id: String)
-    fun purgeDeletedOlderThan(cutoffMs: Long): UInt
     /** Link v1 sync: places a validated copy of a note the library lacks. */
     fun installCopy(path: String): NoteSummary = throw UnsupportedOperationException("sync")
     /** Link v1 sync: rebuilds the CLOSED note as the copy plus this file's own operations that still apply. */
@@ -81,7 +80,6 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun goneNotes() = handle.goneNotes()
         override fun restoreNote(id: String) = handle.restoreNote(id)
         override fun purgeNote(id: String) = handle.purgeNote(id)
-        override fun purgeDeletedOlderThan(cutoffMs: Long) = handle.purgeDeletedOlderThan(cutoffMs)
         override fun installCopy(path: String) = handle.installCopy(path)
         override fun rebaseOntoCopy(noteId: String, path: String) = handle.rebaseOntoCopy(noteId, path)
         override fun noteSyncDigest(noteId: String) = handle.noteSyncDigest(noteId)

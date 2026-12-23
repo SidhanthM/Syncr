@@ -8,10 +8,8 @@ import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.notes.writeRecovery
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.io.File
 
 class NotesViewModel(application: Application) : AndroidViewModel(application) {
-    val location = File(application.filesDir, "syncr-library").absolutePath
     /** The app's repository: it outlives this view model, so Mac changes keep syncing when the notes screen is gone. */
     val repository = NotesRepository.get(application)
     /** Presentation only: keeps zoom through configuration changes, not across closing a note. */

@@ -149,13 +149,13 @@ fun MoveNoteDialog(title: String, current: String?, notebooks: List<String>, onD
                 Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget)
                     .selectable(selected, role = Role.RadioButton) { onPick(target) }
                     .padding(vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
-                    SyncrIcon(SyncrIcons.Folder, c.muted, size = 20.dp)
+                    SyncrIcon(PenArtData.FOLDER, c.muted, size = 20.dp)
                     Text(target ?: "Inbox", style = Syncr.type.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(horizontal = Space.m))
-                    if (selected) SyncrIcon(SyncrIcons.Check, c.ink, size = 20.dp)
+                    if (selected) SyncrIcon(PenArtData.CHECK, c.ink, size = 20.dp)
                 }
             }
-            if (notebooks.isEmpty()) DialogDetail("Make a notebook with + in the library.", Modifier.padding(top = Space.s))
+            if (notebooks.isEmpty()) DialogDetail("Make one with New notebook in the folders list.", Modifier.padding(top = Space.s))
         }
     }
 }

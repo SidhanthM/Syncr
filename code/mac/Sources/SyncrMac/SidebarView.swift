@@ -23,11 +23,6 @@ private final class Item: NSObject {
     init(section: SidebarSection, note: SidebarNote?) { self.section = section; self.note = note }
 }
 
-/// A row of the sidebar's menus, whose symbols are drawn a little larger.
-@MainActor private func sidebarAction(_ title: String, symbol: String, enabled: Bool = true, _ handler: @escaping () -> Void) -> MenuAction {
-    MenuAction(title, symbol: symbol, pointSize: 14, enabled: enabled, handler)
-}
-
 /// Selection is a light tint of the theme's accent with ink text, never the system accent.
 private final class RowView: NSTableRowView {
     override var isEmphasized: Bool { get { false } set {} }
@@ -46,6 +41,16 @@ private final class RowView: NSTableRowView {
 
 private final class Outline: NSOutlineView {
     var menuFor: ((Int) -> NSMenu?)?
+    /// The disclosure triangle is a drawn chevron, like every other glyph.
+    override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
+        let view = super.makeView(withIdentifier: identifier, owner: owner)
+        if identifier == NSOutlineView.disclosureButtonIdentifier, let button = view as? NSButton {
+            button.image = PenGlyphView.image(PenArtData.chevron, points: 13)
+            button.alternateImage = PenGlyphView.image(PenArtData.page_open, points: 13)
+            button.contentTintColor = Theme.muted
+        }
+        return view
+    }
     override func menu(for event: NSEvent) -> NSMenu? {
         menuFor?(row(at: convert(event.locationInWindow, from: nil)))
     }
@@ -56,8 +61,8 @@ private final class Outline: NSOutlineView {
     }
 }
 
-/// File tree: title filter, Inbox, notebooks as groups with their notes, tags, Recently deleted. Notes from
-/// the phone carry a small "phone" mark, and "phone · live" while the phone is writing in them.
+/// File tree: title filter, Inbox, notebooks as groups with their notes, tags, Deleted. Notes from the phone,
+/// and the note the phone is writing in, carry a small tablet glyph.
 @MainActor final class SidebarView: ThemedView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
     weak var delegate: SidebarDelegate?
     private let outline = Outline()
@@ -70,9 +75,8 @@ private final class Outline: NSOutlineView {
     private var lastLive: String?
     private var newNoteButton: NSButton?
     private var newNotebookButton: NSButton?
-    private let emptyArt = EmptyArtView(EmptyArtData.library)
+    private let emptyArt = PenGlyphView(height: 64)
     private let emptyCaption = NSTextField(labelWithString: "")
-    private var emptyShown: Bool? // the picture is drawn on once each time the sidebar goes empty
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -84,10 +88,9 @@ private final class Outline: NSOutlineView {
         search.action = #selector(filterChanged)
         search.controlSize = .small
         let filter = SettingsFieldBox(search, height: 24, side: 7)
-        let newNote = HandButton(image: NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "New note")!,
-                               target: self, action: #selector(newNote))
-        let newNotebook = HandButton(image: NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: "New notebook")!,
-                                   target: self, action: #selector(newNotebook))
+        let newNote = HandButton(image: PenGlyphView.image(PenArtData.nibplus, points: 22), target: self, action: #selector(newNote))
+        let newNotebook = HandButton(image: PenGlyphView.image(PenArtData.folderplus, points: 20), target: self, action: #selector(newNotebook))
+        newNote.setAccessibilityLabel("New note"); newNotebook.setAccessibilityLabel("New notebook")
         for button in [newNote, newNotebook] { button.isBordered = false; button.contentTintColor = Theme.muted }
         newNoteButton = newNote; newNotebookButton = newNotebook
         let header = NSStackView(views: [filter, newNote, newNotebook])
@@ -117,6 +120,7 @@ private final class Outline: NSOutlineView {
         wordmark.translatesAutoresizingMaskIntoConstraints = false
         addSubview(wordmark); addSubview(header); addSubview(scroll)
         emptyCaption.font = Theme.smallFont; emptyCaption.textColor = Theme.muted; emptyCaption.alignment = .center
+        emptyArt.tint = Theme.muted; emptyArt.show(PenArtData.book)
         for view in [emptyArt, emptyCaption] { view.translatesAutoresizingMaskIntoConstraints = false; view.isHidden = true; addSubview(view) }
         NSLayoutConstraint.activate([
             wordmark.topAnchor.constraint(equalTo: topAnchor, constant: 12), wordmark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
@@ -126,7 +130,6 @@ private final class Outline: NSOutlineView {
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
             emptyArt.centerXAnchor.constraint(equalTo: centerXAnchor), emptyArt.centerYAnchor.constraint(equalTo: scroll.centerYAnchor, constant: 40),
-            emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
             emptyCaption.centerXAnchor.constraint(equalTo: centerXAnchor), emptyCaption.topAnchor.constraint(equalTo: emptyArt.bottomAnchor, constant: 10)
         ])
     }
@@ -165,7 +168,6 @@ private final class Outline: NSOutlineView {
         let filtering = !search.stringValue.trimmingCharacters(in: .whitespaces).isEmpty
         emptyCaption.stringValue = filtering ? "No notes match" : "No notes yet"
         emptyArt.isHidden = !empty; emptyCaption.isHidden = !empty
-        if emptyShown != empty { emptyShown = empty; if empty { emptyArt.play() } }
     }
 
     private func selectActive(_ id: String?) {
@@ -226,22 +228,24 @@ private final class Outline: NSOutlineView {
         // A small note or canvas glyph before the title (the kind comes from the library, never from the file name).
         var titleLeading: CGFloat = 18
         if let kind = note.kind {
-            let glyph = NSImageView(image: NSImage(systemSymbolName: kind == .canvas ? "scribble.variable" : "doc.text", accessibilityDescription: kind == .canvas ? "Canvas" : "Note")!
-                .withSymbolConfiguration(.init(pointSize: 10, weight: .regular))!)
+            let glyph = NSImageView(image: PenGlyphView.image(kind == .canvas ? PenArtData.canvas : PenArtData.note, points: 15))
+            glyph.setAccessibilityLabel(kind == .canvas ? "Canvas" : "Note")
             glyph.contentTintColor = quiet ? Theme.muted : Theme.soft
             glyph.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(glyph)
             NSLayoutConstraint.activate([
                 glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18), glyph.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-                glyph.widthAnchor.constraint(equalToConstant: 12)
+                glyph.widthAnchor.constraint(equalToConstant: 15)
             ])
             titleLeading = 36
         }
         field.textColor = quiet ? Theme.muted : Theme.soft
         field.identifier = NSUserInterfaceItemIdentifier(note.id)
-        let mark = NSTextField(labelWithString: note.readOnly ? (note.id == liveNote ? "phone · live" : "phone") : (note.detail ?? (note.id == liveNote ? "live" : "")))
-        mark.font = .systemFont(ofSize: 10)
-        mark.textColor = note.id == liveNote ? Theme.connected : Theme.muted
+        let mark = phoneMark(live: note.id == liveNote, readOnly: note.readOnly) ?? {
+            let count = NSTextField(labelWithString: note.detail ?? "")
+            count.font = .systemFont(ofSize: 10); count.textColor = Theme.muted
+            return count
+        }()
         mark.setContentCompressionResistancePriority(.required, for: .horizontal)
         mark.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(mark)
@@ -250,7 +254,7 @@ private final class Outline: NSOutlineView {
             field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             mark.leadingAnchor.constraint(greaterThanOrEqualTo: field.trailingAnchor, constant: 6),
             mark.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),
-            mark.firstBaselineAnchor.constraint(equalTo: field.firstBaselineAnchor)
+            mark.centerYAnchor.constraint(equalTo: field.centerYAnchor)
         ])
         return cell
     }
@@ -328,42 +332,41 @@ private final class Outline: NSOutlineView {
         guard let d = delegate else { return nil }
         let menu = NSMenu()
         guard row >= 0, let item = outline.item(atRow: row) as? Item else {
-            menu.addItem(sidebarAction("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
+            menu.addItem(MenuAction("New Notebook") { d.sidebarNewNotebook() })
             return menu
         }
         if let note = item.note {
             if item.section.kind == .tags { return nil }
             if item.section.kind == .trash {
-                menu.addItem(sidebarAction("Restore", symbol: "arrow.uturn.backward") { d.sidebarRestore(note: note.id) })
-                menu.addItem(sidebarAction("Delete Permanently", symbol: "trash.slash") { d.sidebarPurge(note: note.id) })
+                menu.addItem(MenuAction("Restore") { d.sidebarRestore(note: note.id) })
+                menu.addItem(MenuAction("Delete Permanently") { d.sidebarPurge(note: note.id) })
                 return menu
             }
-            menu.addItem(sidebarAction("Open", symbol: "doc.text") { d.sidebarOpen(note: note.id) })
+            menu.addItem(MenuAction("Open") { d.sidebarOpen(note: note.id) })
             menu.addItem(.separator())
-            menu.addItem(sidebarAction("Rename", symbol: "pencil", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
+            menu.addItem(MenuAction("Rename", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
             let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
-            move.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
             let submenu = NSMenu()
-            submenu.addItem(sidebarAction("Inbox", symbol: "tray", enabled: !note.readOnly && item.section.kind != .inbox) { d.sidebarMove(note: note.id, to: nil) })
+            submenu.addItem(MenuAction("Inbox", enabled: !note.readOnly && item.section.kind != .inbox) { d.sidebarMove(note: note.id, to: nil) })
             for name in d.sidebarNotebookNames() {
-                submenu.addItem(sidebarAction(name, symbol: "folder", enabled: !note.readOnly && item.section.kind != .notebook(name)) { d.sidebarMove(note: note.id, to: name) })
+                submenu.addItem(MenuAction(name, enabled: !note.readOnly && item.section.kind != .notebook(name)) { d.sidebarMove(note: note.id, to: name) })
             }
             move.submenu = submenu
             move.isEnabled = !note.readOnly
             menu.addItem(move)
             menu.addItem(.separator())
-            menu.addItem(sidebarAction("Delete", symbol: "trash") { d.sidebarDelete(note: note.id) })
+            menu.addItem(MenuAction("Delete") { d.sidebarDelete(note: note.id) })
             return menu
         }
         switch item.section.kind {
         case .inbox: break
         case .notebook(let name):
-            menu.addItem(sidebarAction("Rename Notebook", symbol: "pencil") { [weak self] in self?.beginRename(notebook: name) })
-            menu.addItem(sidebarAction("Delete Notebook", symbol: "trash") { d.sidebarDelete(notebook: name) })
+            menu.addItem(MenuAction("Rename Notebook") { [weak self] in self?.beginRename(notebook: name) })
+            menu.addItem(MenuAction("Delete Notebook") { d.sidebarDelete(notebook: name) })
             menu.addItem(.separator())
         case .tags, .trash: return nil
         }
-        menu.addItem(sidebarAction("New Notebook", symbol: "folder.badge.plus") { d.sidebarNewNotebook() })
+        menu.addItem(MenuAction("New Notebook") { d.sidebarNewNotebook() })
         return menu
     }
 }
@@ -373,4 +376,16 @@ private extension NSOutlineView {
         if !isItemExpanded(item) { expandItem(item) }
         return isItemExpanded(item)
     }
+}
+
+/// Lit while the phone is writing in the note, quiet for a note that came from it; said in words to the pointer and to VoiceOver.
+@MainActor package func phoneMark(live: Bool, readOnly: Bool) -> NSImageView? {
+    guard live || readOnly else { return nil }
+    let words = live ? "Your phone is writing in this note" : "From your phone"
+    let glyph = NSImageView(image: PenGlyphView.image(PenArtData.tablet, points: 14))
+    glyph.contentTintColor = live ? Theme.connected : Theme.muted
+    glyph.toolTip = words
+    glyph.setAccessibilityElement(true)
+    glyph.setAccessibilityLabel(words)
+    return glyph
 }

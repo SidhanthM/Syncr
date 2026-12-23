@@ -160,7 +160,7 @@ func padChecks() throws {
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.isEmpty && pointerRig.pointerPackets.isEmpty, "pointer input before pairing is ignored")
     try pointerRig.welcome()
-    try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
+    try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Trackpad is off.")), "pointer capability is advertised only after welcome")
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets.map({ var p = $0; p.readNs = 0; return p }) == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
     // A pen packet keeps its place on the screen through the wire and the session; the message goes out as it came in.

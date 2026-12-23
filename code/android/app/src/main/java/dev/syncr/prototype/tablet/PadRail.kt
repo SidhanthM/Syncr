@@ -1,19 +1,12 @@
 package dev.syncr.prototype.tablet
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,15 +32,11 @@ import dev.syncr.prototype.ui.SharedTools
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.syncr.prototype.ui.Chip
-import dev.syncr.prototype.ui.MenuRow
-import dev.syncr.prototype.ui.SyncrIcons
 import dev.syncr.prototype.ui.pressSonar
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
@@ -59,14 +48,10 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 class PadRailActions(
     val toggleTrackpad: () -> Unit,
     val more: () -> Unit,
-    val closeMore: () -> Unit,
-    val toggleLocal: () -> Unit,
-    val settings: () -> Unit,
-    val leave: () -> Unit,
 )
 
 /**
- * The pad's two buttons floating at its right edge: Pen or Trackpad, and More (the view, settings and Leave), in the app's
+ * The pad's two buttons floating at its right edge: Pen or Trackpad, and More (the Tablet mode sheet), in the app's
  * hand-drawn glyphs. The tool the pen is on sits apart, in the top right corner ([PadCurrentTool]). Taps are finger input on Compose,
  * never pad input.
  */
@@ -77,7 +62,7 @@ fun PadRail(state: TabletUiState, actions: PadRailActions, modifier: Modifier = 
         RailButton(PenArtData.TRACKPAD, on = state.trackpad,
             label = if (state.trackpad) "Trackpad is on: fingers move the Mac's pointer. Switch to the pen tablet" else "Switch to the finger trackpad",
             onClick = actions.toggleTrackpad)
-        RailButton(PenArtData.MORE, on = false, label = "More: view, settings and Leave", onClick = actions.more)
+        RailButton(PenArtData.MORE, on = false, label = "Tablet mode settings", onClick = actions.more)
     }
 }
 
@@ -126,36 +111,5 @@ private fun RailButton(art: PenArt, on: Boolean, label: String, onClick: () -> U
         .clickable(press, indication = null, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label; selected = on }, contentAlignment = Alignment.Center) {
         PenAction(art, if (on) c.buttonText else c.ink, size = 24.dp)
-    }
-}
-
-/** More on the pad: the view (Local or whole), the settings and Leave. A touch outside, or Back, closes it. */
-@Composable
-fun PadMore(state: TabletUiState, actions: PadRailActions) {
-    BackHandler { actions.closeMore() }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false).consume()
-            waitForUpOrCancellation()?.consume()
-            actions.closeMore()
-        }
-    }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(320.dp).floatingSurface(Radius.card).padding(horizontal = Space.l, vertical = Space.s)
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume(); waitForUpOrCancellation()?.consume() } }) {
-            if (!state.trackpad) Choice("View", "Whole view", "Local", second = state.streamLocal,
-                if (state.streamLocal) "The pad writes inside a frame on the Mac's page. Switch to the whole view" else "The pad covers the Mac's whole view. Switch to Local", actions.toggleLocal)
-            MenuRow("Settings", icon = SyncrIcons.Settings, onClick = actions.settings)
-            MenuRow("Leave Tablet mode", onClick = actions.leave)
-        }
-    }
-}
-
-/** One of the pad's two-way switches: its name, then both values as chips, the current one filled; either chip flips it. */
-@Composable
-private fun Choice(label: String, first: String, secondLabel: String, second: Boolean, description: String, flip: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text(label, style = Syncr.type.label, color = Syncr.colors.muted, maxLines = 1, modifier = Modifier.weight(1f))
-        Chip(first, selected = !second, description = description) { if (second) flip() }
-        Chip(secondLabel, selected = second, description = description) { if (!second) flip() }
     }
 }

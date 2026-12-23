@@ -72,7 +72,7 @@ internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolea
             BubbleItem(0, progress, "New note", "Note", PenArtData.NOTE, enabled) { onOpen(false); onNote(centre) }
             BubbleItem(1, progress, "New canvas", "Canvas", PenArtData.CANVAS, enabled) { onOpen(false); onCanvas(centre) }
             Box {
-                BubbleItem(2, progress, "More: note with page setup, import a file", "More", PenArtData.MORE, enabled) { moreOpen = true }
+                BubbleItem(2, progress, "More: import a file", "More", PenArtData.MORE, enabled) { moreOpen = true }
                 if (moreOpen) more { moreOpen = false; onOpen(false) }
             }
             Box(Modifier.size(NewDisc).pressSonar(Radius.pill)

@@ -98,7 +98,7 @@ struct SessionState: Codable, Equatable {
             }, expanded: !collapsed.contains("tags")))
         }
         let trash = model.deleted.map { (id: $0.id, title: $0.title, readOnly: false) }
-        if let s = section(.trash, "Recently deleted", trash), !(trash.isEmpty && !filtering) { result.append(s) }
+        if let s = section(.trash, "Deleted", trash), !(trash.isEmpty && !filtering) { result.append(s) }
         return result
     }
 

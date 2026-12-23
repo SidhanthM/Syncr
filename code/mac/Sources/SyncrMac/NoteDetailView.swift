@@ -49,7 +49,7 @@ import SyncrCore
     /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
     let padBar = PadToolBarView()
     let mode = ModeButton()
-    let more = ChromeIconButton(symbol: "ellipsis", label: "Note settings")
+    let more = ChromeIconButton(PenArtData.page_more, label: "Note settings", points: 22)
     /// What the note area says for a note with fixed pages, and the Delete button's action (the shown note's id).
     private let fixedNotice = FixedPagesNotice()
     package var onDeleteRefused: ((String) -> Void)?
@@ -103,8 +103,7 @@ import SyncrCore
     private var lastVersion: UInt64 = .max
     private var redrawWanted = true
     private let empty = NSTextField(labelWithString: "")
-    private let emptyArt = EmptyArtView(EmptyArtData.notebook, onPaper: true)
-    private var emptyPlayed = false
+    private let emptyArt = PenGlyphView(height: 96)
     private let pairingCard = PairingCard()
     var onError: ((Error) -> Void)?
 
@@ -204,6 +203,7 @@ import SyncrCore
         empty.alignment = .center
         empty.stringValue = "No note open\n⌘N new note   ⌘O open note   ⌘P commands"
         empty.maximumNumberOfLines = 3
+        emptyArt.tint = Paper.ink; emptyArt.show(PenArtData.blank)
         fixedNotice.isHidden = true
         scrollBar.onDrag = { [weak self] top in
             guard let self else { return }
@@ -251,7 +251,6 @@ import SyncrCore
             mode.trailingAnchor.constraint(equalTo: more.leadingAnchor, constant: -2),
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
-            emptyArt.widthAnchor.constraint(equalToConstant: EmptyArtData.size.width), emptyArt.heightAnchor.constraint(equalToConstant: EmptyArtData.size.height),
             pairingCard.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), pairingCard.topAnchor.constraint(equalTo: topAnchor, constant: 56),
             pairingCard.widthAnchor.constraint(equalToConstant: 340)
         ])
@@ -264,10 +263,8 @@ import SyncrCore
 
     /// nil title = nothing open (empty state, canvas hidden).
     package func show(title: String?, readOnly: Bool) {
-        let wasEmpty = !empty.isHidden
         empty.isHidden = title != nil
         emptyArt.isHidden = title != nil
-        if title == nil && !wasEmpty { emptyArt.play(); emptyPlayed = true }
         syncRefusal()
         if canvas.isHidden { padOutline.isHidden = true } else { positionPadFrame() }
         requestRedraw()
@@ -464,7 +461,6 @@ import SyncrCore
     }
     package override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow(); window?.acceptsMouseMovedEvents = true
-        if !emptyPlayed, !empty.isHidden { emptyPlayed = true; emptyArt.play() }
     }
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()

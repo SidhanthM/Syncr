@@ -76,22 +76,33 @@ import SyncrMacKit
     let view = CompanionSettingsView(source: source, pi: signIns)
     view.present(sections: [.provider, .models, .limits, .voice, .readers])
     try check(source.refreshes == 1 && view.window == nil, "inline form refreshes once without creating its own window")
-    let reading = try find(SettingsPicker.self, "Reading model", in: view)
-    let asking = try find(SettingsPicker.self, "Answer model", in: view)
-    try check(!reading.isEnabled && reading.selectedID == "saved-reading-model" && reading.selectedTitle == "saved-reading-model · unavailable",
+    let reading = try find(SettingsPicker.self, "Reading along model", in: view)
+    let asking = try find(SettingsPicker.self, "Answering model", in: view)
+    func says(_ words: String) -> Bool { descendants(view).contains { !$0.isHiddenOrHasHiddenAncestor && ($0 as? NSTextField)?.stringValue == words } }
+    try check(reading.isHiddenOrHasHiddenAncestor && says("Sign in to choose the models."), "no models yet: one line and no pickers")
+    try check(reading.selectedID == "saved-reading-model" && reading.selectedTitle == "saved-reading-model · not offered now",
               "unavailable saved model keeps its underlying ID")
+    let chatGPT = try find(NSButton.self, "Sign in with ChatGPT…", in: view)
+    view.update(models: [], state: "Signed in")
+    try check(chatGPT.isHiddenOrHasHiddenAncestor && says("No models yet. Press Refresh."), "signed in: nothing left to sign in to")
+    view.update(models: [], state: "Not signed in")
+    try check(!chatGPT.isHiddenOrHasHiddenAncestor, "signed out: the button is back")
 
     // Fake catalogs only: never inspect real sign-in state, secrets, or provider models.
     source.settingsModels = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "large", name: "Large")]
     view.update(models: source.settingsModels, state: source.settingsProviderState)
     try choose(reading, "small"); try choose(asking, "large")
     try check(source.preferences.readingModel == "small" && source.preferences.askingModel == "large", "model changes save immediately")
-    let key = try find(NSSecureTextField.self, "Companion API key", in: view)
+    let key = try find(NSSecureTextField.self, "API key", in: view)
     key.stringValue = "unsaved-key-placeholder"
-    let provider = try find(SettingsPicker.self, "Companion provider", in: view)
+    let provider = try find(SettingsPicker.self, "Who answers", in: view)
     try choose(provider, "openai")
     try check(source.preferences.provider == "openai" && source.preferences.readingModel.isEmpty && source.preferences.askingModel.isEmpty, "provider change clears old model choices")
     try check(key.stringValue.isEmpty && !key.isHiddenOrHasHiddenAncestor, "switching provider clears any unsaved key and reveals secure input")
+    view.update(models: [], state: "Signed in with your API key")
+    try check(key.isHiddenOrHasHiddenAncestor && !(try button("Remove key", in: view)).isHiddenOrHasHiddenAncestor, "a saved key: only Remove key")
+    view.update(models: [], state: "Not signed in. Paste your OpenAI API key.")
+    try check(!key.isHiddenOrHasHiddenAncestor && (try button("Remove key", in: view)).isHiddenOrHasHiddenAncestor, "no key: the field to paste it in")
     try choose(provider, "pi-ai")
     try check(source.preferences.provider == "pi-ai" && key.isHiddenOrHasHiddenAncestor, "pi-ai signs in with its own controls, so no key field")
     let old = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"provider":"antigravity","readingModel":"a","askingModel":"b","tokenLimit":5}"#.utf8))
@@ -100,14 +111,15 @@ import SyncrMacKit
     // Your own agent: no key, no sign-in and no models to choose, only the line, the state and the setup to copy.
     try choose(provider, "agent")
     try check(source.preferences.provider == "agent" && key.isHiddenOrHasHiddenAncestor && reading.isHiddenOrHasHiddenAncestor, "your own agent has no key and no models")
-    for command in ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
+    for command in ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr", "/syncr:link", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
         try check(!(try find(NSButton.self, "Copy \(command)", in: view)).isHiddenOrHasHiddenAncestor, "the setup line \(command) can be copied")
     }
     try choose(provider, "codex")
+    view.update(models: [ProviderModel(id: "small", name: "Small")], state: "Signed in")
     try check(key.isHiddenOrHasHiddenAncestor && !reading.isHiddenOrHasHiddenAncestor, "Codex hides API key fields, and brings the models back")
 
     let tokens = try find(NSTextField.self, "Daily token limit", in: view)
-    let requests = try find(NSTextField.self, "Unmetered request limit", in: view)
+    let requests = try find(NSTextField.self, "Daily request limit", in: view)
     tokens.stringValue = "not a number"; try act(tokens)
     try check(source.preferences.tokenLimit == 100_000, "invalid limit does not silently overwrite saved values")
     tokens.stringValue = "42000"; requests.stringValue = "75"; try act(tokens)
@@ -163,11 +175,11 @@ import SyncrMacKit
     try check(!descendants(content).compactMap { $0 as? NSButton }.contains { $0.title.contains("Configure") }, "no Configure launchers remain")
     let search = try find(NSSearchField.self, "Search all settings", in: content)
     search.stringValue = "voice"; try act(search)
-    let voice = try find(SettingsPicker.self, "Companion voice", in: content)
+    let voice = try find(SettingsPicker.self, "Voice", in: content)
     try check(!voice.isHiddenOrHasHiddenAncestor && provider.isHiddenOrHasHiddenAncestor, "global search shows matching inline sections, not another window")
     search.stringValue = "keychain"; try act(search)
     try check(!provider.isHiddenOrHasHiddenAncestor && voice.isHiddenOrHasHiddenAncestor, "provider search exposes the same inline form")
-    settings.show(page: .general); settings.show(page: .companion)
+    settings.show(page: .library); settings.show(page: .companion)
     try check(created == 1 && name.stringValue == "Unsaved draft", "navigation reuses the form without resetting drafts")
     try check(source.refreshes == 5, "search and navigation do not repeatedly refresh provider catalogs")
     try check(SettingsCatalog.results("voice speed").map(\.id) == [.voice], "voice controls are searchable without credential values")
@@ -206,7 +218,7 @@ import SyncrMacKit
     cover?.mouseDown(with: keyPress(0, in: window))
     try check(pickerRows(reading).isEmpty && settings.isShown && source.preferences.readingModel == "large", "a click elsewhere closes the list only")
     send(49, " ")
-    settings.show(page: .general)
+    settings.show(page: .library)
     try check(pickerRows(reading).isEmpty, "a page change closes the list")
     let twins = SettingsPicker(label: "Twins")
     twins.set([.init(id: "first", title: "Same"), .init(id: "second", title: "Same")], selected: "first")
@@ -217,7 +229,7 @@ import SyncrMacKit
     try check(picked == "second" && twins.selectedID == "second", "two items with one title are told apart")
     twins.removeFromSuperview()
     settings.show(page: .companion); content.layoutSubtreeIfNeeded()
-    let speaking = try find(SettingsPicker.self, "Companion voice", in: view)
+    let speaking = try find(SettingsPicker.self, "Voice", in: view)
     _ = speaking.scrollToVisible(speaking.bounds); content.layoutSubtreeIfNeeded()
     if speaking.items.count > 3 {
         // Scrolled to the foot of the page, it has no room below.
@@ -249,15 +261,15 @@ import SyncrMacKit
         }
     }
     let labels = tabbed(18).compactMap { ($0 as? NSView)?.accessibilityLabel() }
-    for wanted in ["Search all settings", "General", "Library", "Close Settings", "Colour mode", "Reduce motion"] {
+    for wanted in ["Search all settings", "Phone", "Library", "Close Settings", "Colour mode", "Reduce motion"] {
         try check(labels.contains(wanted), "Tab reaches \(wanted): \(labels)")
     }
     // The whole Companion form, and a button and a link pressed with Space.
     settings.show(page: .companion); content.layoutSubtreeIfNeeded()
     let form = tabbed(60).compactMap { ($0 as? NSView)?.accessibilityLabel() }
-    for wanted in ["Companion provider", "Refresh models", "Sign in with Codex…", "Reading model", "Daily token limit", "Unmetered request limit",
-                   "Companion voice", "Speech speed", "Reader name staff-engineer", "Reader instructions staff-engineer", "Remove reader staff-engineer",
-                   "Add reader", "Save readers", "General"] {
+    for wanted in ["Who answers", "Refresh", "Sign in with ChatGPT…", "Reading along model", "Daily token limit", "Daily request limit",
+                   "Voice", "Speech speed", "Reader name staff-engineer", "Reader instructions staff-engineer", "Remove reader staff-engineer",
+                   "Add reader", "Save readers", "Phone"] {
         try check(form.contains(wanted), "Tab reaches \(wanted): \(form)")
     }
     let readers = descendants(view).filter { $0.accessibilityLabel()?.hasPrefix("Reader name ") == true }.count
@@ -272,10 +284,10 @@ import SyncrMacKit
     settings.show(page: .hotkeys); content.layoutSubtreeIfNeeded()
     let total = HotkeyStore.commands.count * 3 + 20
     let walked = tabbed(total).compactMap { ($0 as? NSView)?.accessibilityLabel() }
-    try check(walked.filter { $0.hasPrefix("Restore default for") || $0.hasPrefix("Clear ") }.count > 0 && walked.contains("Restore defaults")
-              && walked.contains("Customized"), "Tab walks the hotkey page's controls")
+    try check(walked.filter { $0.hasPrefix("Usual shortcut for") || $0.hasPrefix("Remove the shortcut for") }.count > 0 && walked.contains("Restore all")
+              && walked.contains("Changed"), "Tab walks the hotkey page's controls")
     let lastTitle = HotkeyStore.commands.map(\.title).max { $0.localizedStandardCompare($1) == .orderedAscending }!
-    let hotkeySearch = try find(NSSearchField.self, "Search hotkeys", in: settings.overlay)
+    let hotkeySearch = try find(NSSearchField.self, "Search shortcuts", in: settings.overlay)
     window.makeFirstResponder(hotkeySearch)
     let keycaps = tabbed(total).compactMap { $0 as? NSButton }.filter { String(describing: type(of: $0)) == "BindingButton" }
     try check(Set(keycaps.map(ObjectIdentifier.init)).count >= HotkeyStore.commands.count, "Tab reaches every command's keycap, to \(lastTitle) (\(keycaps.count))")
@@ -287,7 +299,7 @@ import SyncrMacKit
     for page in SettingsCategory.allCases {
         settings.show(page: page); content.layoutSubtreeIfNeeded()
         let title = descendants(settings.overlay).compactMap { $0 as? NSTextField }.first {
-            !$0.isHiddenOrHasHiddenAncestor && $0.font?.pointSize == 28 && $0.stringValue.lowercased() == page.rawValue
+            !$0.isHiddenOrHasHiddenAncestor && $0.font?.pointSize == 28 && $0.stringValue == page.title
         }
         guard let title else { throw CheckFailure(description: "no header on \(page)") }
         let frame = settings.overlay.convert(title.bounds, from: title)
@@ -314,7 +326,22 @@ import SyncrMacKit
     settings.showConnection(joined)
     try check(unblock.isHiddenOrHasHiddenAncestor && window.firstResponder === radio
               && descendants(content).contains { ($0 as? NSTextField)?.stringValue == joined.link }, "connected: said at once, the button gone, the focus kept")
+    let pointer = try find(NSButton.self, "Open System Settings for Let your phone move the pointer", in: content)
+    try check(pointer.isHiddenOrHasHiddenAncestor, "once macOS allows it, the permission row goes")
+    settings.showConnection(waiting); content.layoutSubtreeIfNeeded()
+    try check(!pointer.isHiddenOrHasHiddenAncestor && abs(card.maxX - pointer.convert(pointer.bounds, to: settings.overlay).maxX - (card.maxX - radio.convert(radio.bounds, to: settings.overlay).maxX)) < 1,
+              "and comes back, as wide as the others")
+    settings.showConnection(joined)
+    let searching = try find(NSSearchField.self, "Search all settings", in: content)
+    searching.stringValue = "accessibility pointer"; try act(searching)
+    try check(descendants(content).contains { ($0 as? NSTextField)?.stringValue == "No settings found" }, "search does not offer a permission already given")
     settings.close(); settings.showConnection(nil)
+
+    // Settings saved on a page that is gone open on the first one.
+    try preferences.update { $0.settingsPage = "general" }
+    settings.show()
+    try check(try find(NSButton.self, "Phone", in: content).state == .on, "a stored General page opens Phone")
+    settings.close()
 
     if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -429,7 +456,7 @@ import SyncrMacKit
     click(NSPoint(x: 5, y: 5))
     try check(!settings.isShown && view.window == nil, "a click on the dimmed window closes it")
     try check(key.stringValue.isEmpty, "closing Settings clears unsaved secure input")
-    settings.show(page: .general)
+    settings.show(page: .library)
     try find(NSButton.self, "Close Settings", in: content).performClick(nil)
     try check(!settings.isShown, "and so does the close button")
 
@@ -448,18 +475,18 @@ import SyncrMacKit
     let query = try find(NSSearchField.self, "Search all settings", in: content)
     settings.close(); settings.show()
     content.layoutSubtreeIfNeeded()
-    try check(try find(NSButton.self, "Editor", in: content).state == .on && abs(page.contentView.bounds.minY - 90) < 1 && query.stringValue.isEmpty,
+    try check(try find(NSButton.self, "Writing", in: content).state == .on && abs(page.contentView.bounds.minY - 90) < 1 && query.stringValue.isEmpty,
               "with no page named: the last page, scrolled as it was left (\(page.contentView.bounds.minY)), search empty")
     settings.close(); settings.show(page: .editor)
     try check(page.contentView.bounds.minY < 1, "a named page opens at its top")
     query.stringValue = "voice"; try act(query)
     settings.close(); settings.show()
-    try check(query.stringValue.isEmpty && (try find(NSButton.self, "Editor", in: content)).state == .on, "a search is not kept")
+    try check(query.stringValue.isEmpty && (try find(NSButton.self, "Writing", in: content)).state == .on, "a search is not kept")
     settings.show(page: .hotkeys); settings.close()
     try check(AppPreferences(url: root.appendingPathComponent("preferences.json")).values.settingsPage == "hotkeys", "a named opening counts as the last page, kept across launches")
     let relaunched = SettingsWindow(store: store, preferences: AppPreferences(url: root.appendingPathComponent("preferences.json")), host: window)
     relaunched.show()
-    try check(try find(NSButton.self, "Hotkeys", in: relaunched.overlay).state == .on, "and the next launch opens there")
+    try check(try find(NSButton.self, "Shortcuts", in: relaunched.overlay).state == .on, "and the next launch opens there")
     relaunched.close()
     print("Inline Companion settings: OK (panel in the window, models/provider, secure input, limits, voice, reader drafts/save/failure, search)")
 }

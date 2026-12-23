@@ -733,14 +733,14 @@ package enum ViewerError: Error, LocalizedError {
     case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote
     package var errorDescription: String? {
         switch self {
-        case .unavailable: "Library is unavailable"
-        case .unknownSheet: "The note has no such sheet"
-        case .invalidSource: "Not a readable standalone Syncr note export"
-        case .notNewer: "This note is older than or identical to the Mac's read-only copy"
-        case .unmanagedDestination: "A file the library does not manage is in the way; refusing replacement"
-        case .readOnly: "This note is not in the library"
-        case .badName: "Name cannot be empty"
-        case .macNote: "A note with this ID was created on this Mac; refusing to replace it with a copy"
+        case .unavailable: "The library folder cannot be reached. Check it is still there, or choose it again in Settings."
+        case .unknownSheet: "That page is no longer in the note. Open the note again."
+        case .invalidSource: "This is not a Syncr note or canvas. Choose a .snote or .scanvas file."
+        case .notNewer: "This Mac already has this note, as new or newer. Nothing changed."
+        case .unmanagedDestination: "Another file is in the way in the library folder. Move it, then try again."
+        case .readOnly: "This note is no longer in the library. Open another one."
+        case .badName: "A name cannot be empty. Type one."
+        case .macNote: "This note was made on this Mac, so it was not replaced."
         }
     }
 }

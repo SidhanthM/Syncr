@@ -90,15 +90,16 @@ package struct CompanionPreferences: Codable, Equatable {
 
 /// The models the provider offers and what it says about sign-in.
 @MainActor package final class CompanionModelCatalog {
+    package static let checking = "Checking…"
     package private(set) var models: [ProviderModel] = []
-    package private(set) var state = "Not checked"
+    package private(set) var state = ""
     /// Counts refreshes: only the latest one's answer is kept.
     private var generation = 0
 
     package init() {}
 
     /// Another library: nothing has been asked, and an answer still on its way is dropped.
-    package func reset() { generation += 1; models = []; state = "Not checked" }
+    package func reset() { generation += 1; models = []; state = "" }
     /// Another provider: the old one's list no longer applies.
     package func clear() { models = [] }
 
@@ -108,7 +109,7 @@ package struct CompanionPreferences: Codable, Equatable {
                          offered: @escaping @MainActor ([ProviderModel]) -> Void, changed: @escaping @MainActor () -> Void) {
         generation += 1
         let asked = generation
-        state = "Checking connection…"
+        state = Self.checking
         changed()
         Task {
             let signedIn = await provider.signInState()
@@ -121,8 +122,8 @@ package struct CompanionPreferences: Codable, Equatable {
                 changed()
             } catch {
                 guard generation == asked, current() else { return }
-                // Without Node the provider says the same twice.
-                state = error.localizedDescription == signedIn ? signedIn : signedIn + " · " + error.localizedDescription
+                // Signed out, the next step is the whole story.
+                state = signedIn.hasPrefix("Signed in") ? signedIn + ". " + error.localizedDescription : signedIn
                 models = []
                 changed()
             }

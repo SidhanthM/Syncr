@@ -1,19 +1,14 @@
 package dev.syncr.prototype.ui
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import dev.syncr.prototype.link.android.LinkController
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -43,8 +38,8 @@ class MoreActions(
 )
 
 /**
- * "More" (the bar's last button): the note, whether it's saved, what you can do with it, and the modes. The Mac
- * part says what the Mac link is doing right now; pairing and the on/off switch live in Settings.
+ * "More" (the bar's last button): the note, what you can do with it, and the modes. Its save state shows only while
+ * something is being saved or is wrong.
  */
 @Composable
 fun MoreSheet(state: NotesState, actions: MoreActions) {
@@ -59,54 +54,37 @@ fun MoreSheet(state: NotesState, actions: MoreActions) {
         Text("${snapshot.notebook ?: "Inbox"}${if (snapshot.archived) " · Archived" else ""}$created",
             style = Syncr.type.caption, color = c.muted)
 
-        Row(Modifier.padding(top = Space.l), verticalAlignment = Alignment.CenterVertically) {
+        if (status.ring != SaveRing.SAVED_ON_PHONE) Row(Modifier.padding(top = Space.l), verticalAlignment = Alignment.CenterVertically) {
             if (status.ring == SaveRing.ATTENTION) {
-                SyncrIcon(SyncrIcons.Attention, c.attention, size = 20.dp)
+                SyncrIcon(PenArtData.ATTENTION, c.attention, size = 20.dp)
                 Spacer(Modifier.width(Space.s))
             }
             Text(status.headline, style = Syncr.type.body, color = c.ink)
         }
-        state.error?.let { raw ->
-            Column(Modifier.padding(top = Space.xs)) {
-                val friendly = friendlyError(raw, saving = state.unsaved)
-                Text(friendly, style = Syncr.type.caption, color = c.ink)
-                if (friendly != raw) SelectionContainer { Text(raw, style = Syncr.type.caption, color = c.muted) }
-            }
-        }
-        if (state.unsaved) MenuRow("Export a copy", "Save your unsaved changes to a file you choose", !state.busy,
-            icon = SyncrIcons.Export, onClick = actions.onExport)
+        state.error?.let { Text(friendlyError(it, saving = state.unsaved), style = Syncr.type.caption, color = c.ink, modifier = Modifier.padding(top = Space.xs)) }
+        if (state.unsaved) MenuRow("Export a copy", "Keep what isn't saved in a file", !state.busy,
+            icon = PenArtData.SHARE, onClick = actions.onExport)
 
         Hairline(Modifier.padding(top = Space.l, bottom = Space.s))
         if (snapshot.kind == NoteKind.NOTE) {
-            if (actions.reading) MenuRow("Edit this note", "Reading view is on: the pen only scrolls and zooms", icon = SyncrIcons.Pencil) { actions.onReading(false) }
-            else MenuRow("Reading view", "The pen scrolls and zooms; nothing can be written, erased or typed", icon = SyncrIcons.Eye) { actions.onReading(true) }
+            if (actions.reading) MenuRow("Edit this note", "Reading view is on", icon = PenArtData.FOUNTAIN) { actions.onReading(false) }
+            else MenuRow("Reading view", "The pen only scrolls and zooms", icon = PenArtData.EYE) { actions.onReading(true) }
             ZoomRow(actions)
         }
-        MenuRow("Fit page to screen", "Double-tap empty paper does the same", icon = SyncrIcons.Fit, onClick = actions.onFit)
-        MenuRow("Move to notebook…", enabled = editable, icon = SyncrIcons.Folder, onClick = actions.onMove)
-        MenuRow("Rename…", enabled = editable, icon = SyncrIcons.Pencil, onClick = actions.onRename)
-        if (snapshot.archived) MenuRow("Unarchive", "Show it in All and its notebook again", editable,
-            icon = SyncrIcons.Unarchive) { actions.onArchive(false) }
-        else MenuRow("Archive", "Keep it, out of the way, under Archived", editable, icon = SyncrIcons.Archive) { actions.onArchive(true) }
+        MenuRow("Fit page to screen", icon = PenArtData.FIT, onClick = actions.onFit)
+        MenuRow("Move to notebook…", enabled = editable, icon = PenArtData.MOVE, onClick = actions.onMove)
+        MenuRow("Rename…", enabled = editable, icon = PenArtData.RENAME, onClick = actions.onRename)
+        if (snapshot.archived) MenuRow("Unarchive", "Back with your other notes", editable,
+            icon = PenArtData.RESTORE) { actions.onArchive(false) }
+        else MenuRow("Archive", "Out of the way, under Archived", editable, icon = PenArtData.ARCHIVE) { actions.onArchive(true) }
         // Leaving goes through the unsaved-changes guard first; the library then offers Undo.
-        MenuRow("Delete", "Moves it to Recently deleted for 30 days", !state.busy, icon = SyncrIcons.Trash,
+        MenuRow("Delete", "Kept for 30 days under Deleted", !state.busy, icon = PenArtData.BIN,
             tone = ActionTone.DESTRUCTIVE, onClick = actions.onDelete)
 
         Hairline(Modifier.padding(vertical = Space.s))
-        MenuRow("Tablet mode", "Use the phone as a pen pad for the note open on your Mac, over Wi-Fi. Nothing is stored on the phone.",
-            !state.busy, icon = SyncrIcons.Tablet, onClick = actions.onPointer)
-        MenuRow("Back to library", null, !state.busy, icon = SyncrIcons.Folder, onClick = actions.onLibrary)
-
-        SectionLabel("Mac")
-        val context = LocalContext.current
-        val link by remember(context) { LinkController.get(context).state }.collectAsState()
-        Text(macSectionText(link), style = Syncr.type.caption, color = c.muted)
-
-        SectionLabel("Gestures")
-        Text("The pen writes; hold its side button to erase. One finger scrolls, pinch zooms, and a double-tap on empty " +
-            "paper fits the page. Tap with two fingers to undo, three to redo. Long-press a stroke or use Lasso to select, " +
-            "then drag to move or pull a corner to resize; tap empty paper to deselect.",
-            style = Syncr.type.caption, color = c.muted)
+        MenuRow("Tablet mode", "Write into the note open on your Mac",
+            !state.busy, icon = PenArtData.TABLET, onClick = actions.onPointer)
+        MenuRow("Back to library", null, !state.busy, icon = PenArtData.BACK, onClick = actions.onLibrary)
     }
 }
 
@@ -117,9 +95,8 @@ private fun ZoomRow(actions: MoreActions) {
     var percent by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(actions.zoomPercent()) }
     Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         Text("Zoom", style = Syncr.type.body, color = c.ink, modifier = Modifier.weight(1f))
-        IconAction(SyncrIcons.Minus, "Zoom out", { actions.onZoom(false); percent = actions.zoomPercent() })
+        IconAction(PenArtData.MINUS, "Zoom out", { actions.onZoom(false); percent = actions.zoomPercent() })
         Text("$percent%", style = Syncr.type.label, color = c.ink, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        IconAction(SyncrIcons.Plus, "Zoom in", { actions.onZoom(true); percent = actions.zoomPercent() })
+        IconAction(PenArtData.PLUS, "Zoom in", { actions.onZoom(true); percent = actions.zoomPercent() })
     }
-    Hairline(Modifier.padding(vertical = Space.s))
 }

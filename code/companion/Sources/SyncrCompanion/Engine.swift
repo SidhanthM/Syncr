@@ -77,11 +77,11 @@ public actor CompanionEngine {
         case .pause(let v): input = v; reading = true
         case .sketch(let v):
             input = v; sketch = true
-            guard ink != nil else { throw CompanionError.unavailable("Sketch is not available here.") }
+            guard ink != nil else { throw CompanionError.unavailable("Sketching does not work here.") }
         }
         guard !cancelling else {
             if reading { return AsyncStream { $0.finish() } }
-            throw CompanionError.unavailable("The previous pass is being cancelled.")
+            throw CompanionError.unavailable("The last request is still stopping. Try again.")
         }
         budget.rollover(day: BudgetMeter.dayKey()); trigger.budgetReached = budget.reached
         if reading {

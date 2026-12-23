@@ -25,6 +25,10 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(same(CompanionRequestBuilder.selection(owl, in: text), 6, 10), "a selection becomes its bytes")
     try check(same(CompanionRequestBuilder.selection(NSRange(location: 10, length: 0), in: text), 11, 23), "an empty selection takes its paragraph")
     try check(CompanionRequestBuilder.selection(NSRange(location: 999, length: 0), in: text) == nil, "a selection past the text is none")
+    // Return, then ask; or `/ask` on a line of its own.
+    try check(same(CompanionRequestBuilder.selection(NSRange(location: 8, length: 0), in: "why?\n\n  \n"), 0, 5), "a caret on a blank line takes the paragraph above it")
+    try check(same(CompanionRequestBuilder.selection(NSRange(location: 0, length: 1), in: "\n\nwhy?"), 2, 6), "with none above, the one below")
+    try check(CompanionRequestBuilder.selection(NSRange(location: 1, length: 0), in: " \n ") == nil, "a blank note has no passage")
     try check(CompanionRequestBuilder.passage(ByteSpan(start: 6, end: 10), in: text) == "🦉", "the passage is the span's words")
     try check(CompanionRequestBuilder.passage(ByteSpan(start: 23, end: 999), in: text) == "third", "a span past the end stops at it")
     try check(CompanionRequestBuilder.passageEnd(ByteSpan(start: 6, end: 10), in: text) == 7, "the passage ends at its UTF-16 offset")

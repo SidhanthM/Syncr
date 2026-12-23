@@ -96,7 +96,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
         horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (!finding) item(key = "kinds", span = full) {
             KindRow(kind, sort, folder = when (filter) {
-                LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Recently deleted"
+                LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Deleted"
                 is LibraryFilter.Notebook -> filter.name
             }, enabled, onKind, onSort)
         }
@@ -116,7 +116,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                         modifier = Modifier.padding(horizontal = Space.xs))
                 }
                 if (state.deleted.isEmpty()) item(key = "empty", span = full) {
-                    EmptyState(PenArtData.ROW_BIN, "Recently deleted is empty", "Notes you delete wait here before they're gone for good.", art = EmptyArtData.search)
+                    EmptyState(PenArtData.ROW_BIN, "Nothing deleted", "Notes you delete wait here before they're gone for good.")
                 }
                 items(state.deleted, key = { "d-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { note ->
                     Column { DeletedRow(note, now, enabled, onRestore = { calls.onRestore(note.id) }, onPurge = { calls.onPurge(note) }); Hairline() }
@@ -124,7 +124,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
             }
             shown.isEmpty() -> item(key = "empty", span = full) {
                 val (glyph, title, hint) = emptyCopy(filter, state.notes.isEmpty())
-                EmptyState(glyph, title, hint, art = if (state.notes.isEmpty() && filter == LibraryFilter.All) EmptyArtData.library else EmptyArtData.notebook)
+                EmptyState(glyph, title, hint)
             }
             flat -> {
                 if (list) items(shown, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
@@ -180,8 +180,8 @@ private fun CreateRow(what: String, typed: String, art: PenArt, enabled: Boolean
 internal fun emptyCopy(filter: LibraryFilter, libraryEmpty: Boolean): Triple<PenArt, String, String?> = when {
     filter == LibraryFilter.Archived -> Triple(PenArtData.ROW_ARCHIVE, "Nothing archived",
         "Long-press a note and choose Archive to keep it out of the way without deleting it.")
-    libraryEmpty && filter == LibraryFilter.All -> Triple(PenArtData.NOTE, "No notes yet",
-        "Start with the nib below. Notes stay on this phone.")
+    libraryEmpty && filter == LibraryFilter.All -> Triple(PenArtData.BLANK, "No notes yet",
+        "Start with the button below. Notes stay on this phone.")
     filter == LibraryFilter.Inbox -> Triple(PenArtData.INBOX, "Inbox is empty", "Notes without a notebook land here.")
     filter is LibraryFilter.Notebook -> Triple(PenArtData.FOLDER, "Nothing in ${quoted(filter.name)} yet",
         "New notes made here go into this notebook.")

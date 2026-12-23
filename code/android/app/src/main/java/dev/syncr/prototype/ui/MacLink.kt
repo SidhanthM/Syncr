@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,9 +63,9 @@ internal fun radioName(radio: LinkRadio) = when (radio) {
 /** What each way to connect does; under the chosen one, why its Bluetooth is not carrying ink, when it is not. */
 internal fun radioText(ui: LinkUi, radio: LinkRadio): String {
     val does = when (radio) {
-        LinkRadio.BOTH -> "Bluetooth keeps your ink moving when Wi-Fi stalls."
-        LinkRadio.WIFI -> "Your ink waits when Wi-Fi stalls."
-        LinkRadio.BLUETOOTH -> "No network needed. What you write goes straight into the note on your Mac; this phone's copy catches up when you're back on Wi-Fi."
+        LinkRadio.BOTH -> "Ink keeps moving when Wi-Fi stalls."
+        LinkRadio.WIFI -> "Ink waits when Wi-Fi stalls."
+        LinkRadio.BLUETOOTH -> "No network needed. This phone's copy of the note catches up on Wi-Fi."
     }
     val trouble = if (!ui.connected || radio != ui.radio || radio == LinkRadio.WIFI) null else when (ui.bluetooth) {
         BluetoothInk.CONNECTED -> null
@@ -76,14 +77,6 @@ internal fun radioText(ui: LinkUi, radio: LinkRadio): String {
         BluetoothInk.OFF, null -> "Bluetooth is off in Syncr on the Mac (Settings, Connection)."
     }
     return listOfNotNull(does, trouble).joinToString(" ")
-}
-
-/** What the note's "More" sheet says about the Mac: the link's real state, and that notes are copied when it is up. */
-internal fun macSectionText(ui: LinkUi): String = when {
-    !ui.enabled -> "The Mac link is off. Turn it on in Settings to copy your notes to the Mac."
-    ui.connected && ui.overBluetooth -> "Connected to ${ui.status.macName ?: "your Mac"} by Bluetooth only. Notes are copied when you're back on Wi-Fi."
-    ui.connected -> "Connected to ${ui.status.macName ?: "your Mac"}. This note is copied to the Mac after you change it."
-    else -> "${linkSummary(ui)}. Notes are copied to the Mac once the link is up."
 }
 
 /**
@@ -131,7 +124,9 @@ fun MacLinkSection() {
         if (result.values.all { it }) link.setRadio(wanted)
     }
 
-    Text("Shows your writing on your Mac as you write, and keeps a copy of your notes there. Wi-Fi is not encrypted here: use a network you trust.",
+    // While the code is asked for, only the switch, the state, the field and the tries left show.
+    val asking = ui.enabled && ui.status.phase == Phase.NEEDS_CODE
+    if (!asking) Text("Your writing shows on your Mac as you write, and your notes are copied there. Wi-Fi isn't encrypted here, so use a network you trust.",
         style = Syncr.type.caption, color = c.muted)
     SettingsSwitch("Link to Mac", null, ui.enabled) { link.setEnabled(it) }
     if (ui.enabled) {
@@ -141,17 +136,14 @@ fun MacLinkSection() {
         }
         linkPath(ui)?.let { Text("Over $it", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs)) }
 
-        if (ui.status.phase == Phase.NEEDS_CODE) {
-            Text(ui.status.message ?: "Type the four digits your Mac is showing.", style = Syncr.type.caption, color = c.muted,
-                modifier = Modifier.padding(top = Space.s))
+        if (asking) {
             ui.status.triesLeft?.let {
-                Text(if (it == 1) "1 try left" else "$it tries left", style = Syncr.type.caption, color = c.destructive)
+                Text((ui.status.message?.plus(" ") ?: "") + if (it == 1) "1 try left." else "$it tries left.",
+                    style = Syncr.type.caption, color = c.destructive)
             }
-            Row(Modifier.fillMaxWidth().padding(top = Space.s), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                SyncrTextField(code, { value -> code = value.filter(Char::isDigit).take(4) }, Modifier.weight(1f), singleLine = true,
-                    label = "Code", keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done))
-                TextAction("Pair", { link.submitCode(code); code = "" }, enabled = code.length == 4)
+            FieldRow("Code", "Pair", code.length == 4, { link.submitCode(code); code = "" }) {
+                SyncrTextField(code, { value -> code = value.filter(Char::isDigit).take(4) }, Modifier.weight(1f),
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done))
             }
         } else if (!ui.connected && (ui.pairedMac == null || ui.radio != LinkRadio.BLUETOOTH)) {
             ui.status.message?.takeIf { ui.pairedMac == null }?.let {
@@ -161,19 +153,17 @@ fun MacLinkSection() {
                 Text("Looking for Macs with Syncr open on this Wi-Fi…", style = Syncr.type.caption, color = c.muted,
                     modifier = Modifier.padding(top = Space.s))
             }
-            ui.found.forEach { mac -> MenuRow(mac.name, null, icon = SyncrIcons.Laptop, onClick = { link.connect(mac) }) }
+            ui.found.forEach { mac -> MenuRow(mac.name, null, icon = PenArtData.LAPTOP, onClick = { link.connect(mac) }) }
             val typed = address
             if (typed == null) MenuRow("My Mac isn't listed", "Type its address instead.", onClick = { address = "" })
-            else Row(Modifier.fillMaxWidth().padding(top = Space.s), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                SyncrTextField(typed, { address = it; addressError = null }, Modifier.weight(1f), singleLine = true,
-                    label = "Address, as the Mac's Pair window shows it", placeholder = "192.168.1.20:5050", error = addressError,
+            else FieldRow("Address, as the Mac's Pair window shows it", "Connect", typed.isNotBlank(), { addressError = link.connectManual(typed) }) {
+                SyncrTextField(typed, { address = it; addressError = null }, Modifier.weight(1f),
+                    singleLine = true, placeholder = "192.168.1.20:5050", error = addressError,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go))
-                TextAction("Connect", { addressError = link.connectManual(typed) }, enabled = typed.isNotBlank())
             }
         }
 
-        if (BleInkCarriers.supported) SettingsChoices("Connect by", LinkRadio.entries, ui.radio, label = ::radioName, detail = { radioText(ui, it) },
+        if (!asking && BleInkCarriers.supported) SettingsChoices("Connect by", LinkRadio.entries, ui.radio, label = ::radioName, detail = { radioText(ui, it) },
             // The first pairing shows its code over Wi-Fi.
             enabled = { it != LinkRadio.BLUETOOTH || ui.pairedMac != null }) { radio ->
             if (radio != LinkRadio.WIFI && !BleInkCarriers.granted(context)) { wanted = radio; askNearby.launch(BleInkCarriers.permissions) }
@@ -181,7 +171,17 @@ fun MacLinkSection() {
         }
     }
     // Forget is local storage cleanup: it must work even if the link is off or the Mac is unreachable.
-    ui.pairedMac?.let { mac ->
+    ui.pairedMac?.takeIf { !asking }?.let { mac ->
         MenuRow("Forget $mac", "You will need its code to pair again. Notes stay on both.", tone = ActionTone.DESTRUCTIVE, onClick = { link.forget() })
+    }
+}
+
+/** A label over a field and its button: the label sits outside the row, so the button stands level with the field's box. */
+@Composable
+private fun FieldRow(label: String, action: String, enabled: Boolean, onAction: () -> Unit, field: @Composable RowScope.() -> Unit) {
+    Label(label, Modifier.padding(top = Space.s, bottom = Space.xs))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+        field()
+        TextAction(action, onAction, enabled = enabled)
     }
 }

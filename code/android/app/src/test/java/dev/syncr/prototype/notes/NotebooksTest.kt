@@ -35,12 +35,10 @@ class NotebooksTest {
     @Test fun archivedNotesShowOnlyUnderArchivedAndRecentlyDeletedListsNoLibraryNotes() {
         for (filter in listOf(LibraryFilter.All, LibraryFilter.Inbox, LibraryFilter.Notebook("Physics"))) {
             assertFalse(filter.accepts(null, archived = true)); assertFalse(filter.accepts("Physics", archived = true))
-            assertTrue(filter.allowsNewNotes)
         }
         assertTrue(LibraryFilter.Archived.accepts(null, archived = true)); assertTrue(LibraryFilter.Archived.accepts("Physics", archived = true))
         assertFalse(LibraryFilter.Archived.accepts(null)); assertFalse(LibraryFilter.Deleted.accepts(null))
         assertFalse(LibraryFilter.Deleted.accepts(null, archived = true))
-        assertFalse(LibraryFilter.Archived.allowsNewNotes); assertFalse(LibraryFilter.Deleted.allowsNewNotes)
         assertNull(LibraryFilter.Archived.newNoteNotebook)
     }
 

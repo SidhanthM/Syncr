@@ -272,6 +272,10 @@ private func sharedNumberChecks() throws {
 /// Part R: one table of durations, and Reduce motion: no dissolve, no wait.
 @MainActor private func motionChecks() throws {
     try check(abs(Motion.leave - Motion.reveal * 2 / 3) < 1e-9 && Motion.menu == 0.15 && Motion.reveal == Dither.revealSeconds, "Motion: leaving takes two thirds of arriving; the menu fade is 150 ms")
+    for (name, seconds) in [("quick", Motion.quick), ("standard", Motion.standard), ("slow", Motion.slow), ("dissolve", Motion.dissolve),
+                            ("title", Motion.title), ("menu", Motion.menu), ("hover", Motion.hover), ("textFade", Motion.textFade)] {
+        try check(seconds >= 0.15 && seconds <= 0.28, "Motion.\(name) is within 150 to 280 ms")
+    }
     let saved = AppPreferences.shared.values.reduceMotion
     try AppPreferences.shared.update { $0.reduceMotion = true }
     defer { try? AppPreferences.shared.update { $0.reduceMotion = saved } }

@@ -182,12 +182,12 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     package func statusText() -> String? {
         let s = engine.stats
-        if let error = s.lastError { return "Live ink: could not save a stroke (\(error))" }
+        if let error = s.lastError { return "Syncr could not save a stroke from your phone. \(error)" }
         if let why = s.lastRefusal, Double(monotonicNs() &- s.lastRefusalNs) / 1e9 < 8 {
             switch why {
-            case .noNote: return "Live ink ignored: no note is open (\(s.refusedNoNote))"
-            case .readOnly: return "Live ink ignored: this note is read-only (\(s.refusedReadOnly))"
-            case .wrongNote: return "Live ink ignored: it is for a different note (\(s.refusedWrongNote))"
+            case .noNote: return "Your phone is writing, but no note is open here. Open one."
+            case .readOnly: return "Your phone is writing, but this note can only be read here."
+            case .wrongNote: return "Your phone is writing in another note. Open it to see the ink."
             }
         }
         #if SYNCR_DEBUG_CONTROL

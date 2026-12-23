@@ -92,7 +92,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
     suspend fun reload() { accounts = client.accounts(); active = client.active() }
     suspend fun loadModels() {
         models = client.models()
-        check(models.isNotEmpty()) { "This account has no models it can use here." }
+        check(models.isNotEmpty()) { "This account has no models Syncr can use. Sign in with another one." }
         // Keep the remembered model while the account still offers it; else the first the account lists.
         choose(models.firstOrNull { it.id == model?.id } ?: models.first())
         // Sketches go to a fast model when the account lists one.
@@ -118,7 +118,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
 
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         if (!signedIn) {
-            Text("Answers come from your ChatGPT plan's allowance. No API key is used and the Mac does not need to be on.",
+            Text("Answers use your ChatGPT plan. Your Mac doesn't need to be on.",
                 style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.xs))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Space.m)) {
                 PrimaryAction(if (busy) "Waiting for the browser…" else "Continue with ChatGPT", enabled = !busy) {
@@ -136,7 +136,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
                 if (models.isEmpty()) run("Loading models…") { loadModels(); choosing = true } else choosing = !choosing
             }
             if (choosing) models.forEach { m -> SettingsOption(m.name, selected = m.id == model?.id) { choose(m); choosing = false } }
-            MenuRow("Sketch model", inkModel?.name ?: "The fastest the account lists", enabled = !busy) {
+            MenuRow("Sketch model", inkModel?.name ?: "The fastest your account has", enabled = !busy) {
                 if (models.isEmpty()) run("Loading models…") { loadModels(); choosingInk = true } else choosingInk = !choosingInk
             }
             if (choosingInk) models.forEach { m -> SettingsOption(m.name, selected = m.id == inkModel?.id) { inkModel = m; client.inkModel = m; choosingInk = false } }
@@ -251,7 +251,7 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 else PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
             }
             if (companionOff) Text("Companion is off for this note.", style = Syncr.type.caption, color = c.attention)
-            if (sketching && model == null) Text("This phone can only sketch with a ChatGPT plan sign-in. Without one, sketch on the Mac: the drawing comes here by sync.",
+            if (sketching && model == null) Text("To sketch on this phone, sign in to ChatGPT. Or sketch on your Mac and the drawing comes here.",
                 style = Syncr.type.caption, color = c.attention)
             if (sketching && passage == null) Text("Write or select a passage to sketch first.", style = Syncr.type.caption, color = c.attention)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,7 +303,7 @@ internal class AskRun {
                 save(words)
                 saved = true
             } catch (e: CancellationException) { status = "Stopped. Nothing was saved."; throw e }
-            catch (e: Exception) { status = e.message ?: "The request did not complete. Nothing was saved." }
+            catch (e: Exception) { status = e.message ?: "Syncr couldn't finish the answer. Nothing was saved. Try again." }
             finally { busy = false }
         }
     }

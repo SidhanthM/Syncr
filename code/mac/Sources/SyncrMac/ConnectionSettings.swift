@@ -15,8 +15,7 @@ package struct ConnectionState: Equatable {
         switch id {
         case .phoneLink: link
         case .bluetoothInk: LinkController.bluetoothText(bluetooth)
-        case .trackpadAccess: trackpadAllowed ? "macOS lets Syncr move the pointer when you choose Trackpad on your phone."
-            : "Trackpad needs macOS's Accessibility permission. Turn on Syncr in the list. If it is on there already, remove it with – and add this Syncr again."
+        case .trackpadAccess: "macOS asks you to allow this once, for Trackpad."
         default: ""
         }
     }
@@ -32,7 +31,7 @@ package struct ConnectionState: Equatable {
 
 /// The live rows of the Connection page. They change in place, so a state that moves never takes the keyboard focus.
 @MainActor final class ConnectionRows {
-    private struct Row { let hint: NSTextField; let open: NSView; let toggle: SettingsSwitch? }
+    private struct Row { let view: NSView; let hint: NSTextField; let open: NSView; let toggle: SettingsSwitch? }
     private var rows: [SettingItem.ID: Row] = [:]
     private let link: () -> LinkController?
     private var active: NSObjectProtocol?
@@ -55,6 +54,9 @@ package struct ConnectionState: Equatable {
                                bluetooth: link?.bluetooth, trackpadAllowed: AXIsProcessTrusted())
     }
 
+    /// Whether macOS still has to allow moving the pointer, the only time its row shows.
+    var blocksTrackpad: Bool { state.blocked(.trackpadAccess) }
+
     /// The row for `item`; nil when it is not one of these.
     func row(_ item: SettingItem, separator: Bool) -> NSView? {
         let toggle: SettingsSwitch?, pane: String
@@ -66,18 +68,21 @@ package struct ConnectionState: Equatable {
         case .trackpadAccess: toggle = nil; pane = "Privacy_Accessibility"
         default: return nil
         }
-        let open = SettingsButton("Open System Settings ↗") { [weak self] in
+        let open = SettingsButton("Open System Settings…") { [weak self] in
             let url = pane == "Privacy_Bluetooth" && self?.state.bluetooth == .radioOff ? "x-apple.systempreferences:com.apple.BluetoothSettings"
                 : "x-apple.systempreferences:com.apple.preference.security?\(pane)"
             NSWorkspace.shared.open(URL(string: url)!)
         }
         open.setAccessibilityLabel("Open System Settings for \(item.title)")
+        // A permission left over from an older Syncr looks on and does nothing.
+        if item.id == .trackpadAccess { open.toolTip = "Turn on Syncr in the list. If it is on already, remove it with – and add Syncr again." }
         let control = NSStackView(views: [open] + (toggle.map { [$0] } ?? [])); control.spacing = 12
         control.setHuggingPriority(.required, for: .horizontal)
         let hint = SettingsUI.label("", size: 11.5, colour: Theme.muted)
-        rows[item.id] = Row(hint: hint, open: open, toggle: toggle)
+        let view = SettingsUI.row(title: item.title, hint: hint, control: control, separator: separator)
+        rows[item.id] = Row(view: view, hint: hint, open: open, toggle: toggle)
         refresh()
-        return SettingsUI.row(title: item.title, hint: hint, control: control, separator: separator)
+        return view
     }
 
     func refresh() {
@@ -86,6 +91,7 @@ package struct ConnectionState: Equatable {
             let text = state.detail(id)
             if row.hint.stringValue != text { row.hint.stringValue = text }
             row.open.isHidden = !state.blocked(id)
+            if id == .trackpadAccess { row.view.isHidden = !state.blocked(id) }
             if let toggle = row.toggle {
                 let on = id == .phoneLink ? state.enabled : state.bluetooth != nil
                 if (toggle.state == .on) != on { toggle.state = on ? .on : .off }

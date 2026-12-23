@@ -116,9 +116,9 @@ import SyncrCore
             item.isEnabled = false
             menu.addItem(item)
         }
-        line("Pad: " + (link.trackpadOn ? "Trackpad" : "Pen"))
+        line("Phone as: " + (link.trackpadOn ? "Trackpad" : "Pen"))
         if let mode = link.padMode {
-            line("View: " + (mode.local ? "Local (pen frame)" : "Whole view"))
+            line("Phone shows: " + (mode.local ? "Part of the page" : "Whole window"))
         }
         menu.addItem(.separator())
         line("Change these on the phone")

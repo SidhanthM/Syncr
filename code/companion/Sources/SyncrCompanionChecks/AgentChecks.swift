@@ -15,7 +15,7 @@ func agentProviderChecks() async throws {
     // Answered: the agent takes the request, sees what the engine wrote, and its answer comes out as the one text.
     let link = AgentLink(takeSeconds: 5, answerSeconds: 5)
     let provider = LinkedAgentProvider(link: link)
-    try check(await provider.signInState() == "Waiting for your agent", "nobody linked is said so")
+    try check(await provider.signInState() == "No agent is linked yet", "nobody linked is said so")
     link.attach(connection: "a", name: "Claude Code")
     try check(await provider.signInState() == "Claude Code is linked", "who is linked is said")
     try check(try await provider.models().count == 1 && !provider.supportsConcurrentStreams, "one model, one stream at a time")
@@ -70,5 +70,5 @@ func agentProviderChecks() async throws {
     try await Task.sleep(nanoseconds: 100_000_000)
     link.close()
     guard case .closed = await closing.value else { throw CheckFailure("close ends a wait") }
-    try check(await provider.signInState() == "Waiting for your agent", "closed, no one is linked")
+    try check(await provider.signInState() == "No agent is linked yet", "closed, no one is linked")
 }

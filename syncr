@@ -194,7 +194,7 @@ check_step() {
         || { printf 'plugin/.claude-plugin/plugin.json must carry the version in VERSION; change both together.\n'; return 1; }
       check_link_dispatch || return 1
       local generator
-      for generator in generate-colours.py brand/generate-brand.py brand/generate-pens.py brand/generate-empty-art.py colour/generate-oklch-vectors.py; do
+      for generator in generate-colours.py brand/generate-brand.py brand/generate-pens.py colour/generate-oklch-vectors.py; do
         python3 "$ROOT/code/shared/$generator" --check \
           || { printf 'Generated files are never hand-edited: change code/shared/%s or its sources, run it, and commit its output.\n' "$generator"; return 1; }
       done

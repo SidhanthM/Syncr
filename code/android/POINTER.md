@@ -5,8 +5,8 @@ Both modes use the existing **Mac link** pairing, over Wi-Fi or by **Bluetooth o
 ## Open and configure
 
 1. Enable Mac link and pair the phone with Syncr on the Mac (phone Settings → Mac link, four-digit code).
-2. Open Tablet mode. The pad fills the whole screen, edge to edge; a floating column on the right shows the current tool and two buttons switch **Trackpad** and open **More** (Whole view / Local, Settings, Leave). Tools are chosen on the Mac's tool bar, and the Draw | Type switch at the top right of the Mac's window says whether the pen writes or places the text cursor. Settings also has the Pen / Trackpad choice.
-3. Settings → **Orientation** offers **Landscape**, **Portrait**, or **Auto**. Mode, orientation, trail length and the Pen view choice persist locally.
+2. Open Tablet mode. The pad fills the whole screen, edge to edge; a floating column on the right shows the current tool and two buttons switch **Trackpad** and open the **Tablet mode** sheet (the link's state, Pen or Trackpad, their controls, how to hold the phone, Leave). Tools are chosen on the Mac's tool bar, and the Draw | Type switch at the top right of the Mac's window says whether the pen writes or places the text cursor.
+3. **Hold the phone** offers **Sideways**, **Upright**, or **Auto**; **The pad shows** offers **Part of the page** (Local below) or **Whole window** (Whole view below). Mode, orientation, finger trail and that choice persist locally.
 
 The pad is black and immersive. Rotation cancels active gestures before remapping; no ongoing stroke or drag is stretched into a new orientation. Pen's Local frame now accepts portrait aspect ratios down to 0.25. Whole view is centred in the pad in the shape of the Mac window's view, so the note is never squashed.
 
@@ -69,7 +69,7 @@ Every active contact gets an independent coloured fading trail and a contact dot
 
 ### Pointer and scroll response
 
-Tablet mode → **More → Settings → Trackpad response** has four Syncr-drawn sliders (themed rail/fill/thumb, 48dp targets and accessibility adjustment), not native/Material sliders. They are also available in phone **Settings → Tablet mode**.
+The pad's **Tablet mode** sheet in Trackpad has **Pointer speed**, **Scroll speed** and **Finger trail**, and under **More** the two accelerations and the reset: Syncr-drawn sliders (themed rail/fill/thumb, 48dp targets and accessibility adjustment), with no numbers shown. The same controls are in phone **Settings → Tablet mode**.
 
 | Control | Default | Range |
 |---|---|---|
@@ -78,7 +78,7 @@ Tablet mode → **More → Settings → Trackpad response** has four Syncr-drawn
 | Scroll speed | 4.0× | 0.5–12.0× |
 | Scroll acceleration | 50% additional fast-swipe speed | 0–200% |
 
-Base speeds are relative to the former 1dp → 1 Mac-point mapping, so existing installs without saved tuning immediately get faster defaults. Slow corrections use base speed; fast swipes smoothly add the selected acceleration (75% means up to 1.75× base speed). Set acceleration to 0% for constant gain. **Reset Trackpad response** restores all four defaults.
+Base speeds are relative to the former 1dp → 1 Mac-point mapping, so existing installs without saved tuning immediately get faster defaults. Slow corrections use base speed; fast swipes smoothly add the selected acceleration (75% means up to 1.75× base speed). Set acceleration to 0% for constant gain. **Reset speeds** restores all four defaults.
 
 Values save when the slider is released or adjusted through accessibility, survive restarts/rotation, and apply when returning to the pad. Acceleration uses dp/second, not distance per sample. Only the velocity estimate is smoothed; no extra frame queue or delayed movement is introduced. Contact changes, cancellation and tuning changes clear its history. This does not scale tap thresholds, clicks, drag/release state, trails or the pen. Boosted output remains within the existing ±2048-point wire bounds, with the same response convention on both axes.
 

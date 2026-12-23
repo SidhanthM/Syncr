@@ -5,11 +5,13 @@ public enum CompanionError: Error, CustomStringConvertible, LocalizedError {
     case invalid(String), unavailable(String), transport(Int), budget, off
     public var description: String {
         switch self {
-        case .invalid(let s): return "Invalid companion output: \(s)"
+        case .invalid(let s): return "The answer could not be used (\(s)). Ask again."
         case .unavailable(let s): return s
-        case .transport(let n): return "Provider failed (status \(n))"
-        case .budget: return "Daily budget reached; confirm this request to continue."
-        case .off: return "Companion is Off."
+        case .transport(401), .transport(403): return "The sign-in or API key was refused. Check it in Settings, under Companion."
+        case .transport(429): return "Too many requests just now. Try again in a minute."
+        case .transport(let n): return "The service had a problem (\(n)). Try again."
+        case .budget: return "Today’s limit is used up. Ask again to send this one anyway."
+        case .off: return "The companion is off for this note."
         }
     }
 }

@@ -22,6 +22,7 @@ use rusqlite::{Connection, params};
 use std::path::PathBuf;
 
 const TRASH_DIR: &str = ".trash";
+const UNREADABLE_TITLE: &str = "Unreadable note";
 
 /// One file in Recently deleted, described by its name alone.
 struct Trashed {
@@ -265,26 +266,31 @@ pub(super) fn gone_notes(library: &SyncrLibrary) -> CoreResult<Vec<NoteId>> {
 
 pub(super) fn list_deleted_notes(library: &SyncrLibrary) -> CoreResult<Vec<DeletedNoteSummary>> {
     let _catalog = lock(&library.catalog)?;
-    // One unreadable file fails the whole listing rather than silently vanishing.
-    library
-        .scan_trash()?
-        .into_iter()
-        .map(|entry| {
-            entry.read(|db, state| {
-                if state.note_id != entry.note_id {
-                    return Err(internal());
-                }
-                let (created_at_ms, _) = store::times(db, &state)?;
-                Ok(DeletedNoteSummary {
-                    id: state.note_id,
-                    title: state.title,
-                    notebook: state.notebook,
-                    deleted_at_ms: entry.deleted_at_ms,
-                    created_at_ms,
-                })
+    let summary = |entry: Trashed| {
+        let read = entry.read(|db, state| {
+            if state.note_id != entry.note_id {
+                return Err(internal());
+            }
+            let (created_at_ms, _) = store::times(db, &state)?;
+            Ok(DeletedNoteSummary {
+                id: state.note_id,
+                title: state.title,
+                notebook: state.notebook,
+                deleted_at_ms: entry.deleted_at_ms,
+                created_at_ms,
             })
+        });
+        // A damaged file, or one of another schema version, is listed by what its name says: it neither vanishes nor keeps the
+        // library from loading.
+        read.unwrap_or(DeletedNoteSummary {
+            id: entry.note_id,
+            title: UNREADABLE_TITLE.into(),
+            notebook: None,
+            deleted_at_ms: entry.deleted_at_ms,
+            created_at_ms: entry.deleted_at_ms,
         })
-        .collect()
+    };
+    Ok(library.scan_trash()?.into_iter().map(summary).collect())
 }
 
 pub(super) fn restore_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
@@ -331,19 +337,4 @@ pub(super) fn purge_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<
         library.purge_entry(&catalog, entry)?;
     }
     Ok(())
-}
-
-pub(super) fn purge_deleted_older_than(library: &SyncrLibrary, cutoff_ms: i64) -> CoreResult<u32> {
-    let catalog = lock(&library.catalog)?;
-    let mut count = 0u32;
-    for entry in library.scan_trash()? {
-        if entry.deleted_at_ms < cutoff_ms {
-            match library.purge_entry(&catalog, &entry) {
-                Ok(()) => count = count.saturating_add(1),
-                Err(CoreError::UnsupportedVersion { .. }) => {}
-                Err(e) => return Err(e),
-            }
-        }
-    }
-    Ok(count)
 }

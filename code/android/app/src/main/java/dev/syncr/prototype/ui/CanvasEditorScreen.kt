@@ -1,11 +1,5 @@
 package dev.syncr.prototype.ui
 
-import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.Color
 import dev.syncr.prototype.notes.CanvasCallbacks
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,40 +75,21 @@ private fun CanvasBar(percent: Int, minimap: Boolean, onOut: () -> Unit, onIn: (
     val c = Syncr.colors
     Row(modifier.floatingSurface().padding(horizontal = Space.xs).semantics { contentDescription = "Canvas controls" },
         verticalAlignment = Alignment.CenterVertically) {
-        BarButton(SyncrIcons.Minus, "Zoom out", onOut)
+        BarButton(PenArtData.MINUS, "Zoom out", onOut)
         Text("$percent%", style = Syncr.type.label, color = c.ink, maxLines = 1,
             modifier = Modifier.width(48.dp).semantics { contentDescription = "Zoom $percent percent" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        BarButton(SyncrIcons.Plus, "Zoom in", onIn)
-        BarButton(SyncrIcons.Fit, "Fit all", onFit, art = PenArtData.FIT)
-        BarButton(CanvasIcons.Map, if (minimap) "Hide minimap" else "Show minimap", onMinimap, on = minimap)
-        BarButton(CanvasIcons.Waypoint, "Waypoints", onWaypoints)
+        BarButton(PenArtData.PLUS, "Zoom in", onIn)
+        BarButton(PenArtData.FIT, "Fit all", onFit)
+        BarButton(PenArtData.MINIMAP, if (minimap) "Hide minimap" else "Show minimap", onMinimap, on = minimap)
+        BarButton(PenArtData.FLAG, "Waypoints", onWaypoints)
     }
 }
 
 @Composable
-private fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, on: Boolean = false, art: PenArt? = null) {
+private fun BarButton(icon: PenArt, label: String, onClick: () -> Unit, on: Boolean = false) {
     val c = Syncr.colors
     Box(Modifier.size(width = 44.dp, height = TouchTarget).clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        if (art != null) PenAction(art, if (on) c.accent else c.ink, size = 26.dp)
-        else SyncrIcon(icon, if (on) c.accent else c.ink, size = 22.dp)
-    }
-}
-
-/** The canvas editor's glyphs, in the app's vocabulary (24 x 24, 1.5 stroke, round caps): straight and centred, no wobble. */
-private object CanvasIcons {
-    /** The minimap: a frame and the view inside it. */
-    val Map = icon("Map", "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z",
-        "M9 9.5h6v5H9z")
-    /** A waypoint: a flag on a pole. */
-    val Waypoint = icon("Waypoint", "M7 20V4", "M7 5h10.5l-2.5 3.5 2.5 3.5H7")
-
-    private fun icon(name: String, vararg strokes: String): ImageVector {
-        val builder = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
-        strokes.forEach {
-            builder.addPath(addPathNodes(it), stroke = SolidColor(Color.Black), strokeLineWidth = 1.5f,
-                strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-        }
-        return builder.build()
+        SyncrIcon(icon, if (on) c.accent else c.ink, size = 22.dp)
     }
 }

@@ -1,10 +1,13 @@
 package dev.syncr.prototype.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -22,6 +25,18 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 import kotlin.math.roundToInt
+
+/** A title, two or three short choices as chips, and one line about the chosen one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> SettingsChips(title: String, options: List<T>, selected: T, label: (T) -> String, detail: (T) -> String? = { null },
+    onSelect: (T) -> Unit) {
+    Label(title, Modifier.padding(top = Space.l))
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        options.forEach { option -> Chip(label(option), selected = option == selected) { onSelect(option) } }
+    }
+    detail(selected)?.let { Text(it, style = Syncr.type.caption, color = Syncr.colors.muted) }
+}
 
 /** A titled group of selectable rows, announced as one group. */
 @Composable
@@ -44,7 +59,7 @@ fun SettingsOption(label: String, selected: Boolean, detail: String? = null, ena
             Text(label, style = Syncr.type.body, color = if (enabled) c.ink else c.faint)
             if (detail != null) Text(detail, style = Syncr.type.caption, color = if (enabled) c.muted else c.faint)
         }
-        if (selected) SyncrIcon(SyncrIcons.Check, if (enabled) c.ink else c.faint, size = 20.dp)
+        if (selected) SyncrIcon(PenArtData.CHECK, if (enabled) c.ink else c.faint, size = 20.dp)
         else androidx.compose.foundation.layout.Spacer(Modifier.size(20.dp))
     }
 }
@@ -63,18 +78,15 @@ fun SettingsSwitch(label: String, detail: String?, checked: Boolean, onChange: (
     }
 }
 
-/** A 0..1 slider with words at each end. [onFinished] runs once the finger lifts. */
+/** A 0..1 slider with words at each end and no number; [valueText] is only spoken. [onFinished] runs once the finger lifts. */
 @Composable
 fun SettingsSlider(label: String, value: Float, low: String, high: String, valueText: String? = null,
     onFinished: (() -> Unit)? = null, onChange: (Float) -> Unit) {
     val c = Syncr.colors
-    Column(Modifier.fillMaxWidth().padding(top = Space.m)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = Syncr.type.body, color = c.ink, modifier = Modifier.weight(1f))
-            if (valueText != null) Text(valueText, style = Syncr.type.caption, color = c.muted)
-        }
+    Column(Modifier.fillMaxWidth().padding(top = Space.l)) {
+        Text(label, style = Syncr.type.body, color = c.ink)
         SyncrSlider(value, onChange, label, valueText ?: "${(value.coerceIn(0f, 1f) * 100).roundToInt()} percent", onFinished = onFinished)
-        Row {
+        Row(Modifier.offset(y = (-8).dp)) {  // up into the slider's touch margin: they are its words, not the next one's
             Text(low, style = Syncr.type.caption, color = c.muted, modifier = Modifier.weight(1f))
             Text(high, style = Syncr.type.caption, color = c.muted)
         }

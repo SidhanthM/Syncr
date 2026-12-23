@@ -5,18 +5,18 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,14 +34,12 @@ import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkPreferencesStore
-import dev.syncr.prototype.tablet.TabletSettings
-import dev.syncr.prototype.tablet.TrackpadControls
+import dev.syncr.prototype.tablet.TabletSettingsPage
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
-import kotlin.math.roundToInt
 
 enum class Appearance { SYSTEM, LIGHT, DARK;
     fun isDark(systemDark: Boolean) = when (this) { SYSTEM -> systemDark; LIGHT -> false; DARK -> true }
@@ -52,17 +50,17 @@ enum class Appearance { SYSTEM, LIGHT, DARK;
 
 /** The groups of Settings: one short list, and a page for each, inside the same sheet. */
 internal enum class SettingsPage(val title: String) {
-    APPEARANCE("Appearance"), HOME("Home"), INK("Ink"), PEN("Pen and gestures"), BUBBLE("Tool bubble"),
-    COMPANION("Companion"), MAC("Mac link"), TABLET("Tablet mode"), ABOUT("About"),
+    APPEARANCE("Appearance"), INK("Ink"), PEN("Pen and hand"), COMPANION("Companion"), MAC("Mac link"), TABLET("Tablet mode"),
+    ABOUT("About"),
 }
 
 /**
- * Settings: a short list of groups, each with its current value on the right. A group opens as a page inside the
+ * Settings: a short list of groups, a value beside those that have one to show. A group opens as a page inside the
  * sheet, sliding in from the right on [Motion.shape]; Back returns. Preferences change only local presentation and
  * input; they never rewrite a note or its ink.
  */
 @Composable
-fun SettingsSheet(appearance: Appearance, location: String, onAppearance: (Appearance) -> Unit, onDismiss: () -> Unit) {
+fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, onDismiss: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     val reduced = Syncr.reducedMotion
     SyncrSheet(onDismiss) {
@@ -73,7 +71,7 @@ fun SettingsSheet(appearance: Appearance, location: String, onAppearance: (Appea
         }, label = "settings page") { current ->
             Column(Modifier.fillMaxWidth()) {
                 if (current == null) SettingsList(appearance) { page = it }
-                else SettingsPageBody(current, appearance, location, onAppearance) { page = null }
+                else SettingsPageBody(current, appearance, onAppearance) { page = null }
             }
         }
     }
@@ -83,112 +81,105 @@ fun SettingsSheet(appearance: Appearance, location: String, onAppearance: (Appea
 private fun SettingsList(appearance: Appearance, open: (SettingsPage) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
-    val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
-    val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
     val link by remember(context) { LinkController.get(context).state }.collectAsState()
-    val tablet = remember(context) { TabletSettings(context) }
-    val version = remember(context) { appVersion(context) }
     Text("Settings", style = Syncr.type.subheading, color = c.ink, modifier = Modifier.semantics { heading() }.padding(bottom = Space.s))
     SettingsEntry(SettingsPage.APPEARANCE, appearanceName(appearance), open)
-    SettingsEntry(SettingsPage.HOME, if (app.homeList) "List" else "Cards", open)
-    SettingsEntry(SettingsPage.INK, listOfNotNull(if (ink.taper) "Tapered" else null, if (ink.predictPenMotion) "Predicted" else null)
-        .joinToString(", ").ifEmpty { "Plain" }, open)
-    SettingsEntry(SettingsPage.PEN, when (app.sideButton) {
-        SideButtonAction.FAN -> "Side button opens the tool fan"; SideButtonAction.ERASE -> "Side button erases"; SideButtonAction.OFF -> "Side button off"
-    }, open)
-    SettingsEntry(SettingsPage.BUBBLE, if (app.leftHanded) "Left-handed" else "Right-handed", open)
+    SettingsEntry(SettingsPage.INK, null, open)
+    SettingsEntry(SettingsPage.PEN, null, open)
     SettingsEntry(SettingsPage.COMPANION, remember(context) { SubscriptionClient.get(context).model?.name } ?: "Not set up", open)
-    SettingsEntry(SettingsPage.MAC, linkPath(link)?.let { "Connected · $it" } ?: linkSummary(link), open)
-    SettingsEntry(SettingsPage.TABLET, "${tablet.trailMs} ms trail", open)
-    SettingsEntry(SettingsPage.ABOUT, version, open)
+    SettingsEntry(SettingsPage.MAC, linkPath(link) ?: if (link.enabled) "Not connected" else "Off", open)
+    SettingsEntry(SettingsPage.TABLET, null, open)
+    SettingsEntry(SettingsPage.ABOUT, null, open)
 }
 
-/** One row of the list: the group's name, its value, and a chevron. */
+/** One row of the list: the group's name, its value if it has one, and a chevron. */
 @Composable
-private fun SettingsEntry(page: SettingsPage, value: String, open: (SettingsPage) -> Unit) {
+private fun SettingsEntry(page: SettingsPage, value: String?, open: (SettingsPage) -> Unit) {
     val c = Syncr.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Radius.s)
         .clickable(role = Role.Button) { open(page) }.padding(vertical = Space.s),
         verticalAlignment = Alignment.CenterVertically) {
         Text(page.title, style = Syncr.type.body, color = c.ink, modifier = Modifier.weight(1f))
-        Text(value, style = Syncr.type.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = Space.s).widthIn(max = 190.dp))
-        SyncrIcon(SyncrIcons.Chevron, c.faint, size = 18.dp)
+        if (value != null) Text(value, style = Syncr.type.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = Space.s).widthIn(max = 190.dp))
+        SyncrIcon(PenArtData.CHEVRON, c.faint, Modifier.padding(start = Space.s), size = 18.dp)
     }
 }
 
 @Composable
-private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, location: String, onAppearance: (Appearance) -> Unit, back: () -> Unit) {
+private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, onAppearance: (Appearance) -> Unit, back: () -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
     val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
-    val tablet = remember(context) { TabletSettings(context) }
-    var trail by remember { mutableFloatStateOf(tablet.trailMs.toFloat()) }
-    var local by remember { mutableStateOf(tablet.streamLocal) }
-    var tuning by remember { mutableStateOf(tablet.trackpadTuning) }
     fun app(change: (AppPreferences) -> AppPreferences) = AppPreferencesStore.update(context, change)
     fun ink(change: (InkPreferences) -> InkPreferences) = InkPreferencesStore.update(context, change)
 
-    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-        IconAction(SyncrIcons.Back, "Back to Settings", back)
+    // Out by the button's own margin, so its arrow stands on the page's left edge.
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).offset(x = (-13).dp), verticalAlignment = Alignment.CenterVertically) {
+        IconAction(PenArtData.BACK, "Back to Settings", back)
         Text(page.title, style = Syncr.type.subheading, color = c.ink, modifier = Modifier.semantics { heading() }.padding(start = Space.xs))
     }
     when (page) {
-        SettingsPage.HOME -> {
-            SettingsChoices("Documents", listOf(false, true), app.homeList, label = { if (it) "List" else "Cards" },
-                detail = { "Pinch on the home page to switch between them" }) { choice -> app { it.copy(homeList = choice) } }
-        }
-        SettingsPage.APPEARANCE -> {
-            AppearanceSettings(appearance, onAppearance)
-        }
+        SettingsPage.APPEARANCE -> AppearanceSettings(appearance, onAppearance)
         SettingsPage.INK -> {
-            Text("How strokes look on this phone. Your saved ink doesn't change.", style = Syncr.type.caption, color = c.muted)
             SettingsSlider("Pressure", ink.pressure, "Even", "Expressive") { v -> ink { it.copy(pressure = v) } }
-            SettingsSlider("Smoothing", ink.smoothing, "Raw", "Smooth") { v -> ink { it.copy(smoothing = v) } }
+            SettingsSlider("Smoothing", ink.smoothing, "As drawn", "Smooth") { v -> ink { it.copy(smoothing = v) } }
             SettingsSwitch("Tapered ends", null, ink.taper) { on -> ink { it.copy(taper = on) } }
-            SettingsSwitch("Predict pen motion", "The guess ahead of the pen is never saved.", ink.predictPenMotion) { on -> ink { it.copy(predictPenMotion = on) } }
-            SettingsSwitch("Ink in margins", "Write beside the edges of a one-page note. Off bounds new ink to the page's width. In Tablet mode the Mac's setting applies.",
-                ink.inkInMargins) { on -> ink { it.copy(inkInMargins = on) } }
+            SettingsSwitch("Faster ink", "Draws a little ahead of the pen. The guess is never saved.", ink.predictPenMotion) { on ->
+                ink { it.copy(predictPenMotion = on) }
+            }
+            SettingsSwitch("Write past the edges", "Ink may go beside the page of a note.", ink.inkInMargins) { on -> ink { it.copy(inkInMargins = on) } }
         }
         SettingsPage.PEN -> {
-            SettingsChoices("Side button", SideButtonAction.entries, app.sideButton, label = {
-                when (it) { SideButtonAction.FAN -> "Tool fan"; SideButtonAction.ERASE -> "Hold to erase"; SideButtonAction.OFF -> "Off" }
-            }, detail = { if (it == SideButtonAction.FAN) "Press it with the pen near the page, then rest the pen on a tool" else null }) { choice -> app { it.copy(sideButton = choice) } }
-            SettingsSwitch("Two-finger tap to undo", null, app.twoFingerUndo) { on -> app { it.copy(twoFingerUndo = on) } }
-            SettingsSwitch("Double-tap to fit", null, app.doubleTapFit) { on -> app { it.copy(doubleTapFit = on) } }
-            SettingsChoices("Palm rejection", PalmDelay.entries, app.palmDelay, label = {
-                when (it) { PalmDelay.SHORT -> "Short"; PalmDelay.NORMAL -> "Normal"; PalmDelay.LONG -> "Long" }
-            }, detail = { "Ignores fingers for ${it.millis} ms after the pen lifts" }) { delay -> app { it.copy(palmDelay = delay) } }
-        }
-        SettingsPage.BUBBLE -> {
-            SettingsSwitch("Left-handed", "The bubble starts in the bottom-left corner.", app.leftHanded) { on -> app { it.copy(leftHanded = on) } }
-            MenuRow("Reset position", if (app.bubbleX.isNaN()) "It's in its usual corner" else null,
-                enabled = !app.bubbleX.isNaN()) { AppPreferencesStore.resetBubble(context) }
+            SettingsChips("Pen button", SideButtonAction.entries, app.sideButton, label = {
+                when (it) { SideButtonAction.FAN -> "Shows tools"; SideButtonAction.ERASE -> "Erases"; SideButtonAction.OFF -> "Nothing" }
+            }, detail = {
+                when (it) {
+                    SideButtonAction.FAN -> "Press it near the page, then rest the pen on a tool."
+                    SideButtonAction.ERASE -> "Hold it while you rub."
+                    SideButtonAction.OFF -> null
+                }
+            }) { choice -> app { it.copy(sideButton = choice) } }
+            SettingsChips("Ignore my hand after the pen lifts", PalmDelay.entries, app.palmDelay, label = {
+                when (it) { PalmDelay.SHORT -> "Briefly"; PalmDelay.NORMAL -> "Normal"; PalmDelay.LONG -> "Longer" }
+            }) { delay -> app { it.copy(palmDelay = delay) } }
+            SettingsSwitch("Two-finger tap undoes", null, app.twoFingerUndo) { on -> app { it.copy(twoFingerUndo = on) } }
+            SettingsSwitch("Double-tap fits the page", null, app.doubleTapFit) { on -> app { it.copy(doubleTapFit = on) } }
+            SettingsSwitch("Left-handed", "The tools start at the bottom left.", app.leftHanded) { on -> app { it.copy(leftHanded = on) } }
+            if (!app.bubbleX.isNaN() || !app.padBubbleX.isNaN()) MenuRow("Put the tools back in their corner") { AppPreferencesStore.resetBubble(context) }
+            SectionLabel("Gestures")
+            GestureRows(app)
         }
         SettingsPage.COMPANION -> CompanionAccount()
         SettingsPage.MAC -> MacLinkSection()
-        SettingsPage.TABLET -> {
-            TrackpadControls(tuning) { next ->
-                tablet.trackpadTuning = next
-                tuning = tablet.trackpadTuning
-            }
-            SectionLabel("Pen view")
-            SettingsChoices("Starts as", listOf(true, false), local, label = { if (it) "Local" else "Whole view" },
-                detail = { if (it) "A frame on the Mac's page that you move with two fingers." else "The pad covers the Mac's whole view." }) { next ->
-                local = next; tablet.streamLocal = next
-            }
-            SectionLabel("Live ink")
-            SettingsSlider("Trail length", (trail - TabletSettings.TRAIL_MIN_MS) / (TabletSettings.TRAIL_MAX_MS - TabletSettings.TRAIL_MIN_MS),
-                "Short", "Long", valueText = "${trail.roundToInt()} ms",
-                onFinished = { tablet.trailMs = trail.roundToInt().toLong() }) { v ->
-                trail = TabletSettings.TRAIL_MIN_MS + v * (TabletSettings.TRAIL_MAX_MS - TabletSettings.TRAIL_MIN_MS)
-            }
-        }
+        SettingsPage.TABLET -> TabletSettingsPage()
         SettingsPage.ABOUT -> {
             Text("Syncr ${remember(context) { appVersion(context) }}", style = Syncr.type.title, color = c.ink, modifier = Modifier.padding(top = Space.s))
-            Text("Notes are saved on this phone, in:", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.s))
-            SelectionContainer { Text(location, style = Syncr.type.caption, color = c.muted) }
+            Text("Your notes are saved on this phone.", style = Syncr.type.caption, color = c.muted, modifier = Modifier.padding(top = Space.s))
+        }
+    }
+}
+
+/** What the hand and pen do on a page: the action on the left, what happens on the right. A gesture switched off is left out. */
+@Composable
+private fun GestureRows(app: AppPreferences) {
+    val c = Syncr.colors
+    listOfNotNull(
+        "Drag one finger" to "Scrolls",
+        "Pinch" to "Zooms",
+        ("Double-tap empty paper" to "Fits the page").takeIf { app.doubleTapFit },
+        ("Tap with two fingers" to "Undoes").takeIf { app.twoFingerUndo },
+        "Tap with three fingers" to "Redoes",
+        "Long-press a stroke, or use Lasso" to "Selects",
+        "Drag a selection" to "Moves it",
+        "Pull its corner" to "Resizes it",
+        "Tap empty paper" to "Deselects",
+    ).forEach { (does, happens) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = Space.xs).semantics(mergeDescendants = true) { },
+            horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+            Text(does, style = Syncr.type.caption, color = c.ink, modifier = Modifier.weight(1f))
+            Text(happens, style = Syncr.type.caption, color = c.muted)
         }
     }
 }

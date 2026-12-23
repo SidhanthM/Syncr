@@ -77,7 +77,7 @@ private fun BannerCard(content: BannerContent, busy: Boolean, onRetry: () -> Uni
         .border(1.dp, c.attention.copy(alpha = 0.5f), Radius.m)
         .padding(start = Space.l, end = Space.xs, top = Space.m, bottom = Space.xs)) {
         Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.Top) {
-            SyncrIcon(SyncrIcons.Attention, c.attention, size = 20.dp, modifier = Modifier.padding(top = 2.dp),
+            SyncrIcon(PenArtData.ATTENTION, c.attention, size = 20.dp, modifier = Modifier.padding(top = 2.dp),
                 description = "Needs attention")
             Spacer(Modifier.width(Space.m))
             Column(Modifier.weight(1f).padding(end = Space.m)) {

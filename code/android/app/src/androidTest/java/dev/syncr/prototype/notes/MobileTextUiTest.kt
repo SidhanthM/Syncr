@@ -42,7 +42,7 @@ class MobileTextUiTest {
             compose.waitUntil(10_000) { !open }
             assertTrue(repo.state.value.snapshot!!.textBlocks.single().text.contains("A contextual explanation."))
             compose.runOnIdle { open = true }
-            compose.onNodeWithText("Dismiss response").performClick()
+            compose.onNodeWithText("Dismiss answer").performClick()
             compose.waitUntil(10_000) { !open }
             assertEquals(MarginState.DISMISSED, (repo.state.value.snapshot!!.companionItems.first { it.id == id }.body as CompanionBody.MarginNote).state)
         } finally { runBlocking { repo.leave(discard = true); repo.releaseLibrary() }; root.deleteRecursively() }

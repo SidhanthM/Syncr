@@ -78,7 +78,7 @@ private const val FULL = "You have ${ThemeFiles.MAX_THEMES} themes. Delete one f
 
 /**
  * Settings > Appearance: Colour mode, a grid of dark and of light themes with one chosen in each, the editor for a theme of the
- * person's own, and the paper. Choosing changes only how this phone looks, never a note.
+ * person's own, the paper, and how Home lists notes. Choosing changes only how this phone looks, never a note.
  */
 @Composable
 internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearance) -> Unit) {
@@ -111,7 +111,7 @@ internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearanc
         return
     }
 
-    SettingsChoices("Colour mode", Appearance.entries, appearance, label = { appearanceName(it) }, onSelect = onAppearance)
+    SettingsChips("Colour mode", Appearance.entries, appearance, label = { appearanceName(it) }, onSelect = onAppearance)
     for (dark in listOf(true, false)) {
         val chosen = choices.theme(dark)
         SectionLabel(if (dark) "Dark" else "Light")
@@ -145,6 +145,10 @@ internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearanc
     }, detail = { if (it == PaperChoice.AUTOMATIC) "The same as your Mac's while one is paired, else the theme's" else null }) { ThemeStore.setPaper(context, it) }
     Text("Tablet mode keeps its black pen pad; its buttons use your dark theme.", style = Syncr.type.caption, color = c.muted,
         modifier = Modifier.padding(top = Space.s))
+    val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
+    SettingsChips("Home shows", listOf(false, true), app.homeList, label = { if (it) "List" else "Cards" }) { list ->
+        AppPreferencesStore.update(context) { it.copy(homeList = list) }
+    }
 }
 
 private const val TILES_A_ROW = 3

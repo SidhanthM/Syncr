@@ -62,7 +62,7 @@ internal fun pairingLine(ui: LinkUi, stage: PairingStage): String = when (stage)
     PairingStage.PROBLEM -> ui.pairing?.problem ?: ""
     PairingStage.PAIRED -> "Paired. Your notes now copy to ${ui.pairing?.name ?: "the Mac"}."
     PairingStage.CODE -> "Enter the code shown on your Mac"
-    PairingStage.FAILED -> ui.status.message ?: "Could not reach the Mac."
+    PairingStage.FAILED -> ui.status.message ?: "Couldn't reach the Mac. Check Syncr is open there, then try again."
     PairingStage.CONNECTING -> "Connecting to ${ui.pairing?.name ?: "the Mac"}…"
 }
 
@@ -93,7 +93,7 @@ internal fun PairingScreen(ui: LinkUi, stage: PairingStage, onDigits: (String) -
     LaunchedEffect(stage) { if (stage == PairingStage.PAIRED) { delay(1_600); onClose() } }
     val name = ui.pairing?.name ?: "your Mac"
     Box(Modifier.fillMaxSize().background(c.desk)) {
-        IconAction(SyncrIcons.Close, "Close", onClose, Modifier.align(Alignment.TopStart).padding(Space.s))
+        IconAction(PenArtData.CLOSE, "Close", onClose, Modifier.align(Alignment.TopStart).padding(Space.s))
         Column(Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxWidth().padding(horizontal = Space.xl),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Pair with $name", style = Syncr.type.subheading, color = c.ink, textAlign = TextAlign.Center,
@@ -157,7 +157,7 @@ private fun Keypad(enabled: Boolean, onKey: (String) -> Unit) {
                     contentAlignment = Alignment.Center) {
                     when (key) {
                         "" -> Unit
-                        BACKSPACE -> SyncrIcon(SyncrIcons.Back, if (enabled) c.ink else c.faint, size = 22.dp)
+                        BACKSPACE -> SyncrIcon(PenArtData.BACK, if (enabled) c.ink else c.faint, size = 22.dp)
                         else -> Text(key, style = Syncr.type.subheading, color = if (enabled) c.ink else c.faint)
                     }
                 }

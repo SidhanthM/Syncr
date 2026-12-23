@@ -30,10 +30,10 @@ package struct VoicePreferences: Codable {
     static var dictationAvailability: String {
         // Embedded __info_plist metadata is readable with CLT, but does not supply an app identity
         // for TCC. Never probe a microphone from a bare process or pretend permission was granted.
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return "Dictation needs the bundled app (run bundle.sh)" }
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return "Dictation works only in the installed Syncr app." }
         guard Bundle.main.object(forInfoDictionaryKey: "NSSpeechRecognitionUsageDescription") != nil,
-              Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else { return "Dictation needs microphone and speech usage descriptions" }
-        return "Hold Option to dictate; double-tap for hands-free"
+              Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil else { return "This copy of Syncr cannot take dictation." }
+        return "Hold Option to dictate. Tap it twice to keep listening."
     }
     static var voices: [AVSpeechSynthesisVoice] { AVSpeechSynthesisVoice.speechVoices().sorted { ($0.language, $0.name) < ($1.language, $1.name) } }
 
@@ -89,14 +89,14 @@ package struct VoicePreferences: Codable {
             let speech = await withCheckedContinuation { continuation in SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) } }
             let microphone = await AVCaptureDevice.requestAccess(for: .audio)
             guard let self, let view, self.generation == token else { return }
-            guard speech == .authorized, microphone else { self.status?("Dictation permission denied — enable Speech Recognition and Microphone in System Settings"); return }
+            guard speech == .authorized, microphone else { self.status?("To dictate, allow Syncr under Microphone and Speech Recognition in System Settings."); return }
             self.begin(view)
         }
     }
     private func begin(_ view: NSTextView) {
-        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { status?("Speech recognition is unavailable"); return }
+        guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { status?("Dictation is not working right now. Try again in a moment."); return }
         // Do not send microphone audio to an unchosen speech service.
-        guard recognizer.supportsOnDeviceRecognition else { status?("On-device dictation is unavailable for this language"); return }
+        guard recognizer.supportsOnDeviceRecognition else { status?("This Mac cannot take dictation in your language without sending it away, so it is off."); return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true
         request.shouldReportPartialResults = true
@@ -104,8 +104,8 @@ package struct VoicePreferences: Codable {
         let node = audio.inputNode
         node.installTap(onBus: 0, bufferSize: 1024, format: node.outputFormat(forBus: 0)) { buffer, _ in request.append(buffer) }
         do { audio.prepare(); try audio.start() }
-        catch { node.removeTap(onBus: 0); self.request = nil; status?("Could not start microphone: \(error.localizedDescription)"); return }
-        listening = true; status?("Listening locally — Escape stops dictation")
+        catch { node.removeTap(onBus: 0); self.request = nil; status?("The microphone did not start. \(error.localizedDescription)"); return }
+        listening = true; status?("Listening on this Mac. Escape stops.")
         let token = generation
         recognition = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString, final = result?.isFinal ?? false

@@ -15,7 +15,7 @@ core's `theme_palette`) colours what surrounds a note; the **paper** (`PaperColo
 page and everything drawn straight on it, dark or light. The exceptions are pen ink, shadows and the Tablet pad's black ground.
 Settings > Appearance has Colour mode, a dark and a light theme, Add for one of your own from Syncr's, the editor for it (one
 file each in `filesDir/themes/`, copied and pasted as text; `ui/ThemePreview.kt` draws the theme being edited, and a tap on a
-part finds its colour) and Paper: Automatic (the paired Mac's, else the theme's), Light or Dark.
+part finds its colour), Paper: Automatic (the paired Mac's, else the theme's), Light or Dark, and Home shows: Cards or List.
 
 ## Commands
 
@@ -154,8 +154,8 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   canvas units, and the pad stands for one rectangle of it in that rectangle's own shape: Local the pen frame (it fills the pad),
   Whole view what the Mac's window shows (centred, never squashed). Until the Mac has said what that is, the pen writes nothing. Trackpad instead sends relative cursor, click, drag and finger-scroll controls through an independently
   versioned pointer extension, and the S Pen works the Mac's cursor as a drawing tablet over one Mac screen (`TrackpadPen`). It requires Mac approval and Accessibility permission, works without a note/S Pen, and never creates a note.
-  Both modes offer persisted Landscape / Portrait / Auto orientation; Trackpad draws local fading finger trails. Trackpad has four themed sliders for pointer/scroll
-  speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
+  Both modes offer persisted Landscape / Portrait / Auto orientation; Trackpad draws local fading finger trails. Trackpad has themed sliders for pointer/scroll
+  speed and, under More, acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
 - **Where the pen touches the link** (and why it costs the local ink nothing). `NoteCanvasView` calls `InkMirror` (a `link.PenFeed` ring)
   only after the wet ink has been given the sample: `begin` after `wet.start`, `sample` after `pen.addInkSample` (the same values, read once
   by `PenSampler`), `flush` after
@@ -267,7 +267,7 @@ The recovery export writes text mutations as well as stroke ones.
   (a canvas has one sheet too).
 - Palm rule: a finger landing within `palmMs` (setting, default 300 ms) of pen-up is ignored until
   it lifts. Pen contact abandons any finger gesture.
-- The eraser end, or the side button held while Settings' "Side button" is "Hold to erase" (the default), erases whole strokes.
+- The eraser end, or the side button held while Settings' "Pen button" is "Erases", erases whole strokes. By default the button shows the tools.
 - Pause, cancel, lost contact or a second pen cancels the gesture without saving.
 - Wet ink is Ink's `InProgressStrokesView` (pen only, front buffer). A finished stroke stays on
   the wet layer until Ink hands it over, then becomes dry ink in the same frame.

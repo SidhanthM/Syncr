@@ -41,6 +41,6 @@ class PenPresenceTest {
     @Test fun onceAHolsterBroadcastWasSeenStylusEventsAloneNoLongerDecide() {
         presence.holster(true); presence.holster(false)
         now += 10 * 60_000
-        assertTrue(presence.holsterKnown); assertTrue(presence.out())
+        assertTrue(presence.out())
     }
 }

@@ -141,7 +141,7 @@ private final class PadBarRule: NSView {
     var canUndo = false { didSet { refresh() } }
     var canRedo = false { didSet { refresh() } }
     private var cells: [PadTool: PadToolCell] = [:]
-    private let undo = PadToolCell(label: "Undo"), redo = PadToolCell(label: "Redo"), more = PadToolCell(label: "More: the pad's modes")
+    private let undo = PadToolCell(label: "Undo"), redo = PadToolCell(label: "Redo"), more = PadToolCell(label: "More")
     /// A tool's options, open beside the bar on the window's own raised surface, and the cell they belong to.
     private var options: (panel: RaisedSurface, view: PadToolOptionsView, cell: NSView)?
     private var optionsMonitor: Any?

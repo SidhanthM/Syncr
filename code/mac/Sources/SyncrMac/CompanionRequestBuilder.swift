@@ -17,12 +17,17 @@ package enum CompanionRequestBuilder {
         explicit ?? readers.first(where: { $0.id == active }) ?? Reader.starters[0]
     }
 
-    /// The selected UTF-16 range as a byte span of `text`; an empty selection means its paragraph.
+    /// The selected UTF-16 range as a byte span of `text`. With nothing selected it is the caret's paragraph, and on a blank line
+    /// (after Return, or `/ask` on a line of its own) the one above it, or below when there is none. Nil in a blank note.
     package static func selection(_ selected: NSRange, in text: String) -> ByteSpan? {
         let ns = text as NSString
-        guard selected.location <= ns.length else { return nil }
-        let range = selected.length > 0 ? selected : ns.paragraphRange(for: selected)
-        guard let r = Range(range, in: text) else { return nil }
+        guard NSMaxRange(selected) <= ns.length else { return nil }
+        func blank(_ range: NSRange) -> Bool { ns.substring(with: range).allSatisfy(\.isWhitespace) }
+        var range = selected
+        if blank(range) { range = ns.paragraphRange(for: selected) }
+        while blank(range), range.location > 0 { range = ns.paragraphRange(for: NSRange(location: range.location - 1, length: 0)) }
+        while blank(range), NSMaxRange(range) < ns.length { range = ns.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0)) }
+        guard !blank(range), let r = Range(range, in: text) else { return nil }
         return ByteSpan(start: text[..<r.lowerBound].utf8.count, end: text[..<r.upperBound].utf8.count)
     }
 

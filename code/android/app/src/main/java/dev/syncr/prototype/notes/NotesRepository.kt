@@ -305,7 +305,7 @@ class NotesRepository(
                 storeMore(live.noteId, live.key, parts.drop(1))
             } else message("The answer was not kept: this note is in read mode.")
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { message(e.message ?: "The request did not complete. Nothing was saved.") }
+        catch (e: Exception) { message(e.message ?: "Syncr couldn't finish the answer. Nothing was saved. Try again.") }
         finally { asked.update { if (it?.key == live.key) null else it } }
     }
 
@@ -379,7 +379,7 @@ class NotesRepository(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 released() // the open redirect field keeps what was typed; the failure is said once it closes
-                message(e.message ?: "The sketch did not complete. Nothing was saved.")
+                message(e.message ?: "The sketch didn't finish. Nothing was saved. Try again.")
             }
             finally {
                 playing.update { if (it?.key == draft.key) null else it }
@@ -437,7 +437,7 @@ class NotesRepository(
         if (playing.value?.replayOf == sketchId) playing.value = null
         try {
             if (editor.stageContent(noteId) { SketchCommands.remove(it, sketchId, id) }) retry()
-        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch was not removed.") }
+        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch wasn't removed. Try again.") }
     }
 
     /** Moves the OPEN note; like rename it waits for saved changes. */
@@ -563,7 +563,7 @@ class NotesRepository(
                 staged = StagedDocument(copy, name, DocumentTypes.mimeFor(summary.kind))
             } catch (_: Exception) {
                 file?.let(staging::discard)
-                session.update { it.copy(error = "Couldn't make a copy of that note. Nothing was shared or saved.") }
+                session.update { it.copy(error = "Couldn't make a copy of that note. Nothing was shared or saved. Try again.") }
             }
         }
         return staged
@@ -581,9 +581,9 @@ class NotesRepository(
                 imported = session.library().installCopy(path).id
                 session.reloadLibrary()
             } catch (_: CoreException.IdCollision) {
-                session.update { it.copy(error = "That document is already in your library (or in Recently deleted), so nothing was imported.") }
+                session.update { it.copy(error = "That document is already in your library or under Deleted, so nothing was imported.") }
             } catch (_: CoreException.UnsupportedVersion) {
-                session.update { it.copy(error = "That document was made by an older or newer Syncr that this app can't read. Nothing was imported.") }
+                session.update { it.copy(error = "That file was made by a different version of Syncr, so nothing was imported. Update Syncr on both devices and save a new copy.") }
             } catch (_: Exception) {
                 session.update { it.copy(error = "That file isn't a Syncr note or canvas, or it is damaged. Nothing was imported.") }
             }

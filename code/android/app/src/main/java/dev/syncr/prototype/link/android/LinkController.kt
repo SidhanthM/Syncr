@@ -283,7 +283,7 @@ class LinkController private constructor(private val app: Application) {
         val colon = trimmed.lastIndexOf(':')
         val host = if (colon > 0) trimmed.substring(0, colon).trim().removePrefix("[").removeSuffix("]") else ""
         val port = if (colon > 0) trimmed.substring(colon + 1).trim().toIntOrNull() else null
-        if (host.isEmpty() || port == null || port !in 1..65535) return "Type the Mac's address as host:port, for example 192.168.1.20:5050."
+        if (host.isEmpty() || port == null || port !in 1..65535) return "Type the address as the Mac shows it, for example 192.168.1.20:5050."
         val c = client ?: return "Turn the Mac link on first."
         c.connect(Endpoint(host, port))
         return null
@@ -303,7 +303,7 @@ class LinkController private constructor(private val app: Application) {
     /** Link side: the sealed Bluetooth channel to the paired Mac. The reasons it cannot be are the owner's to read. */
     private fun openBluetooth(): java.net.Socket {
         val token = store.pairing()?.token ?: throw java.io.IOException("Pair this phone with your Mac over Wi-Fi first.")
-        if (!BleInkCarriers.granted(app)) throw java.io.IOException("Syncr isn't allowed to use Bluetooth on this phone.")
+        if (!BleInkCarriers.granted(app)) throw java.io.IOException("Syncr isn't allowed to use Bluetooth. Allow Nearby devices for Syncr in the phone's settings.")
         return (bleLink ?: throw java.io.IOException("Connecting by Bluetooth needs Android 13.")).connect(token, BLUETOOTH_CONNECT_MS)
     }
 

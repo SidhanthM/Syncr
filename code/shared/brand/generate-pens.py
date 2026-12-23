@@ -221,6 +221,7 @@ def heads():
     glyphs.update(mode_draw=mode_draw, mode_type=mode_type)
     glyphs.update(row_glyphs(E, glyphs))
     glyphs.update(page_glyphs(E, glyphs, more, bean))
+    glyphs.update(chrome_glyphs(E))
     return dict(fountain=fountain, ballpoint=ballpoint, fineliner=fineliner, highlighter=highlighter, eraser=eraser, lasso=lasso, caret=caret,
                 undo=undo, redo=redo, fit=fit, more=more, grip=grip, **glyphs)
 
@@ -337,6 +338,53 @@ def page_glyphs(E, home, more, bean):
     return g
 
 
+def chrome_glyphs(E):
+    """What the windows and sheets are worked with: folding, adding, settings pages, warnings, and the phone's typing bar."""
+    flat = lambda *parts: dict(place=None, parts=[], flat=list(parts))
+    L = lambda a, b, **k: E(line(a, b), **k)
+    def walk(pts, n=3, **k): return [L(a, b, n=n, **k) for a, b in zip(pts, pts[1:])]
+    ring = lambda cx, cy, r, n=3: dict(loop=(cx, cy, r, r, 0), n=n, w=(0.26, 0.46), wild=0.45)
+    dot = lambda x, y, r: dict(loop=(x, y, r, r, 0), n=5, w=(0.4, 0.7), wild=0.12, dot=True)
+    box = lambda x0, y0, x1, y1: walk([(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)])
+    g = {}
+    g["forward"] = flat(*walk([(9.5, 4), (17.5, 12), (9.5, 20)], n=4, over=(0.1, 0.7)))                       # `back`, the other way
+    g["chevron"] = flat(*walk([(8.6, 5), (15.4, 12), (8.6, 19)], over=(0.0, 0.7)))                            # turned by the apps
+    g["plus"] = flat(L((12, 4.5), (12, 19.5)), L((4.5, 12), (19.5, 12)))
+    g["minus"] = flat(L((4.5, 12), (19.5, 12)))
+    g["folderplus"] = flat(*walk([(2.5, 8), (2.5, 20.5), (18.5, 20.5), (18.5, 11), (10, 11), (8, 8), (2.5, 8)]), L((19.4, 1.8), (19.4, 8.2), over=(0.0, 0.4)), L((16.2, 5), (22.6, 5), over=(0.0, 0.4)))
+    g["key"] = flat(*box(3.5, 4, 20.5, 20), *walk([(8.6, 16), (12, 7.8), (15.4, 16)], n=2), L((9.9, 13.2), (14.1, 13.2), n=2, over=(0.0, 0.3)))
+    g["laptop"] = flat(*box(5, 4.5, 19, 15), *walk([(5, 15), (2.5, 19.5), (21.5, 19.5), (19, 15)]))
+    g["attention"] = flat(ring(12, 12, 8.8), L((12, 7), (12, 13.2), over=(0.0, 0.4)), dot(12, 16.9, 0.75))
+    g["minimap"] = flat(*box(2.5, 4.5, 21.5, 19.5), *box(12, 11.6, 18.6, 16.6))
+    g["restore"] = flat(E(spline([(5.6, 8.6), (9, 5.2), (14.4, 4.8), (18.6, 8.6), (19.2, 14), (15.6, 18.6), (10, 19.2), (5.4, 15.4)]), fan=0.25, over=(0.0, 0.3)), *walk([(5, 3.4), (5.3, 8.8), (10.6, 8.4)], over=(0.0, 0.4)))
+    g["bold"] = flat(L((7.2, 4), (7.2, 20), n=5), E(spline([(7.2, 4), (12.8, 4), (15.6, 7.8), (12.8, 11.6), (7.2, 11.7)]), n=5, over=(0.0, 0.4)), E(spline([(7.2, 11.7), (13.6, 11.9), (17, 15.9), (13.6, 19.9), (7.2, 20)]), n=5, over=(0.0, 0.4)))
+    g["italic"] = flat(L((14.2, 4), (9.8, 20)), L((11, 4), (17.6, 4), n=2, over=(0.0, 0.5)), L((6.4, 20), (13, 20), n=2, over=(0.0, 0.5)))
+    g["heading"] = flat(L((6, 4.5), (6, 19.5), n=4), L((18, 4.5), (18, 19.5), n=4), L((6, 12), (18, 12)))
+    g["bullets"] = flat(*[p for y in (5.5, 12, 18.5) for p in (dot(4.6, y, 0.85), L((9, y), (20.5, y)))])
+    g["todo"] = flat(*box(4, 4, 20, 20), *walk([(7.8, 12.2), (11, 15.6), (16.6, 8.4)]))
+    lines = [L((3.5, 4.5), (20.5, 4.5)), L((11.5, 9.6), (20.5, 9.6), n=2), L((11.5, 14.4), (20.5, 14.4), n=2), L((3.5, 19.5), (20.5, 19.5))]
+    g["indent"] = flat(*lines, *walk([(4, 9), (7.4, 12), (4, 15)], n=2, over=(0.0, 0.4)))
+    g["outdent"] = flat(*lines, *walk([(7.4, 9), (4, 12), (7.4, 15)], n=2, over=(0.0, 0.4)))
+    # the picture on an empty page: a pen writing on a sheet, tip at (11.4, 15.4), with a gap in the sheet's edge where the pen crosses it
+    pen = lambda x, y: (11.4 + (y + x) * 0.707, 15.4 + (x - y) * 0.707)
+    g["blank"] = flat(*walk([(17, 6.2), (17, 3), (3, 3), (3, 21.5), (17, 21.5), (17, 13.4)]),
+                      E(spline([(5.6, 14.8), (6.8, 12.6), (7.6, 14.2), (7.2, 16), (8.6, 14.2), (9.4, 15.8), (11.4, 15.4)]), n=2, over=(0.0, 0.1)),
+                      *[L(pen(*a), pen(*b)) for a, b in (((-1.9, 4.2), (-1.9, 14)), ((1.9, 4.2), (1.9, 14)), ((-1.9, 14), (1.9, 14)), ((-1.9, 4.2), (1.9, 4.2)))],
+                      *[L(pen(*a), pen(0, 0), n=2, over=(0.0, 0.2)) for a in ((-1.9, 4.2), (1.9, 4.2))])
+    g["slash"] = flat(L((15.8, 3.5), (8.2, 20.5), n=4))
+    g["lines"] = flat(*[L((4, y), (x, y)) for y, x in ((4.5, 20), (9.5, 20), (14.5, 20), (19.5, 13))])
+    g["numbered"] = flat(*walk([(3.4, 5), (5, 3.4), (5, 9.6)], n=2, over=(0.0, 0.3)), L((10, 6.5), (20.5, 6.5)), L((10, 17.5), (20.5, 17.5)),
+                         E(spline([(3, 15.4), (4.8, 14), (6.4, 15.6), (5.2, 18), (3, 20.6)]), n=2, over=(0.0, 0.2)), L((3, 20.6), (6.9, 20.6), n=2, over=(0.0, 0.3)))
+    g["quote"] = flat(L((4.5, 3.5), (4.5, 20.5), n=5), L((9.5, 6.5), (20.5, 6.5)), L((9.5, 12), (20.5, 12)), L((9.5, 17.5), (16.5, 17.5)))
+    g["dashes"] = flat(*[L((x, 12), (x + 4.4, 12), over=(0.0, 0.4)) for x in (2.6, 9.8, 17)])
+    g["strike"] = flat(E(spline([(16.6, 6.6), (12, 4), (7.8, 7.2), (12, 11.6), (16.6, 16), (12, 20), (7.2, 17.2)]), n=4, over=(0.0, 0.3)), L((4, 12), (20, 12)))
+    g["link"] = flat(*[dict(loop=(x, y, 5.6, 3.1, -45), n=3, w=(0.26, 0.46), wild=0.3) for x, y in ((8.4, 15.6), (15.6, 8.4))])
+    g["calendar"] = flat(*box(3.5, 5.5, 20.5, 20.5), L((3.5, 10.4), (20.5, 10.4)), L((8, 3), (8, 7.6), n=2), L((16, 3), (16, 7.6), n=2))
+    g["clock"] = flat(ring(12, 12, 8.8), L((12, 6.6), (12, 12.4), over=(0.0, 0.4)), L((12, 12.4), (16, 14.6), over=(0.0, 0.4)))
+    g["hidekeys"] = flat(*box(2.5, 3.5, 21.5, 14), L((8.4, 10.9), (15.6, 10.9), n=2), *[dot(x, 7, 0.5) for x in (6, 10, 14, 18)], *walk([(8.4, 17.6), (12, 21), (15.6, 17.6)], over=(0.0, 0.5)))
+    return g
+
+
 # ---- the pill's words: a one-stroke hand from the design page (section B), x-height 4, ascender 7, y up ----
 def _l(*a): return [(a[i], a[i + 1]) for i in range(0, len(a), 2)]
 def _a(cx, cy, rx, ry, a0, a1):
@@ -393,12 +441,16 @@ HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", 
 NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music"]  # as the core's list
 ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive", "row_bin"]
 PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_replay", "page_bin", "page_send", "page_more"]
-GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE
+TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
+SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
+CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "key", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH
+GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
-PHONE_ONLY = {"sidebar", "trackpad", "eye", "inbox", "folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music", "row_archive", "row_bin"}
+PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "row_bin", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
+MAC_ONLY = {"forward", "folderplus", "key", "mode_draw", "mode_type"} | set(SLASH)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
-CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | {"ailasso"}
+CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | set(CHROME) | {"ailasso"}
 
 
 def outline(core, half):
@@ -423,7 +475,7 @@ def render(name, weight=1.0, more=0, spread=1.0, reach=1.0):
                 k = 1 + rng.uniform(-0.18, 0.16) * wild
                 if part.get("dot"): k = rng.uniform(0.2, 1.0)        # passes at every radius, so the scribble fills in
                 a0 = rng.uniform(0, 360); turn = rng.uniform(1.05, 1.35)
-                pts = arc(cx + rng.uniform(-.28, .28) * spread * wild, cy + rng.uniform(-.28, .28) * spread * wild, rx * k, ry * (1 + rng.uniform(-0.22, 0.1) * wild), a0, a0 + 360 * turn, tilt + rng.uniform(-25, 25) * min(1, wild * 2) * (0.3 if rx > 4 else 1), n=64)
+                pts = arc(cx + rng.uniform(-.28, .28) * spread * wild, cy + rng.uniform(-.28, .28) * spread * wild, rx * k, ry * (1 + rng.uniform(-0.22, 0.1) * wild), a0, a0 + 360 * turn, tilt + rng.uniform(-25, 25) * min(1, wild * 2) * (0.3 if rx > 4 else 1), n=64 if rx > 2 else 24)
                 if place: pts = rot(pts, place[0], 0, 0); pts = [(x + place[1], y + place[2]) for x, y in pts]
                 strands.append(strand(pts, rng, w, 0.0, (0, 0), closed=True))
         else:
@@ -446,7 +498,7 @@ def render(name, weight=1.0, more=0, spread=1.0, reach=1.0):
 
 
 def art(name):
-    return render(name, **(ROW_PARAMS if name in ROWS else PAGE_PARAMS if name in PAGE or name.startswith("mode_") else PARAMS))
+    return render(name, **(ROW_PARAMS if name in ROWS or name in CHROME[2:] else PAGE_PARAMS if name in PAGE or name.startswith("mode_") else PARAMS))
 
 
 # ---- encoding ----
@@ -489,11 +541,12 @@ def svg(strands, dark=False):
 
 def write_kotlin(enc, words):
     rows = []
-    for n in GLYPHS + list(WORDS):
+    glyphs = [n for n in GLYPHS if n not in MAC_ONLY]
+    for n in glyphs + list(WORDS):
         b64, pts, chk = enc[n]
         assert len(b64) < 60000, f"{n} is too long for one JVM string constant"
         rows.append(f'    private const val {n.upper()}_DATA = "{b64}"')
-    arts = "\n".join(f'    val {n.upper()} = PenArt("{n}", {n.upper()}_DATA, {enc[n][1]}, {enc[n][2]})' for n in GLYPHS)
+    arts = "\n".join(f'    val {n.upper()} = PenArt("{n}", {n.upper()}_DATA, {enc[n][1]}, {enc[n][2]})' for n in glyphs)
     lettered = "\n".join(f'    val {n.upper()} = PenWord(PenArt("{n}", {n.upper()}_DATA, {enc[n][1]}, {enc[n][2]}), {words[n][1]:.3f}f)' for n in WORDS)
     emit(KOTLIN,
         "package dev.syncr.prototype.ui\n\n"

@@ -9,14 +9,12 @@ package enum Motion {
     package static let quick: CFTimeInterval = 0.15
     /// Things appearing or leaving in place: the sticky title, a text line that changed.
     package static let standard: CFTimeInterval = 0.22
-    /// Shape changes (the sidebar) and line art being drawn on: the slowest ordinary motion.
+    /// Shape changes (the sidebar): the slowest ordinary motion.
     package static let slow: CFTimeInterval = 0.28
     /// Ease-out: starts fast, settles gently. The only easing.
     nonisolated(unsafe) static let easeOut = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
 
     // Names for what uses them.
-    /// A one-shot hand-drawn reveal: an outline drawing itself on.
-    package static let drawOn: CFTimeInterval = slow
     /// The soft front of what the owner's own actions bring in or send away.
     package static let dissolve: CFTimeInterval = standard
 

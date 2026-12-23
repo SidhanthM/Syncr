@@ -165,7 +165,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
         guard await helper.isRunning else { return try helper.forget(provider) }
         do {
             let last = try await helper.exchange(["type": "logout", "provider": provider], timeout: 30)
-            guard last["type"] as? String == "done" else { throw CompanionError.unavailable("Could not sign out.") }
+            guard last["type"] as? String == "done" else { throw CompanionError.unavailable("Signing out did not work. Try again.") }
         } catch {
             if !(await helper.isRunning) { try helper.forget(provider); return }
             throw error
@@ -176,15 +176,15 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
 
     public func signInState() async -> String {
         if let problem = await helper.nodeProblem() { return problem }
-        guard let signed = try? helper.signedIn() else { return "Could not read the Keychain" }
-        return signed.isEmpty ? "Not signed in to any pi-ai provider" : "Signed in with pi-ai (\(signed.joined(separator: ", ")))"
+        guard let signed = try? helper.signedIn() else { return "Your sign-ins could not be read from the Keychain. Unlock it and press Refresh." }
+        return signed.isEmpty ? "Not signed in" : "Signed in"
     }
 
     /// The signed-in providers' models that take pictures. An ID is `provider/model`.
     public func models() async throws -> [ProviderModel] {
         guard try !helper.signedIn().isEmpty else { return [] }
         let last = try await helper.exchange(["type": "models"], timeout: 30)
-        guard last["type"] as? String == "models", let rows = last["models"] as? [[String: Any]] else { throw CompanionError.unavailable("pi-ai gave no model list.") }
+        guard last["type"] as? String == "models", let rows = last["models"] as? [[String: Any]] else { throw CompanionError.unavailable("The list of models did not come. Press Refresh.") }
         // Handwriting goes as a picture: a model that takes none is not offered.
         return rows.compactMap { row in
             guard row["vision"] as? Bool != false, let provider = row["provider"] as? String, let id = row["id"] as? String else { return nil }
@@ -194,8 +194,8 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
     }
 
     private func ask(_ request: StreamRequest) throws -> [String: Any] {
-        guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Pick a pi-ai model in Settings.") }
-        guard !request.input.web else { throw CompanionError.unavailable("Web is not available with the pi-ai sign-in. Turn Web off.") }
+        guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Choose a model in Settings, under Companion.") }
+        guard !request.input.web else { throw CompanionError.unavailable("This sign-in cannot search the web. Turn Web off.") }
         var message: [String: Any] = ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
                 "reasoning": Effort.piAI(request.purpose), "system": request.system, "text": request.prompt,
                 "images": request.images.map { ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }]

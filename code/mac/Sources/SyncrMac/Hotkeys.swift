@@ -67,7 +67,7 @@ package struct KeyBinding: Codable, Hashable, Sendable {
     /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing. The pad's tool commands may also
     /// take a bare letter or digit: they act only while the tool bar is showing and no text is being edited.
     package func validationError(for command: AppCommand?) -> String? {
-        guard key.count == 1, key == key.lowercased(), modifiers & ~Self.allowedModifiers.rawValue == 0 else { return "Use a single key with modifiers." }
+        guard key.count == 1, key == key.lowercased(), modifiers & ~Self.allowedModifiers.rawValue == 0 else { return "Use one key, with Ctrl, Option or Command." }
         if key == "\u{1b}" { return "Escape is reserved for cancelling." }
         if command?.padTool != nil, modifiers == 0, key.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) }) { return nil }
         if functionNumber == nil && flags.intersection([.command, .control, .option]).isEmpty {
@@ -147,24 +147,24 @@ extension AppCommand {
         guard FileManager.default.fileExists(atPath: self.url.path) else { return }
         do {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: self.url))
-            guard file.version == 1 else { throw BindingError.message("Unsupported hotkey file version.") }
+            guard file.version == 1 else { throw BindingError.message("A newer Syncr saved your shortcuts. Update Syncr to use them.") }
             // Unknown future commands can be retained. Validate known commands as a single transaction.
             for (raw, values) in file.overrides {
                 guard let command = AppCommand(rawValue: raw), !command.isDebug else { continue }
                 guard values.count <= 1, values.allSatisfy({ $0.validationError(for: command) == nil }) else {
-                    throw BindingError.message("Invalid saved shortcut for \(command.title).")
+                    throw BindingError.message("The saved shortcut for \(command.title) does not work.")
                 }
             }
             overrides = file.overrides
             var seen: Set<KeyBinding> = []
             for command in Self.commands {
                 if let value = binding(for: command), !seen.insert(value).inserted {
-                    throw BindingError.message("Saved shortcuts contain a conflict.")
+                    throw BindingError.message("Two saved shortcuts use the same keys.")
                 }
             }
         } catch {
             overrides = [:]
-            loadWarning = "Could not load saved hotkeys. Defaults are in use. \(error.localizedDescription)"
+            loadWarning = "Your shortcuts could not be read, so the usual ones are in use. \(error.localizedDescription)"
         }
     }
     enum BindingError: LocalizedError {
@@ -187,7 +187,7 @@ extension AppCommand {
         if let binding {
             if let error = binding.validationError(for: command) { throw BindingError.message(error) }
             if let other = conflict(for: binding, excluding: command) {
-                throw BindingError.message("Already assigned to “\(other.title)”. Clear or rebind that command first.")
+                throw BindingError.message("“\(other.title)” already uses these keys. Remove them there first.")
             }
         }
         var next = overrides
@@ -196,7 +196,7 @@ extension AppCommand {
     }
     package func reset(_ command: AppCommand) throws {
         if let binding = KeyBinding.defaultBinding(for: command), let other = conflict(for: binding, excluding: command) {
-            throw BindingError.message("The default is now assigned to “\(other.title)”. Clear or rebind it first.")
+            throw BindingError.message("“\(other.title)” uses the usual keys now. Remove them there first.")
         }
         var next = overrides
         next.removeValue(forKey: command.rawValue)

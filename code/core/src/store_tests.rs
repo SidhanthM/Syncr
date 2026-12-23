@@ -101,10 +101,12 @@ fn a_deleted_file_of_another_version_is_neither_restored_nor_purged() {
             .path();
         set_version(&file, version);
         let bytes = std::fs::read(&file).unwrap();
-        assert!(refused(lib.list_deleted_notes()));
+        assert_eq!(
+            lib.list_deleted_notes().unwrap()[0].title,
+            "Unreadable note"
+        );
         assert!(refused(lib.restore_note(request.note_id.clone())));
         assert!(refused(lib.purge_note(request.note_id.clone())));
-        assert_eq!(lib.purge_deleted_older_than(i64::MAX).unwrap(), 0);
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
         assert!(lib.list_notes().unwrap().is_empty());
     }

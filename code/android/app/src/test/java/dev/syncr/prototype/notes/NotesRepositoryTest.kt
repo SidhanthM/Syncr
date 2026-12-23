@@ -81,11 +81,6 @@ class NotesRepositoryTest {
             return deleted.entries.sortedByDescending { it.value }.map { (id, at) -> DeletedNoteSummary(id, "Deleted $id", null, at, 10) } }
         override fun restoreNote(id: String) { worker(); trashCalls += "restore:$id"; failRestore?.let { throw it }; deleted -= id }
         override fun purgeNote(id: String) { worker(); trashCalls += "purge:$id"; failPurge?.let { throw it }; deleted -= id; purged += id }
-        override fun purgeDeletedOlderThan(cutoffMs: Long): UInt { worker(); trashCalls += "purgeOlderThan:$cutoffMs"
-            failPurge?.let { throw it }
-            val old = deleted.filterValues { it < cutoffMs }.keys
-            old.forEach { deleted -= it; purged += it }
-            return old.size.toUInt() }
         val glyphs = mutableMapOf<String, String>()
         override fun listNotebooks(): List<NotebookSummary> { worker(); return notebooks.map { NotebookSummary(it, 0u, glyphs[it] ?: "folder") } }
         override fun createNotebook(name: String) { worker(); if (name !in notebooks) notebooks += name }
@@ -625,7 +620,7 @@ class NotesRepositoryTest {
         assertEquals("StorageIo: disk", repo.state.value.error)
         // The UI explains the retained task; its exact copy is ui/'s to own.
         assertTrue(dev.syncr.prototype.ui.libraryTaskFailure(repo.state.value.libraryTask)!!
-            .startsWith("Couldn't move the note to Recently deleted."))
+            .startsWith("Couldn't delete the note."))
         assertTrue(repo.state.value.notes.any { it.id == "note" }); assertNull(repo.state.value.recentlyDeleted)
         repo.deleteNote("old") // one library task at a time
         assertEquals(listOf("delete:note"), fake.trashCalls)

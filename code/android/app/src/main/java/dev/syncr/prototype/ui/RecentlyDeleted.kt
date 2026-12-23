@@ -33,14 +33,14 @@ internal fun DeletedRow(note: DeletedNoteSummary, now: Long, enabled: Boolean, o
             Text("${deletedCaption(note.deletedAtMs, now)} · ${note.notebook ?: "Inbox"}", style = Syncr.type.caption,
                 color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
-        RowAction(SyncrIcons.Restore, "Restore", enabled, "Restore $shown", onRestore)
-        IconAction(SyncrIcons.Trash, "Delete $shown forever", onPurge, enabled = enabled, tint = c.destructive)
+        RowAction(PenArtData.RESTORE, "Restore", enabled, "Restore $shown", onRestore)
+        IconAction(PenArtData.BIN, "Delete $shown forever", onPurge, enabled = enabled, tint = c.destructive)
     }
 }
 
 /** An icon with a short word, for row actions that read better labelled. */
 @Composable
-private fun RowAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean,
+private fun RowAction(icon: PenArt, label: String, enabled: Boolean,
     description: String, onClick: () -> Unit) {
     val colour = if (enabled) Syncr.colors.ink else Syncr.colors.faint
     Row(Modifier.heightIn(min = TouchTarget).clip(Radius.s)

@@ -5,11 +5,10 @@ import AppKit
     var onClick: (() -> Void)?
     private var hovering = false
 
-    init(symbol: String, label: String) {
+    init(_ art: PenArtData.Art, label: String, points: CGFloat = 20) {
         super.init(frame: NSRect(x: 0, y: 0, width: 32, height: 28))
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        image = PenGlyphView.image(art, points: points)
         imagePosition = .imageOnly
-        symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
         isBordered = false
         focusRingType = .none
         contentTintColor = Theme.muted
@@ -46,8 +45,8 @@ import AppKit
 @MainActor final class TitleBarLeading: NSTitlebarAccessoryViewController {
     var onToggleSidebar: (() -> Void)?
     var onSearch: (() -> Void)?
-    private let sidebar = ChromeIconButton(symbol: "line.3.horizontal", label: "")
-    private let search = ChromeIconButton(symbol: "magnifyingglass", label: "Search All Notes")
+    private let sidebar = ChromeIconButton(PenArtData.sidebar, label: "")
+    private let search = ChromeIconButton(PenArtData.search, label: "Search All Notes")
     private var sidebarShortcut = ""
     private var collapsed = false
     /// Greyed and dead while Settings covers the window.
@@ -83,9 +82,9 @@ import AppKit
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
     var onPhone: ((NSView) -> Void)?
-    private let backButton = ChromeIconButton(symbol: "arrow.left", label: "Go Back")
-    private let forwardButton = ChromeIconButton(symbol: "arrow.right", label: "Go Forward")
-    private let phone = ChromeIconButton(symbol: "iphone", label: "Phone link")
+    private let backButton = ChromeIconButton(PenArtData.back, label: "Go Back")
+    private let forwardButton = ChromeIconButton(PenArtData.forward, label: "Go Forward")
+    private let phone = ChromeIconButton(PenArtData.tablet, label: "Phone link")
     private var steps = (back: false, forward: false)
     /// Greyed and dead while Settings covers the window.
     var inert = false { didSet { phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
@@ -97,7 +96,6 @@ import AppKit
         forwardButton.onClick = { [weak self] in self?.onForward?() }
         phone.onClick = { [weak self] in guard let self else { return }; self.onPhone?(self.phone) }
         // The link's state is the Tablet mark's colour, never a second indicator (tablet-tools-v1 B.7).
-        phone.image = PenGlyphView.image(PenArtData.tablet, points: 20)
         view = titleBarRow([backButton, forwardButton, phone], width: 250, edge: .trailing)
         show(canGoBack: false, canGoForward: false)
     }
@@ -177,13 +175,12 @@ package final class ModeButton: HandView {
     func owns(_ event: NSEvent) -> Bool { !isHidden && event.window === window && bounds.contains(convert(event.locationInWindow, from: nil)) }
 
     private func update() {
-        icon.image = readOnly ? NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
-            : PenGlyphView.image(typing ? PenArtData.mode_type : PenArtData.mode_draw, points: 26)
+        icon.image = PenGlyphView.image(readOnly ? PenArtData.eye : typing ? PenArtData.mode_type : PenArtData.mode_draw, points: 26)
         icon.contentTintColor = hover && !readOnly ? Theme.ink : Theme.muted
         let hint = shortcut.isEmpty ? "" : " (\(shortcut))"
         window?.invalidateCursorRects(for: self)
-        toolTip = readOnly ? "From the phone · read-only until sync"
-            : "Current view: \(typing ? "typing" : "drawing")\nClick to \(typing ? "draw" : "type")" + hint
+        toolTip = readOnly ? "This note is from your phone and can only be read here"
+            : "\(typing ? "Typing" : "Drawing"). Click to \(typing ? "draw" : "type")." + hint
         setAccessibilityLabel(debugTitle)
         setAccessibilityEnabled(!readOnly && !inert)
     }

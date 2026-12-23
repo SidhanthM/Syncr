@@ -142,7 +142,8 @@ internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: B
             Box(Modifier.weight(1f))
             var menu by remember { mutableStateOf(false) }
             Box {
-                FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled) { menu = true }
+                FilterWord(sort.label, false, quiet = true, description = "Sort: ${sort.label}. Opens a menu", enabled = enabled,
+                    opens = true) { menu = true }
                 SyncrMenu(menu, { menu = false }) {
                     HomeSort.entries.forEach { s ->
                         Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s).clickable(role = Role.Button) { menu = false; onSort(s) }
@@ -190,7 +191,7 @@ private fun SideRow(text: String, glyph: PenArt?, selected: Boolean, quiet: Bool
 
 /**
  * The folders panel (flow-v1 R1.2, decision 62): it lies over the notes, which stay where they are. No scrim, nothing modal. All,
- * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived and Recently deleted; each
+ * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived and Deleted; each
  * row has a glyph. The caller slides it and closes it from a tap on the notes beside it.
  */
 @Composable
@@ -215,14 +216,14 @@ internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter
         SideRow("+ New notebook", null, false, quiet = true, enabled = enabled, description = "New notebook", onClick = onNewNotebook)
         Box(Modifier.fillMaxWidth().padding(vertical = Space.s).height(4.dp).writtenRule(Strands.seedOf("side-set-apart"), c.lineStrong))
         SideRow("Archived", PenArtData.ROW_ARCHIVE, filter == LibraryFilter.Archived, quiet = true) { onFilter(LibraryFilter.Archived) }
-        SideRow("Recently deleted", PenArtData.ROW_BIN, filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
+        SideRow("Deleted", PenArtData.ROW_BIN, filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, description: String? = null, enabled: Boolean = true,
-    onClick: () -> Unit) {
+    opens: Boolean = false, onClick: () -> Unit) {
     val c = Syncr.colors
     val colour = when { !enabled -> c.faint; selected -> c.ink; quiet -> c.muted; else -> c.ink.copy(alpha = 0.82f) }
     val press = remember { MutableInteractionSource() }
@@ -231,7 +232,10 @@ private fun FilterWord(text: String, selected: Boolean, quiet: Boolean = false, 
         .semantics(mergeDescendants = true) { if (description != null) contentDescription = description; this.selected = selected },
         contentAlignment = Alignment.Center) {
         Column(Modifier.width(IntrinsicSize.Max).padding(horizontal = Space.s), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(text, style = Syncr.type.label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sizeIn(maxWidth = 200.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(text, style = Syncr.type.label, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.sizeIn(maxWidth = 200.dp))
+                if (opens) SyncrIcon(PenArtData.PAGE_OPEN, colour, size = 14.dp)
+            }
             InkUnderline(selected, Strands.seedOf("filter-$text"), Modifier.fillMaxWidth().height(5.dp))
         }
     }

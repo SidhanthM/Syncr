@@ -12,6 +12,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.syncr.prototype.ui.theme.Motion
@@ -58,7 +62,7 @@ object PenDrawOn {
  * A strand's filled outline as plain numbers: left side going forward, right side coming back (tangent at a point = direction
  * from the previous to the next point, clamped at the ends). Built once; a partial strand is a prefix of its points.
  */
-class PenOutline(strand: PenStrand) {
+class PenOutline(strand: PenStrand, widen: Float = 1f) {
     val count = strand.count
     /** x, y pairs of the left and right edge, point by point. */
     val left = FloatArray(count * 2)
@@ -71,7 +75,7 @@ class PenOutline(strand: PenStrand) {
             var dx = v[c * 3] - v[a * 3]; var dy = v[c * 3 + 1] - v[a * 3 + 1]
             val d = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat().let { if (it == 0f) 1f else it }
             dx /= d; dy /= d
-            val x = v[i * 3]; val y = v[i * 3 + 1]; val h = v[i * 3 + 2]
+            val x = v[i * 3]; val y = v[i * 3 + 1]; val h = v[i * 3 + 2] * widen
             left[i * 2] = x - dy * h; left[i * 2 + 1] = y + dx * h
             right[i * 2] = x + dy * h; right[i * 2 + 1] = y - dx * h
         }
@@ -120,9 +124,9 @@ internal object PenArtCodec {
 }
 
 /** The filled shapes of an art, cached: whole strands as paths built once, a partial one rebuilt into a single scratch path. */
-internal class PenShapes(strands: List<PenStrand>) {
+internal class PenShapes(strands: List<PenStrand>, widen: Float = 1f) {
     constructor(art: PenArt) : this(art.strands)
-    val outlines = strands.map { PenOutline(it) }
+    val outlines = strands.map { PenOutline(it, widen) }
     private val whole = arrayOfNulls<Path>(outlines.size)
     private val scratch = Path()
 
@@ -176,5 +180,24 @@ fun PenAction(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp 
         scale(this.size.height / PenArtData.HEIGHT, Offset.Zero) {
             for (i in shapes.outlines.indices) drawPath(shapes.of(i, 1f), tint)
         }
+    }
+}
+
+/** The widest line of a [SyncrIcon], on screen. */
+private const val ICON_LINE_DP = 1.3f
+
+/**
+ * A glyph beside words or alone in a button. The art is drawn at two weights (tool heads thin, rows heavier); here the thin ones
+ * are widened until their widest strand is [ICON_LINE_DP] across, so a list of them is even. Decorative unless [description] is set.
+ */
+@Composable
+fun SyncrIcon(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, description: String? = null) {
+    val shapes = remember(art, size) {
+        var widest = 0f
+        for (s in art.strands) for (i in 2 until s.xyh.size step 3) widest = maxOf(widest, s.xyh[i])
+        PenShapes(art.strands, maxOf(1f, ICON_LINE_DP / (widest * 2 * size.value / PenArtData.HEIGHT)))
+    }
+    Canvas(modifier.size(size).then(if (description == null) Modifier else Modifier.semantics { contentDescription = description; role = Role.Image })) {
+        scale(this.size.height / PenArtData.HEIGHT, Offset.Zero) { for (i in shapes.outlines.indices) drawPath(shapes.of(i, 1f), tint) }
     }
 }

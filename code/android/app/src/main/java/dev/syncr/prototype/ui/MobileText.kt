@@ -240,18 +240,18 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
 
     val formatOn = { f: Typing.Format -> Typing.active(state, f) }
     val buttons = listOf(
-        ToolButton(SyncrIcons.Undo, "Undo", enabled = canUndo, art = PenArtData.UNDO) { canvas?.undoText() },
-        ToolButton(SyncrIcons.Redo, "Redo", enabled = canRedo, art = PenArtData.REDO) { canvas?.redoText() },
-        ToolButton(SyncrIcons.Slash, "Slash commands") { openSlash() },
-        ToolButton(SyncrIcons.Heading, "Heading") { apply(Typing::cycleHeading) },
-        ToolButton(SyncrIcons.Bold, "Bold", on = formatOn(Typing.Format.BOLD)) { apply { Typing.toggle(it, Typing.Format.BOLD) } },
-        ToolButton(SyncrIcons.Italic, "Italic", on = formatOn(Typing.Format.ITALIC)) { apply { Typing.toggle(it, Typing.Format.ITALIC) } },
-        ToolButton(SyncrIcons.Bullet, "Bulleted list") { apply(Typing::toggleBullet) },
-        ToolButton(SyncrIcons.Todo, "To-do") { apply(Typing::toggleTask) },
-        ToolButton(SyncrIcons.Outdent, "Outdent") { apply { Typing.tab(it, outdent = true) } },
-        ToolButton(SyncrIcons.Indent, "Indent") { apply { Typing.tab(it, outdent = false) } },
-        ToolButton(SyncrIcons.Spark, "Ask Syncr") { startAsk() },
-        ToolButton(SyncrIcons.HideKeyboard, "Hide keyboard") { hideKeyboard() },
+        ToolButton(PenArtData.UNDO, "Undo", enabled = canUndo) { canvas?.undoText() },
+        ToolButton(PenArtData.REDO, "Redo", enabled = canRedo) { canvas?.redoText() },
+        ToolButton(PenArtData.SLASH, "Slash commands") { openSlash() },
+        ToolButton(PenArtData.HEADING, "Heading") { apply(Typing::cycleHeading) },
+        ToolButton(PenArtData.BOLD, "Bold", on = formatOn(Typing.Format.BOLD)) { apply { Typing.toggle(it, Typing.Format.BOLD) } },
+        ToolButton(PenArtData.ITALIC, "Italic", on = formatOn(Typing.Format.ITALIC)) { apply { Typing.toggle(it, Typing.Format.ITALIC) } },
+        ToolButton(PenArtData.BULLETS, "Bulleted list") { apply(Typing::toggleBullet) },
+        ToolButton(PenArtData.TODO, "To-do") { apply(Typing::toggleTask) },
+        ToolButton(PenArtData.OUTDENT, "Outdent") { apply { Typing.tab(it, outdent = true) } },
+        ToolButton(PenArtData.INDENT, "Indent") { apply { Typing.tab(it, outdent = false) } },
+        ToolButton(PenArtData.AILASSO, "Ask Syncr") { startAsk() },
+        ToolButton(PenArtData.HIDEKEYS, "Hide keyboard") { hideKeyboard() },
     )
     val c = Syncr.colors
     Column(Modifier.fillMaxWidth().onSizeChanged { if (barShown) canvas?.setTextInset(it.height) }) {
@@ -326,9 +326,9 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
         scope.launch { try { action(); dismiss() } catch (e: CancellationException) { throw e }
             catch (e: Exception) { error = e.message ?: "Could not save." } finally { busy = false } }
     }
-    SyncrDialog(onDismiss = { if (!busy) dismiss() }, title = "Response", confirm = { TextAction("Close", dismiss, enabled = !busy) }) {
+    SyncrDialog(onDismiss = { if (!busy) dismiss() }, title = "Answer", confirm = { TextAction("Close", dismiss, enabled = !busy) }) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            SelectionContainer { DialogText(text.ifEmpty { "This response is no longer available." }) }
+            SelectionContainer { DialogText(text.ifEmpty { "This answer is no longer here." }) }
             val sources = (margin?.sources.orEmpty() + messages.flatMap { it.sources }).distinctBy { it.url }
             sources.forEach { source -> TextAction(source.url, {
                 val uri = Uri.parse(source.url)
@@ -342,7 +342,7 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
                 if (margin != null) {
                     TextAction(if (margin.state == MarginState.PINNED) "Unpin" else "Pin", { run { repo.setResponseState(note.noteId, id, item.head.operationId,
                         if (margin.state == MarginState.PINNED) MarginState.OPEN else MarginState.PINNED) } }, enabled = !busy)
-                    TextAction("Dismiss response", { run { repo.setResponseState(note.noteId, id, item.head.operationId, MarginState.DISMISSED) } }, enabled = !busy)
+                    TextAction("Dismiss answer", { run { repo.setResponseState(note.noteId, id, item.head.operationId, MarginState.DISMISSED) } }, enabled = !busy)
                 }
             }
         }

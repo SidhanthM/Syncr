@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
 /** Runs a canvas command on the repository's worker; a refusal is shown in the banner instead of crashing. */
 private fun NotesViewModel.canvasTask(block: suspend () -> Unit) = run {
     try { block() } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
-    catch (e: Exception) { repository.message(e.message ?: "Could not save that.") }
+    catch (e: Exception) { repository.message(e.message ?: "Couldn't save that. Try again.") }
 }
 
 /** Save the current view under a name, jump to a saved one, or remove it. Stored in the note, so they sync. */
@@ -59,7 +59,7 @@ internal fun WaypointsSheet(vm: NotesViewModel, snapshot: NoteSnapshot, view: No
             PrimaryAction("Save this view") {
                 val here = view?.currentWaypoint(name.trim())
                 val next = here?.let { CanvasWaypoints.saved(items, it) }
-                if (next == null) problem = if (name.isBlank()) "Give it a name." else "A canvas holds 100 waypoints."
+                if (next == null) problem = if (name.isBlank()) "Give it a name." else "A canvas holds 100 waypoints. Remove one first."
                 else vm.canvasTask { vm.repository.saveWaypoints(snapshot.noteId, next) }.also { name = CanvasWaypoints.nextName(next) }
             }
         }
@@ -69,7 +69,7 @@ internal fun WaypointsSheet(vm: NotesViewModel, snapshot: NoteSnapshot, view: No
                 Box(Modifier.weight(1f)) {
                     MenuRow(wp.name, "${Math.round(wp.zoom * 100f)}%") { view?.goTo(wp); onDismiss() }
                 }
-                IconAction(SyncrIcons.Close, "Remove ${wp.name}", { vm.canvasTask { vm.repository.saveWaypoints(snapshot.noteId, CanvasWaypoints.removed(items, wp.name)) } })
+                IconAction(PenArtData.CLOSE, "Remove ${wp.name}", { vm.canvasTask { vm.repository.saveWaypoints(snapshot.noteId, CanvasWaypoints.removed(items, wp.name)) } })
             }
         }
     }

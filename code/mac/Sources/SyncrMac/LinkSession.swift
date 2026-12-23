@@ -364,7 +364,7 @@ package final class LinkSession: @unchecked Sendable {
         let first = watch.welcome(nowMs: ns / 1_000_000)
         plan.connected()
         emit(.welcomed(self))
-        send(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control."))
+        tellPointer(ready: false, "Trackpad is off.")
         if case .sendPing(let id) = first { sendPing(id, at: io.now()) }
     }
 
@@ -811,6 +811,11 @@ package final class LinkSession: @unchecked Sendable {
     }
 
     private func log(_ text: String) { emit(.log("link: \(text)")) }
+    /// Whether this phone's Trackpad has the Mac's pointer, and why not, in words the phone shows.
+    func tellPointer(ready: Bool, _ message: String, aspect: Double? = nil) {
+        log("trackpad ready=\(ready): \(message)")
+        send(.pointerState(v: 1, ready: ready, message: message, aspect: aspect))
+    }
 }
 
 /// What the Mac asks of the phone, which announces each note's operation-set digest: any note it lacks or holds a different

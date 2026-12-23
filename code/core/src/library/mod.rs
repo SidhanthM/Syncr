@@ -259,12 +259,6 @@ impl SyncrLibrary {
     pub fn purge_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::purge_note(self, note_id)
     }
-    /// Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-    /// many were purged. A file of another note schema version is left and not counted. Stops
-    /// at the first failure; already purged ones stay purged.
-    pub fn purge_deleted_older_than(&self, cutoff_ms: i64) -> CoreResult<u32> {
-        trash::purge_deleted_older_than(self, cutoff_ms)
-    }
     /// Registered names plus every name used by a note, sorted case-insensitively.
     pub fn list_notebooks(&self) -> CoreResult<Vec<NotebookSummary>> {
         notebooks::list_notebooks(self)

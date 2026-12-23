@@ -204,7 +204,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try pump("wrong-note commit refused") { rig.engine.stats.commitsRefused == 1 }
     try check(rig.engine.stats.refusedWrongNote > 0 && rig.engine.currentFrame.isEmpty, "wrong note counted, nothing drawn")
     try check(try rig.strokesOnDisk == 1, "wrong note left the note unchanged")
-    try check(rig.live.statusText()?.contains("different note") == true, "status explains a wrong note")
+    try check(rig.live.statusText()?.contains("another note") == true, "status explains a wrong note")
 
     // A write that fails: unknown sheet. Note unchanged, no ghost ink, error surfaced.
     let broken = try rig.plan(.pen, sheetId: newId())
@@ -240,7 +240,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try rig.feed(ro.steps)
     try pump("commit judged by the library") { rig.engine.stats.commitsSaved == 3 }
     try check(rig.engine.stats.refusedReadOnly > 0 && rig.engine.currentFrame.isEmpty, "read-only target: counted, no live ink drawn")
-    try check(rig.live.statusText()?.contains("read-only") == true, "status explains a read-only target")
+    try check(rig.live.statusText()?.contains("only be read") == true, "status explains a read-only target")
     try rig.model.open(id: importedId)
     try check(rig.model.drawing?.strokes.count == 1, "the library's verdict decides: the stroke is in the note")
 

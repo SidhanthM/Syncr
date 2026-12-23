@@ -15,12 +15,12 @@ internal class SubscriptionTransport {
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: java.io.IOException) {
-                if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Connection failed or timed out. No request was retried automatically."))
+                if (continuation.isActive) continuation.resumeWithException(IllegalStateException("Couldn't reach ChatGPT. Check your connection and try again."))
             }
             override fun onResponse(call: Call, response: Response) {
                 try {
                     val value = response.use {
-                        check(it.isSuccessful) { "ChatGPT request failed (HTTP ${it.code}). Check sign-in, model access and plan usage limits." }
+                        check(it.isSuccessful) { "ChatGPT turned the request down (error ${it.code}). Check your sign-in, the model and your plan's limits." }
                         read(it)
                     }
                     if (continuation.isActive) continuation.resume(value)
@@ -31,7 +31,7 @@ internal class SubscriptionTransport {
     companion object {
         fun bounded(response: Response): String {
             val source = requireNotNull(response.body).source()
-            require(!source.request(2_000_001L)) { "Server response exceeded its limit." }
+            require(!source.request(2_000_001L)) { "The answer was too long. Ask for something shorter." }
             return source.readUtf8()
         }
         fun stream(response: Response, onText: ((String) -> Unit)?, onDelta: ((String) -> Unit)? = null): String {
@@ -40,7 +40,7 @@ internal class SubscriptionTransport {
             while (!input.exhausted()) {
                 val line = input.readUtf8LineStrict(256_000)
                 bytes += line.length
-                require(bytes <= 2_000_000) { "Response stream exceeded its limit." }
+                require(bytes <= 2_000_000) { "The answer was too long. Ask for something shorter." }
                 if (line.isEmpty()) {
                     if (data.isNotEmpty() && data.toString() != "[DONE]") parser.event(data.toString())
                     data.setLength(0)

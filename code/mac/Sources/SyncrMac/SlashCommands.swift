@@ -11,7 +11,7 @@ package struct EditorCommand: Equatable {
     package var aliases: [String] = []
     package var title: String
     package var group: String
-    var icon: String
+    var icon: PenArtData.Art
     var effect: Effect
 }
 
@@ -26,19 +26,19 @@ package struct SlashToken: Equatable {
 package struct SlashOutcome: Equatable { package var edit: EditorEdit; package var action: EditorAction? }
 
 package enum SlashCatalog {
-    /// What each command does here and the symbol its row draws: the Mac's half of the table. The names, titles, groups and aliases come from the core.
-    package static let actions: [String: (icon: String, effect: EditorCommand.Effect)] = [
-        "text": ("text.alignleft", .line(.text)), "h1": ("textformat.size.larger", .line(.heading(1))),
-        "h2": ("textformat.size", .line(.heading(2))), "h3": ("textformat.size.smaller", .line(.heading(3))),
-        "bullet": ("list.bullet", .line(.bullet)), "number": ("list.number", .line(.number)),
-        "todo": ("checkmark.square", .line(.todo)), "quote": ("text.quote", .line(.quote)),
-        "code": ("curlybraces", .code), "divider": ("minus", .rule("---")),
-        "dashedline": ("line.3.horizontal", .rule("- - -")), "dots": ("ellipsis", .rule("...")),
-        "bold": ("bold", .inline(open: "**", close: "**")), "italic": ("italic", .inline(open: "*", close: "*")),
-        "strike": ("strikethrough", .inline(open: "~~", close: "~~")), "highlight": ("highlighter", .inline(open: "==", close: "==")),
-        "inlinecode": ("chevron.left.forwardslash.chevron.right", .inline(open: "`", close: "`")),
-        "link": ("link", .link), "note": ("doc.text", .note), "date": ("calendar", .date), "time": ("clock", .time),
-        "ask": ("sparkles", .ask), "sketch": ("scribble", .sketch)
+    /// What each command does here and the glyph its row draws: the Mac's half of the table. The names, titles, groups and aliases come from the core.
+    package static let actions: [String: (icon: PenArtData.Art, effect: EditorCommand.Effect)] = [
+        "text": (PenArtData.lines, .line(.text)), "h1": (PenArtData.heading, .line(.heading(1))),
+        "h2": (PenArtData.heading, .line(.heading(2))), "h3": (PenArtData.heading, .line(.heading(3))),
+        "bullet": (PenArtData.bullets, .line(.bullet)), "number": (PenArtData.numbered, .line(.number)),
+        "todo": (PenArtData.todo, .line(.todo)), "quote": (PenArtData.quote, .line(.quote)),
+        "code": (PenArtData.code, .code), "divider": (PenArtData.minus, .rule("---")),
+        "dashedline": (PenArtData.dashes, .rule("- - -")), "dots": (PenArtData.more, .rule("...")),
+        "bold": (PenArtData.bold, .inline(open: "**", close: "**")), "italic": (PenArtData.italic, .inline(open: "*", close: "*")),
+        "strike": (PenArtData.strike, .inline(open: "~~", close: "~~")), "highlight": (PenArtData.highlighter, .inline(open: "==", close: "==")),
+        "inlinecode": (PenArtData.code, .inline(open: "`", close: "`")),
+        "link": (PenArtData.link, .link), "note": (PenArtData.note, .note), "date": (PenArtData.calendar, .date), "time": (PenArtData.clock, .time),
+        "ask": (PenArtData.ailasso, .ask), "sketch": (PenArtData.mode_draw, .sketch)
     ]
     /// The core's table of editor-v2 §3.5 in menu order, read once. A command with no action here is a bug a check catches.
     package static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
@@ -49,7 +49,7 @@ package enum SlashCatalog {
     package static func all(user: [SlashCommand] = []) -> [EditorCommand] {
         let taken = Set(builtIn.flatMap { [$0.name] + $0.aliases })
         let mine = user.filter { !taken.contains($0.name.lowercased()) && !$0.name.isEmpty }
-            .map { EditorCommand(name: $0.name, title: $0.name, group: "Yours", icon: "text.cursor", effect: .user($0.insertion)) }
+            .map { EditorCommand(name: $0.name, title: $0.name, group: "Yours", icon: PenArtData.caret, effect: .user($0.insertion)) }
         return builtIn + mine
     }
 }

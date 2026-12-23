@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -109,7 +108,7 @@ fun OutlinedAction(text: String, modifier: Modifier = Modifier, tone: ActionTone
 
 /** A 48dp icon-only button; [label] is spoken. */
 @Composable
-fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+fun IconAction(icon: PenArt, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, tint: Color = Syncr.colors.ink) {
     Box(modifier.size(TouchTarget).clip(Radius.pill)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -120,7 +119,7 @@ fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: 
 
 /** A full-width tappable row for sheets: title, an optional detail line, and an optional leading icon. */
 @Composable
-fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, icon: ImageVector? = null,
+fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, icon: PenArt? = null,
     tone: ActionTone = ActionTone.DEFAULT, onClick: () -> Unit) {
     val c = Syncr.colors
     val colour = when {
@@ -149,7 +148,7 @@ fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, ic
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null,
+fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: PenArt? = null,
     description: String? = null, enabled: Boolean = true, quiet: Boolean = false, onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val c = Syncr.colors
@@ -184,16 +183,15 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: I
 }
 
 /**
- * A calm empty state: a small hand-drawn picture ([art], drawn on once) or else a faint icon, one line saying what this
- * place is for, and an optional hint.
+ * A calm empty state: a drawn picture written on once, one line saying what this place is for, and an optional hint.
  */
 @Composable
-fun EmptyState(glyph: PenArt, title: String, hint: String?, modifier: Modifier = Modifier, art: List<ArtStroke>? = null) {
+fun EmptyState(glyph: PenArt, title: String, hint: String?, modifier: Modifier = Modifier) {
     val c = Syncr.colors
     Column(modifier.fillMaxWidth().padding(vertical = Space.xxl, horizontal = Space.l)
         .semantics(mergeDescendants = true) { },
         horizontalAlignment = Alignment.CenterHorizontally) {
-        if (art != null) EmptyArt(art, Modifier.size(width = 120.dp, height = 90.dp)) else PenAction(glyph, c.faint, size = 36.dp)
+        InkGlyph(glyph, c.ink, size = 88.dp, playKey = glyph, playOnFirst = true)
         Text(title, style = Syncr.type.title, color = c.ink, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = Space.m))
         if (hint != null) Text(hint, style = Syncr.type.caption, color = c.muted, textAlign = TextAlign.Center,

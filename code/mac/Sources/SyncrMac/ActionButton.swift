@@ -17,9 +17,10 @@ import AppKit
         isBordered = false
         attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: colour])
     }
-    convenience init(symbol: String, label: String, action: @escaping () -> Void) {
+    convenience init(_ art: PenArtData.Art, label: String, action: @escaping () -> Void) {
         self.init("", action: action)
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        image = PenGlyphView.image(art, points: 17)
+        setAccessibilityLabel(label)
         isBordered = false
         contentTintColor = Theme.muted
         toolTip = label
@@ -27,17 +28,14 @@ import AppKit
     @objc private func clicked() { run?() }
 }
 
-/// A menu row that runs a closure, with an SF Symbol if one is named, at `pointSize` or else at the symbol's own size.
+/// A menu row that runs a closure.
 final class MenuAction: NSMenuItem {
     private let handler: () -> Void
-    init(_ title: String, symbol: String?, pointSize: CGFloat? = nil, enabled: Bool = true, _ handler: @escaping () -> Void) {
+    init(_ title: String, enabled: Bool = true, _ handler: @escaping () -> Void) {
         self.handler = handler
         super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
         isEnabled = enabled
-        var picture = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-        if let pointSize { picture = picture?.withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)) }
-        image = picture
     }
     required init(coder: NSCoder) { fatalError("not used") }
     @objc private func fire() { handler() }

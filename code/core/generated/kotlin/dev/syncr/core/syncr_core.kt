@@ -845,21 +845,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_bluetooth_path(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_cancel(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_commit(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_end(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_hover(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_pop(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes(
     ): Int
@@ -953,8 +947,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_open_note(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_purge_note(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy(
@@ -965,8 +957,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_clock_latest_rtt_ms(
@@ -976,8 +966,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_linkwatch_hello_done(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_hello_sent(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_network_changed(
     ): Int
@@ -1009,11 +997,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_strokeoutbox_resolve(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncmemory_fruitless_count(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_applied(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_chunks_expected(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_closed(
     ): Int
@@ -1027,8 +1011,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_heads_read(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_held_back(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_chunk(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_end(
@@ -1036,8 +1018,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_failed(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_hashed(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_syncplan_is_fruitless(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_local_notes(
     ): Int
@@ -1149,22 +1129,16 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_syncr_core_fn_method_inkout_bluetooth_path(`ptr`: Long,`key`: Long,`payload`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
     external fun uniffi_syncr_core_fn_method_inkout_cancel(`ptr`: Long,`stroke`: Long,`sequence`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_inkout_commit(`ptr`: Long,`commit`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
     external fun uniffi_syncr_core_fn_method_inkout_end(`ptr`: Long,`stroke`: Long,`sequence`: Int,`total`: Int,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_inkout_hover(`ptr`: Long,`epoch`: Int,`noteId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,`sequence`: Int,`x`: Float,`y`: Float,`sentMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
     external fun uniffi_syncr_core_fn_method_inkout_pop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
     external fun uniffi_syncr_core_fn_method_inkout_queued_preview_bytes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_method_inkout_reset(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1277,8 +1251,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_open_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_syncr_core_fn_method_syncrlibrary_purge_deleted_older_than(`ptr`: Long,`cutoffMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
     external fun uniffi_syncr_core_fn_method_syncrlibrary_purge_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(`ptr`: Long,`noteId`: RustBuffer.ByValue,`copyPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1297,8 +1269,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_constructor_linkwatch_with_timings(`role`: RustBuffer.ByValue,`timings`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_syncr_core_fn_method_linkwatch_clock_best_rtt_ms(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_linkwatch_clock_latest_rtt_ms(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1309,8 +1279,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_linkwatch_hello_sent(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(`ptr`: Long,`ms`: Double,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_linkwatch_network_changed(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_linkwatch_pass(`ptr`: Long,`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1353,8 +1321,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_constructor_syncmemory_new(uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_syncr_core_fn_method_syncmemory_fruitless_count(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
     external fun uniffi_syncr_core_fn_clone_syncplan(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_free_syncplan(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1365,8 +1331,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_method_syncplan_applied(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_chunks_expected(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
     external fun uniffi_syncr_core_fn_method_syncplan_closed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncplan_compared(`ptr`: Long,`ticket`: Long,`ids`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1379,8 +1343,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_heads_read(`ptr`: Long,`ticket`: Long,`heads`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_held_back(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_chunk(`ptr`: Long,`xfer`: Long,`index`: Int,`len`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_end(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1389,8 +1351,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_hashed(`ptr`: Long,`xfer`: Long,`sha256`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncplan_is_fruitless(`ptr`: Long,`id`: RustBuffer.ByValue,`digest`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
     external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_outgoing_failed(`ptr`: Long,`xfer`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1929,16 +1889,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_path() and 0xFFFF) != 877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() and 0xFFFF) != 35535) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_cancel() and 0xFFFF) != 62408) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_commit() and 0xFFFF) != 64152) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() and 0xFFFF) != 39971) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_end() and 0xFFFF) != 23101) {
@@ -1948,9 +1902,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_pop() and 0xFFFF) != 10331) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() and 0xFFFF) != 7790) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() and 0xFFFF) != 51763) {
@@ -2091,9 +2042,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 39531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() and 0xFFFF) != 61803) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 56395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2109,9 +2057,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() and 0xFFFF) != 43338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() and 0xFFFF) != 27877) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() and 0xFFFF) != 38358) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2125,9 +2070,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_hello_sent() and 0xFFFF) != 1766) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() and 0xFFFF) != 28470) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_network_changed() and 0xFFFF) != 1963) {
@@ -2175,13 +2117,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_resolve() and 0xFFFF) != 61772) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() and 0xFFFF) != 434) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 30797) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_chunks_expected() and 0xFFFF) != 42685) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_closed() and 0xFFFF) != 60781) {
@@ -2202,9 +2138,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_heads_read() and 0xFFFF) != 36144) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_held_back() and 0xFFFF) != 27600) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_chunk() and 0xFFFF) != 21284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2215,9 +2148,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() and 0xFFFF) != 125) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_is_fruitless() and 0xFFFF) != 7060) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 17940) {
@@ -3420,11 +3350,6 @@ public interface InkOutInterface {
     fun `bluetoothPath`(`key`: kotlin.ULong, `payload`: kotlin.UInt)
     
     /**
-     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
-     */
-    fun `bluetoothSkippedFrames`(): kotlin.ULong
-    
-    /**
      * Queues the stroke's Cancel frame: the Mac drops its preview.
      */
     fun `cancel`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean
@@ -3434,11 +3359,6 @@ public interface InkOutInterface {
      * bound, nothing is queued and the error is retryable.
      */
     fun `commit`(`commit`: StrokeCommit)
-    
-    /**
-     * Preview frames discarded under pressure since creation (merged frames are not drops).
-     */
-    fun `droppedPreviewFrames`(): kotlin.ULong
     
     /**
      * Queues the stroke's End frame: `total` samples were drawn.
@@ -3454,8 +3374,6 @@ public interface InkOutInterface {
      * The next thing to send: preview first, then durable chunks; None when nothing is queued.
      */
     fun `pop`(): InkSend?
-    
-    fun `queuedDurableBytes`(): kotlin.ULong
     
     fun `queuedPreviewBytes`(): kotlin.ULong
     
@@ -3638,22 +3556,6 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
 
     
     /**
-     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
-     */override fun `bluetoothSkippedFrames`(): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Queues the stroke's Cancel frame: the Mac drops its preview.
      */override fun `cancel`(`stroke`: InkStroke, `sequence`: kotlin.UInt, `sentMs`: kotlin.ULong): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -3687,22 +3589,6 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
 }
     }
     
-    
-
-    
-    /**
-     * Preview frames discarded under pressure since creation (merged frames are not drops).
-     */override fun `droppedPreviewFrames`(): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(
-        it,
-        _status)
-}
-    }
-    )
-    }
     
 
     
@@ -3756,19 +3642,6 @@ open class InkOut: Disposable, AutoCloseable, InkOutInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkout_pop(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    override fun `queuedDurableBytes`(): kotlin.ULong {
-            return FfiConverterULong.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(
         it,
         _status)
 }
@@ -4696,11 +4569,6 @@ public object FfiConverterTypeInkStroke: FfiConverter<InkStroke, Long> {
 
 public interface LinkWatchInterface {
     
-    /**
-     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
-     */
-    fun `bytesArrived`(`nowMs`: kotlin.ULong)
-    
     fun `clockBestRttMs`(): kotlin.Double?
     
     fun `clockLatestRttMs`(): kotlin.Double?
@@ -4720,11 +4588,6 @@ public interface LinkWatchInterface {
      * The phone sent `hello`: from here it must be answered.
      */
     fun `helloSent`(`nowMs`: kotlin.ULong)
-    
-    /**
-     * A phone-clock time on this side's clock (ms).
-     */
-    fun `localMsFromPeerMs`(`ms`: kotlin.Double): kotlin.Double?
     
     /**
      * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
@@ -4879,22 +4742,6 @@ open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
         }
     }
 
-    
-    /**
-     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
-     */override fun `bytesArrived`(`nowMs`: kotlin.ULong)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(
-        it,
-        
-        FfiConverterULong.lower(`nowMs`),_status)
-}
-    }
-    
-    
-
     override fun `clockBestRttMs`(): kotlin.Double? {
             return FfiConverterOptionalDouble.lift(
     callWithHandle {
@@ -4967,23 +4814,6 @@ open class LinkWatch: Disposable, AutoCloseable, LinkWatchInterface
 }
     }
     
-    
-
-    
-    /**
-     * A phone-clock time on this side's clock (ms).
-     */override fun `localMsFromPeerMs`(`ms`: kotlin.Double): kotlin.Double? {
-            return FfiConverterOptionalDouble.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(
-        it,
-        
-        FfiConverterDouble.lower(`ms`),_status)
-}
-    }
-    )
-    }
     
 
     
@@ -6289,11 +6119,6 @@ public object FfiConverterTypeStrokeOutbox: FfiConverter<StrokeOutbox, Long> {
  */
 public interface SyncMemoryInterface {
     
-    /**
-     * How many notes are settled.
-     */
-    fun `fruitlessCount`(): kotlin.UInt
-    
     companion object
 }
 
@@ -6409,22 +6234,6 @@ open class SyncMemory: Disposable, AutoCloseable, SyncMemoryInterface
             UniffiLib.uniffi_syncr_core_fn_clone_syncmemory(handle, status)
         }
     }
-
-    
-    /**
-     * How many notes are settled.
-     */override fun `fruitlessCount`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncmemory_fruitless_count(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
 
     
 
@@ -6568,11 +6377,6 @@ public interface SyncPlanInterface {
     fun `applied`(`ticket`: kotlin.ULong, `result`: ApplyResult, `nowMs`: kotlin.ULong): List<SyncAction>
     
     /**
-     * Chunks of an incoming file are still to come (not yet verifying).
-     */
-    fun `chunksExpected`(): kotlin.Boolean
-    
-    /**
      * The connection ended. Late results of work started on it are dropped.
      */
     fun `closed`()
@@ -6604,11 +6408,6 @@ public interface SyncPlanInterface {
     fun `headsRead`(`ticket`: kotlin.ULong, `heads`: Map<kotlin.String, kotlin.String>?): List<SyncAction>
     
     /**
-     * Notes the bounce guard is holding back, both ways.
-     */
-    fun `heldBack`(): kotlin.UInt
-    
-    /**
      * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
      * otherwise the file is refused ("chunk").
      */
@@ -6632,11 +6431,6 @@ public interface SyncPlanInterface {
      * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep
-    
-    /**
-     * The peer's operation set for `id` is one whose copy merged nothing new.
-     */
-    fun `isFruitless`(`id`: kotlin.String, `digest`: kotlin.String): kotlin.Boolean
     
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
@@ -6849,22 +6643,6 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * Chunks of an incoming file are still to come (not yet verifying).
-     */override fun `chunksExpected`(): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_chunks_expected(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * The connection ended. Late results of work started on it are dropped.
      */override fun `closed`()
         = 
@@ -6971,22 +6749,6 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * Notes the bounce guard is holding back, both ways.
-     */override fun `heldBack`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_held_back(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
      * otherwise the file is refused ("chunk").
      */override fun `incomingChunk`(`xfer`: kotlin.Long, `index`: kotlin.UInt, `len`: kotlin.UInt): IncomingStep {
@@ -7057,24 +6819,6 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterLong.lower(`xfer`),
         FfiConverterString.lower(`sha256`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * The peer's operation set for `id` is one whose copy merged nothing new.
-     */override fun `isFruitless`(`id`: kotlin.String, `digest`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncplan_is_fruitless(
-        it,
-        
-        FfiConverterString.lower(`id`),
-        FfiConverterString.lower(`digest`),_status)
 }
     }
     )
@@ -7527,13 +7271,6 @@ public interface SyncrLibraryInterface {
     fun `openNote`(`noteId`: NoteId): Note
     
     /**
-     * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. A file of another note schema version is left and not counted. Stops
-     * at the first failure; already purged ones stay purged.
-     */
-    fun `purgeDeletedOlderThan`(`cutoffMs`: kotlin.Long): kotlin.UInt
-    
-    /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). A file of another note
      * schema version is left (`UnsupportedVersion`). Idempotent once purged.
@@ -7904,26 +7641,6 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
         it,
         
         FfiConverterTypeNoteId.lower(`noteId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. A file of another note schema version is left and not counted. Stops
-     * at the first failure; already purged ones stay purged.
-     */
-    @Throws(CoreException::class)override fun `purgeDeletedOlderThan`(`cutoffMs`: kotlin.Long): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_purge_deleted_older_than(
-        it,
-        
-        FfiConverterLong.lower(`cutoffMs`),_status)
 }
     }
     )

@@ -380,13 +380,14 @@ import SyncrCompanion
         let ready = recordedProvider != nil || preferences.hasBothModels
         guard pass == nil, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text), ready else {
             if !challenge { startPass(.ask) }
-            else if !ready { setStatus("Choose a model in Companion Settings"); showSettings() }
+            else if !ready { setStatus("Choose a model in Settings, under Companion"); showSettings() }
             else if pass == nil { setStatus("Select a passage to be asked about") }
             return
         }
         let ask = challenge ? CompanionStore.words.challengeQuestion : CompanionRequestBuilder.passage(span, in: text)
         let thread = newId()
-        edit(id, work: { try CompanionStore.addAsk(threadID: thread, span: span, ask: ask, note: $0) }, done: { [weak self] in
+        edit(id, work: { try CompanionStore.addAsk(threadID: thread, span: span, ask: ask, note: $0) }, stored: { [weak self] kept in
+            guard kept else { return }  // nothing to answer on; the status says why
             #if SYNCR_DEBUG_CONTROL
             self?.bindScript(thread: thread)
             #endif
@@ -409,7 +410,7 @@ import SyncrCompanion
         let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
         if recordedProvider == nil, !preferences.hasBothModels {
             guard !reading else { done?(confirmed); return }
-            setStatus("Choose a model in Companion Settings"); showSettings(); done?(confirmed); return
+            setStatus("Choose a model in Settings, under Companion"); showSettings(); done?(confirmed); return
         }
         // A pause reads, and may draw, the paragraph that changed; its drawing hangs under that.
         let about = passage ?? (reading ? CompanionRequestBuilder.changedParagraph(from: previousPassText, to: text) : nil) ?? selection(in: text)
@@ -507,8 +508,8 @@ import SyncrCompanion
                     // Once for a run of readers: the next one starts only when this is confirmed, and carries the answer on.
                     state.asked = nil; state.done = nil
                     self.end(state, commit: false)
-                    SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Daily companion budget reached",
-                                        detail: "Reading along is paused until tomorrow. Send this request anyway?", ok: "Send Request") { ok in
+                    SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Today’s limit is used up",
+                                        detail: "Reading along stops until tomorrow. Send this one anyway?", ok: "Send") { ok in
                         if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, sketch: sketch, done: done) }
                         else if let askThread { self.dropUnanswered(askThread, in: id) }
                     }
@@ -573,7 +574,7 @@ import SyncrCompanion
             sketchEvents(events, run, wordsFollow: true)
         case .finished: end(state, commit: true)
         case .cancelled: end(state, commit: false)
-        case .failed(let message): setStatus("Companion stopped: " + message); end(state, commit: true)
+        case .failed(let message): setStatus("Syncr could not answer. " + message); end(state, commit: true)
         }
     }
     /// Provisional words (staged complete items first, then the text still arriving) as one quiet block at the margin; replies go
@@ -642,7 +643,7 @@ import SyncrCompanion
             setStatus(state.reading && state.sketch?.begun != true ? "Syncr stayed quiet" : status); state.done?(state.confirmed); return
         }
         previousPassText = text
-        if !items.isEmpty { setStatus("Response received") }
+        if !items.isEmpty { setStatus("Syncr answered") }
         edit(state.noteID, work: {
             try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region, selection: selection)
             try NoteImageStore.markSeen(seen, in: $0)
@@ -669,14 +670,18 @@ import SyncrCompanion
         settingsView?.updateUsage()
         updateStatus()
     }
+    /// The status bar's words: nothing until half of either limit is used.
+    package static func budgetLine(_ meter: BudgetMeter) -> String {
+        if meter.reached { return "Syncr has used all of today’s limit" }
+        let share = max(Double(meter.tokens) / Double(max(1, meter.tokenLimit)), Double(meter.unmeteredRequests) / Double(max(1, meter.requestLimit)))
+        return share < 0.5 ? "" : "Syncr has used \(Int(share * 100))% of today’s limit"
+    }
     func setStatus(_ text: String) {
         status = text
         updateStatus()
     }
     private func updateStatus() {
-        let share = Int((Double(shownMeter.tokens) / Double(max(1, shownMeter.tokenLimit)) * 100).rounded())
-        let budget = shownMeter.reached ? "Syncr paused: today's budget is used" : "Syncr \(share)% of today's budget"
-        onBudget?(budget, "\(shownMeter.tokens) of \(shownMeter.tokenLimit) tokens today\n\(shownMeter.unmeteredRequests) of \(shownMeter.requestLimit) unmetered requests", shownMeter.reached)
+        onBudget?(Self.budgetLine(shownMeter), "\(shownMeter.tokens) of \(shownMeter.tokenLimit) tokens today\n\(shownMeter.unmeteredRequests) of \(shownMeter.requestLimit) requests without a token count", shownMeter.reached)
     }
     /// `done` runs whatever happened to the write; `stored` is told whether it was kept.
     func edit(_ id:String,work:@escaping @Sendable (Note) throws -> Void,done:(() -> Void)? = nil,stored:((Bool) -> Void)? = nil) {
@@ -799,7 +804,7 @@ import SyncrCompanion
             text.textContainerInset = NSSize(width: 8, height: 8)
             let window = lastWireWindow ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .closable, .resizable],
                                                     backing: .buffered, defer: false)
-            window.title = "Last Companion Request (authentication omitted)"
+            window.title = "Last request (keys left out)"
             window.contentView = scroll
             window.isReleasedWhenClosed = false
             if lastWireWindow == nil { window.center() }

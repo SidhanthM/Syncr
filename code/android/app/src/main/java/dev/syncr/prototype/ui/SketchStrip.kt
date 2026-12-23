@@ -103,7 +103,7 @@ internal fun SketchStrip(sketch: PlayingSketch, at: PointF, onStop: () -> Unit, 
             }
             if (view.canStop || view.canChange) Row {
                 if (view.canStop) TextAction("Stop", onStop, tone = ActionTone.DESTRUCTIVE)
-                if (sketch.held && view.canStop) TextAction(if (words.isBlank()) "Close" else "Redirect", { submit() })
+                if (sketch.held && view.canStop) TextAction(if (words.isBlank()) "Close" else "Change", { submit() })
                 else if (view.canChange) TextAction("Change…", { frozen = sketch.header; onHold(true) })
             }
         }

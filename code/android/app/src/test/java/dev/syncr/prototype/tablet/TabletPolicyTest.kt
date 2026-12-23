@@ -1,6 +1,7 @@
 package dev.syncr.prototype.tablet
 
 import dev.syncr.prototype.link.Phase
+import dev.syncr.prototype.link.PointerStatus
 import dev.syncr.prototype.link.StreamTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -30,18 +31,23 @@ class TabletPolicyTest {
 
     @Test fun connectedWithoutWritableTargetWaitsRatherThanPromisingSavedInk() {
         for (target in listOf(StreamTarget(), ready.copy(writable = false), ready.copy(sheetId = null))) {
-            assertEquals(StreamPadState("Waiting for a writable note on the Mac", "No writable target yet"),
+            assertEquals(StreamPadState("Open a note on your Mac to write in", "No note to write in yet"),
                 streamPadState(true, true, Phase.CONNECTED, "Mac", target))
         }
     }
 
-    @Test fun readyNamesMacAndDestinationNotPhoneStorage() {
+    @Test fun readyHasNothingToSayOrDo() {
         val state = streamPadState(true, true, Phase.CONNECTED, "M2mac", ready)
-        assertEquals("M2mac · Ink is saved in the Mac's note", state.message)
         assertNull(state.problem)
         assertNull(state.action)
         assertEquals("M2mac · Wi-Fi", LinkStatus.padCaption("M2mac", state.problem, "Wi-Fi"))
     }
 
     private val ready = StreamTarget("note", "sheet", true)
+
+    @Test fun trackpadSaysWhatTheMacIsWaitingFor() {
+        assertEquals(StreamPadState("", null), trackpadState(PointerStatus(1, true, "Trackpad connected")))
+        assertEquals("Asking the Mac…", trackpadState(PointerStatus()).problem)
+        assertEquals(StreamPadState("Click Allow on your Mac.", "Click Allow on your Mac.", StreamAction.RETRY_POINTER), trackpadState(PointerStatus(1, false, "Click Allow on your Mac.")))
+    }
 }

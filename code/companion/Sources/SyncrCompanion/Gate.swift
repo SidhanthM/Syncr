@@ -13,7 +13,7 @@ public struct ModelSettings: Codable, Equatable, Sendable {
         let ids = models.map(\.id).filter { !$0.contains("embedding") && !$0.contains("audio") && !$0.contains("realtime") && !$0.contains("image") && !$0.contains("tts") && !$0.contains("transcribe") && !$0.contains("moderation") && !$0.contains("search")
             // The dearest Claude tiers are only ever the person's own pick.
             && !$0.contains("opus") && !$0.contains("fable") && !$0.contains("mythos") }
-        guard !ids.isEmpty else { throw CompanionError.unavailable("No text models offered by this provider.") }
+        guard !ids.isEmpty else { throw CompanionError.unavailable("This sign-in offers no model that can write. Choose another in Settings, under Companion.") }
         func modelName(_ id: String) -> String { id.split(separator: "/").last.map(String.init) ?? id }
         func tokens(_ id: String) -> [String] { modelName(id).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
         func newest(_ values: [String]) -> String? {

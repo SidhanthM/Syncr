@@ -61,12 +61,12 @@ final class FakeAccounts: PiAIAccounts, @unchecked Sendable {
     let pi = PiAISignInModel(accounts: accounts, open: { opened.append($0) })
     let view = CompanionSettingsView(source: source, pi: pi)
     view.present(sections: [.provider])
-    guard let provider = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "Companion provider" }),
-          let choices = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "pi-ai sign-in to add" }) else {
+    guard let provider = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "Who answers" }),
+          let choices = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "Sign-in to add" }) else {
         throw CheckFailure(description: "provider controls are missing")
     }
     try check(choices.isHiddenOrHasHiddenAncestor, "another provider shows no pi-ai controls")
-    try check(provider.items.first { $0.id == "pi-ai" }?.title == "pi-ai sign-in", "the pi-ai route is offered by name")
+    try check(provider.items.first { $0.id == "pi-ai" }?.title == "Another sign-in", "the pi-ai route is offered by name")
     try choose(provider, "pi-ai")
     try wait("the offered sign-ins") { !pi.choices.isEmpty }
     try check(source.preferences.provider == "pi-ai" && choices.items.map(\.title) == ["Plan sign-in · subscription", "Plan · API key", "Keyed · API key"],

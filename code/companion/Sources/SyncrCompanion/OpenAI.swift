@@ -9,9 +9,9 @@ public enum OpenAIKeychain {
 public struct OpenAIProvider: CompanionProvider {
     private let transport: HTTPTransport; private let key: @Sendable () throws -> String?
     public init(transport: HTTPTransport = URLSessionTransport(), key: @escaping @Sendable () throws -> String? = { try OpenAIKeychain.read() }) { self.transport = transport; self.key = key }
-    public func signInState() async -> String { ((try? key()) ?? nil) == nil ? "No OpenAI API key" : "OpenAI API key in Keychain" }
+    public func signInState() async -> String { ((try? key()) ?? nil) == nil ? "Not signed in. Paste your OpenAI API key." : "Signed in with your API key" }
     private func request(_ path: String, body: Data? = nil) throws -> URLRequest {
-        guard let key = try key() else { throw CompanionError.unavailable("Set an OpenAI API key in Settings.") }
+        guard let key = try key() else { throw CompanionError.unavailable("Paste your OpenAI API key in Settings, under Companion.") }
         var r = URLRequest(url: URL(string: "https://api.openai.com/v1/" + path)!); r.httpMethod = body == nil ? "GET" : "POST"; r.httpBody = body
         r.setValue("Bearer " + key, forHTTPHeaderField: "authorization"); r.setValue("application/json", forHTTPHeaderField: "content-type"); return r
     }

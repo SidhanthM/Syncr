@@ -240,7 +240,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
         try check(withoutHand(settings.overlay).isEmpty, "\(page): clickable without the hand: \(withoutHand(settings.overlay))")
     }
     // The words of a search field begin beside its glass, also while it is edited.
-    settings.show(page: .general); content.layoutSubtreeIfNeeded()
+    settings.show(page: .library); content.layoutSubtreeIfNeeded()
     let search = try find(NSSearchField.self, "Search all settings", in: content)
     window.makeFirstResponder(search); content.layoutSubtreeIfNeeded()
     guard let words = search.currentEditor(), let glass = search.superview?.subviews.first(where: { $0 is NSImageView }) else { throw CheckFailure(description: "no search editor or glass") }

@@ -29,7 +29,7 @@ use crate::{
         FileOffer, MAX_FILE_BYTES, MAX_FILE_CHUNK_DATA, MAX_NOTE_TITLE, MAX_TRASH_SENT,
         NOTES_BATCH_BYTES, NOTES_PER_MESSAGE, valid_hex, valid_id,
     },
-    lock, shown_u32,
+    lock,
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -54,11 +54,6 @@ impl SyncMemory {
         Arc::new(Self {
             fruitless: Mutex::new(HashMap::new()),
         })
-    }
-
-    /// How many notes are settled.
-    pub fn fruitless_count(&self) -> u32 {
-        shown_u32(lock(&self.fruitless).len())
     }
 }
 
@@ -1095,27 +1090,22 @@ impl SyncPlan {
     pub fn receiving(&self) -> bool {
         !matches!(lock(&self.state).link.incoming, Incoming::Idle)
     }
+}
 
-    /// Chunks of an incoming file are still to come (not yet verifying).
-    pub fn chunks_expected(&self) -> bool {
-        matches!(lock(&self.state).link.incoming, Incoming::Receiving(_))
-    }
-
+/// What only the tests look at.
+#[cfg(test)]
+impl SyncPlan {
     /// The peer's operation set for `id` is one whose copy merged nothing new.
-    pub fn is_fruitless(&self, id: String, digest: String) -> bool {
-        lock(&self.memory.fruitless).get(&id) == Some(&digest)
+    pub(crate) fn is_fruitless(&self, id: &str, digest: &str) -> bool {
+        lock(&self.memory.fruitless).get(id).map(String::as_str) == Some(digest)
     }
 
     /// Notes the bounce guard is holding back, both ways.
-    pub fn held_back(&self) -> u32 {
+    pub(crate) fn held_back(&self) -> usize {
         let s = lock(&self.state);
-        let held: usize = s
-            .link
-            .notes
-            .values()
-            .map(|n| usize::from(n.held_in.is_some()) + usize::from(n.held_out.is_some()))
-            .sum();
-        shown_u32(held)
+        let held = s.link.notes.values();
+        held.map(|n| usize::from(n.held_in.is_some()) + usize::from(n.held_out.is_some()))
+            .sum()
     }
 }
 

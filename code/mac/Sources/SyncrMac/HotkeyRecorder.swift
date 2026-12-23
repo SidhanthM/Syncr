@@ -2,7 +2,7 @@ import AppKit
 
 /// Drawn keycaps stay crisp at any display scale and expose one readable accessibility label.
 @MainActor final class BindingButton: HandButton {
-    var binding: KeyBinding? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true; setAccessibilityLabel(binding?.display ?? "Unassigned. Click to bind.") } }
+    var binding: KeyBinding? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true; setAccessibilityLabel(binding?.display ?? "No shortcut. Click to set one.") } }
     private let keycapFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
     private var keycapWidths: [CGFloat] {
         binding?.keycaps.map { max(25, ($0 as NSString).size(withAttributes: [.font: keycapFont]).width + 14) } ?? []
@@ -15,8 +15,8 @@ import AppKit
         title = ""
         target = self
         action = #selector(clicked)
-        setAccessibilityLabel(binding?.display ?? "Unassigned. Click to bind.")
-        toolTip = "Click to record a new shortcut"
+        setAccessibilityLabel(binding?.display ?? "No shortcut. Click to set one.")
+        toolTip = "Click to change the shortcut"
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var isFlipped: Bool { true }
@@ -24,7 +24,7 @@ import AppKit
     override var intrinsicContentSize: NSSize {
         let widths = keycapWidths
         let width = binding == nil
-            ? ("Click to bind" as NSString).size(withAttributes: [.font: keycapFont]).width
+            ? ("Click to set" as NSString).size(withAttributes: [.font: keycapFont]).width
             : widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 5
         return NSSize(width: ceil(width) + 8, height: 36)
     }
@@ -32,7 +32,7 @@ import AppKit
         let font = keycapFont
         drawFocusRing(bounds.insetBy(dx: 1, dy: 3), radius: 6)
         guard let binding else {
-            let text = "Click to bind" as NSString
+            let text = "Click to set" as NSString
             let size = text.size(withAttributes: [.font: font])
             text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), withAttributes: [.font: font, .foregroundColor: Theme.muted])
             return
@@ -60,7 +60,7 @@ import AppKit
     private let command: AppCommand
     private let preview = BindingButton(binding: nil)
     private let message = NSTextField(wrappingLabelWithString: "Press a shortcut. Escape cancels.")
-    private let save = SheetButton("Save Binding", role: .primary)
+    private let save = SheetButton("Save", role: .primary)
     private var candidate: KeyBinding?
     private var monitor: Any?
     private var focusObserver: NSObjectProtocol?
@@ -70,14 +70,14 @@ import AppKit
         self.command = command; self.store = store
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
-        panel.title = "Record Hotkey"
+        panel.title = "New shortcut"
         panel.isReleasedWhenClosed = false
         panel.backgroundColor = Theme.highest
         panel.delegate = self
         let content = ThemedView(); content.fill = Theme.highest
         let title = NSTextField(labelWithString: command.title)
         title.font = .systemFont(ofSize: 19, weight: .semibold); title.textColor = Theme.ink
-        let hint = NSTextField(wrappingLabelWithString: "Hold your modifiers and press a key. You can try another combination before saving.")
+        let hint = NSTextField(wrappingLabelWithString: "Hold Ctrl, Option or Command and press a key. Try another before you save, if you like.")
         hint.font = Theme.font; hint.textColor = Theme.muted
         preview.isEnabled = false
         message.font = Theme.font; message.textColor = Theme.muted
@@ -119,7 +119,7 @@ import AppKit
         if event.keyCode == 53 { finish(); return }
         guard let binding = KeyBinding(event: event) else { return }
         candidate = binding; preview.binding = binding
-        let error = binding.validationError(for: command) ?? store.conflict(for: binding, excluding: command).map { "Already assigned to “\($0.title)”. Clear or rebind it first." }
+        let error = binding.validationError(for: command) ?? store.conflict(for: binding, excluding: command).map { "“\($0.title)” already uses these keys. Remove them there first." }
         message.stringValue = error ?? "Ready to save. Press another combination to change it."
         message.textColor = error == nil ? Theme.muted : Theme.needsYou
         save.isEnabled = error == nil

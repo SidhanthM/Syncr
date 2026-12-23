@@ -2,7 +2,7 @@ import AppKit
 
 /// One row of the command panel: a slash command, or a note title for `[[`.
 struct PanelRow {
-    var icon: String
+    var icon: PenArtData.Art
     var title: String
     /// The name as typed (`/h1`), shown at the right in muted monospace.
     var trailing: String
@@ -127,19 +127,14 @@ struct PanelRow {
                 guard y + h > 0, y < bounds.height else { continue }
                 switch item {
                 case .header(let label):
-                    (label.uppercased() as NSString).draw(at: CGPoint(x: 14, y: y + 8), withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: Theme.muted, .kern: 0.6])
+                    (label as NSString).draw(at: CGPoint(x: 14, y: y + 8), withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: Theme.muted])
                 case .row(let i):
                     let r = rows[i]
                     if i == selected {
                         Theme.hover.setFill()
                         NSBezierPath(roundedRect: CGRect(x: 6, y: y + 1, width: bounds.width - 12, height: h - 2), xRadius: 6, yRadius: 6).fill()
                     }
-                    if let image = NSImage(systemSymbolName: r.icon, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular)) {
-                        let tinted = NSImage(size: image.size, flipped: false) { rect in
-                            image.draw(in: rect); Theme.soft.set(); rect.fill(using: .sourceAtop); return true
-                        }
-                        tinted.draw(in: CGRect(x: 16, y: y + (h - tinted.size.height) / 2, width: tinted.size.width, height: tinted.size.height))
-                    }
+                    PenGlyphView.fill(r.icon, in: CGRect(x: 14, y: y + (h - 18) / 2, width: 18, height: 18), Theme.soft)
                     let trailing = r.trailing as NSString
                     let tw = trailing.size(withAttributes: [.font: name]).width
                     trailing.draw(at: CGPoint(x: bounds.width - 14 - tw, y: y + (h - 14) / 2), withAttributes: [.font: name, .foregroundColor: Theme.muted])

@@ -50,7 +50,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
         AsyncThrowingStream { continuation in
             let id = UUID()
             lock.lock()
-            guard active == nil else { lock.unlock(); continuation.finish(throwing: CompanionError.unavailable("A pi stream is already in flight.")); return }
+            guard active == nil else { lock.unlock(); continuation.finish(throwing: CompanionError.unavailable("Syncr is still answering. Try again in a moment.")); return }
             invalidateIdleLocked(); active = id; retired = false; lock.unlock()
             continuation.onTermination = { [weak self] reason in if case .cancelled = reason { self?.cancel(id) } }
             let leg = request.trace; leg?.mark(.providerStart)
@@ -80,8 +80,8 @@ package final class PersistentCodexRPC: @unchecked Sendable {
                             continue
                         }
                         leg?.mark(.firstRecord)
-                        if record["type"] as? String == "response", record["success"] as? Bool == false { throw CompanionError.unavailable("pi rejected a streaming command.") }
-                        if record["id"] as? String == promptID, let data = record["data"] as? [String: Any], data["disposition"] as? String == "handled" { throw CompanionError.unavailable("pi handled prompt without starting a model pass.") }
+                        if record["type"] as? String == "response", record["success"] as? Bool == false { throw CompanionError.unavailable("Codex did not answer. Try again.") }
+                        if record["id"] as? String == promptID, let data = record["data"] as? [String: Any], data["disposition"] as? String == "handled" { throw CompanionError.unavailable("Codex did not answer. Try again.") }
                         if record["type"] as? String == "message_update", let update = record["assistantMessageEvent"] as? [String: Any], update["type"] as? String == "text_delta", let text = update["delta"] as? String {
                             try checkCancelled(id); leg?.mark(.firstText); continuation.yield(.text(text))
                         }
@@ -92,7 +92,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
                         if record["type"] as? String == "agent_settled" { settled = true }
                     }
                     try checkCancelled(id)
-                    guard !failure else { throw CompanionError.unavailable("Codex streaming pass failed.") }
+                    guard !failure else { throw CompanionError.unavailable("Codex could not answer. Try again.") }
                     continuation.yield(.usage(usage)); release(id, keepingChild: true); continuation.finish()
                     warm()   // reset now, off the next ask's clock
                 } catch {
@@ -161,7 +161,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
         lock.lock()
         if let expectedID, active != expectedID { lock.unlock(); throw CancellationError() }
         let target = child; lock.unlock()
-        guard let target else { throw CompanionError.unavailable("pi is not running.") }
+        guard let target else { throw CompanionError.unavailable("Codex stopped. Ask again.") }
         try target.write(bytes)
     }
     /// Sends the setup the child lacks. pi runs commands concurrently, so a session reset and `set_model` are each awaited alone:
@@ -187,7 +187,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
         while !waiting.isEmpty {
             let record = try readRecord()
             guard let id = record["id"] as? String, waiting.remove(id) != nil else { continue }
-            guard record["success"] as? Bool == true, (record["data"] as? [String: Any])?["cancelled"] as? Bool != true else { throw CompanionError.unavailable("pi rejected a setup command.") }
+            guard record["success"] as? Bool == true, (record["data"] as? [String: Any])?["cancelled"] as? Bool != true else { throw CompanionError.unavailable("Codex did not start. Try again.") }
         }
     }
     /// Gets a child running with a clean session before anyone asks. Safe to call at every keystroke: it returns at once when there is
@@ -228,8 +228,8 @@ package final class PersistentCodexRPC: @unchecked Sendable {
     private func readRecord() throws -> [String: Any] {
         while true {
             lock.lock(); let target = child; lock.unlock()
-            guard let target else { throw CompanionError.unavailable("pi stopped.") }
-            guard let line = try reader.next(from: target) else { throw CompanionError.unavailable("pi exited mid-stream; next pass will restart.") }
+            guard let target else { throw CompanionError.unavailable("Codex stopped. Ask again.") }
+            guard let line = try reader.next(from: target) else { throw CompanionError.unavailable("Codex stopped before it finished. Ask again.") }
             if line.isEmpty { continue }
             guard let obj = try JSONSerialization.jsonObject(with: line) as? [String: Any] else { throw CompanionError.invalid("pi record") }; recordTrace(obj, direction: "stdout"); return obj
         }

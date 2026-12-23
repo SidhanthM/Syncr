@@ -45,8 +45,6 @@ object Motion {
     const val FADE_MS = QUICK_MS
     /** The soft front of anything the owner's own actions bring in or send away (sticky title, menus). */
     const val DISSOLVE_MS = STANDARD_MS
-    /** A one-shot hand-drawn reveal: an outline drawing itself on. */
-    const val DRAW_ON_MS = SLOW_MS
     // The companion's motion (editor-v2 §8), the Mac's `Motion` values. Only what the companion makes uses it; the owner's own
     // menus, toolbar and typing use [MENU_MS] or nothing.
     /** A companion card, picture or answer dissolving in from its top edge down. */
@@ -76,8 +74,6 @@ object Motion {
     fun <T> quick(): FiniteAnimationSpec<T> = tween(QUICK_MS, easing = EASE_OUT)
     /** The dragged bubble coming to rest after a fling: it decelerates and stops, with no overshoot. */
     fun <T> settle(): FiniteAnimationSpec<T> = tween(SLOW_MS, easing = EASE_OUT)
-    /** A one-shot draw-on of line art (path trim 0 to 1). */
-    fun <T> drawOn(): FiniteAnimationSpec<T> = tween(DRAW_ON_MS, easing = EASE_OUT)
     /** The sticky title and menus dissolving: progress 0 to 1 on a straight line. */
     fun <T> dissolve(): FiniteAnimationSpec<T> = tween(DISSOLVE_MS, easing = LinearEasing)
 

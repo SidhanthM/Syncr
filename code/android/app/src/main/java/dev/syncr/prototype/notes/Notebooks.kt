@@ -39,8 +39,6 @@ sealed interface LibraryFilter {
         Deleted -> false
     }
     val newNoteNotebook get() = (this as? Notebook)?.name
-    /** Archived and Recently deleted are views of existing notes, not places to write. */
-    val allowsNewNotes get() = this != Archived && this != Deleted
 }
 
 /** "Untitled canvas", then "Untitled canvas 2" and so on: the first name that no existing title already uses (ignoring case). */

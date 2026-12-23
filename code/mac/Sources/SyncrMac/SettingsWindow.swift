@@ -3,7 +3,7 @@ import AppKit
 /// Settings, as a panel laid over the main window (`SettingsOverlay`): not a window of its own.
 @MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package typealias Page = SettingsCategory
-    private enum Filter: String, CaseIterable { case all = "All", assigned = "Assigned", customized = "Customized", unassigned = "Unassigned" }
+    private enum Filter: String, CaseIterable { case all = "All", assigned = "With keys", customized = "Changed", unassigned = "No keys" }
     private let store: HotkeyStore
     private unowned let host: NSWindow
     package let overlay = SettingsOverlay()
@@ -34,7 +34,7 @@ import AppKit
     private var pasteFailure: String?
     /// Where Copy theme writes and Paste a theme reads; checks use one of their own.
     package var pasteboard = NSPasteboard.general
-    private var selectedPage: Page = .general
+    private var selectedPage: Page = .connection
     private let hotkeysScroll = NSScrollView()
     /// Where the page showing at the last close was scrolled; kept while the app runs.
     private var leftAt: (page: Page, at: NSPoint)?
@@ -70,9 +70,7 @@ import AppKit
         navStack.setCustomSpacing(18, after: searchBox)
         highlight.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(highlight)
         navStack.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(navStack)
-        let footer = SettingsUI.label("Preferences stay on this Mac.", size: 10.5, colour: Theme.muted)
-        footer.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(footer)
-        let close = ChromeIconButton(symbol: "xmark", label: "Close Settings")
+        let close = ChromeIconButton(PenArtData.close, label: "Close Settings")
         close.toolTip = "Close Settings (Esc)"
         close.onClick = { [weak self] in self?.close() }
         overlay.onDismiss = { [weak self] in self?.close() }
@@ -85,8 +83,6 @@ import AppKit
             navStack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16), navStack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 24),
             navStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -16),
             searchBox.widthAnchor.constraint(equalTo: navStack.widthAnchor),
-            footer.leadingAnchor.constraint(equalTo: navStack.leadingAnchor), footer.trailingAnchor.constraint(equalTo: navStack.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -16),
             close.topAnchor.constraint(equalTo: root.topAnchor, constant: 10), close.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
             close.widthAnchor.constraint(equalToConstant: 30), close.heightAnchor.constraint(equalToConstant: 28)
         ])
@@ -149,12 +145,13 @@ import AppKit
         if !searching, selectedPage == .appearance, let theme = themes.own.first(where: { $0.id == editingTheme }) {
             addContent(pageHeader("Edit theme"))
             addContent(editor(theme))
-            addContent(SettingsUI.label("Changes save automatically · Just for this Mac", size: 10.5, colour: Theme.muted))
             contentStack.needsLayout = true
             return
         }
-        let matches = searching ? SettingsCatalog.results(query) : SettingsCatalog.items.filter { $0.category == selectedPage }
-        let commands = searching ? HotkeyStore.commands.filter { SettingsCatalog.matches(query, in: "Hotkeys keyboard shortcuts \($0.title) \($0.category) \(store.binding(for: $0)?.display ?? "")") } : []
+        // The permission row is only there while macOS has not allowed it; on its page it hides itself (`ConnectionRows`).
+        let matches = searching ? SettingsCatalog.results(query).filter { $0.id != .trackpadAccess || connection.blocksTrackpad }
+            : SettingsCatalog.items.filter { $0.category == selectedPage }
+        let commands = searching ? HotkeyStore.commands.filter { SettingsCatalog.matches(query, in: "Shortcuts Hotkeys keyboard shortcuts \($0.title) \($0.category) \(store.binding(for: $0)?.display ?? "")") } : []
         let heading = searching ? "Search results" : selectedPage.title
         addContent(pageHeader(heading))
         if searching {
@@ -162,9 +159,6 @@ import AppKit
             addContent(SettingsUI.label("\(resultCount) \(resultCount == 1 ? "result" : "results") for “\(query)”", size: 13, colour: Theme.muted))
         }
         if let warning = preferences.loadWarning { addContent(SettingsUI.label(warning, size: 12, colour: Theme.needsYou)) }
-        if !searching, selectedPage == .library, let folder = libraryFolder?() {
-            addContent(SettingsUI.label(folder.path, size: 12, colour: Theme.soft))
-        }
         for category in Page.allCases {
             let items = matches.filter { $0.category == category }
             guard !items.isEmpty else { continue }
@@ -176,7 +170,7 @@ import AppKit
                 }
                 continue
             }
-            var caption: String? = searching ? category.title.uppercased() : sectionTitle(category)
+            var caption: String? = searching ? category.title : nil
             // The rows go in cards; the theme grids stand between them.
             var waiting: [SettingItem] = []
             func flush() {
@@ -184,20 +178,25 @@ import AppKit
                 let group = NSStackView(); group.orientation = .vertical; group.alignment = .leading; group.spacing = 10
                 if let text = caption { group.addArrangedSubview(SettingsUI.label(text, size: 10, colour: Theme.muted, weight: .medium)); caption = nil }
                 let rows = waiting.enumerated().map { index, item in
-                    connection.row(item, separator: index < waiting.count - 1)
-                        ?? SettingsUI.row(title: item.title, detail: item.detail, control: settingControl(item), separator: index < waiting.count - 1)
+                    // The permission row can hide, so it carries the rule above itself.
+                    let separator = index < waiting.count - 1 && waiting[index + 1].id != .trackpadAccess
+                    let row = connection.row(item, separator: separator)
+                        ?? (item.id == .libraryFolder ? libraryRow(item, separator: separator) : nil)
+                        ?? SettingsUI.row(title: item.title, detail: item.detail, control: settingControl(item), separator: separator)
+                    if item.id == .trackpadAccess, index > 0 { (row as? ThemedView)?.topLine = true }
+                    return row
                 }
                 let card = SettingsCard(rows: rows); group.addArrangedSubview(card)
                 card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
                 addContent(group); waiting = []
             }
             for item in items {
-                if item.id == .themes { flush(); addThemeGrids() } else { waiting.append(item) }
+                if item.id == .themes { flush(); addThemeGrids(item) } else { waiting.append(item) }
             }
             flush()
         }
         if !commands.isEmpty {
-            let caption = SettingsUI.label("HOTKEYS · COMMANDS", size: 10, colour: Theme.muted, weight: .medium); addContent(caption)
+            let caption = SettingsUI.label("Shortcuts", size: 10, colour: Theme.muted, weight: .medium); addContent(caption)
             let rows = commands.sorted { $0.title < $1.title }.enumerated().map { index, command in
                 let button = SettingsButton(store.binding(for: command)?.display ?? "Set shortcut", size: 11.5) { [weak self] in
                     self?.select(.hotkeys); self?.filter = .all; self?.search.stringValue = command.title; self?.reload()
@@ -208,24 +207,23 @@ import AppKit
             addContent(SettingsCard(rows: rows))
         }
         if searching, matches.isEmpty && commands.isEmpty {
-            addContent(SettingsCard(rows: [SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “shortcuts” or “models”. Search looks at setting names and descriptions, not your notes or credentials.", control: NSView(), separator: false)]))
+            addContent(SettingsCard(rows: [SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “shortcuts” or “models”. To search your notes, close Settings.", control: NSView(), separator: false)]))
         }
-        let footer = searching ? "Search never includes your notes, API keys or account secrets."
-            : selectedPage == .companion ? "Companion settings apply to this library. API keys stay in macOS Keychain."
-            : "Changes save automatically · Just for this Mac"
-        addContent(SettingsUI.label(footer, size: 10.5, colour: Theme.muted))
         contentStack.needsLayout = true
     }
     // MARK: Themes
 
-    private func addThemeGrids() {
+    private func addThemeGrids(_ item: SettingItem) {
+        let words = NSStackView(views: [SettingsUI.label(item.title, weight: .medium), SettingsUI.label(item.detail, size: 11.5, colour: Theme.muted)])
+        words.orientation = .vertical; words.alignment = .leading; words.spacing = 5
+        addContent(words)
         for dark in [true, false] {
             let chosen = themes.chosen(dark: dark), kind = dark ? "Dark" : "Light"
             let edit = SettingsButton("Edit \(chosen.name)…") { [weak self] in self?.edit(themes: dark) }
             edit.setAccessibilityLabel("Edit the \(kind.lowercased()) theme, \(chosen.name)")
             let new = SettingsButton("Add custom \(kind.lowercased()) theme") { [weak self] in self?.addTheme(dark: dark) }
             let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-            let head = NSStackView(views: [SettingsUI.label(kind.uppercased(), size: 10, colour: Theme.muted, weight: .medium), spacer, edit, new])
+            let head = NSStackView(views: [SettingsUI.label(kind, size: 10, colour: Theme.muted, weight: .medium), spacer, edit, new])
             let grid = ThemeGrid(themes.themes(dark: dark), chosen: chosen.id, label: "\(kind) themes") { [weak self] in self?.choose($0) }
             let group = NSStackView(views: [head, grid]); group.orientation = .vertical; group.alignment = .leading; group.spacing = 8
             for view in [head, grid] { view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true }
@@ -294,17 +292,6 @@ import AppKit
     package func showConnection(_ state: ConnectionState?) { connection.shown = state }
     /// The phone link's state changed.
     func linkChanged() { if isShown { connection.refresh() } }
-    private func sectionTitle(_ category: Page) -> String {
-        switch category {
-        case .general: "ON STARTUP"
-        case .connection: "PHONE"
-        case .appearance: "THEME"
-        case .editor: "TEXT & SCROLLING"
-        case .hotkeys: "KEYBOARD"
-        case .companion: "PROVIDERS & USAGE"
-        case .library: "FILES & STORAGE"
-        }
-    }
     private func settingControl(_ item: SettingItem) -> NSView {
         let values = preferences.values
         switch item.id {
@@ -320,18 +307,36 @@ import AppKit
             return segments(item, AppPreferenceValues.TextSize.allCases, values.textSize, \.title) { $0.textSize = $1 }
         case .lineSpacing:
             return segments(item, AppPreferenceValues.LineSpacing.allCases, values.lineSpacing, \.title) { $0.lineSpacing = $1 }
+        case .pairPhone:
+            return button("Show code…", spoken: "Show a pairing code") { [weak self] in self?.onCommand?(.pairPhone) }
+        case .importNote:
+            return buttons([button("Syncr file…", spoken: "Import a Syncr file") { [weak self] in self?.onCommand?(.importExport) },
+                            button("Markdown…", spoken: "Import Markdown") { [weak self] in self?.onCommand?(.importMarkdown) }])
         default:
-            let title: String = switch item.id {
-            case .libraryFolder: "Choose…"
-            case .revealLibrary: "Show in Finder ↗"
-            case .importNote, .importMarkdown: "Import…"
-            case .hotkeys: "Customize →"
-            default: "Open"
-            }
-            let button = SettingsButton(title) { [weak self] in self?.activate(item.id) }
-            button.setAccessibilityLabel("\(title) \(item.title)")
-            return button
+            return button("Open", spoken: "Open \(item.title)") { [weak self] in self?.select(item.category) }
         }
+    }
+    private func button(_ title: String, spoken: String, run: @escaping () -> Void) -> SettingsButton {
+        let button = SettingsButton(title, run: run)
+        button.setAccessibilityLabel(spoken)
+        return button
+    }
+    private func buttons(_ views: [NSView]) -> NSStackView {
+        let stack = NSStackView(views: views); stack.spacing = 8
+        stack.setHuggingPriority(.required, for: .horizontal)
+        return stack
+    }
+    /// The folder's path is the line under the title, on one line with the middle left out.
+    private func libraryRow(_ item: SettingItem, separator: Bool) -> NSView {
+        let folder = libraryFolder?()
+        let path = NSTextField(labelWithString: (folder?.path as NSString?)?.abbreviatingWithTildeInPath ?? "")
+        path.font = .systemFont(ofSize: 11.5); path.textColor = Theme.muted
+        path.lineBreakMode = .byTruncatingMiddle; path.toolTip = folder?.path
+        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let control = buttons([button("Show in Finder", spoken: "Show the library folder in Finder") {
+            if let folder { NSWorkspace.shared.open(folder) }
+        }, button("Change…", spoken: "Change the library folder") { [weak self] in self?.onCommand?(.chooseFolder) }])
+        return SettingsUI.row(title: item.title, hint: path, control: control, separator: separator)
     }
     private func toggle(_ item: SettingItem, value: Bool, change: @escaping (inout AppPreferenceValues, Bool) -> Void) -> NSView {
         SettingsSwitch(value: value, label: item.title) { [weak self] value in self?.changePreference { change(&$0, value) } }
@@ -345,18 +350,6 @@ import AppKit
     private func changePreference(_ change: (inout AppPreferenceValues) -> Void) {
         do { try preferences.update(change); preferences.applyAppearance() }
         catch { renderContent(); SheetDialog.error(error, over: host) }
-    }
-    private func activate(_ id: SettingItem.ID) {
-        switch id {
-        case .pairPhone: onCommand?(.pairPhone)
-        case .hotkeys: select(.hotkeys)
-        case .provider, .models, .readers, .limits, .voice: select(.companion)
-        case .libraryFolder: onCommand?(.chooseFolder)
-        case .revealLibrary: if let folder = libraryFolder?() { NSWorkspace.shared.open(folder) }
-        case .importNote: onCommand?(.importExport)
-        case .importMarkdown: onCommand?(.importMarkdown)
-        default: break
-        }
     }
     @objc private func globalSearchChanged() { showPage(slide: false) }
     private func showPage(slide: Bool) {
@@ -381,15 +374,15 @@ import AppKit
         highlight.isHidden = false
     }
     private func buildHotkeys() {
-        let title = pageHeader("Hotkeys")
-        let resetAll = SettingsButton("Restore defaults") { [weak self] in self?.resetAll() }
+        let title = pageHeader(Page.hotkeys.title)
+        let resetAll = SettingsButton("Restore all") { [weak self] in self?.resetAll() }
         let header = NSStackView(views: [title, NSView(), resetAll]); header.spacing = 12
         search.placeholderString = "Search commands…"
         search.controlSize = .large
         search.delegate = self
         search.sendsSearchStringImmediately = true
         search.target = self; search.action = #selector(searchChanged)
-        search.setAccessibilityLabel("Search hotkeys")
+        search.setAccessibilityLabel("Search shortcuts")
         chips = Filter.allCases.map { value in
             let chip = FilterChip(title: value.rawValue)
             chip.onClick = { [weak self] in self?.filter = value; self?.reload() }
@@ -414,7 +407,7 @@ import AppKit
         scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
         hotkeysPage.addSubview(scroll)
-        let footer = NSTextField(wrappingLabelWithString: "Click a binding to record. × clears it; ↶ restores its default. Changes save immediately. Some macOS shortcuts cannot be overridden.")
+        let footer = NSTextField(wrappingLabelWithString: "Click a shortcut to change it. × removes it, ↶ brings back the usual one. macOS keeps a few for itself.")
         footer.font = Theme.smallFont; footer.textColor = Theme.muted
         footer.translatesAutoresizingMaskIntoConstraints = false; hotkeysPage.addSubview(footer)
         NSLayoutConstraint.activate([
@@ -433,7 +426,7 @@ import AppKit
     package func show(page named: Page? = nil) {
         guard let content = host.contentView else { return }
         let opening = !isShown
-        let page = named ?? preferences.values.settingsPage.flatMap(Page.init(rawValue:)) ?? .general
+        let page = named ?? preferences.values.settingsPage.flatMap(Page.init(rawValue:)) ?? .connection
         if opening {
             dropGhosts()
             // A field editor goes away with its field: remember the field.
@@ -641,18 +634,16 @@ import AppKit
         let title = label(command.title, size: 12.5)
         title.lineBreakMode = .byTruncatingTail
         title.toolTip = command.title
-        let category = label(command.category + (store.isCustomized(command) ? " · Customized" : ""), size: 10.5, colour: Theme.muted)
+        let category = label(command.category + (store.isCustomized(command) ? " · Changed" : ""), size: 10.5, colour: Theme.muted)
         let names = NSStackView(views: [title, category]); names.orientation = .vertical; names.alignment = .leading; names.spacing = 5
         let binding = BindingButton(binding: store.binding(for: command))
         binding.setContentHuggingPriority(.required, for: .horizontal)
         binding.setContentCompressionResistancePriority(.required, for: .horizontal)
         binding.onClick = { [weak self] in self?.record(command) }
-        let clear = ChromeIconButton(symbol: "xmark", label: "Clear \(command.title) binding")
-        clear.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .regular)
+        let clear = ChromeIconButton(PenArtData.close, label: "Remove the shortcut for \(command.title)", points: 13)
         clear.isEnabled = store.binding(for: command) != nil
         clear.onClick = { [weak self] in self?.change { try self?.store.set(nil, for: command) } }
-        let reset = ChromeIconButton(symbol: "arrow.counterclockwise", label: "Restore default for \(command.title)")
-        reset.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular)
+        let reset = ChromeIconButton(PenArtData.restore, label: "Usual shortcut for \(command.title)", points: 15)
         reset.isEnabled = store.isCustomized(command)
         reset.onClick = { [weak self] in self?.change { try self?.store.reset(command) } }
         for child in [names, binding, clear, reset] as [NSView] { child.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(child) }
@@ -679,8 +670,8 @@ import AppKit
         catch { SheetDialog.error(error, over: host) }
     }
     private func resetAll() {
-        SheetDialog.confirm(over: host, title: "Restore all default hotkeys?",
-                            detail: "Your custom bindings and cleared shortcuts will be replaced with Syncr’s defaults.", ok: "Restore Defaults") { [weak self] ok in
+        SheetDialog.confirm(over: host, title: "Bring back all the usual shortcuts?",
+                            detail: "Every shortcut you changed or removed goes back to Syncr’s own.", ok: "Restore All") { [weak self] ok in
             if ok { self?.change { try self?.store.resetAll() } }
         }
     }

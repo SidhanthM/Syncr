@@ -1078,11 +1078,6 @@ public protocol InkOutProtocol: AnyObject, Sendable {
     func bluetoothPath(key: UInt64, payload: UInt32) 
     
     /**
-     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
-     */
-    func bluetoothSkippedFrames()  -> UInt64
-    
-    /**
      * Queues the stroke's Cancel frame: the Mac drops its preview.
      */
     func cancel(stroke: InkStroke, sequence: UInt32, sentMs: UInt64)  -> Bool
@@ -1092,11 +1087,6 @@ public protocol InkOutProtocol: AnyObject, Sendable {
      * bound, nothing is queued and the error is retryable.
      */
     func commit(commit: StrokeCommit) throws 
-    
-    /**
-     * Preview frames discarded under pressure since creation (merged frames are not drops).
-     */
-    func droppedPreviewFrames()  -> UInt64
     
     /**
      * Queues the stroke's End frame: `total` samples were drawn.
@@ -1112,8 +1102,6 @@ public protocol InkOutProtocol: AnyObject, Sendable {
      * The next thing to send: preview first, then durable chunks; None when nothing is queued.
      */
     func pop()  -> InkSend?
-    
-    func queuedDurableBytes()  -> UInt64
     
     func queuedPreviewBytes()  -> UInt64
     
@@ -1237,18 +1225,6 @@ open func bluetoothPath(key: UInt64, payload: UInt32)  {try! rustCall() {
 }
     
     /**
-     * Frames too large for one Bluetooth payload since creation; they went by the other paths only.
-     */
-open func bluetoothSkippedFrames() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_inkout_bluetooth_skipped_frames(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Queues the stroke's Cancel frame: the Mac drops its preview.
      */
 open func cancel(stroke: InkStroke, sequence: UInt32, sentMs: UInt64) -> Bool  {
@@ -1274,18 +1250,6 @@ open func commit(commit: StrokeCommit)throws   {try rustCallWithError(FfiConvert
         FfiConverterTypeStrokeCommit_lower(commit),uniffiCallStatus
     )
 }
-}
-    
-    /**
-     * Preview frames discarded under pressure since creation (merged frames are not drops).
-     */
-open func droppedPreviewFrames() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_inkout_dropped_preview_frames(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -1330,15 +1294,6 @@ open func pop() -> InkSend?  {
     return try!  FfiConverterOptionTypeInkSend.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkout_pop(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func queuedDurableBytes() -> UInt64  {
-    return try!  FfiConverterUInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_inkout_queued_durable_bytes(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1850,11 +1805,6 @@ public func FfiConverterTypeInkStroke_lower(_ value: InkStroke) -> UInt64 {
 
 public protocol LinkWatchProtocol: AnyObject, Sendable {
     
-    /**
-     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
-     */
-    func bytesArrived(nowMs: UInt64) 
-    
     func clockBestRttMs()  -> Double?
     
     func clockLatestRttMs()  -> Double?
@@ -1874,11 +1824,6 @@ public protocol LinkWatchProtocol: AnyObject, Sendable {
      * The phone sent `hello`: from here it must be answered.
      */
     func helloSent(nowMs: UInt64) 
-    
-    /**
-     * A phone-clock time on this side's clock (ms).
-     */
-    func localMsFromPeerMs(ms: Double)  -> Double?
     
     /**
      * The network changed under a live connection: ping at the next pass, and close if no byte follows within the probe time.
@@ -1997,18 +1942,6 @@ public static func withTimings(role: LinkRole, timings: LinkTimings, nowMs: UInt
     
 
     
-    /**
-     * Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
-     */
-open func bytesArrived(nowMs: UInt64)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_linkwatch_bytes_arrived(
-            self.uniffiCloneHandle(),
-        FfiConverterUInt64.lower(nowMs),uniffiCallStatus
-    )
-}
-}
-    
 open func clockBestRttMs() -> Double?  {
     return try!  FfiConverterOptionDouble.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2061,19 +1994,6 @@ open func helloSent(nowMs: UInt64)  {try! rustCall() {
         FfiConverterUInt64.lower(nowMs),uniffiCallStatus
     )
 }
-}
-    
-    /**
-     * A phone-clock time on this side's clock (ms).
-     */
-open func localMsFromPeerMs(ms: Double) -> Double?  {
-    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_linkwatch_local_ms_from_peer_ms(
-            self.uniffiCloneHandle(),
-        FfiConverterDouble.lower(ms),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -2865,11 +2785,6 @@ public func FfiConverterTypeStrokeOutbox_lower(_ value: StrokeOutbox) -> UInt64 
  */
 public protocol SyncMemoryProtocol: AnyObject, Sendable {
     
-    /**
-     * How many notes are settled.
-     */
-    func fruitlessCount()  -> UInt32
-    
 }
 /**
  * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
@@ -2936,18 +2851,6 @@ public convenience init() {
     
 
     
-    /**
-     * How many notes are settled.
-     */
-open func fruitlessCount() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncmemory_fruitless_count(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
 
     
 }
@@ -3006,11 +2909,6 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64)  -> [SyncAction]
     
     /**
-     * Chunks of an incoming file are still to come (not yet verifying).
-     */
-    func chunksExpected()  -> Bool
-    
-    /**
      * The connection ended. Late results of work started on it are dropped.
      */
     func closed() 
@@ -3042,11 +2940,6 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func headsRead(ticket: UInt64, heads: [String: String]?)  -> [SyncAction]
     
     /**
-     * Notes the bounce guard is holding back, both ways.
-     */
-    func heldBack()  -> UInt32
-    
-    /**
      * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
      * otherwise the file is refused ("chunk").
      */
@@ -3070,11 +2963,6 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
      * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     func incomingHashed(xfer: Int64, sha256: String) throws  -> IncomingStep
-    
-    /**
-     * The peer's operation set for `id` is one whose copy merged nothing new.
-     */
-    func isFruitless(id: String, digest: String)  -> Bool
     
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
@@ -3243,18 +3131,6 @@ open func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64) -> [SyncAc
 }
     
     /**
-     * Chunks of an incoming file are still to come (not yet verifying).
-     */
-open func chunksExpected() -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_chunks_expected(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * The connection ended. Late results of work started on it are dropped.
      */
 open func closed()  {try! rustCall() {
@@ -3337,18 +3213,6 @@ open func headsRead(ticket: UInt64, heads: [String: String]?) -> [SyncAction]  {
 }
     
     /**
-     * Notes the bounce guard is holding back, both ways.
-     */
-open func heldBack() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_held_back(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Chunk `index` of incoming file `xfer`, `len` bytes of data, arrived. Taken when it is the next one and fits the offer;
      * otherwise the file is refused ("chunk").
      */
@@ -3405,20 +3269,6 @@ open func incomingHashed(xfer: Int64, sha256: String)throws  -> IncomingStep  {
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(xfer),
         FfiConverterString.lower(sha256),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The peer's operation set for `id` is one whose copy merged nothing new.
-     */
-open func isFruitless(id: String, digest: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncplan_is_fruitless(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterString.lower(digest),uniffiCallStatus
     )
 })
 }
@@ -3721,13 +3571,6 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func openNote(noteId: NoteId) throws  -> Note
     
     /**
-     * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. A file of another note schema version is left and not counted. Stops
-     * at the first failure; already purged ones stay purged.
-     */
-    func purgeDeletedOlderThan(cutoffMs: Int64) throws  -> UInt32
-    
-    /**
      * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
      * deleted can be purged (`InvalidInput` for a library note). A file of another note
      * schema version is left (`UnsupportedVersion`). Idempotent once purged.
@@ -3981,21 +3824,6 @@ open func openNote(noteId: NoteId)throws  -> Note  {
     uniffi_syncr_core_fn_method_syncrlibrary_open_note(
             self.uniffiCloneHandle(),
         FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Purges every Recently deleted note deleted strictly before `cutoff_ms`. Returns how
-     * many were purged. A file of another note schema version is left and not counted. Stops
-     * at the first failure; already purged ones stay purged.
-     */
-open func purgeDeletedOlderThan(cutoffMs: Int64)throws  -> UInt32  {
-    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncrlibrary_purge_deleted_older_than(
-            self.uniffiCloneHandle(),
-        FfiConverterInt64.lower(cutoffMs),uniffiCallStatus
     )
 })
 }
@@ -21343,16 +21171,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkout_bluetooth_path() != 877) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_bluetooth_skipped_frames() != 35535) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_inkout_cancel() != 62408) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_commit() != 64152) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_dropped_preview_frames() != 39971) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_end() != 23101) {
@@ -21362,9 +21184,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_pop() != 10331) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkout_queued_durable_bytes() != 7790) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_queued_preview_bytes() != 51763) {
@@ -21505,9 +21324,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 39531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_deleted_older_than() != 61803) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 56395) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21523,9 +21339,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() != 43338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_bytes_arrived() != 27877) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() != 38358) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21539,9 +21352,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_hello_sent() != 1766) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_linkwatch_local_ms_from_peer_ms() != 28470) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_network_changed() != 1963) {
@@ -21589,13 +21399,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_resolve() != 61772) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncmemory_fruitless_count() != 434) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_syncplan_applied() != 30797) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_syncplan_chunks_expected() != 42685) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_closed() != 60781) {
@@ -21616,9 +21420,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_heads_read() != 36144) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_held_back() != 27600) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_syncplan_incoming_chunk() != 21284) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21629,9 +21430,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 125) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_syncplan_is_fruitless() != 7060) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 17940) {

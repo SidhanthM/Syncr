@@ -22,7 +22,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     package var title: String {
         switch self {
         case .settings: "Settings…"
-        case .hotkeys: "Hotkeys…"
+        case .hotkeys: "Shortcuts…"
         case .commandPalette: "Command Palette…"
         case .askSyncr: "Ask Syncr"
         case .askAllReaders: "Ask All Readers"

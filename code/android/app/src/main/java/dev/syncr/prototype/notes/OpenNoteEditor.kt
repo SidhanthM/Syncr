@@ -37,7 +37,7 @@ internal class OpenNoteEditor(
             changes = handle.changes(snapshot.cursor)
         }
         check(changes is ChangePage.Events && changes.items.isEmpty()) {
-            "Core changed during serialized snapshot refresh"
+            "The note changed while it was being read. Open it again."
         }
         check(session.current.pending.none { (it.receipt?.localSequence ?: 0uL) > snapshot.localSequence }) {
             "Snapshot has not reached the durable receipt"

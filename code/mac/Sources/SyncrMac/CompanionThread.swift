@@ -178,8 +178,8 @@ package struct CompanionThreadContent: Equatable {
     /// The actions that have no glyph of their own.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
-        if let add = controls.addToNote { menu.addItem(MenuAction("Add to Note", symbol: nil, add)) }
-        if let read = controls.readAloud { menu.addItem(MenuAction("Read Aloud", symbol: nil, read)) }
+        if let add = controls.addToNote { menu.addItem(MenuAction("Add to Note", add)) }
+        if let read = controls.readAloud { menu.addItem(MenuAction("Read Aloud", read)) }
         return menu
     }
     private func showMore() {

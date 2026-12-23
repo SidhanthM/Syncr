@@ -402,7 +402,7 @@ import AppKit
             guard !titles.isEmpty else { closeMenu(); return }
             let same = menuNote == location
             menuToken = nil; menuNote = location
-            let rows = titles.map { name in PanelRow(icon: "doc.text", title: name, trailing: "", group: "", run: { [weak self] in
+            let rows = titles.map { name in PanelRow(icon: PenArtData.note, title: name, trailing: "", group: "", run: { [weak self] in
                 guard let self else { return }
                 let ns = self.textView.string as NSString
                 var end = self.textView.selectedRange().location

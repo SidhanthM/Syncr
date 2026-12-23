@@ -15,9 +15,6 @@ class PenPresence(private val clock: () -> Long) {
     /** A stylus hover or touch event arrived. */
     fun stylusSeen() { lastStylus = clock() }
 
-    /** Whether any holster broadcast has been seen. */
-    val holsterKnown get() = inserted != null
-
     fun out(): Boolean {
         inserted?.let { return !it }
         val seen = lastStylus

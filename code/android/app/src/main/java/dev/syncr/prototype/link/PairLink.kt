@@ -13,9 +13,6 @@ data class PairLink(val host: String, val port: Int, val macId: String, val name
     fun expired(nowSeconds: Long) = expiresAt != null && nowSeconds > expiresAt
 
     companion object {
-        const val SCHEME = "syncr"
-        const val HOST = "pair"
-
         /** Null unless [text] is a pairing link. A link that names no Mac is shown as "your Mac". */
         fun parse(text: String?): PairLink? = text?.let(::parsePairLink)?.let {
             PairLink(it.host, it.port.toInt(), it.macId, it.name.ifEmpty { "your Mac" }, it.expiresAt?.toLong())

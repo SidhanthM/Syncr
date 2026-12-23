@@ -43,7 +43,7 @@ package enum NoteImages {
     }
     package enum ImageError: LocalizedError {
         case invalid, tooLarge
-        package var errorDescription: String? { self == .invalid ? "Cannot read this image (PNG, JPEG or HEIC required)" : "Image is still larger than 8 MB after downscaling" }
+        package var errorDescription: String? { self == .invalid ? "This picture cannot be read. Use a PNG, JPEG or HEIC." : "This picture is too large, even made smaller. Crop it, then try again." }
     }
     /// The picture on a pasteboard, if it is one the user means: an image file, else the picture itself, but not when words came with it
     /// (cells copied from a spreadsheet carry both).

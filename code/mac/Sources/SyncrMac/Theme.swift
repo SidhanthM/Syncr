@@ -76,9 +76,9 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
         let base = NSFont.systemFont(ofSize: size, weight: weight)
         return base.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? base
     }
-    /// Group labels in the tree and the right pane: small, uppercase, tracked.
+    /// Group labels in the tree and the sheets: small and quiet.
     static func groupLabel(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text.uppercased(), attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .kern: 0.9, .foregroundColor: muted])
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: muted])
     }
 }
 

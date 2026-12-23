@@ -162,6 +162,7 @@ class LinkSession internal constructor(
             is LinkMessage.PointerState -> if (phase == Phase.CONNECTED) {
                 val discovered = pointerStatus.version == 0
                 pointerStatus = PointerStatus(c.v, c.ready && c.v == 1, c.message, c.aspect)
+                events(LinkEvent.Log("trackpad ready=${c.ready} wanted=${wishes.now.pointer} asked=$pointerTold: ${c.message}"))
                 events(LinkEvent.Pointer(pointerStatus))
                 if (discovered && wishes.now.pointer && c.v == 1) { scheduler.sendControl(LinkMessage.PointerMode(1, true)); pointerTold = true }
             }
@@ -185,7 +186,7 @@ class LinkSession internal constructor(
 
     private fun onWelcome(c: LinkMessage.Welcome) {
         if (c.v != Messages.limits.version) {
-            events(LinkEvent.Close("This Mac app speaks a different link version.", fatal = true))
+            events(LinkEvent.Close("Update Syncr on your Mac and on this phone, then connect again.", fatal = true))
             return
         }
         watch.helloDone()
@@ -247,8 +248,11 @@ class LinkSession internal constructor(
                 store.forget()
                 events(LinkEvent.Close("The Mac forgot this phone. Connect again to pair.", fatal = true))
             }
-            "version" -> events(LinkEvent.Close("This Mac app speaks a different link version.", fatal = true))
-            else -> events(LinkEvent.Close("The Mac closed the link (${c.reason}).", fatal = false))
+            "version" -> events(LinkEvent.Close("Update Syncr on your Mac and on this phone, then connect again.", fatal = true))
+            else -> {
+                events(LinkEvent.Log("bye reason=${c.reason}"))
+                events(LinkEvent.Close("The Mac closed the link.", fatal = false))
+            }
         }
     }
 

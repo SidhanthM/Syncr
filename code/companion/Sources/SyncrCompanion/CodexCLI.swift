@@ -8,8 +8,9 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
     public init(executable: String = "/opt/homebrew/bin/codex") { self.executable = executable }
     public func carriesInk(_ request: StreamRequest) -> Bool { false }
     public func signInState() async -> String {
-        do { _ = try await ChildProcess.output(of: executable, ["login", "status"], timeout: 15); return "Signed in with Codex CLI" }
-        catch { return "Sign in with codex login" }
+        guard FileManager.default.isExecutableFile(atPath: executable) else { return "Codex is not installed. Install it, then press Refresh." }
+        do { _ = try await ChildProcess.output(of: executable, ["login", "status"], timeout: 15); return "Signed in" }
+        catch { return "Not signed in" }
     }
     private static let disabled = ["shell_tool", "unified_exec", "apps", "plugins", "hooks", "browser_use", "computer_use", "image_generation", "multi_agent", "view_image", "code_mode_host", "shell_snapshot", "workspace_dependencies", "tool_suggest", "sleep_tool", "unbounded_connection_retries"]
     private func arguments(model: String, web: Bool) -> [String] {
@@ -44,7 +45,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
                     var reader = LineReader(limit: 2*1024*1024, total: true, overflow: "Codex Web stream size"); var emitted=""; var completed=false
                     while let line = try reader.next(from: child) {
                         guard let obj=try JSONSerialization.jsonObject(with:line) as? [String:Any], let type=obj["type"] as? String else { throw CompanionError.invalid("Codex Web record") }
-                        if type == "error" || type == "turn.failed" { throw CompanionError.unavailable("Codex native Web stream failed.") }
+                        if type == "error" || type == "turn.failed" { throw CompanionError.unavailable("Codex could not search the web. Try again, or turn Web off.") }
                         if ["item.updated","item.completed"].contains(type), let item=obj["item"] as? [String:Any], item["type"] as? String == "agent_message", let text=item["text"] as? String {
                             guard text.hasPrefix(emitted) else { throw CompanionError.invalid("Codex replaced streamed output") }
                             continuation.yield(.text(String(text.dropFirst(emitted.count)))); emitted=text
@@ -56,7 +57,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
                         }
                     }
                     child.waitUntilExit()
-                    guard completed, reader.pending.isEmpty, child.terminationStatus == 0 else { throw CompanionError.unavailable("Codex Web stream ended early.") }
+                    guard completed, reader.pending.isEmpty, child.terminationStatus == 0 else { throw CompanionError.unavailable("Codex stopped before it finished. Try again.") }
                     continuation.finish()
                 } catch { continuation.finish(throwing:error) }
             }

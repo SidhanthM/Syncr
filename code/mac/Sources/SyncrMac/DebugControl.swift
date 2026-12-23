@@ -16,6 +16,7 @@ import SyncrCore
 ///   reading <on|off>         Reading view for the open note (Cmd-E)
 ///   view <left> <top> <zoom> set the viewport exactly (no clamping), as scrolling and zooming would
 ///   newnote                  Cmd-N
+///   settings <page>          open Settings at that page (general, connection, appearance, ...)
 ///   forget-phones            Forget Phone, for every paired phone
 ///   link <on|off>            the Phone link switch
 ///   padtool                  `link: pad-tool tool=<t> pen=<p> lassobox=<b>`: the pad's tool state
@@ -227,9 +228,8 @@ import SyncrCore
         case "ai-pin", "ai-dismiss": if words.count == 2 { companion.setState(words[1], words[0] == "ai-pin" ? .pinned : .dismissed); say("ack \(words[0])") }
         case "ai-undo": companion.undoAgent(); say("ack ai-undo")
         case "ai-redo": companion.undoAgent(redo: true); say("ack ai-redo")
-        case "ai-settings": companion.showSettings(); say("ack ai-settings")
         case "ai-last": companion.lastRequest(); say("ack ai-last")
-        case "command", "palette", "accept", "tag-open", "pair-shot": notebookAction(words[0], words.dropFirst().joined(separator: " ")); say("ack \(words[0])")
+        case "command", "settings", "palette", "accept", "tag-open", "pair-shot": notebookAction(words[0], words.dropFirst().joined(separator: " ")); say("ack \(words[0])")
         case "windows":
             for window in NSApplication.shared.windows where window.isVisible { say("visible-window id=\(window.windowNumber) title=\(window.title)") }
         case "outline":

@@ -25,9 +25,7 @@ import AppKit
         }
         drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 8)
         let colour = selected ? Theme.ink : Theme.soft
-        let image = NSImage(systemSymbolName: category.symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular).applying(.init(paletteColors: [colour])))
-        image?.draw(in: NSRect(x: 12, y: bounds.midY - 8, width: 16, height: 16))
+        PenGlyphView.fill(category.art, in: NSRect(x: 10, y: bounds.midY - 10, width: 20, height: 20), colour)
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: selected ? .medium : .regular), .foregroundColor: colour]
         let height = (title as NSString).size(withAttributes: attrs).height
         (title as NSString).draw(at: NSPoint(x: 39, y: bounds.midY - height / 2), withAttributes: attrs)
@@ -72,14 +70,16 @@ final class SettingsHighlight: NSView {
         field.setContentCompressionResistancePriority(.required, for: .vertical)
         return field
     }
+    /// An empty detail leaves the title alone.
     static func row(title: String, detail: String, control: NSView, separator: Bool) -> NSView {
-        row(title: title, hint: label(detail, size: 11.5, colour: Theme.muted), control: control, separator: separator)
+        row(title: title, hint: detail.isEmpty ? nil : label(detail, size: 11.5, colour: Theme.muted), control: control, separator: separator)
     }
     /// `hint`: the detail line, for a row that changes it.
-    static func row(title: String, hint: NSTextField, control: NSView, separator: Bool) -> NSView {
+    static func row(title: String, hint: NSTextField?, control: NSView, separator: Bool) -> NSView {
         let row = ThemedView(); row.bottomLine = separator
         let name = label(title, weight: .medium)
-        let labels = NSStackView(views: [name, hint]); labels.orientation = .vertical; labels.alignment = .leading; labels.spacing = 5
+        let lines = [name] + (hint.map { [$0] } ?? [])
+        let labels = NSStackView(views: lines); labels.orientation = .vertical; labels.alignment = .leading; labels.spacing = 5
         for view in [labels, control] { view.translatesAutoresizingMaskIntoConstraints = false; row.addSubview(view) }
         control.setContentHuggingPriority(.required, for: .horizontal)
         control.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -87,10 +87,9 @@ final class SettingsHighlight: NSView {
             labels.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 18),
             labels.topAnchor.constraint(equalTo: row.topAnchor, constant: 17), labels.bottomAnchor.constraint(equalTo: row.bottomAnchor, constant: -17),
             labels.trailingAnchor.constraint(equalTo: control.leadingAnchor, constant: -20),
-            name.widthAnchor.constraint(equalTo: labels.widthAnchor), hint.widthAnchor.constraint(equalTo: labels.widthAnchor),
             control.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -18), control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             control.topAnchor.constraint(greaterThanOrEqualTo: row.topAnchor, constant: 12), control.bottomAnchor.constraint(lessThanOrEqualTo: row.bottomAnchor, constant: -12)
-        ])
+        ] + lines.map { $0.widthAnchor.constraint(equalTo: labels.widthAnchor) })
         return row
     }
 }

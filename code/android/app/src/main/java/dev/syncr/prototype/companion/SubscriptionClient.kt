@@ -83,7 +83,7 @@ class SubscriptionClient private constructor(context: Context) {
                             }
                             if (query.map { q -> q.first }.distinct().size == query.size && query.toMap()["state"] == state) found = query.toMap()
                         }
-                        val message = if (found != null) "Return to Syncr to finish signing in." else "Invalid callback. Return to your sign-in browser."
+                        val message = if (found != null) "Return to Syncr to finish signing in." else "That didn't work. Go back to the sign-in page and try again."
                         it.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: ${message.toByteArray().size}\r\n\r\n$message").toByteArray())
                     }
                 }
@@ -102,7 +102,7 @@ class SubscriptionClient private constructor(context: Context) {
     }
 
     private fun storeTokens(record: JSONObject, tokens: JSONObject) {
-        require(tokens.optString("token_type").equals("Bearer", true) && tokens.optString("access_token").isNotEmpty()) { "Invalid token response." }
+        require(tokens.optString("token_type").equals("Bearer", true) && tokens.optString("access_token").isNotEmpty()) { SIGN_IN_FAILED }
         for (key in listOf("access_token", "refresh_token", "id_token")) if (tokens.has(key)) record.put(key, tokens.getString(key))
         record.put("scope", tokens.optString("scope", record.optString("scope")))
         record.put("expires", System.currentTimeMillis() + tokens.getLong("expires_in") * 1000)
@@ -125,7 +125,7 @@ class SubscriptionClient private constructor(context: Context) {
                     get("${SubscriptionProtocol.ISSUER}/.well-known/jwks.json"), client, null, record.getString("subject"))
             }
         }
-        require(SubscriptionProtocol.PERMISSION in record.optString("scope").split(' ')) { "ChatGPT plan usage was not authorized. Sign in and enable plan usage." }
+        require(SubscriptionProtocol.PERMISSION in record.optString("scope").split(' ')) { "Syncr may not use your ChatGPT plan yet. Sign in again and allow it." }
         record.getString("access_token")
     }
 
@@ -161,7 +161,7 @@ class SubscriptionClient private constructor(context: Context) {
      * output; throws when the stream did not finish, so nothing partial is ever saved. Never retried.
      */
     suspend fun ask(model: String, input: String, onText: (String) -> Unit = {}): String {
-        require(input.isNotBlank() && input.toByteArray().size <= 120_000) { "The request is too large." }
+        require(input.isNotBlank() && input.toByteArray().size <= 120_000) { "That is too much to send. Choose a shorter passage." }
         val payload = JSONObject().put("model", model).put("store", false).put("stream", true)
             .put("instructions", PhoneCompanion.INSTRUCTIONS)
             .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
@@ -170,7 +170,7 @@ class SubscriptionClient private constructor(context: Context) {
 
     /** A sketch on the signed-in plan: [onDelta] gets the ink item's text as it streams. Throws when the stream did not finish. */
     suspend fun sketch(model: String, input: String, png: ByteArray? = null, onDelta: (String) -> Unit) {
-        require(input.isNotBlank() && input.toByteArray().size <= 120_000 && (png == null || png.size <= 2_000_000)) { "The request is too large." }
+        require(input.isNotBlank() && input.toByteArray().size <= 120_000 && (png == null || png.size <= 2_000_000)) { "That is too much to send. Choose a shorter passage." }
         val prompt = (if (png != null) inkMarksPrompt() else inkPrompt()).bytes.decodeToString()
         val schema = (if (png != null) inkMarksSchema() else inkSchema()).bytes.decodeToString()
         responses(model, SubscriptionProtocol.sketchBody(model, prompt, schema, input, png), onDelta = onDelta)

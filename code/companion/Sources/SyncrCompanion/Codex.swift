@@ -30,8 +30,8 @@ public struct CodexProvider: CompanionProvider, Sendable {
         if !FileManager.default.isExecutableFile(atPath: executable) { return await CodexCLIProvider().signInState() }
         do {
             let data = try await ChildProcess.output(of: executable, ["auth", "check", "--provider", "openai-codex", "--no-refresh"], timeout: 30)
-            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "ready" ? "Signed in with Codex (pi)" : "Sign in with pi /login"
-        } catch { return "Sign in with pi /login" }
+            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "ready" ? "Signed in" : "Not signed in"
+        } catch { return "Not signed in" }
     }
     public func models() async throws -> [ProviderModel] {
         if !FileManager.default.isExecutableFile(atPath: executable) { return try await CodexCLIProvider().models() }
@@ -62,10 +62,10 @@ public struct CodexProvider: CompanionProvider, Sendable {
                     var reader = LineReader(limit: 16 * 1024 * 1024, total: true, overflow: "pi stream limit")
                     while let line = try reader.next(from: child) {
                         guard !line.isEmpty, let record = try JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-                        if record["type"] as? String == "response", record["success"] as? Bool == false { throw CompanionError.unavailable("pi rejected a companion command.") }
+                        if record["type"] as? String == "response", record["success"] as? Bool == false { throw CompanionError.unavailable("Codex did not answer. Try again.") }
                         if record["id"] as? String == "models" { continuation.resume(returning: record); return }
                     }
-                    throw CompanionError.unavailable("pi exited before completing the request.")
+                    throw CompanionError.unavailable("Codex stopped before it finished. Try again.")
                 } catch { child.terminate(); continuation.resume(throwing: error) }
             }
         }

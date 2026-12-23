@@ -125,7 +125,6 @@ fn a_syncr_file_in_the_library_or_in_recently_deleted_is_ignored_and_untouched()
     let lib = open_library(path(root.path())).unwrap();
     assert!(lib.list_notes().unwrap().is_empty());
     assert!(lib.list_deleted_notes().unwrap().is_empty());
-    assert_eq!(lib.purge_deleted_older_than(i64::MAX).unwrap(), 0);
     for gone in [
         lib.open_note(r.note_id.clone()).map(drop),
         lib.restore_note(r.note_id.clone()),

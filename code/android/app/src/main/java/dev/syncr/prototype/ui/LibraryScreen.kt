@@ -77,7 +77,7 @@ class LibraryActions(
     val onMoveNote: (String, String?) -> Unit,
     val onRenameNote: (String, String) -> Unit,
     val onArchiveNote: (String, Boolean) -> Unit,
-    /** Moves to Recently deleted at once (no dialog); the library then offers Undo. */
+    /** Moves to Deleted at once (no dialog); the library then offers Undo. */
     val onDeleteNote: (String) -> Unit,
     val onRestoreNote: (String) -> Unit,
     /** Delete forever; the screen confirms first. */
@@ -262,7 +262,7 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
 }
 
 /**
- * "Moved to Recently deleted · Undo", floating above the content. It stays for 8 seconds, or longer when the
+ * "Moved to Deleted · Undo", floating above the content. It stays for 8 seconds, or longer when the
  * system asks for more time (TalkBack, accessibility timeout settings).
  */
 @Composable
@@ -281,7 +281,7 @@ private fun UndoDeleteBar(noteId: String?, enabled: Boolean, onUndo: () -> Unit,
         androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().floatingSurface(Radius.m)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text("Moved to Recently deleted", style = Syncr.type.body, color = c.ink, maxLines = 2,
+            Text("Moved to Deleted", style = Syncr.type.body, color = c.ink, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = Space.m))
             TextAction("Undo", onUndo, enabled = enabled, description = "Undo, put the note back")
         }

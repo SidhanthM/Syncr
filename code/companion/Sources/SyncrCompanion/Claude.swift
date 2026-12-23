@@ -15,7 +15,7 @@ struct KeychainAPIKey {
         return key
     }
     func set(_ key: String) throws {
-        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= limit, !key.contains("\n") else { throw CompanionError.invalid("key") }
+        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, key.utf8.count <= limit, !key.contains("\n") else { throw CompanionError.unavailable("That does not look like an API key. Copy it again.") }
         let data = Data(key.utf8)
         let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         if status == errSecItemNotFound {
@@ -54,9 +54,9 @@ public struct ClaudeProvider: CompanionProvider {
     private let transport: HTTPTransport
     private let key: @Sendable () throws -> String?
     public init(transport: HTTPTransport = URLSessionTransport(), key: @escaping @Sendable () throws -> String? = { try ClaudeKeychain.read() }) { self.transport = transport; self.key = key }
-    public func signInState() async -> String { ((try? key()) ?? nil) == nil ? "No Claude API key" : "Claude API key in Keychain" }
+    public func signInState() async -> String { ((try? key()) ?? nil) == nil ? "Not signed in. Paste your Claude API key." : "Signed in with your API key" }
     private func request(_ path: String, body: Data? = nil) throws -> URLRequest {
-        guard let value = try key() else { throw CompanionError.unavailable("Set a Claude API key in Settings.") }
+        guard let value = try key() else { throw CompanionError.unavailable("Paste your Claude API key in Settings, under Companion.") }
         var r = URLRequest(url: URL(string: "https://api.anthropic.com/v1/" + path)!)
         r.httpMethod = body == nil ? "GET" : "POST"; r.httpBody = body
         r.setValue(value, forHTTPHeaderField: "x-api-key")

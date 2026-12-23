@@ -135,12 +135,6 @@ fn any_byte_resets_the_clock() {
             );
             now += 250;
         }
-        // bytes_arrived does the same as last_inbound_ms.
-        let w = welcomed(role);
-        w.bytes_arrived(9_000);
-        // Idle: last byte at 9000, so the link lives to 21000 and no further.
-        assert_eq!(run(&w, 1_250, 21_000, 0, |_| {}), None);
-        assert!(run(&w, 21_250, 21_500, 0, |_| {}).is_some());
     }
 }
 
@@ -200,12 +194,10 @@ fn a_pong_gives_the_round_trip_and_the_clock_window_chooses_the_lowest() {
         panic!("the Mac pings at welcome")
     };
     assert_eq!(w.clock_offset_ms(), None);
-    assert_eq!(w.local_ms_from_peer_ms(1.0), None);
     // Round trip 20 ms; the phone's clock read 6_010 when it answered: offset 6010 - (1000 + 10) = 5000.
     assert_eq!(w.pong(id, 6_010, 1_020.0), Some(20.0));
     assert_eq!(w.pong(id, 6_010, 1_020.0), None, "a pong is taken once");
     assert_eq!(w.clock_offset_ms(), Some(5_000.0));
-    assert_eq!(w.local_ms_from_peer_ms(6_000.0), Some(1_000.0));
     // A slower round trip with a different offset does not displace the best.
     let WatchAction::SendPing { id } = w.pass(pass(3_250, 3_250)) else {
         panic!("a ping is due")

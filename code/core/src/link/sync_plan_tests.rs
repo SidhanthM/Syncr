@@ -276,7 +276,7 @@ fn a_copy_whose_only_extra_operations_were_rejected_is_not_asked_for_until_the_d
             10,
         );
         assert_eq!(after.sent().len(), 1, "the peer is still told with `have`");
-        assert!(p.is_fruitless("a".into(), "P1".into()));
+        assert!(p.is_fruitless("a", "P1"));
         // The same operation set announced again, or confirmed by `have`, is not asked for.
         assert!(
             p.ask_via_notes(note("a", 4, Some("P1")), 20)
@@ -311,7 +311,7 @@ fn a_copy_whose_only_extra_operations_were_rejected_is_not_asked_for_until_the_d
             vec!["a"],
             "{role:?}"
         );
-        assert!(!next.is_fruitless("a".into(), "P1".into()));
+        assert!(!next.is_fruitless("a", "P1"));
     }
 }
 
@@ -995,8 +995,7 @@ fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
         assert!(p.peer_want(vec!["a".into()], None).is_empty());
         assert!(p.peer_file(incoming("q", 7, false, None)).is_empty());
         // What outlives it: "nothing to gain" (and what this side holds, for the next connection's list).
-        assert!(p.is_fruitless("z".into(), "PZ".into()));
-        assert_eq!(memory.fruitless_count(), 1);
+        assert!(p.is_fruitless("z", "PZ"));
         p.connected();
         assert!(!p.sending() && !p.receiving());
         assert!(

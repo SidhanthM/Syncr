@@ -69,7 +69,7 @@ extension PiAIProvider: PiAIAccounts {}
     }
     private func readSignedIn() {
         do { signedIn = try accounts.signedInProviders() }
-        catch { signedIn = []; problem = "Could not read the Keychain." }
+        catch { signedIn = []; problem = "Your sign-ins could not be read from the Keychain. Unlock it and press Refresh." }
     }
 
     package func signIn(_ choice: Choice) {

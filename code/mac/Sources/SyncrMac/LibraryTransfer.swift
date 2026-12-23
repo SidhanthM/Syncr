@@ -31,7 +31,7 @@ import UniformTypeIdentifiers
             case .success(let mapped):
                 if let entry = mapped.entries.first, let note = self?.model.notes.first(where: { $0.title == entry.title && $0.notebook == entry.notebook }) { self?.workspace.open(note.id) }
                 SheetDialog.notice(over: self?.window, title: "Imported \(mapped.entries.count) Markdown notes",
-                                   detail: mapped.skipped.isEmpty ? "No files skipped." : "Skipped:\n" + mapped.skipped.joined(separator: "\n"))
+                                   detail: mapped.skipped.isEmpty ? "Every file came in." : "Skipped:\n" + mapped.skipped.joined(separator: "\n"))
             }
         }
     }

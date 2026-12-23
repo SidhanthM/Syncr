@@ -11,6 +11,8 @@ import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal const val SIGN_IN_FAILED = "Sign-in didn't work. Try signing in again."
+
 internal object SubscriptionProtocol {
     const val ISSUER = "https://auth.openai.com"
     const val RESOURCE = "https://api.openai.com/v1"
@@ -38,24 +40,24 @@ internal object SubscriptionProtocol {
 
     fun identity(token: String, jwks: String, client: String, nonce: String?, subject: String? = null, now: Long = System.currentTimeMillis()): Pair<String, String> {
         val jwt = SignedJWT.parse(token)
-        require(jwt.header.algorithm == JWSAlgorithm.RS256) { "Unsupported sign-in signature." }
-        val key = JWKSet.parse(jwks).getKeyByKeyId(jwt.header.keyID) as? RSAKey ?: error("Sign-in key not found.")
-        require(jwt.verify(RSASSAVerifier(key))) { "Invalid sign-in signature." }
+        require(jwt.header.algorithm == JWSAlgorithm.RS256) { SIGN_IN_FAILED }
+        val key = JWKSet.parse(jwks).getKeyByKeyId(jwt.header.keyID) as? RSAKey ?: error(SIGN_IN_FAILED)
+        require(jwt.verify(RSASSAVerifier(key))) { SIGN_IN_FAILED }
         val c = jwt.jwtClaimsSet
-        require(c.issuer == ISSUER && c.audience.contains(client) && c.expirationTime?.time?.let { it > now } == true) { "Invalid sign-in identity or expiry." }
+        require(c.issuer == ISSUER && c.audience.contains(client) && c.expirationTime?.time?.let { it > now } == true) { "Sign-in didn't work. Check the phone's date and time, then try again." }
         require(c.notBeforeTime == null || c.notBeforeTime.time <= now + 30_000)
-        require(nonce == null || c.getStringClaim("nonce") == nonce) { "Sign-in nonce mismatch." }
-        require(!c.subject.isNullOrBlank() && (subject == null || subject == c.subject)) { "The signed-in account changed." }
+        require(nonce == null || c.getStringClaim("nonce") == nonce) { SIGN_IN_FAILED }
+        require(!c.subject.isNullOrBlank() && (subject == null || subject == c.subject)) { "A different account signed in. Sign in with the one you picked." }
         return c.subject to (c.getStringClaim("email") ?: c.subject)
     }
 
     fun client(callback: Map<String, String>, state: String, issued: String?): String {
-        require(callback["state"] == state) { "Sign-in state mismatch." }
+        require(callback["state"] == state) { SIGN_IN_FAILED }
         require(callback["error"] == null) { "Sign-in was declined. No account was changed." }
         val client = callback["client_id"] ?: issued
-        require(!client.isNullOrBlank() && client != "dynamic_agent_client") { "Registration did not return a client ID." }
-        require(issued == null || client == issued) { "Sign-in registration changed." }
-        require(!callback["code"].isNullOrBlank()) { "Sign-in did not return a code." }
+        require(!client.isNullOrBlank() && client != "dynamic_agent_client") { SIGN_IN_FAILED }
+        require(issued == null || client == issued) { SIGN_IN_FAILED }
+        require(!callback["code"].isNullOrBlank()) { SIGN_IN_FAILED }
         return client
     }
 }
@@ -77,7 +79,7 @@ internal class ResponseStream(private val onText: ((String) -> Unit)? = null, pr
             "response.output_text.delta" -> {
                 val delta = e.getString("delta")
                 bytes += delta.toByteArray().size
-                require(bytes <= 64_000) { "Response exceeded the size limit." }
+                require(bytes <= 64_000) { "The answer was too long. Ask for something shorter." }
                 text.append(delta)
                 onDelta?.invoke(delta)
                 val t = now()
@@ -85,13 +87,13 @@ internal class ResponseStream(private val onText: ((String) -> Unit)? = null, pr
             }
             "response.failed", "response.incomplete", "error" -> error(failure(e))
             "response.completed" -> {
-                require(e.optJSONObject("response")?.optString("status") == "completed") { "Response was not completed." }
+                require(e.optJSONObject("response")?.optString("status") == "completed") { "The answer was cut off. Nothing was saved. Try again." }
                 completed = true
             }
         }
     }
     fun result(): String {
-        check(completed && text.isNotBlank()) { "The response was interrupted or empty. Nothing was saved." }
+        check(completed && text.isNotBlank()) { "The answer was cut off or empty. Nothing was saved. Try again." }
         return text.toString()
     }
 
@@ -100,7 +102,7 @@ internal class ResponseStream(private val onText: ((String) -> Unit)? = null, pr
         val code = (e.optJSONObject("response")?.optJSONObject("error") ?: e.optJSONObject("error"))?.optString("code").orEmpty()
         return when (code) {
             "subscription_sharing_usage_limit_exceeded" -> "Your ChatGPT plan's usage limit is reached. Nothing was saved; try again when it resets."
-            "subscription_sharing_usage_unavailable" -> "ChatGPT plan usage is not available for this account right now. Nothing was saved."
+            "subscription_sharing_usage_unavailable" -> "Your ChatGPT plan can't be used right now. Nothing was saved. Try again later."
             else -> "The request did not complete. Check ChatGPT usage limits and try again."
         }
     }

@@ -29,22 +29,22 @@ fun friendlyError(raw: String, saving: Boolean): String {
     val kind = Regex("^([A-Za-z]+): ").find(raw)?.groupValues?.get(1) ?: return raw
     val verb = if (saving) "Couldn't save on this phone" else "Couldn't open storage on this phone"
     return when (kind) {
-        "PermissionDenied" -> "$verb (storage permission denied)."
-        "StorageFull" -> "$verb (storage is full)."
-        "StorageIo" -> "$verb (storage error)."
-        "NoteLocked" -> "This note is open somewhere else."
-        "NotFound" -> "Couldn't find this note on the phone."
-        "ResourceLimit" -> "This note has reached a size limit."
-        "Closed" -> "This note was closed before the change finished."
-        else -> if (saving) "Couldn't save on this phone." else "Something went wrong on this phone."
+        "PermissionDenied" -> "$verb: Android refused access. Restart the phone and try again."
+        "StorageFull" -> "$verb: the phone is full. Free some space and try again."
+        "StorageIo" -> "$verb. Try again."
+        "NoteLocked" -> "This note is open somewhere else. Close it there and try again."
+        "NotFound" -> "Couldn't find this note on the phone. Open it again from the library."
+        "ResourceLimit" -> "This note has reached a size limit. Carry on in a new note."
+        "Closed" -> "This note was closed before the change finished. Open it and try again."
+        else -> if (saving) "Couldn't save on this phone. Try again." else "Something went wrong on this phone. Try again."
     }
 }
 
 /** What a failed library action means for the note, in words; null for actions with no special wording. */
 fun libraryTaskFailure(task: LibraryTask?): String? = when (task) {
-    is LibraryTask.DeleteNote -> "Couldn't move the note to Recently deleted. It's still in your library."
-    is LibraryTask.RestoreNote -> "Couldn't restore the note. It's still in Recently deleted."
-    is LibraryTask.PurgeNote -> "Couldn't delete the note forever. It's still in Recently deleted."
+    is LibraryTask.DeleteNote -> "Couldn't delete the note. It's still in your library. Try again."
+    is LibraryTask.RestoreNote -> "Couldn't restore the note. It's still under Deleted. Try again."
+    is LibraryTask.PurgeNote -> "Couldn't delete the note forever. It's still under Deleted. Try again."
     is LibraryTask.EditNote -> when (val change = task.change) {
         is NoteChange.Archive ->
             if (change.archived) "Couldn't archive the note. Nothing changed." else "Couldn't unarchive the note. Nothing changed."

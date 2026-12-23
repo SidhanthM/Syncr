@@ -27,7 +27,7 @@ internal class SubscriptionVault(context: Context) {
     @Synchronized fun read(): JSONObject {
         if (!file.baseFile.exists()) return JSONObject()
         val bytes = file.readFully()
-        require(bytes.size > 28) { "Invalid saved sign-in. Clear the connection and sign in again." }
+        require(bytes.size > 28) { "The saved sign-in is damaged. Sign in again." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         return JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))

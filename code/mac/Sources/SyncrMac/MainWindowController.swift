@@ -140,7 +140,6 @@ import SyncrCore
         phone.connect()
         titleLeading.onToggleSidebar = { [weak self] in self?.run(.toggleSidebar) }
         titleLeading.onSearch = { [weak self] in self?.run(.searchNotes) }
-        detail.more.image = PenGlyphView.image(PenArtData.page_more, points: 22)
         detail.more.onClick = { [weak self] in guard let self else { return }; self.moreMenu(at: self.detail.more) }
         titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
@@ -343,7 +342,7 @@ import SyncrCore
     package func flushBeforeQuit(_ done: @escaping @MainActor (Bool) -> Void) {
         detail.flushText()
         notebook.flushAll { [weak self] ok in
-            if !ok { self?.showSaveState("Not saved: edits retained; fix the write error before closing") }
+            if !ok { self?.showSaveState("Not saved: your changes are still here. Check the library folder before you close.") }
             guard let self else { done(ok); return }
             self.model.drainNotebookWork { done(ok) }
         }
@@ -492,6 +491,7 @@ import SyncrCore
                                         switch action {
                                         case "command": if let command = AppCommand(rawValue: argument) { self.run(command) }
                                         case "pair-shot": self.phone.pairWindow?.writeSnapshot(to: argument)
+                                        case "settings": self.settingsWindow.show(page: .init(rawValue: argument))
                                         case "palette": self.palettes.palette.debugQuery(argument)
                                         case "accept": self.palettes.palette.debugAccept()
                                         case "tag-open": self.sidebarOpen(note: "tag:" + argument)

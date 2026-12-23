@@ -76,7 +76,7 @@ public enum ProviderSSE {
                                     guard !completed else { throw CompanionError.invalid("data after terminal SSE") }
                                     try StrictJSON.check(event)
                                     guard let obj = try JSONSerialization.jsonObject(with: event) as? [String: Any], let type = obj["type"] as? String else { throw CompanionError.invalid("SSE event") }
-                                    if type == "error" || type == "response.failed" || type == "response.incomplete" { throw CompanionError.unavailable("Provider stream failed or was incomplete.") }
+                                    if type == "error" || type == "response.failed" || type == "response.incomplete" { throw CompanionError.unavailable("The answer was cut off. Ask again.") }
                                     switch route {
                                     case .claude:
                                         try turn.read(type, obj)
@@ -109,7 +109,7 @@ public enum ProviderSSE {
                                 }
                             }
                         }
-                        try decoder.finish(); guard completed else { throw CompanionError.unavailable("Provider closed before terminal SSE event.") }
+                        try decoder.finish(); guard completed else { throw CompanionError.unavailable("The answer was cut off. Ask again.") }
                         total = Usage(input: total.input + usage.input, output: total.output + usage.output, cacheRead: total.cacheRead + usage.cacheRead, cacheWrite: total.cacheWrite + usage.cacheWrite, reported: total.reported || usage.reported)
                         if !paused { continuation.yield(.usage(total)); continuation.finish(); return }
                         request.httpBody = try turn.resume(request.httpBody)

@@ -88,7 +88,7 @@ public final class AgentLink: @unchecked Sendable {
         for waiter in waiters where waiter.connection == connection { out.append(finish(waiter, .nothing)) }
         if linked?.connection == connection {
             linked = nil
-            for pending in queue + Array(taken.values) { settle(pending, .failure(CompanionError.unavailable(pending.connection == nil ? Self.noAgent : "Your agent disconnected before it answered.")), &out) }
+            for pending in queue + Array(taken.values) { settle(pending, .failure(CompanionError.unavailable(pending.connection == nil ? Self.noAgent : "Your agent closed before it answered. Run /syncr:link again.")), &out) }
             wasLinked = true
         }
         lock.unlock()
@@ -203,7 +203,7 @@ public final class AgentLink: @unchecked Sendable {
         var out: [() -> Void] = []
         lock.lock()
         if !pending.done, (pending.connection != nil) == wasTaken {
-            settle(pending, .failure(CompanionError.unavailable(wasTaken ? "Your agent took the request and did not answer in 5 minutes." : Self.noAgent)), &out)
+            settle(pending, .failure(CompanionError.unavailable(wasTaken ? "Your agent took the request and did not answer in 5 minutes. Ask again." : Self.noAgent)), &out)
         }
         lock.unlock()
         out.forEach { $0() }
@@ -219,7 +219,7 @@ public final class LinkedAgentProvider: CompanionProvider, @unchecked Sendable {
     private let link: AgentLink
     public init(link: AgentLink) { self.link = link }
 
-    public func signInState() async -> String { link.linkedName.map { "\($0) is linked" } ?? "Waiting for your agent" }
+    public func signInState() async -> String { link.linkedName.map { "\($0) is linked" } ?? "No agent is linked yet" }
     public func models() async throws -> [ProviderModel] { [ProviderModel(id: "agent", name: "Your agent")] }
     public let supportsConcurrentStreams = false
     /// An agent answers whole, not in tokens: no backup request, and no limit shorter than the time it has to answer.

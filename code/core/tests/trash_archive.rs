@@ -353,11 +353,6 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
     }
     lib.delete_note(notes[0].note_id.clone()).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(5));
-    let cutoff = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64;
-    std::thread::sleep(std::time::Duration::from_millis(5));
     lib.delete_note(notes[1].note_id.clone()).unwrap();
     lib.delete_note(notes[2].note_id.clone()).unwrap();
     // Newest deletion first.
@@ -378,19 +373,18 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
         name.push(suffix);
         std::fs::write(name, b"").unwrap();
     }
-    assert_eq!(lib.purge_deleted_older_than(cutoff).unwrap(), 1);
+    lib.purge_note(notes[0].note_id.clone()).unwrap();
     assert!(file(notes[0].note_id.as_str()).is_none());
     assert!(
         trash_files(root.path())
             .iter()
             .all(|n| !n.starts_with(notes[0].note_id.as_str()))
     );
-    assert_eq!(lib.purge_deleted_older_than(cutoff).unwrap(), 0);
     assert_eq!(deleted_ids(&lib).len(), 2);
 
     lib.purge_note(notes[1].note_id.clone()).unwrap();
     assert_eq!(deleted_ids(&lib), vec![notes[2].note_id.clone()]);
-    assert_eq!(lib.purge_deleted_older_than(i64::MAX).unwrap(), 1);
+    lib.purge_note(notes[2].note_id.clone()).unwrap();
     assert!(deleted_ids(&lib).is_empty());
     assert!(lib.list_notes().unwrap().is_empty());
     assert!(
@@ -426,8 +420,21 @@ fn an_unreadable_deleted_file_never_blocks_other_creations_and_still_reserves_it
         b"not a note",
     )
     .unwrap();
-    // Listing is honest about the unreadable file rather than hiding it.
-    assert!(lib.list_deleted_notes().is_err());
+    // The unreadable file is listed beside the readable one, under a name that says so.
+    let mut listed: Vec<_> = lib
+        .list_deleted_notes()
+        .unwrap()
+        .into_iter()
+        .map(|n| (n.id, n.title == "Unreadable note", n.deleted_at_ms == 1))
+        .collect();
+    listed.sort();
+    let mut expected = vec![
+        (r.note_id.clone(), false, false),
+        (corrupt_id.clone(), true, true),
+    ];
+    expected.sort();
+    assert_eq!(listed, expected);
+    assert!(lib.restore_note(corrupt_id.clone()).is_err());
     // Unrelated creation, lookup and retry still work; the unreadable file's ID stays reserved.
     let other = request(None);
     lib.create_note(other.clone()).unwrap();
@@ -443,8 +450,8 @@ fn an_unreadable_deleted_file_never_blocks_other_creations_and_still_reserves_it
         }),
         Err(CoreError::IdCollision { .. })
     ));
-    // Expiry works from file names, so the unreadable file is purged with the rest.
-    assert_eq!(lib.purge_deleted_older_than(2).unwrap(), 1);
+    // Purging works from file names, so the unreadable file can go too.
+    lib.purge_note(corrupt_id).unwrap();
     assert_eq!(deleted_ids(&lib), vec![r.note_id.clone()]);
     assert_eq!(lib.list_notes().unwrap().len(), 1);
 }

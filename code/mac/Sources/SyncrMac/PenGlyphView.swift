@@ -70,9 +70,9 @@ import SyncrCore
     }
 
     /// The glyph as one filled path, scaled to `rect`'s height with its left edge at `rect`'s (a flipped coordinate system, like the sheet).
-    static func path(_ art: PenArtData.Art, in rect: NSRect) -> NSBezierPath {
+    static func path(_ art: PenArtData.Art, in rect: NSRect, floor: CGFloat = 0.9) -> NSBezierPath {
         let k = rect.height / CGFloat(PenArtData.height)
-        let widen = hairlineWiden(art, scale: k)
+        let widen = hairlineWiden(art, scale: k, floor: floor)
         let all = NSBezierPath()
         for s in art.strands {
             let pts = outline(s, scale: k, widen: widen)
@@ -85,11 +85,16 @@ import SyncrCore
         return all
     }
 
+    /// The widest line of a glyph beside words or alone in a button. The art comes at two weights (tool heads thin, rows heavier):
+    /// widened to this, a list of them is even.
+    static let iconLine: CGFloat = 1.3
+    /// A glyph drawn in place, in `colour`, for the controls that draw themselves.
+    static func fill(_ art: PenArtData.Art, in rect: NSRect, _ colour: NSColor) { colour.setFill(); path(art, in: rect, floor: iconLine).fill() }
     /// A template image of a glyph (its tint comes from the control that shows it), `points` square.
     static func image(_ art: PenArtData.Art, points: CGFloat) -> NSImage {
         let image = NSImage(size: NSSize(width: points, height: points), flipped: true) { rect in
             NSColor.black.setFill()
-            path(art, in: rect).fill()
+            path(art, in: rect, floor: iconLine).fill()
             return true
         }
         image.isTemplate = true
@@ -103,6 +108,8 @@ import SyncrCore
         Self.path(art, in: bounds).fill()
     }
 }
+
+extension PenArtData.Art: Equatable { package static func == (a: Self, b: Self) -> Bool { a.name == b.name } }
 
 extension PenArtData {
     /// Decodes the generator's base64 strings (format in `generate-pens.py`). Runs once per glyph, when the glyph is first used.

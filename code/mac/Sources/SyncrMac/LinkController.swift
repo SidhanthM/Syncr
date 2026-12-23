@@ -470,7 +470,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         case .waiting: "Phone link: waiting for phone"
         case .pairing(let phone): "Phone link: pairing with \(phone)"
         case .connected(let phone): "Phone link: \(phone) connected · \(path)"
-        case .failed: "Phone link: could not listen"
+        case .failed: "Phone link: could not start"
         }
     }
 

@@ -85,7 +85,7 @@ package struct PointerResume {
     private var sentAspect: Double?
 
     func request(_ session: LinkSession, version: Int, on: Bool) {
-        guard version == 1 else { report(session, false, "Update both apps: unsupported pointer version."); return }
+        guard version == 1 else { report(session, false, "Update Syncr on both the phone and the Mac."); return }
         if !on {
             if let id = session.phoneId { resume.forget(phone: id) }
             stop(session); report(session, false, "Trackpad is off."); return
@@ -99,11 +99,11 @@ package struct PointerResume {
         guard owner == nil && pending == nil else { report(session, false, "Another phone controls the Mac."); return }
         pending = session
         let requestID = UUID(); consentID = requestID
-        report(session, false, "Allow Trackpad control on the Mac.")
+        report(session, false, "Click Allow on your Mac to use Trackpad.")
         let finish: @MainActor (Bool) -> Void = { [weak self, weak session] allowed in
             guard let self, let session, self.pending === session, self.consentID == requestID else { return }
             self.consent = nil
-            guard allowed else { self.pending = nil; self.report(session, false, "Mac declined Trackpad control."); return }
+            guard allowed else { self.pending = nil; self.report(session, false, "The Mac said no to Trackpad."); return }
             guard AXIsProcessTrusted() else {
                 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                 _ = AXIsProcessTrustedWithOptions(options)
@@ -140,7 +140,7 @@ package struct PointerResume {
                 guard let self, let session, self.pending === session, self.consentID == requestID else { return }
                 if AXIsProcessTrusted() { self.pending = nil; self.grant(session) }
                 else if tries > 1 { self.awaitPermission(session, requestID, tries: tries - 1) }
-                else { self.pending = nil; self.report(session, false, "Syncr still has no Accessibility permission on the Mac. Allow it there, then retry.") }
+                else { self.pending = nil; self.report(session, false, "The Mac still doesn't let Syncr move the pointer. Allow it under Accessibility, then ask again.") }
             }
         }
     }
@@ -193,10 +193,10 @@ package struct PointerResume {
             if let aspect = injector.penAspect(), aspect != sentAspect { sentAspect = aspect; report(owner, true, "Trackpad connected", aspect: aspect) }
         case .timedOut:
             stop(owner)
-            report(owner, false, "Trackpad paused after an input timeout. Retry to continue.")
+            report(owner, false, "Trackpad paused: nothing came from the phone for a while.")
         case .permissionLost:
             stop(owner)
-            report(owner, false, "Accessibility permission was removed.")
+            report(owner, false, "The Mac no longer lets Syncr move the pointer. Turn Syncr on under Accessibility there.")
         }
     }
 
@@ -212,6 +212,6 @@ package struct PointerResume {
     }
 
     private func report(_ session: LinkSession, _ ready: Bool, _ message: String, aspect: Double? = nil) {
-        session.onExecutor { session.send(.pointerState(v: 1, ready: ready, message: message, aspect: aspect)) }
+        session.onExecutor { session.tellPointer(ready: ready, message, aspect: aspect) }
     }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SyncrCore
 import SyncrMacKit
@@ -66,7 +67,7 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
 
     // Delete to trash takes the note out of Back; restore brings it back.
     try w.delete(a)
-    try check(w.back.isEmpty && names(w)["Projects"] == [] && names(w)["Recently deleted"] == ["Plan"], "delete drops it from Back and fills trash")
+    try check(w.back.isEmpty && names(w)["Projects"] == [] && names(w)["Deleted"] == ["Plan"], "delete drops it from Back and fills trash")
     try check(w.active == b, "the shown note stays")
     try w.restore(a, open: false)
     try check(names(w)["Projects"] == ["Plan"] && w.sidebar.last?.kind != .trash, "restore returns note to its notebook; trash hides when empty")
@@ -88,6 +89,15 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     w.filter = "bud"
     try check(w.sidebar.map(\.title) == ["Inbox"] && w.sidebar[0].notes.map(\.title) == ["Budget"], "filter keeps only matching notes and hides empty folders")
     w.filter = ""
+
+    // The phone's note carries a tablet glyph that says so in words, for the pointer and for VoiceOver; the others carry nothing.
+    func said(_ live: Bool, _ readOnly: Bool) -> [String?] {
+        let mark = phoneMark(live: live, readOnly: readOnly)
+        return [mark?.toolTip, mark?.accessibilityLabel()]
+    }
+    try check(said(true, false) == Array(repeating: "Your phone is writing in this note", count: 2), "the live note is marked in words")
+    try check(said(false, true) == Array(repeating: "From your phone", count: 2), "a phone note is marked too")
+    try check(phoneMark(live: false, readOnly: false) == nil, "and no other note")
 }
 
 @MainActor func switcherAndCommandChecks() throws {

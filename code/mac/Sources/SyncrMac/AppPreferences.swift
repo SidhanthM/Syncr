@@ -6,10 +6,10 @@ package struct AppPreferenceValues: Codable, Equatable {
         var title: String { rawValue.capitalized }
     }
     package enum TextSize: Int, Codable, CaseIterable { case small = 85, standard = 100, large = 115, extraLarge = 130
-        var title: String { self == .standard ? "100% · Default" : "\(rawValue)%" }
+        var title: String { switch self { case .small: "Small"; case .standard: "Normal"; case .large: "Large"; case .extraLarge: "Larger" } }
     }
     package enum LineSpacing: String, Codable, CaseIterable { case compact, standard, relaxed
-        var title: String { self == .standard ? "Default" : rawValue.capitalized }
+        var title: String { self == .standard ? "Normal" : rawValue.capitalized }
         var multiplier: CGFloat { switch self { case .compact: 0.2; case .standard: 1.0 / 3.0; case .relaxed: 0.6 } }
     }
     package var appearance: Appearance = .system
@@ -22,7 +22,7 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var spellCheck = true
     package var restoreSession = true
     package var naturalScroll = true
-    /// "Limit maximum line length" (`DocumentLayout.columnWidth`).
+    /// "Keep lines short" (`DocumentLayout.columnWidth`).
     package var readableLineLength = true
     /// New ink may go beside the edges of a one-page note; off holds it to the page's width. Ink already out there always shows.
     package var inkInMargins = true
@@ -69,11 +69,11 @@ package struct AppPreferenceValues: Codable, Equatable {
             let file = try JSONDecoder().decode(File.self, from: Data(contentsOf: self.url))
             guard file.version == 1 else {
                 unsupportedVersion = true
-                loadWarning = "These preferences were saved by a newer Syncr. Defaults are in use; the file will not be overwritten."
+                loadWarning = "A newer Syncr saved your settings, so the usual ones are in use. Update Syncr to get yours back."
                 return
             }
             values = file.values
-        } catch { loadWarning = "Preferences could not be read. Defaults are in use; changing a setting will save a new preferences file." }
+        } catch { loadWarning = "Your settings could not be read, so the usual ones are in use. Changing one saves them afresh." }
     }
     var textScale: CGFloat { CGFloat(values.textSize.rawValue) / 100 }
     // Canvas coordinates grow downwards; normalize the OS scroll direction so this

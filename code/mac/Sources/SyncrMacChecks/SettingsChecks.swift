@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SyncrCompanion
 import SyncrMacKit
 
 @MainActor private final class SettingsTestDocument: TextDocument {
@@ -96,6 +97,20 @@ import SyncrMacKit
     try check(SettingsCatalog.results("\n \t").count == SettingsCatalog.items.count, "whitespace query shows all settings")
     try check(SettingsCatalog.results("nonexistent-giraffe").isEmpty, "unknown query is empty")
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
+    for (old, id) in [("restore session", SettingItem.ID.restoreSession), ("trackpad permission", .trackpadAccess), ("readable line length", .readableLineLength),
+                      ("ink in margins", .inkInMargins), ("show library in finder", .libraryFolder), ("import markdown", .importNote), ("hotkeys", .hotkeys),
+                      ("unmetered", .limits), ("general", .restoreSession)] {
+        try check(SettingsCatalog.results(old).contains { $0.id == id }, "the old words “\(old)” still find it")
+    }
+    let day = BudgetMeter.dayKey()
+    var meter = BudgetMeter(day: day, tokenLimit: 1000, requestLimit: 10)
+    meter.record(Usage(input: 499, output: 0), day: day)
+    try check(CompanionController.budgetLine(meter).isEmpty, "the status bar says nothing under half of the limit")
+    meter.record(Usage(input: 121, output: 0), day: day)
+    try check(CompanionController.budgetLine(meter) == "Syncr has used 62% of today’s limit", "and says the share from half on")
+    var unmetered = BudgetMeter(day: day, tokenLimit: 1000, requestLimit: 10)
+    for _ in 0..<5 { unmetered.record(Usage(input: 0, output: 0, reported: false), day: day) }
+    try check(CompanionController.budgetLine(unmetered) == "Syncr has used 50% of today’s limit", "requests count when tokens are not reported")
 
     let states: [BluetoothInk.State?] = [nil, .idle, .waiting, .connected, .notAllowed, .radioOff, .unavailable]
     try check(states.filter { LinkController.path($0) == "Wi-Fi and Bluetooth" } == [.connected], "only a phone that is there by Bluetooth counts as Bluetooth")

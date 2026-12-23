@@ -60,25 +60,25 @@ package final class AgentEndpoint: @unchecked Sendable {
     package func start() {
         lock.lock(); defer { lock.unlock() }
         guard listener == nil else { return }
-        guard path.utf8.count <= Self.maxPathBytes else { stateText = "The socket path is too long. Set SYNCR_MAC_SETTINGS_FOLDER to a shorter folder."; return }
+        guard path.utf8.count <= Self.maxPathBytes else { stateText = "Syncr cannot wait for your agent: the path to its settings folder is too long."; return }
         let folder = (path as NSString).deletingLastPathComponent
         do {
             try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             chmod(folder, 0o700)
-        } catch { stateText = "Syncr cannot make its folder for the socket."; return }
+        } catch { stateText = "Syncr cannot make the folder your agent connects through. Check the permissions on your Library folder."; return }
         var info = stat()
         if lstat(path, &info) == 0 {
-            guard info.st_mode & S_IFMT == S_IFSOCK else { stateText = "Something else is at the socket's place."; return }
-            if Self.answers(path) { stateText = "Another Syncr is already listening for an agent."; return }
+            guard info.st_mode & S_IFMT == S_IFSOCK else { stateText = "Another file is where your agent connects. Delete agent.sock in Syncr’s settings folder."; return }
+            if Self.answers(path) { stateText = "Another Syncr is already waiting for your agent. Quit it, then reopen this one."; return }
             unlink(path)
         }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard fd >= 0 else { stateText = "Syncr cannot open a socket."; return }
+        guard fd >= 0 else { stateText = "Syncr cannot wait for your agent. Quit Syncr and open it again."; return }
         var address = Self.address(path)
         let old = umask(0o177)
         let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } }
         umask(old)
-        guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 8) == 0 else { close(fd); unlink(path); stateText = "Syncr cannot listen on its socket."; return }
+        guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 8) == 0 else { close(fd); unlink(path); stateText = "Syncr cannot wait for your agent. Quit Syncr and open it again."; return }
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.accept() }

@@ -85,19 +85,19 @@ class PenHeadsUiTest {
         }
         compose.onNodeWithContentDescription("Hue ring").performSemanticsAction(SemanticsActions.SetProgress) { it(120f) }
         compose.runOnIdle { assertEquals(120f, current.h, .01f); assertEquals(1, saves) }
-        val adjustments = compose.onNodeWithContentDescription("Lightness and chroma")
+        val adjustments = compose.onNodeWithContentDescription("Lightness and colour strength")
             .fetchSemanticsNode().config[SemanticsActions.CustomActions]
         compose.runOnIdle { assertTrue(adjustments.first { it.label == "Increase lightness" }.action()) }
         compose.runOnIdle { assertEquals(.67f, current.l, .01f); assertEquals(2, saves) }
         // Repeat after committing/recomposing: gestures must not retain a stale colour or callback.
         repeat(2) { i ->
-            compose.onNodeWithContentDescription("Lightness and chroma").performTouchInput {
+            compose.onNodeWithContentDescription("Lightness and colour strength").performTouchInput {
                 click(Offset(width * .2f, height * (.3f + i * .1f)))
             }
             compose.runOnIdle { assertEquals(3 + i, saves); assertEquals(.7f - i * .1f, current.l, .02f) }
         }
         val saved = current.copy()
-        compose.onNodeWithContentDescription("Lightness and chroma").performTouchInput {
+        compose.onNodeWithContentDescription("Lightness and colour strength").performTouchInput {
             down(center); moveBy(Offset(25f, 20f)); cancel()
         }
         compose.runOnIdle { assertEquals(4, saves); assertEquals(saved, current) }

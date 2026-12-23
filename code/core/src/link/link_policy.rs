@@ -207,12 +207,6 @@ impl LinkWatch {
         lock(&self.state).hello_done = true;
     }
 
-    /// Bytes arrived. Platforms may instead pass `last_inbound_ms` with each pass and skip this call.
-    pub fn bytes_arrived(&self, now_ms: u64) {
-        let mut s = lock(&self.state);
-        s.last_inbound = s.last_inbound.max(now_ms);
-    }
-
     /// The connection is welcomed. The Mac pings at once (the returned action); the phone after one interval.
     pub fn welcome(&self, now_ms: u64) -> WatchAction {
         let mut s = lock(&self.state);
@@ -362,11 +356,6 @@ impl LinkWatch {
 
     pub fn clock_latest_rtt_ms(&self) -> Option<f64> {
         lock(&self.state).samples.back().map(|b| b.0)
-    }
-
-    /// A phone-clock time on this side's clock (ms).
-    pub fn local_ms_from_peer_ms(&self, ms: f64) -> Option<f64> {
-        self.clock_offset_ms().map(|o| ms - o)
     }
 }
 
