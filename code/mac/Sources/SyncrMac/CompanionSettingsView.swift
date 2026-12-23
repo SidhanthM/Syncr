@@ -185,7 +185,7 @@ import SyncrCompanion
         let steps: [(String, [String])] = [
             ("1. In Claude Code, add Syncr. Once is enough.", ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr"]),
             ("2. Start it answering, and leave that window open.", ["/syncr:link"]),
-            ("Codex or another agent instead? Add this as an MCP server, then tell it to call wait_for_request.", ["/usr/bin/nc -U \"\(socket)\""])
+            ("Codex or another agent instead? Add this as an MCP server, then tell it to call wait_for_request. It answers with every tool it has, so give it few.", ["/usr/bin/nc -U \"\(socket)\""])
         ]
         for (title, commands) in steps {
             let words = SettingsUI.label(title, size: 11.5, weight: .medium)

@@ -8,10 +8,11 @@ import SyncrCompanion
 /// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
 package enum CompanionPage {
     /// With no typed text there is no line to follow: the picture is centred on the part of the page on screen, or on the newest
-    /// writing when none of it is on screen.
-    @MainActor package static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = [],visible:CGRect? = nil) -> CanvasRegion {
+    /// writing when none of it is on screen. `gaps`: the room the editor keeps in the text for answers, pictures and drawings.
+    @MainActor package static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = [],visible:CGRect? = nil,gaps:[Int:CGFloat] = [:]) -> CanvasRegion {
         let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth() + 100
-        let page = DocumentLayout.page(note:snapshot)
+        var page = DocumentLayout.page(note:snapshot)
+        page?.imageGaps = gaps
         let utf16 = selection.map { String(decoding:Array((page?.text ?? "").utf8).prefix($0.start),as:UTF8.self).utf16.count } ?? 0
         let y = page.flatMap { page in DocumentLayout.lines(note:page,width:page.width).first { NSLocationInRange(utf16,$0.range) || $0.range.location == utf16 }?.rect.minY } ?? 260
         var top = max(0,y-500)
@@ -25,10 +26,12 @@ package enum CompanionPage {
         let left = min(0, beside.map { CGFloat($0.originX+$0.mesh.minX) }.min() ?? 0)
         return CanvasRegion(x:left,y:top,width:max(3200,width+1600)-left,height:1800)
     }
-    /// `tags`: each cluster's number is written in its tag square, and the picture is at most 768 px on its long side.
-    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)] = [],region:CanvasRegion? = nil,tags:[StrokeCluster] = []) async -> Data? {
-        let page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
-        let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes)
+    /// `tags`: each cluster's number is written in its tag square, and the picture is at most 768 px on its long side. `gaps` as for `region`:
+    /// without them the text below an answer is drawn higher than it is, away from the ink beside it.
+    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)] = [],region:CanvasRegion? = nil,tags:[StrokeCluster] = [],gaps:[Int:CGFloat] = [:]) async -> Data? {
+        var page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
+        page.imageGaps = gaps
+        let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes,gaps:gaps)
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height)
         let scale = tags.isEmpty ? min(0.4,1280/region.width) : min(1,768/max(region.width,region.height))
         // Always the light page, whatever the app shows: the strokes below are drawn in the light palette.

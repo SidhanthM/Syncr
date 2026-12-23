@@ -113,18 +113,7 @@ import SyncrCore
         settingsWindow.libraryFolder = { [weak self] in self?.model.folder ?? FileManager.default.homeDirectoryForCurrentUser }
         hotkeys.onChange = { [weak self] in self?.hotkeysChanged() }
         hotkeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            let handled = MainActor.assumeIsolated {
-                guard let self, event.window === self.window, self.window.isKeyWindow,
-                      self.window.attachedSheet == nil else { return false }
-                if self.settingsWindow.isShown { return self.settingsKey(event) }
-                if event.keyCode == 53, self.detail.companionPage.leaveLasso() { return true }
-                guard let command = self.hotkeys.command(for: event), !command.yieldsToText(self.window.firstResponder) else { return false }
-                if command.padTool != nil { return self.phone.toolKey(command, event, in: self.window) }
-                guard self.workspace.availableCommands().contains(command) else { return false }
-                if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { self.run(command) }
-                return true
-            }
-            return handled ? nil : event
+            MainActor.assumeIsolated { self?.take(key: event, in: event.window) } == true ? nil : event
         }
         inkPasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let taken = MainActor.assumeIsolated {
@@ -406,6 +395,21 @@ import SyncrCore
 
     // MARK: Commands
 
+    /// A key for `target`, before the menus and the views get it. True when it is dealt with here.
+    package func take(key event: NSEvent, in target: NSWindow?) -> Bool {
+        // Cmd-Delete deletes to the start of the line while text is being edited (the note, the title, a filter, a sheet). File > Delete Note
+        // would take it first.
+        if let text = target?.firstResponder as? NSTextView, text.isEditable, KeyBinding(event: event) == KeyBinding("\u{7f}") { text.keyDown(with: event); return true }
+        guard target === window, window.isKeyWindow, window.attachedSheet == nil else { return false }
+        if settingsWindow.isShown { return settingsKey(event) }
+        if event.keyCode == 53, detail.companionPage.leaveLasso() { return true }
+        guard let command = hotkeys.command(for: event) else { return false }
+        if command.padTool != nil { return phone.toolKey(command, event, in: window) }
+        guard workspace.availableCommands().contains(command) else { return false }
+        if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { run(command) }
+        return true
+    }
+
     @objc package func runMenu(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String, let command = AppCommand(rawValue: raw) {
             // A command given with the window away brings it back; the phone link's switches work without it.
@@ -420,6 +424,8 @@ import SyncrCore
             return command == .undo ? field.undoManager?.canUndo == true : field.undoManager?.canRedo == true
         }
         if settingsWindow.isShown && !Self.settingsCommands.contains(command) { return false }
+        // A sheet is answered first: its keys must not reach the note behind it.
+        if window.attachedSheet != nil { return false }
         switch command {
         case .toggleSidebar: item.title = sidebarItem.isCollapsed ? "Show Left Sidebar" : "Hide Left Sidebar"
         case .toggleCompanionOff:

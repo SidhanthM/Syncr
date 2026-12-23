@@ -196,4 +196,4 @@ Changed: the handwriting-only prompt (`inkInstructions`) now offers `reply` on a
 
 ## Your own agent as the companion (improve-v2)
 
-Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`, `wait(connection:seconds:)`, `answer(connection:id:text:)`, `linkedName`, `changed`), `AgentRequest`, `AgentWait`, and `LinkedAgentProvider(link:)`, a `CompanionProvider` whose one model is "agent". `CompanionProvider.inkDeadlines` (default nil): the deadlines a route needs for a sketch; the engine starts from them, and `setInkDeadlines` still replaces them.
+Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`, `wait(connection:seconds:goesOn:)`, `answer(connection:id:text:)`, `expect(_:)`, `isAwaited`, `linkedName`, `changed`), `AgentRequest`, `AgentWait`, and `LinkedAgentProvider(link:)`, a `CompanionProvider` whose one model is "agent". `CompanionProvider.inkDeadlines` (default nil): the deadlines a route needs for a sketch; the engine starts from them, and `setInkDeadlines` still replaces them. `StreamRequest.check`: what the engine will make of a whole answer, for a provider that can ask again.

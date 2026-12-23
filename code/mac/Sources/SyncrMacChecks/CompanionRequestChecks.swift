@@ -149,6 +149,8 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(parts.count > 1 && parts.allSatisfy { $0.utf8.count <= 8192 } && parts.joined() == hindi, "pieces: none over the core's limit, none lost")
     try check(parts.dropLast().allSatisfy { $0.hasSuffix("\n") }, "pieces: cut after a line, not inside one")
     try check(CompanionStore.pieces("short") == ["short"], "pieces: a short text is one")
+    let heavy = "ab" + "e" + String(repeating: "\u{301}", count: 5000) + "c"  // one letter longer than a part
+    try check(CompanionStore.pieces(heavy).allSatisfy { $0.utf8.count <= 8192 } && Array(CompanionStore.pieces(heavy).joined().utf8) == Array(heavy.utf8), "pieces: a letter longer than a part is cut, and ends")
     let flat = String(repeating: "é", count: 9000)  // no break to cut at, two bytes a letter
     try check(CompanionStore.pieces(flat).allSatisfy { $0.utf8.count <= 8192 } && CompanionStore.pieces(flat).joined() == flat, "pieces: never inside a character")
 

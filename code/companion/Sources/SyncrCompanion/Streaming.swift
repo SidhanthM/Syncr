@@ -22,6 +22,8 @@ public struct StreamRequest: Sendable {
     public var schema: Data?
     /// Requests the provider sent beyond the one it was asked for. The engine meters them.
     let tally = RequestTally()
+    /// Set by the engine: what is wrong with a whole answer, in a few words, or nil when it will be shown. For a provider that can ask again.
+    public var check: (@Sendable (String) -> String?)?
     /// Set by the engine when tracing; the provider marks its stages on it.
     public var trace: TraceLeg?
     public var prompt: String { [context, changed].filter { !$0.isEmpty }.joined(separator: "\n\n") }
@@ -133,6 +135,8 @@ public enum StreamItem: Equatable, Sendable {
     case sources([Source])
     /// A note in the margin, on a passage or on ink: what the read-along cap counts.
     public var isMargin: Bool { switch self { case .margin, .canvasMargin: true; default: false } }
+    /// Words the note shows.
+    var isWords: Bool { if case .reply = self { true } else { isMargin } }
 }
 public struct StreamTextPreview: Equatable, Sendable {
     public var quote: String?; public var threadID: String?; public var kind: String; public var text: String
@@ -146,7 +150,7 @@ public enum ParsedStreamEvent: Sendable {
 
 /// LF-only JSON headers. No partial UTF-8 or partial JSON is interpreted. There is no picture item, and a model that draws
 /// anyway is passed over: its SVG is neither shown nor an error, so such an answer is its words, or nothing.
-public struct ItemStreamParser {
+public struct ItemStreamParser: Sendable {
     private var buffer = Data(); private var size = 0; private var count = 0; private var quiet = false
     private var inSVG = false; private var skipped = false; private var preview: StreamTextPreview?
     private let input: RequestInput; private let marginWords: Int; private let sketches: Bool

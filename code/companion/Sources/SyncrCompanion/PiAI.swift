@@ -260,7 +260,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
         let detail = (record["detail"] as? String).map { " (\($0))" } ?? ""
         let said: String
         switch record["reason"] as? String {
-        case "signed_out": said = "Sign in to \(provider) again in Settings (pi-ai)."
+        case "signed_out": said = "Sign in to \(provider) again in Settings, under Companion."
         case "limit": said = "The plan or rate limit is used up."
         case "refused": said = "The model refused this request."
         case "cut_off": said = "The answer was cut off."

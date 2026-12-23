@@ -8,6 +8,8 @@ public struct AgentRequest: Sendable {
     public var instructions: String, content: String
     public var images: [NoteImage]
     public var schema: String?
+    /// What an agent that started it itself said it is for (`AgentLink.expect`).
+    public var about: String?
 }
 
 /// What `AgentLink.wait` came to.
@@ -26,11 +28,15 @@ public enum AgentWait: Sendable {
 public final class AgentLink: @unchecked Sendable {
     public static let noAgent = "No agent is linked. In Claude Code, run /syncr:link."
     public static let tookOver = "Another agent took over."
+    public static let taken = "Syncr took it."
+    private static let gaveNone = "Your agent gave no answer Syncr can show. Ask again."
     private final class Pending {
-        let request: AgentRequest; let check: @Sendable (String) -> String?
+        var request: AgentRequest; let check: @Sendable (String) -> String?
         var continuation: CheckedContinuation<String, Error>?
         /// Who took it; nil while it waits to be taken.
         var connection: String?
+        /// Answers that were refused, and waits for the next request with this one unanswered.
+        var misses = 0
         var timer: Task<Void, Never>?
         var done = false
         init(_ request: AgentRequest, _ check: @escaping @Sendable (String) -> String?) { self.request = request; self.check = check }
@@ -43,25 +49,36 @@ public final class AgentLink: @unchecked Sendable {
         init(_ connection: String) { self.connection = connection }
     }
     private let lock = NSLock()
-    private let takeSeconds: Double, answerSeconds: Double
+    private let takeSeconds: Double, busySeconds: Double, answerSeconds: Double
     private var linked: (connection: String, name: String)?
+    /// The linked agent was given a request and has not been back since: a withdrawn one keeps it busy until it answers.
+    private var away = false
+    private var expected: String?
     private var queue: [Pending] = []
     private var taken: [String: Pending] = [:]
     private var waiters: [Waiter] = []
     /// The last requests that were withdrawn, so that a late answer can be told why it is not wanted.
     private var withdrawn: [String] = []
 
-    /// `takeSeconds`: how long a request waits for the agent to ask for it. `answerSeconds`: how long the agent has once it has it.
-    public init(takeSeconds: Double = 20, answerSeconds: Double = 300) { self.takeSeconds = takeSeconds; self.answerSeconds = answerSeconds }
+    /// `takeSeconds`: how long a request waits for the agent to ask for it; `busySeconds`: when the agent is still on one before it.
+    /// `answerSeconds`: how long the agent has once it has it.
+    public init(takeSeconds: Double = 20, busySeconds: Double = 120, answerSeconds: Double = 300) {
+        self.takeSeconds = takeSeconds; self.busySeconds = busySeconds; self.answerSeconds = answerSeconds
+    }
 
     /// Called after who is linked changes, with no lock held.
     public var changed: (@Sendable () -> Void)?
     /// Who is linked, as the person knows them ("Claude Code"); nil when no one is.
     public var linkedName: String? { lock.withLock { linked?.name } }
 
+    /// Someone is waiting for requests now, and takes the next one.
+    public var isAwaited: Bool { lock.withLock { !waiters.isEmpty } }
+    /// What the next request is for, when an agent starts it: it goes with that request, whoever takes it.
+    public func expect(_ about: String?) { lock.withLock { expected = about } }
+
     // MARK: The agent's side
 
-    /// `connection` is the newest to use a tool: it is the linked agent from now on, and an older one's waiting calls end.
+    /// `connection` is the newest to ask for requests: it is the linked agent from now on, and an older one's waiting calls end.
     public func attach(connection: String, name: String) {
         var out: [() -> Void] = []
         lock.lock()
@@ -74,7 +91,7 @@ public final class AgentLink: @unchecked Sendable {
             }
         }
         let same = linked?.connection == connection && linked?.name == name
-        linked = (connection, name)
+        linked = (connection, name); away = false
         pump(&out)
         lock.unlock()
         out.forEach { $0() }
@@ -108,8 +125,9 @@ public final class AgentLink: @unchecked Sendable {
         changed?()
     }
 
-    /// The next request, or `.nothing` after `seconds`. Cancelling the calling task ends the wait early.
-    public func wait(connection: String, seconds: Double) async -> AgentWait {
+    /// The next request, or `.nothing` after `seconds`. Cancelling the calling task ends the wait early. `goesOn`: more of a wait that has
+    /// already begun, not a new one.
+    public func wait(connection: String, seconds: Double, goesOn: Bool = false) async -> AgentWait {
         let waiter = Waiter(connection)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<AgentWait, Never>) in
@@ -117,7 +135,12 @@ public final class AgentLink: @unchecked Sendable {
                 lock.lock()
                 if waiter.done { out.append { continuation.resume(returning: .nothing) } }
                 else if linked?.connection != connection { waiter.done = true; out.append { continuation.resume(returning: .tookOver) } }
+                else if !goesOn, let open = taken.values.first(where: { $0.connection == connection }), !missed(open, &out) {
+                    // Its reply was lost, or another helper of the same program goes on for the one that had it.
+                    waiter.done = true; out.append { continuation.resume(returning: .request(open.request)) }
+                }
                 else {
+                    away = false
                     waiter.continuation = continuation; waiters.append(waiter)
                     waiter.timer = timer(seconds) { [self] in lock.lock(); let resume = finish(waiter, .nothing); lock.unlock(); resume() }
                     pump(&out)
@@ -132,18 +155,26 @@ public final class AgentLink: @unchecked Sendable {
 
     /// The answer to a taken request. What it says goes back to the agent as it is: either the answer is taken, or why not.
     public func answer(connection: String, id: String, text: String) -> String {
-        lock.lock()
-        guard linked?.connection == connection else { lock.unlock(); return Self.tookOver }
-        guard let pending = taken[id], pending.connection == connection else {
-            let why = withdrawn.contains(id) ? "That request was cancelled." : "No request is waiting with that id. Call wait_for_request."
-            lock.unlock(); return why
+        /// Under the lock: the request this answers, or why there is none.
+        func asked() -> (Pending?, String) {
+            guard linked?.connection == connection else { return (nil, Self.tookOver) }
+            away = false
+            if let pending = taken[id], pending.connection == connection { return (pending, "") }
+            return (nil, withdrawn.contains(id) ? "That request was cancelled. Call wait_for_request." : "No request is waiting with that id. Call wait_for_request.")
         }
-        if let problem = pending.check(text) { lock.unlock(); return "Syncr refused that answer: \(problem) Send the whole answer again." }
-        var out: [() -> Void] = []
-        settle(pending, .success(text), &out)
+        let (first, why) = lock.withLock { asked() }
+        guard let first else { return why }
+        // Reading a whole drawing takes a moment: not under the lock.
+        let problem = first.check(text)
+        var out: [() -> Void] = [], said = Self.taken
+        lock.lock()
+        let (pending, late) = asked()
+        if let pending, let problem { said = "Syncr refused that answer: \(problem). " + (missed(pending, &out) ? "The person was told that no answer came. Call wait_for_request." : "Send the whole answer again.") }
+        else if let pending { settle(pending, .success(text), &out) }
+        else { said = late }
         lock.unlock()
         out.forEach { $0() }
-        return "Shown in the note."
+        return said
     }
 
     // MARK: The engine's side
@@ -159,8 +190,9 @@ public final class AgentLink: @unchecked Sendable {
                 if pending.done { out.append { continuation.resume(throwing: CancellationError()) } }
                 else if linked == nil { pending.done = true; out.append { continuation.resume(throwing: CompanionError.unavailable(Self.noAgent)) } }
                 else {
+                    pending.request.about = expected; expected = nil
                     pending.continuation = continuation; queue.append(pending)
-                    pending.timer = timer(takeSeconds) { [self] in expire(pending, taken: false) }
+                    pending.timer = timer(away ? busySeconds : takeSeconds) { [self] in expire(pending, taken: false) }
                     pump(&out)
                 }
                 lock.unlock()
@@ -180,7 +212,7 @@ public final class AgentLink: @unchecked Sendable {
     /// Gives waiting requests to waiting calls of the linked agent.
     private func pump(_ out: inout [() -> Void]) {
         while let pending = queue.first, let waiter = waiters.first(where: { $0.connection == linked?.connection }) {
-            queue.removeFirst()
+            queue.removeFirst(); away = true
             pending.connection = waiter.connection; taken[pending.request.id] = pending
             pending.timer?.cancel(); pending.timer = timer(answerSeconds) { [self] in expire(pending, taken: true) }
             out.append(finish(waiter, .request(pending.request)))
@@ -199,11 +231,20 @@ public final class AgentLink: @unchecked Sendable {
         let continuation = pending.continuation; pending.continuation = nil
         out.append { continuation?.resume(with: result) }
     }
+    /// The agent did not answer `pending` as it should. The second time the request ends, so that the person is not left waiting; whether it did.
+    private func missed(_ pending: Pending, _ out: inout [() -> Void]) -> Bool {
+        pending.misses += 1
+        guard pending.misses > 1 else { return false }
+        settle(pending, .failure(CompanionError.unavailable(Self.gaveNone)), &out)
+        return true
+    }
     private func expire(_ pending: Pending, taken wasTaken: Bool) {
         var out: [() -> Void] = []
         lock.lock()
         if !pending.done, (pending.connection != nil) == wasTaken {
-            settle(pending, .failure(CompanionError.unavailable(wasTaken ? "Your agent took the request and did not answer in 5 minutes. Ask again." : Self.noAgent)), &out)
+            let why = wasTaken ? "Your agent took the request and did not answer in 5 minutes. Ask again."
+                : linked.map { "\($0.name) is linked but is not taking requests. See what it is doing, then run /syncr:link there again." } ?? Self.noAgent
+            settle(pending, .failure(CompanionError.unavailable(why)), &out)
         }
         lock.unlock()
         out.forEach { $0() }
@@ -233,34 +274,17 @@ public final class LinkedAgentProvider: CompanionProvider, @unchecked Sendable {
                 stream.yield(.usage(Usage())); stream.finish()
             }
         }
-        let drawing = request.purpose == .ink, input = request.input
-        let asked = AgentRequest(id: UUID().uuidString.lowercased(), kind: drawing ? "drawing" : "answer", instructions: request.system, content: request.prompt,
+        let asked = AgentRequest(id: UUID().uuidString.lowercased(), kind: request.purpose == .ink ? "drawing" : "answer", instructions: request.system, content: request.prompt,
                                  images: request.images, schema: request.schema.map { String(decoding: $0, as: UTF8.self) })
         return AsyncThrowingStream { stream in
             let task = Task {
                 do {
-                    let text = try await link.offer(asked) { Self.problem(with: $0, drawing: drawing, input: input) }
+                    let text = try await link.offer(asked) { $0.utf8.count > 262_144 ? "it is over 256 KiB" : request.check?($0) }
                     // The agent's use is its own: nothing is counted against the day's budget.
                     stream.yield(.text(text)); stream.yield(.usage(Usage())); stream.finish()
                 } catch { stream.finish(throwing: error) }
             }
             stream.onTermination = { _ in task.cancel() }
         }
-    }
-
-    /// What is wrong with an answer, in words for the agent, or nil. The engine reads it the same way, so what passes here is shown.
-    static func problem(with text: String, drawing: Bool, input: RequestInput) -> String? {
-        guard text.utf8.count <= 262_144 else { return "It is over 256 KiB." }
-        do {
-            if drawing {
-                try StrictJSON.check(Data(text.utf8))
-                guard (try JSONSerialization.jsonObject(with: Data(text.utf8))) is [String: Any] else { return "A drawing is one JSON object." }
-            } else {
-                var parser = ItemStreamParser(input: input, marginWords: 150, sketches: true)
-                try parser.append(text) { _ in }
-                try parser.finish { _ in }
-            }
-            return nil
-        } catch { return String(describing: error) + "." }
     }
 }

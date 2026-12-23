@@ -25,27 +25,29 @@ extension CompanionController: AgentHost {
         var picture: Data?
         if let drawing = model.drawing, !drawing.strokes.isEmpty {
             let sketches = drawing.sketches.values.map { (strokes: $0.strokes, offset: drawing.overlay.sketchOffsets[$0.id] ?? .zero) }
-            let region = CompanionPage.region(snapshot: s, selection: nil, strokes: drawing.strokes, visible: detail.visibleCanvas)
-            picture = await CompanionPage.image(snapshot: s, selection: nil, strokes: drawing.strokes, sketches: sketches, region: region)
+            let gaps = detail.documentEditor.imageGaps
+            let region = CompanionPage.region(snapshot: s, selection: nil, strokes: drawing.strokes, visible: detail.visibleCanvas, gaps: gaps)
+            picture = await CompanionPage.image(snapshot: s, selection: nil, strokes: drawing.strokes, sketches: sketches, region: region, gaps: gaps)
         }
         return .success(AgentNote(title: s.title, text: detail.documentEditor.textView.string, png: picture))
     }
 
-    package func agentStart(kind: String, about: String, under: String?) -> String? {
+    package func agentStart(kind: String, about: String, under: String?, starting: () -> Void) -> String? {
         guard let s = snapshot, let id = noteID, model.isWritable(id) else { return "No note is open in Syncr." }
         guard CompanionStore.settings(s).mode != .off else { return "The companion is off for this note." }
         guard canBeAsked else { return "Syncr is still answering. Try again in a moment." }
-        let view = detail.documentEditor.textView, text = view.string
-        if let under {
-            guard let span = PassageFinder.find(under, in: text) else { return "Those words are not in the note." }
-            let bytes = Array(text.utf8)
-            let start = String(decoding: bytes[..<span.start], as: UTF8.self).utf16.count
-            view.setSelectedRange(NSRange(location: start, length: String(decoding: bytes[span.start..<span.end], as: UTF8.self).utf16.count))
-        }
+        let text = detail.documentEditor.textView.string, ink = under == nil ? detail.companionPage.ink : nil
+        let passage = selection(in: text, under: under)
+        if under != nil, passage == nil { return "Those words are not in the note." }
         if kind == "sketch" {
-            guard !text.isEmpty || detail.companionPage.ink != nil else { return "The note has no typed text to draw under. Choose the handwriting in Syncr first." }
-            sketch(instructed: about, over: detail.companionPage.ink)
-        } else { ask() }
+            guard passage != nil || ink != nil else { return "The note has no typed text to draw under. Choose the handwriting in Syncr first." }
+            starting()
+            sketch(instructed: about, over: ink, under: under)
+        } else {
+            guard passage != nil || s.strokes.contains(where: { !$0.tombstone }) else { return "The note is empty: there is nothing to answer." }
+            starting()
+            ask(all: false, under: under, about: about)
+        }
         return nil
     }
 }

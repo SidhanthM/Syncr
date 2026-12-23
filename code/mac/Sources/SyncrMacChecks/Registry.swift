@@ -34,6 +34,7 @@ import SyncrCheckKit
         Check("render-reload.cost", "render-reload", inFullRun: false) { try renderReloadCost() },
         Check("workspace.notebooks") { try notebookWorkspaceChecks() },
         Check("hotkeys", "hotkeys") { try hotkeyChecks() },
+        Check("hotkeys.text", "hotkeys") { try textKeyChecks() },
         Check("settings.margin-layout", "settings") { try marginLayoutChecks() },
         Check("settings.note-geometry", "settings") { try noteGeometryChecks() },
         Check("settings.window", "settings") { try settingsChecks() },

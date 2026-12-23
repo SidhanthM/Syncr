@@ -240,6 +240,21 @@ public actor CompanionEngine {
         if briefs && !provider.carriesInk(request) { briefs = false; request = try StreamRequest(model: models.answer, input: input) }
         request.trace = pass?.leg("answer"); request.trace?.mark(.requestBuilt)
         var parser = ItemStreamParser(input: input, marginWords: reading || input.askThreadID != nil ? 60 : 150, sketches: briefs)
+        request.check = { [parser, waitsInNote = input.askThreadID != nil] text in
+            var trial = parser, words = false, quiet = false
+            let see: (ParsedStreamEvent) -> Void = {
+                switch $0 {
+                case .item(.quiet): quiet = true
+                case .item(let item): words = words || item.isWords
+                case .sketch: words = true
+                case .textPreview: break
+                }
+            }
+            do { try trial.append(text, emit: see); try trial.finish(emit: see) }
+            catch CompanionError.invalid(let why) { return why } catch { return "it is not the JSON lines asked for" }
+            // Staying quiet is an answer too, but not to a question that waits in the note.
+            return words || (quiet && !waitsInNote) ? nil : "it has no words to show, and the person is waiting for them"
+        }
         var state = Answered()
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)
@@ -265,7 +280,7 @@ public actor CompanionEngine {
             switch value {
             case .textPreview(let preview): if preview != nil { try self.step(.writing, id: id) }; try emit(.textPreview(preview), id: id)
             case .item(let item):
-                switch item { case .margin, .canvasMargin, .reply: try step(.writing, id: id); state.words = true; default: break }
+                if item.isWords { try step(.writing, id: id); state.words = true }
                 if !reading || state.margins < 1 {
                     try emit(.item(item), id: id)
                     if item.isMargin { state.margins += 1 }
@@ -310,6 +325,11 @@ public actor CompanionEngine {
         if input.isInkOnly && input.clusters.isEmpty { return false }   // handwriting can be marked only through its tagged clusters
         var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink)
         guard provider.carriesInk(request), var reader = try? ink.reader(input) else { return false }
+        request.check = { text in
+            guard let trial = try? ink.reader(input) else { return nil }
+            for event in trial.feed(Data(text.utf8)) + trial.finish() { if case .refused(let why) = event.kind { return why } }
+            return nil
+        }
         request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)

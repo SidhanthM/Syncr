@@ -288,8 +288,11 @@ import AppKit
     }
     package func textViewDidChangeSelection(_ notification: Notification) {
         guard !styling && !quiet else { return }
+        // Sent from inside an edit too, when fonts set now would not reach the layout and the old letters' shapes would stay: `textDidChange`
+        // follows it, and styles.
+        if textView.textStorage?.editedMask.isEmpty == false {}
         // TextKit has just taken the typing attributes from beside the caret, which may be hidden syntax.
-        if alreadyStyled() { setTypingAttributes() } else { style() }
+        else if alreadyStyled() { setTypingAttributes() } else { style() }
         updateMenu(typing: false)
         if textView.selectedRange().length > 0 { onSelected?() }
         onSelectionChanged?()
@@ -357,14 +360,22 @@ import AppKit
         }
         return true
     }
+    /// macOS corrects and replaces words as the person set it up in System Settings (Keyboard). Code is not words: it stays as it was written.
+    /// Taken out here and not refused one by one as they go in: macOS counts a refused change as made, and puts the next ones in the wrong place.
+    package func textView(_ view: NSTextView, didCheckTextIn range: NSRange, types: NSTextCheckingTypes, options: [NSSpellChecker.OptionKey: Any], results: [NSTextCheckingResult], orthography: NSOrthography, wordCount: Int) -> [NSTextCheckingResult] {
+        let changes: NSTextCheckingResult.CheckingType = [.replacement, .correction, .quote, .dash]
+        // The results count from the start of the paragraph that `range` begins in.
+        let start = (view.string as NSString).paragraphRange(for: NSRange(location: min(range.location, view.string.utf16.count), length: 0)).location
+        return results.filter { changes.isDisjoint(with: $0.resultType) || !textView.isCode(NSRange(location: start + $0.range.location, length: $0.range.length)) }
+    }
     package func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard !quiet, let replacementString else { return true }
         let normalized = replacementString.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         if !normalized.utf8.elementsEqual(replacementString.utf8) {
             apply(MarkdownEditing.replace(textView.string, affectedCharRange, normalized)); return false
         }
-        // Nothing is paired while the keyboard is composing a word.
-        guard replacementString.utf16.count == 1, !textView.hasMarkedText(), let edit = MarkdownEditing.type(textView.string, selection: affectedCharRange, character: replacementString) else { return true }
+        // Nothing is paired while the keyboard is composing a word, or when macOS replaces one: that is not where the person types.
+        guard replacementString.utf16.count == 1, affectedCharRange == textView.selectedRange(), !textView.hasMarkedText(), let edit = MarkdownEditing.type(textView.string, selection: affectedCharRange, character: replacementString) else { return true }
         apply(edit); return false
     }
 
@@ -479,6 +490,14 @@ import AppKit
         return lines
     }
     private var parsed: (text: String, lines: [MarkdownLine])?
+    /// Whether `range` meets code: a fenced block with its fences, or a span in a line.
+    func isCode(_ range: NSRange) -> Bool {
+        func met(_ other: NSRange) -> Bool { NSIntersectionRange(other, range).length > 0 }
+        return markdownLines.contains { line in
+            guard met(line.range) else { return false }
+            switch line.kind { case .code, .fence: return true; default: return line.spans.contains { $0.kind == .code && met($0.range) } }
+        }
+    }
     /// How many times the shown text has been parsed: it rises exactly when `markdownLines` sees new text.
     package private(set) var parses = 0
     var onImage: ((Data, Int) -> Void)?

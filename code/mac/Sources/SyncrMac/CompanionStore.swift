@@ -84,12 +84,16 @@ package enum CompanionStore {
         guard !mutations.isEmpty else { return }
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: deps.sorted(), body: .companionMarks(mutations: mutations)))
     }
-    /// `text` in parts of at most `limit` bytes, cut after a line break where there is one, never inside a character.
+    /// `text` in parts of at most `limit` bytes, cut after a line break where there is one, and inside a character only when it is longer than that.
     package static func pieces(_ text: String, limit: Int = 8192) -> [String] {
         var parts: [String] = [], rest = text
         while rest.utf8.count > limit {
             var cut = rest.utf8.index(rest.utf8.startIndex, offsetBy: limit)
             while cut.samePosition(in: rest) == nil { cut = rest.utf8.index(before: cut) }
+            if cut == rest.startIndex {
+                cut = rest.utf8.index(cut, offsetBy: limit)
+                while cut.samePosition(in: rest.unicodeScalars) == nil { cut = rest.utf8.index(before: cut) }
+            }
             if let line = rest[..<cut].lastIndex(of: "\n"), rest.utf8.distance(from: rest.startIndex, to: line) > limit / 2 { cut = rest.index(after: line) }
             parts.append(String(rest[..<cut])); rest = String(rest[cut...])
         }

@@ -18,7 +18,8 @@ package struct KeyBinding: Codable, Hashable, Sendable {
               let key = event.charactersIgnoringModifiers, !key.isEmpty else { return nil }
         // Applying no modifiers handles Option-generated characters and Control control codes.
         let base = event.characters(byApplyingModifiers: []) ?? key
-        self.init(base, event.modifierFlags)
+        // A keyboard layout calls the Delete key a backspace; menus and the bindings here call it delete.
+        self.init(base == "\u{8}" ? "\u{7f}" : base, event.modifierFlags)
     }
 
     package static func function(_ number: Int) -> String { String(UnicodeScalar(NSF1FunctionKey + number - 1)!) }
@@ -122,11 +123,6 @@ package struct KeyBinding: Codable, Hashable, Sendable {
         default: nil
         }
     }
-}
-
-extension AppCommand {
-    /// Cmd-Delete deletes to the start of the line while text is being edited (the note, the title, a filter); the note goes only otherwise.
-    package func yieldsToText(_ responder: NSResponder?) -> Bool { self == .deleteNote && (responder as? NSTextView)?.isEditable == true }
 }
 
 @MainActor package final class HotkeyStore {

@@ -351,10 +351,76 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     try check(NoteImages.pasted(board) == png, "paste: a picture alone is a picture")
     board.clearContents(); board.setData(png, forType: .png); board.setString("a\tb", forType: .string)
     try check(NoteImages.pasted(board) == nil, "paste: cells with a picture are the text")
+    let from = "https://example.com/a%20cat.png"
+    board.clearContents(); board.setData(png, forType: .png); board.setString(from, forType: .URL); board.setString(from, forType: .string)
+    try check(NoteImages.pasted(board) == png, "paste: a picture copied in Safari comes with its address, and is the picture")
+    board.clearContents(); board.setString(from, forType: .URL); board.setString(from, forType: .string)
+    try check(NoteImages.pasted(board) == nil, "paste: an address alone is an address")
     let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
     try png.write(to: file); defer { try? FileManager.default.removeItem(at: file) }
     board.clearContents(); board.writeObjects([file as NSURL]); board.setString(file.lastPathComponent, forType: .string)
     try check(NoteImages.pasted(board) == png, "paste: an image file is the picture even with its name beside it")
+}
+
+/// Every letter on the page is the one its own font has: words that turn into code change font, and a letter kept from the old one is drawn as
+/// another. In the app's own window, where AppKit tells of the caret from inside each edit.
+@MainActor private func letterChecks() throws {
+    let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-letters-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: library) }
+    let model = LibraryModel(folder: library), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    _ = try workspace.newNote()
+    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap { all($0) } }
+    let content = controller.window.contentView!
+    var shown: MarkdownTextView?
+    try spinMainLoop("the note's page", timeout: 10) {
+        content.layoutSubtreeIfNeeded()
+        shown = all(content).compactMap { $0 as? MarkdownTextView }.first { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor }
+        return shown != nil
+    }
+    let view = shown!
+    func wrong() -> String {
+        let text = view.string as NSString, manager = view.layoutManager!, storage = view.textStorage!
+        return (0..<text.length).filter { i in
+            var unit = text.character(at: i), glyph = CGGlyph()
+            guard unit > 32, let font = storage.attribute(.font, at: i, effectiveRange: nil) as? NSFont, CTFontGetGlyphsForCharacters(font, &unit, &glyph, 1) else { return false }
+            return manager.cgGlyph(at: manager.glyphIndexForCharacter(at: i)) != glyph
+        }.map { text.substring(with: NSRange(location: $0, length: 1)) }.joined()
+    }
+    // The text replacements a person has in macOS stay out of code, and one made elsewhere is not a typed `~`, which would wrap what is there.
+    let written = "Plain words here.\nSome `code` too.\n```\nlet x\n```\n"
+    view.insertText(written, replacementRange: NSRange(location: 0, length: 0))
+    settle(0.8)  // macOS checks what came in a moment later
+    try check(view.string == written, "code is kept as written (\(view.string.debugDescription))")
+    let lines = "I saw teh cat. Then run `ls` there.\nAnd teh dog.\n```\nls\n```\n" as NSString
+    view.setSelectedRange(NSRange(location: 0, length: view.string.utf16.count)); view.insertText(lines as String, replacementRange: view.selectedRange())
+    /// Where the changes that are let through go, of those macOS offers for `range`: it counts them from the start of the range's first paragraph.
+    func kept(_ range: NSRange, _ wanted: [NSRange]) -> [NSRange] {
+        let start = lines.paragraphRange(for: NSRange(location: range.location, length: 0)).location
+        let found = wanted.map { NSTextCheckingResult.replacementCheckingResult(range: NSRange(location: $0.location - start, length: $0.length), replacementString: "x") }
+        let left = view.delegate?.textView?(view, didCheckTextIn: range, types: 0, options: [:], results: found, orthography: .defaultOrthography(forLanguage: "en"), wordCount: 1) ?? []
+        return left.map { NSRange(location: $0.range.location + start, length: $0.range.length) }
+    }
+    let cat = lines.range(of: "teh"), dog = lines.range(of: "teh dog"), span = lines.range(of: "ls"), block = lines.range(of: "ls", options: .backwards), whole = NSRange(location: 0, length: lines.length)
+    try check(kept(whole, [cat, span, dog, block]) == [cat, dog], "words are replaced as the person set it up, beside code too, and code is not")
+    let tail = NSRange(location: dog.location + 4, length: lines.length - dog.location - 4)
+    try check(kept(tail, [dog, block]) == [dog], "also when macOS checks from the middle of a line on")
+    let before = view.string
+    try check(view.delegate?.textView?(view, shouldChangeTextIn: NSRange(location: 6, length: 5), replacementString: "~") == true && view.string == before, "a replacement goes in as it is")
+    view.setSelectedRange(NSRange(location: 0, length: before.utf16.count)); view.insertText("", replacementRange: view.selectedRange())
+    let page = "# Inline code\n\nRun `pip install syncr` and then `./syncr check` today.\n\nA **bold** word, `x = y`, and a [link](https://example.com).\n"
+    view.insertText(page, replacementRange: NSRange(location: 0, length: 0))
+    try check(view.string == page && wrong().isEmpty, "pasted: \(wrong())")
+    for offset in stride(from: 0, to: page.utf16.count, by: 9) {
+        view.setSelectedRange(NSRange(location: offset, length: 0))
+        try check(wrong().isEmpty, "caret at \(offset): \(wrong())")
+    }
+    view.setSelectedRange(NSRange(location: 0, length: page.utf16.count)); view.insertText("", replacementRange: view.selectedRange())
+    for (i, letter) in "Say `a b` now".enumerated() {
+        view.insertText(String(letter), replacementRange: view.selectedRange())
+        try check(wrong().isEmpty, "typed \(i): \(wrong())")
+    }
 }
 
 /// The panel under a pointer: hover, click, scroll past eight rows, and flipping above near the bottom.
@@ -488,5 +554,6 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     Check("editor.motion", "editor") { try motionChecks() },
     Check("editor.pen-rules", "editor") { try penRuleChecks() },
     Check("editor.paste", "editor") { try pasteChecks() },
+    Check("editor.letters", "editor") { try letterChecks() },
     Check("editor.panel-pointer", "editor") { try panelPointerChecks() },
 ]

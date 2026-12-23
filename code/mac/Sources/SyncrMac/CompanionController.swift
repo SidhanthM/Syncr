@@ -156,7 +156,7 @@ import SyncrCompanion
     var onBudget: ((String, String, Bool) -> Void)?
 
     /// Whether the pill, the ring and the AI Lasso may offer anything now.
-    var canBeAsked: Bool {
+    package var canBeAsked: Bool {
         guard let s = snapshot, let id = noteID, pass == nil, sketchRun == nil else { return false }
         return CompanionStore.settings(s).mode != .off && model.isWritable(id)
     }
@@ -338,14 +338,16 @@ import SyncrCompanion
         lastPause = now; changedSincePause = false
         startPass(.pause)
     }
-    package func ask(all:Bool = false) {
+    package func ask(all: Bool = false) { ask(all: all, under: nil) }
+    /// `under`: words of the note to ask about, in place of what is selected. `about`: what the person asked an agent for, when one starts it.
+    func ask(all: Bool, under: String?, about: String? = nil) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
         // Handwriting alone is answered by marking it; typed text caught with it is asked about as text.
-        if !all, let choice = detail.companionPage.ink, choice.text == nil { sketchMarks(choice, instruction: CompanionStore.words.markInstruction); return }
+        if !all, under == nil, let choice = detail.companionPage.ink, choice.text == nil { sketchMarks(choice, instruction: CompanionStore.words.markInstruction); return }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
             guard let self, ok else { return }
-            guard all else { self.startDirectAsk(); return }
+            guard all else { self.startDirectAsk(under: under, about: about); return }
             let text = self.detail.documentEditor.textView.string
             self.askReaders(self.readers, text: text, passage: self.selection(in: text), generation: self.requestGeneration)
         }
@@ -360,7 +362,11 @@ import SyncrCompanion
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in if ok { self?.startDirectAsk(challenge: true) } }
     }
-    func selection(in text:String) -> ByteSpan? { CompanionRequestBuilder.selection(detail.documentEditor.textView.selectedRange(), in: text) }
+    /// What to work on: `words` where they are in `text`, when they are given, else what is selected.
+    func selection(in text: String, under words: String? = nil) -> ByteSpan? {
+        if let words { return PassageFinder.find(words, in: text) }
+        return CompanionRequestBuilder.selection(detail.documentEditor.textView.selectedRange(), in: text)
+    }
 
     // MARK: The engine pass
 
@@ -375,11 +381,11 @@ import SyncrCompanion
 
     /// ⌘J: the owner's passage becomes a thread (the ask is its first message), then the model answers on it and the
     /// answer appears directly under the passage. Without text to quote, or without a model chosen, a plain ask runs.
-    private func startDirectAsk(challenge: Bool = false) {
+    private func startDirectAsk(challenge: Bool = false, under: String? = nil, about: String? = nil) {
         let text = detail.documentEditor.textView.string
         let ready = recordedProvider != nil || preferences.hasBothModels
-        guard pass == nil, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text), ready else {
-            if !challenge { startPass(.ask) }
+        guard pass == nil, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text, under: under), ready else {
+            if !challenge { startPass(.ask, askedFor: about) }
             else if !ready { setStatus("Choose a model in Settings, under Companion"); showSettings() }
             else if pass == nil { setStatus("Select a passage to be asked about") }
             return
@@ -392,12 +398,12 @@ import SyncrCompanion
             self?.bindScript(thread: thread)
             #endif
             if challenge { self?.detail.reveal(thread: thread) }
-            self?.startPass(challenge ? .challenge : .ask, passage: span, askThread: thread)
+            self?.startPass(challenge ? .challenge : .ask, passage: span, askThread: thread, askedFor: about)
             if self?.pass?.asked != thread { self?.dropUnanswered(thread, in: id) }
         })
     }
 
-    func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, sketch: SketchRun? = nil, done: ((Bool) -> Void)? = nil) {
+    func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, askedFor: String? = nil, sketch: SketchRun? = nil, done: ((Bool) -> Void)? = nil) {
         guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id) else { done?(confirmed); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(confirmed); return }
@@ -431,6 +437,7 @@ import SyncrCompanion
             state.passageEnd = CompanionRequestBuilder.passageEnd(span, in: text)
         }
         pass = state
+        agentLink.expect(askedFor)
         detail.companionPage.refresh()
         // A Sketch draws into its run; an ask on a passage may draw after its words, and a pause instead of them, under the same passage.
         if let sketch { state.sketch = sketch; state.pageRegion = input.pageRegion }
@@ -457,7 +464,7 @@ import SyncrCompanion
             let tagged = sketch?.crop != nil
             if !tagged, let drawing = self.model.drawing, !drawing.strokes.isEmpty {
                 let ownerStrokes = drawing.strokes
-                let region = CompanionPage.region(snapshot: s, selection: input.selection, strokes: ownerStrokes, visible: self.detail.visibleCanvas)
+                let region = CompanionPage.region(snapshot: s, selection: input.selection, strokes: ownerStrokes, visible: self.detail.visibleCanvas, gaps: self.detail.documentEditor.imageGaps)
                 let band = CGRect(x: region.x, y: region.y, width: region.width, height: region.height)
                 let hasOwnerInkNear = text.isEmpty || ownerStrokes.contains { stroke in
                     let m = stroke.mesh
@@ -466,7 +473,7 @@ import SyncrCompanion
                 }
                 if hasOwnerInkNear {
                     let liveSketches = drawing.sketches.values.map { (strokes: $0.strokes, offset: drawing.overlay.sketchOffsets[$0.id] ?? .zero) }
-                    input.pagePNG = await CompanionPage.image(snapshot: s, selection: input.selection, strokes: ownerStrokes, sketches: liveSketches, region: region)
+                    input.pagePNG = await CompanionPage.image(snapshot: s, selection: input.selection, strokes: ownerStrokes, sketches: liveSketches, region: region, gaps: self.detail.documentEditor.imageGaps)
                     if input.pagePNG != nil { input.pageRegion = region; state.pageRegion = region }
                 }
             }
@@ -510,7 +517,7 @@ import SyncrCompanion
                     self.end(state, commit: false)
                     SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Today’s limit is used up",
                                         detail: "Reading along stops until tomorrow. Send this one anyway?", ok: "Send") { ok in
-                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, sketch: sketch, done: done) }
+                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, askedFor: askedFor, sketch: sketch, done: done) }
                         else if let askThread { self.dropUnanswered(askThread, in: id) }
                     }
                 } else { self.end(state, commit: false); self.setStatus(error.localizedDescription) }

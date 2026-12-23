@@ -43,7 +43,7 @@ package enum SettingsCatalog {
     package static let items: [SettingItem] = [
         .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "Whether your phone is connected, and by which radios.", keywords: "status connected wifi wi-fi bluetooth on off"),
         .init(id: .pairPhone, category: .connection, title: "Pair a phone", detail: "Scan a code with your phone's camera.", keywords: "phone link qr code scan connect android wifi"),
-        .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls, and lets your phone write here with no Wi-Fi at all.", keywords: "ble radio live ink hitch gap lag stall wifi wireless offline no network pen"),
+        .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls, and lets your phone write here with no Wi-Fi at all.", keywords: "for live ink ble radio hitch gap lag stall wifi wireless offline no network pen"),
         .init(id: .trackpadAccess, category: .connection, title: "Let your phone move the pointer", detail: "macOS asks you to allow this once, for Trackpad.", keywords: "trackpad permission accessibility mouse cursor privacy security allow"),
         .init(id: .appearance, category: .appearance, title: "Colour mode", detail: "", keywords: "theme appearance system light dark color follow mac"),
         .init(id: .themes, category: .appearance, title: "Themes", detail: "One for dark, one for light. The page stays paper.",
@@ -56,14 +56,14 @@ package enum SettingsCatalog {
         .init(id: .spellCheck, category: .editor, title: "Check spelling as you type", detail: "", keywords: "spellcheck spelling language proofread"),
         .init(id: .naturalScroll, category: .editor, title: "Natural scrolling on a canvas", detail: "The canvas moves with your fingers.", keywords: "trackpad gestures scroll direction invert pan zoom"),
         .init(id: .hotkeys, category: .hotkeys, title: "Shortcuts", detail: "Change the keys for any command.", keywords: "customize hotkeys keyboard bindings keys commands"),
-        .init(id: .provider, category: .companion, title: "Who answers", detail: "ChatGPT, Claude, OpenAI, another sign-in or your own agent.", keywords: "AI provider sign-in authentication account API keychain credentials subscription codex copilot chatgpt xai pi-ai"),
-        .init(id: .models, category: .companion, title: "Models", detail: "Reading along, answering and drawing.", keywords: "AI reading asking sketching inference model refresh"),
+        .init(id: .provider, category: .companion, title: "Who answers", detail: "ChatGPT, Claude, OpenAI, another sign-in or your own agent.", keywords: "& AI provider sign-in authentication account API keychain credentials subscription codex copilot chatgpt xai pi-ai"),
+        .init(id: .models, category: .companion, title: "Models", detail: "Reading along, answering and drawing.", keywords: "& AI reading asking sketching inference model refresh"),
         .init(id: .readers, category: .companion, title: "Readers", detail: "Points of view to choose from in a note's reader menu.", keywords: "AI reader personas descriptions instructions name"),
         .init(id: .limits, category: .companion, title: "Daily limit", detail: "How much the companion may use in a day.", keywords: "AI usage budget daily tokens unmetered requests limits"),
         .init(id: .voice, category: .companion, title: "Voice", detail: "The voice that reads answers aloud, and how fast.", keywords: "speech audio dictation microphone speed slower faster rate"),
         .init(id: .restoreSession, category: .library, title: "Open the last note at start", detail: "", keywords: "general startup launch restore session reopen remember"),
         .init(id: .libraryFolder, category: .library, title: "Library folder", detail: "", keywords: "storage location directory files path choose change show reveal in finder"),
-        .init(id: .importNote, category: .library, title: "Import", detail: "A Syncr note or canvas, or Markdown files.", keywords: "note canvas file snote scanvas md obsidian vault backup phone"),
+        .init(id: .importNote, category: .library, title: "Import", detail: "A Syncr note or canvas, or Markdown files.", keywords: "note canvas file snote scanvas md obsidian vault backup saved snapshot phone"),
     ]
     package static func matches(_ query: String, in text: String) -> Bool {
         let normalized = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)

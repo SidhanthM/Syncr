@@ -1,6 +1,33 @@
 import AppKit
 import SyncrMacKit
 
+/// Cmd-Delete while typing deletes back to the start of the line. The menu's Delete Note has the same keys, and menus are asked first.
+@MainActor func textKeyChecks() throws {
+    let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-text-keys-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: library) }
+    let model = LibraryModel(folder: library), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    let id = try workspace.newNote(), text = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 60))
+    controller.window.contentView?.addSubview(text)
+    text.string = "first line\nsecond line"
+    text.setSelectedRange(NSRange(location: 17, length: 0))
+    try check(controller.window.makeFirstResponder(text), "the text is being edited")
+    guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: controller.window.windowNumber, context: nil,
+                                       characters: "\u{7F}", charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51) else { throw CheckFailure(description: "no key event") }
+    try check(controller.take(key: event, in: controller.window), "the key goes no further")
+    try check(text.string == "first line\n line", "the line is deleted up to the caret (\(text.string.debugDescription))")
+    try check(workspace.active == id && model.notes.contains { $0.id == id }, "and the note is still there")
+    // Delete Note has other keys: those are not the text's, and Cmd-Delete still is.
+    try controller.hotkeys.set(KeyBinding("d", [.command, .shift]), for: .deleteNote)
+    guard let own = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil,
+                                     characters: "D", charactersIgnoringModifiers: "D", isARepeat: false, keyCode: 2) else { throw CheckFailure(description: "no key event") }
+    try check(!controller.take(key: own, in: controller.window), "the text does not swallow Delete Note's own keys")
+    text.setSelectedRange(NSRange(location: 16, length: 0))
+    try check(controller.take(key: event, in: controller.window) && text.string == "first line\n", "Cmd-Delete goes on deleting text (\(text.string.debugDescription))")
+    try controller.hotkeys.reset(.deleteNote)
+}
+
 @MainActor func hotkeyChecks() throws {
     let temp = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-hotkeys-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: temp) }
@@ -19,8 +46,6 @@ import SyncrMacKit
             try check(defaults.insert(binding).inserted, "unique defaults")
         }
     }
-    let field = NSTextView(), locked = NSTextView(); locked.isEditable = false
-    try check(AppCommand.deleteNote.yieldsToText(field) && !AppCommand.deleteNote.yieldsToText(locked) && !AppCommand.deleteNote.yieldsToText(nil) && !AppCommand.newNote.yieldsToText(field), "Cmd-Delete belongs to text being edited")
     let custom = KeyBinding("m", [.control, .shift])
     try check(custom.keycaps == ["Ctrl", "Shift", "M"], "individual modifier and key keycaps")
     var changes = 0

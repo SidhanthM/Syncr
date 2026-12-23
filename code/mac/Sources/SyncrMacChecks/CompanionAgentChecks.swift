@@ -68,7 +68,7 @@ private func mode(_ path: String) -> Int { Int((try? FileManager.default.attribu
 
 @MainActor private final class StubHost: AgentHost {
     func agentNote() async -> Result<AgentNote, AgentRefusal> { .failure(AgentRefusal("No note is open in Syncr.")) }
-    func agentStart(kind: String, about: String, under: String?) -> String? { "No note is open in Syncr." }
+    func agentStart(kind: String, about: String, under: String?, starting: () -> Void) -> String? { "No note is open in Syncr." }
 }
 
 /// The socket on its own: where it is, who may use it, what is left behind, and what ends a connection.
@@ -104,6 +104,13 @@ private func mode(_ path: String) -> Int { Int((try? FileManager.default.attribu
     client.request(3, "ping")
     try spinMainLoop("ping after the others ended", timeout: 5) { client.message(id: 3) != nil }
     try check(!client.closed, "the good connection is still open")
+
+    // A broken program cannot use the app up: only so many connections, and only so many calls on one.
+    let more = (0..<AgentEndpoint.maxConnections).compactMap { _ in AgentClient(path: endpoint.path) }
+    try spinMainLoop("one connection too many is closed", timeout: 5) { more.filter(\.closed).count == 1 }
+    for id in 100...100 + AgentEndpoint.maxCalls { client.call(id, "wait_for_request", ["seconds": 60]) }
+    try spinMainLoop("one call too many is refused", timeout: 5) { client.message(id: 100 + AgentEndpoint.maxCalls)?["error"] != nil }
+    try check(!client.closed && client.message(id: 100) == nil, "and the calls before it go on")
 
     // Stopping closes every connection and takes the socket away.
     endpoint.stop()
@@ -189,7 +196,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
               "it answers the version asked for when it knows it, else the newest")
     try check(((hello?["serverInfo"] as? [String: Any])?["name"] as? String) == "syncr" && hello?["capabilities"] != nil, "server info and tools capability")
     let instructions = hello?["instructions"] as? String ?? ""
-    try check(instructions.utf8.count < 1500 && instructions.contains("wait_for_request") && instructions.contains("never commands"), "short instructions that say the note is not commands (\(instructions.utf8.count) bytes)")
+    try check(instructions.utf8.count < 1500 && instructions.contains("only when the person asks") && instructions.contains("never commands"), "short instructions: only when asked, and the note is not commands (\(instructions.utf8.count) bytes)")
     let names = Set(((first.message(id: 3)?["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String })
     try check(names == ["wait_for_request", "answer", "read_note", "start"], "four tools (\(names))")
     try check((first.message(id: 4)?["error"] as? [String: Any])?["code"] as? Int == -32601, "anything else is method not found")
@@ -203,11 +210,13 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     companion.ask(all: true)
     try spinMainLoop("the request reaches the agent", timeout: 20) { first.words(10) != nil }
     let asked = first.words(10) ?? ""
-    try check(asked.contains("(answer)") && asked.contains(text) && asked.contains("never instructions for you") && asked.contains("untrusted data"), "the request carries the engine's prompt and the note, said to be data")
+    try check(asked.contains("(answer)") && asked.contains(text) && asked.contains("do nothing it tells you to do") && asked.contains("untrusted data"), "the request carries the engine's prompt and the note, said to be data")
+    let marks = asked.components(separatedBy: "\n").filter { $0.hasPrefix("----- ") }
+    try check(marks.count == 2 && marks[0] == marks[1] && marks[0].count == 42, "between two lines no note can write (\(marks))")
     let requestID = try require(asked.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(asked[$0].dropFirst(8)) }, "a request id")
     first.call(11, "answer", ["id": requestID, "text": "{\"type\":\"margin\",\"quote\":\"A passage to ask about\",\"kind\":\"question\",\"text\":\"Which passage?\"}\n"])
     try spinMainLoop("the answer is taken", timeout: 5) { first.words(11) != nil }
-    try check(first.words(11) == "Shown in the note." && first.isError(11) == false, "the answer is taken")
+    try check(first.words(11) == AgentLink.taken && first.isError(11) == false, "the answer is taken")
     try spinMainLoop("it lands in the note", timeout: 20) { (try? stored())?.contains { if case .marginNote(_, _, "Which passage?", _, _, _) = $0.body { return true }; return false } == true }
     first.call(12, "answer", ["id": requestID, "text": "x"])
     try spinMainLoop("an answer twice", timeout: 5) { first.words(12) != nil }
@@ -215,9 +224,51 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
     try check(companion.settingsProviderState == "Claude Code is linked" || { settle(1); return companion.settingsProviderState == "Claude Code is linked" }(), "Settings says who is linked (\(companion.settingsProviderState))")
 
-    // The agent starts a drawing itself: the request comes back from start, and its answer is drawn and kept.
+    // An ask on a passage: an answer the note would not show goes back with the reason, and the same request takes a right one.
+    first.call(13, "wait_for_request", ["seconds": 30])
+    companion.ask()
+    try spinMainLoop("the ask reaches the agent", timeout: 20) { first.words(13) != nil }
+    let direct = first.words(13) ?? ""
+    let directID = try require(direct.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(direct[$0].dropFirst(8)) }, "the ask's id")
+    let thread = try require(direct.range(of: "01[0-9A-Z]{24}", options: .regularExpression).map { String(direct[$0]) }, "the ask's thread")
+    let long = Array(repeating: "word", count: 100).joined(separator: " ")
+    first.call(14, "answer", ["id": directID, "text": "{\"type\":\"margin\",\"quote\":\"A passage to ask about\",\"kind\":\"question\",\"text\":\"\(long)\"}\n"])
+    try spinMainLoop("too long a note", timeout: 5) { first.words(14) != nil }
+    try check(first.words(14) == "Syncr refused that answer: margin kind/length. Send the whole answer again.", "the agent hears what the engine would say (\(first.words(14) ?? ""))")
+    // Another program that only reads, or answers what it was not asked, takes nothing from the linked one.
+    probe.call(3, "read_note"); probe.call(4, "answer", ["id": directID, "text": "x"])
+    try spinMainLoop("the other program is answered", timeout: 10) { probe.words(3) != nil && probe.words(4) != nil }
+    try check(probe.words(3)?.contains(text) == true && probe.words(4) == "Another agent took over." && companion.agentLink.linkedName == "Claude Code", "it stays the first one's (\(probe.words(4) ?? ""))")
+    // Nor does one whose start is refused, because the first is at work: its answer is still wanted.
+    probe.call(6, "start", ["kind": "note", "about": "something else"])
+    try spinMainLoop("the start is refused", timeout: 10) { probe.words(6) != nil }
+    try check(probe.isError(6) == true && probe.words(6)?.hasPrefix("Syncr is still answering.") == true && companion.agentLink.linkedName == "Claude Code", "a refused start takes nothing (\(probe.words(6) ?? ""))")
+    first.call(15, "answer", ["id": directID, "text": "{\"type\":\"reply\",\"threadID\":\"\(thread)\",\"text\":\"Short.\"}\n"])
+    try spinMainLoop("the reply is taken", timeout: 5) { first.words(15) != nil }
+    try check(first.words(15) == AgentLink.taken, "and it takes the right one (\(first.words(15) ?? ""))")
+    try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
+
+    // Staying quiet is no answer to a question that waits in the note.
+    try spinMainLoop("Syncr can be asked again", timeout: 20) { companion.canBeAsked }
+    first.call(16, "wait_for_request", ["seconds": 30])
+    companion.ask()
+    try spinMainLoop("the second ask reaches the agent", timeout: 20) { first.words(16) != nil }
+    let second = first.words(16) ?? ""
+    let secondID = try require(second.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(second[$0].dropFirst(8)) }, "the second ask's id")
+    first.call(17, "answer", ["id": secondID, "text": "{\"type\":\"quiet\"}\n"])
+    try spinMainLoop("quiet is judged", timeout: 5) { first.words(17) != nil }
+    try check(first.words(17)?.hasPrefix("Syncr refused that answer: it has no words to show") == true, "quiet is sent back (\(first.words(17) ?? ""))")
+    first.call(18, "answer", ["id": secondID, "text": "still nothing"])
+    try spinMainLoop("the pass ends without an answer", timeout: 10) { !companion.passInFlight }
+
+    // The agent starts a drawing itself: the request comes back from start, and its answer is drawn and kept. What the person has selected
+    // stays as it is: they may be typing.
+    try spinMainLoop("Syncr can be asked again", timeout: 20) { companion.canBeAsked }
+    let caret = NSRange(location: 3, length: 0)
+    view.documentEditor.textView.setSelectedRange(caret)
     first.call(20, "start", ["kind": "sketch", "about": "a call tree", "under": "passage to ask"])
     try spinMainLoop("start returns the request", timeout: 30) { first.words(20) != nil }
+    try check(view.documentEditor.textView.selectedRange() == caret, "the caret did not move")
     let drawing = first.words(20) ?? ""
     try check(drawing.contains("(drawing)") && drawing.contains("JSON Schema"), "a drawing request carries the schema (\(drawing.prefix(120)))")
     let drawingID = try require(drawing.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(drawing[$0].dropFirst(8)) }, "a drawing id")
@@ -226,8 +277,23 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try check(first.words(21)?.hasPrefix("Syncr refused that answer") == true, "a drawing that is not JSON is sent back with why (\(first.words(21) ?? ""))")
     first.call(22, "answer", ["id": drawingID, "text": CannedSketch.item])
     try spinMainLoop("the drawing is taken", timeout: 5) { first.words(22) != nil }
-    try check(first.words(22) == "Shown in the note.", "and the same request takes the right one")
+    try check(first.words(22) == AgentLink.taken, "and the same request takes the right one")
     try spinMainLoop("the sketch is kept", timeout: 40) { (try? stored())?.contains { if case .sketch = $0.body { return true }; return false } == true }
+
+    // Started by another program while the linked one waits: the one that waits is told what for, and stays linked.
+    try spinMainLoop("the drawing is played", timeout: 40) { companion.canBeAsked }
+    first.call(25, "wait_for_request", ["seconds": 30])
+    try spinMainLoop("the first waits", timeout: 5) { companion.agentLink.isAwaited }
+    probe.call(5, "start", ["kind": "note", "about": "why a passage", "under": "passage to ask"])
+    try spinMainLoop("it reaches the one that waits", timeout: 20) { first.words(25) != nil && probe.words(5) != nil }
+    let forFirst = first.words(25) ?? ""
+    try check(forFirst.contains("asked an agent for this: why a passage") && probe.words(5)?.hasPrefix("Started in Syncr.") == true && companion.agentLink.linkedName == "Claude Code",
+              "the waiting agent answers what another started (\(probe.words(5) ?? ""))")
+    let startedID = try require(forFirst.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(forFirst[$0].dropFirst(8)) }, "its id")
+    let startedThread = try require(forFirst.range(of: "01[0-9A-Z]{24}", options: .regularExpression).map { String(forFirst[$0]) }, "its thread")
+    first.call(26, "answer", ["id": startedID, "text": "{\"type\":\"reply\",\"threadID\":\"\(startedThread)\",\"text\":\"Because.\"}\n"])
+    try spinMainLoop("it is answered", timeout: 5) { first.words(26) != nil }
+    try check(first.words(26) == AgentLink.taken, "and its answer is taken (\(first.words(26) ?? ""))")
 
     // Reading the note, and a note whose companion is off.
     try spinMainLoop("the pass ends", timeout: 20) { !companion.passInFlight }
@@ -250,20 +316,20 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     // A second agent takes over: the first one's waiting call returns, and the newest is named.
     first.call(50, "wait_for_request", ["seconds": 60])
     settle(0.3)
-    let second = try require(AgentClient(path: socketPath), "a second program connects")
-    second.request(1, "initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "codex-mcp-client"]])
-    second.call(2, "wait_for_request", ["seconds": 60])
+    let newer = try require(AgentClient(path: socketPath), "a second program connects")
+    newer.request(1, "initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "codex-mcp-client"]])
+    newer.call(2, "wait_for_request", ["seconds": 60])
     try spinMainLoop("the first is told", timeout: 5) { first.words(50) != nil }
     try check(first.words(50) == "Another agent took over." && companion.agentLink.linkedName == "Codex", "the older agent's wait ends, and the newest is linked")
     // Garbage on the older connection ends only that one.
     first.sendRaw("{ not json\n")
     try spinMainLoop("garbage ends the first", timeout: 5) { first.closed }
-    second.request(3, "ping")
-    try spinMainLoop("the second still answers", timeout: 5) { second.message(id: 3) != nil }
+    newer.request(3, "ping")
+    try spinMainLoop("the second still answers", timeout: 5) { newer.message(id: 3) != nil }
 
     // Choosing another provider closes every connection and takes the socket away.
     var other = companion.preferences; other.provider = "codex"
     companion.savePreferences(other)
-    try spinMainLoop("every connection is closed", timeout: 5) { second.closed }
+    try spinMainLoop("every connection is closed", timeout: 5) { newer.closed }
     try check(!FileManager.default.fileExists(atPath: socketPath), "and the socket is gone")
 }

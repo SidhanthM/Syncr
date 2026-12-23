@@ -111,5 +111,17 @@ import SyncrMacKit
     try spinMainLoop("dark page image", timeout: 15) { darkDone }
     let corner = dark.flatMap { NSBitmapImageRep(data:$0) }?.colorAt(x:2,y:2)?.usingColorSpace(.sRGB)
     try check((corner?.brightnessComponent ?? 0) > 0.9,"the page picture is light in dark mode (\(String(describing:corner?.brightnessComponent)))")
+    // Text below an answer or a drawing is drawn where the page shows it, so that ink keeps the words it was written beside.
+    let next = ByteSpan(start:19,end:23), gaps = [0: CGFloat(900)]
+    try check(abs(CompanionPage.region(snapshot:captured,selection:next,gaps:gaps).y - 740) < 100 && CompanionPage.region(snapshot:captured,selection:next).y == 0,"the picture is taken where those words are")
+    func lowestWords(_ gaps:[Int:CGFloat]) throws -> Int {
+        var data:Data?, done = false
+        Task { data = await CompanionPage.image(snapshot:captured,selection:nil,strokes:[],region:CanvasRegion(x:0,y:0,width:1800,height:1800),gaps:gaps); done = true }
+        try spinMainLoop("page picture", timeout: 15) { done }
+        let picture = data.flatMap { NSBitmapImageRep(data:$0) }!
+        return (0..<picture.pixelsHigh).last { y in stride(from:0,to:picture.pixelsWide,by:2).contains { (picture.colorAt(x:$0,y:y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.5 } } ?? 0
+    }
+    let scale = 0.4, shift = try lowestWords(gaps) - lowestWords([:])
+    try check(abs(Double(shift) - 900 * scale) < 4,"and the words after a gap are drawn below it (\(shift))")
     print("Companion page context: OK (embed line holds its height, bounded ink PNG)")
 }

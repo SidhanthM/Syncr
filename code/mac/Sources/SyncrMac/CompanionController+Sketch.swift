@@ -55,9 +55,9 @@ extension CompanionController {
         }
     }
     /// The sheet's answer. Cancel, or nothing typed, does nothing.
-    package func sketch(instructed answer: String?, over choice: CompanionInkChoice?, source: (any SketchSource)? = nil) {
+    package func sketch(instructed answer: String?, over choice: CompanionInkChoice?, under: String? = nil, source: (any SketchSource)? = nil) {
         let words = answer?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if !words.isEmpty { sketch(words, typed: true, over: choice, source: source) }
+        if !words.isEmpty { sketch(words, typed: true, over: choice, under: under, source: source) }
     }
     private static let stillAnswering = "The companion is still answering", anotherNote = "Another note is shown: nothing was sketched"
     /// Whether a sketch of note `id` may start now. A one-tap Sketch that may not does nothing. Words the owner typed are never dropped
@@ -73,7 +73,7 @@ extension CompanionController {
         if typed, let why { setStatus(why) }
         return why == nil
     }
-    private func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, source: (any SketchSource)?) {
+    private func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, under: String? = nil, source: (any SketchSource)?) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
         if let choice { sketchMarks(choice, instruction: instruction, typed: typed, source: source); return }
         guard let id = noteID, mayStart(id, typed: typed) else { return }
@@ -83,7 +83,7 @@ extension CompanionController {
         notebook.flushAll { [weak self] ok in
             guard let self, ok, self.mayStart(id, typed: typed) else { return }
             let text = self.detail.documentEditor.textView.string
-            guard !text.isEmpty, let span = self.selection(in: text), let run = self.makeSketchRun(id, text: text, span: span) else { self.setStatus("Select a passage to sketch"); return }
+            guard !text.isEmpty, let span = self.selection(in: text, under: under), let run = self.makeSketchRun(id, text: text, span: span) else { self.setStatus("Select a passage to sketch"); return }
             run.instruction = instruction; run.source = source
             self.start(run)
         }
@@ -228,7 +228,7 @@ extension CompanionController {
         let shown = CanvasRegion(x: Double(region.minX), y: Double(region.minY), width: Double(region.width), height: Double(region.height))
         // Typed text caught in the loop belongs in the picture, which TextKit draws on the main thread. Handwriting alone needs none.
         let png: Data?
-        if choice.text != nil, let s = snapshot { png = await CompanionPage.image(snapshot: s, selection: nil, strokes: hand.drawn, region: shown, tags: clusters) }
+        if choice.text != nil, let s = snapshot { png = await CompanionPage.image(snapshot: s, selection: nil, strokes: hand.drawn, region: shown, tags: clusters, gaps: detail.documentEditor.imageGaps) }
         else { png = await CompanionPage.ink(hand.drawn, region: shown, tags: clusters) }
         guard !Task.isCancelled, let png else { return nil }
         let marked = Set(clusters.flatMap(\.strokes))
