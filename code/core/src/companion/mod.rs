@@ -599,14 +599,14 @@ fn move_passage(
     delete: u32,
     insert: u32,
 ) {
-    let cut_end = offset + delete;
+    let cut_end = offset.saturating_add(delete);
     let map = |p: u32, right: bool| {
         if p < offset || (p == offset && !right) {
             p
         } else if p >= cut_end {
-            p - delete + insert
+            p.saturating_sub(delete).saturating_add(insert)
         } else {
-            offset + if right { insert } else { 0 }
+            offset.saturating_add(if right { insert } else { 0 })
         }
     };
     // At an insertion at the start, the original passage follows the insertion.

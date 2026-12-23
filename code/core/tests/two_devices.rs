@@ -650,7 +650,16 @@ fn as_an_older_build_left_it(device: &mut Device) {
         Some(true.into())
     );
     for history in state["histories"].as_object_mut().unwrap().values_mut() {
-        history.as_object_mut().unwrap().remove("since");
+        let h = history.as_object_mut().unwrap();
+        h.remove("since");
+        h.remove("steps");
+        for stack in ["undo", "redo"] {
+            if let Some(steps) = h.get_mut(stack).and_then(|v| v.as_array_mut()) {
+                for step in steps {
+                    step.as_object_mut().unwrap().remove("order");
+                }
+            }
+        }
     }
     device.close();
     let file = doc_file(device.root.path(), &device.id);
@@ -789,4 +798,99 @@ fn a_change_after_a_pad_stroke_from_a_faster_clock_counts_as_known() {
     let heads = phone.note().sync_heads().unwrap();
     let places = mac.library.note_stroke_places(mac.id.clone(), heads);
     assert!(places.unwrap().iter().all(|p| p.mark_id != a));
+}
+
+#[test]
+fn undo_still_stops_at_the_others_words_past_a_two_hour_clock_jump() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello world");
+    assert!(sync(&mac, &mut phone));
+    // Phone types with a clock two hours ahead (past ids_follow's 1h cap), then the clock is corrected before its next edit.
+    let head = phone.note().snapshot().unwrap().text_blocks[0].head.clone();
+    let ahead = ulid::Ulid::from_parts(
+        ulid::Ulid::generate().timestamp_ms() + 2 * 60 * 60 * 1_000,
+        ulid::Ulid::generate().random(),
+    );
+    let mut jumped = marks(
+        vec![MarkMutation::SpliceText {
+            mark_id: text.clone(),
+            base: base(&head.operation_id),
+            offset: 0,
+            delete: 0,
+            insert: "abc ".into(),
+        }],
+        vec![head.operation_id],
+    );
+    jumped.operation_id = ahead.to_string().into();
+    phone.note().submit(jumped).unwrap();
+    assert!(sync(&mac, &mut phone));
+    type_at(&mac, &text, 0, 0, "Mac wrote this. ");
+    assert!(sync(&mac, &mut phone));
+    let written = text_of(&phone);
+    type_at(&phone, &text, written.len() as u32, 0, "!");
+    // The newest edit has a smaller ULID than the jumped one, yet Undo must still stop after taking "!" back.
+    phone.undo().unwrap();
+    assert_eq!(text_of(&phone), written);
+    assert_eq!(phone.note().snapshot().unwrap().undo_target, None);
+    assert!(sync(&mac, &mut phone));
+    assert_eq!(text_of(&mac), written);
+}
+
+#[test]
+fn a_huge_anchor_offset_on_a_missed_edit_is_refused_without_overflow() {
+    let (_root, _library, request, note) = new_note("n");
+    let block_id: MarkId = new_id().into();
+    let add = marks(
+        vec![MarkMutation::AddText {
+            mark_id: block_id.clone(),
+            sheet_id: request.first_sheet_id.clone(),
+            role: TextRole::Document,
+            origin_x: 0.0,
+            origin_y: 0.0,
+            width: 1400.0,
+            text: "hello".into(),
+            style: TextStyle {
+                size: BrushSize::Medium,
+                colour: InkColour::Ink,
+            },
+        }],
+        vec![request.operation_id.clone()],
+    );
+    let first_head = add.operation_id.clone();
+    note.submit(add).unwrap();
+    // Another edit lands on the text block after the anchor's dependency so `move_passage` runs on the missed edit.
+    note.submit(marks(
+        vec![MarkMutation::SpliceText {
+            mark_id: block_id.clone(),
+            base: base(&first_head),
+            offset: 0,
+            delete: 0,
+            insert: "Oh, ".into(),
+        }],
+        vec![first_head.clone()],
+    ))
+    .unwrap();
+    let bad_anchor = Command {
+        operation_id: new_id().into(),
+        dependencies: vec![first_head],
+        body: CommandBody::CompanionMarks {
+            mutations: vec![CompanionMutation {
+                id: new_id().into(),
+                base: Base::Absent,
+                tombstone: false,
+                body: CompanionBody::Anchor {
+                    target: AnchorTarget::Text {
+                        block_id,
+                        start: u32::MAX - 2,
+                        end: u32::MAX,
+                        detached: false,
+                    },
+                },
+            }],
+        },
+    };
+    assert!(matches!(
+        note.submit_agent(bad_anchor),
+        Err(CoreError::InvalidInput { .. })
+    ));
 }

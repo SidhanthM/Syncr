@@ -73,6 +73,8 @@ impl Side {
 #[serde(from = "StoredAction<'static>")]
 pub(crate) struct Action {
     pub operation: OperationId,
+    /// Monotonic 1-based creation order within its [`History`], independent of wall clocks or ULIDs.
+    pub order: u64,
     pub before: Side,
     pub after: Side,
 }
@@ -81,6 +83,8 @@ pub(crate) struct Action {
 #[derive(Serialize, Deserialize)]
 struct StoredAction<'a> {
     operation: Cow<'a, OperationId>,
+    #[serde(default, skip_serializing_if = "no_step")]
+    order: u64,
     before: Cow<'a, [StrokeView]>,
     after: Cow<'a, [StrokeView]>,
     #[serde(default, skip_serializing_if = "none")]
@@ -103,11 +107,15 @@ struct StoredAction<'a> {
 fn none<T>(list: &[T]) -> bool {
     list.is_empty()
 }
+fn no_step(n: &u64) -> bool {
+    *n == 0
+}
 impl Serialize for Action {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let (before, after) = (&self.before, &self.after);
         StoredAction {
             operation: Cow::Borrowed(&self.operation),
+            order: self.order,
             before: Cow::Borrowed(&before.strokes),
             after: Cow::Borrowed(&after.strokes),
             text_before: Cow::Borrowed(&before.texts),
@@ -126,6 +134,7 @@ impl From<StoredAction<'_>> for Action {
     fn from(stored: StoredAction<'_>) -> Self {
         Self {
             operation: stored.operation.into_owned(),
+            order: stored.order,
             before: Side {
                 strokes: stored.before.into_owned(),
                 texts: stored.text_before.into_owned(),
@@ -150,10 +159,13 @@ pub(crate) struct History {
     pub undo: Vec<Arc<Action>>,
     pub redo: Vec<Arc<Action>>,
     pub expected: Arc<BTreeMap<TargetKey, OperationId>>,
-    /// The author's first step after another author last changed an entity. Their older steps there can never be taken back, not even once
+    /// Steps ever pushed onto this history; the next pushed step takes `steps + 1`.
+    #[serde(default, skip_serializing_if = "no_step")]
+    pub steps: u64,
+    /// The author's first step order after another author last changed an entity. Their older steps there can never be taken back, not even once
     /// this one is: they would take the other's change with them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub since: BTreeMap<TargetKey, OperationId>,
+    pub since: BTreeMap<TargetKey, u64>,
 }
 /// Undo and redo may replace entity `id` only while it still has the head its history last
 /// gave it (`History::expected`), and the command must depend on that head.
@@ -346,7 +358,7 @@ impl State {
         stack.iter().rev().find_map(|action| {
             let ours = |(key, now): (&TargetKey, &Vec<OperationId>)| {
                 (history.expected.get(key)).is_some_and(|last| now.contains(last))
-                    && (history.since.get(key)).is_none_or(|first| action.operation >= *first)
+                    && (history.since.get(key)).is_none_or(|first| action.order >= *first)
             };
             let free = !action.after.keys().any(|key| passed.contains(&key));
             let heads = free.then(|| self.heads_of(action.after.keys()));
@@ -379,6 +391,7 @@ impl State {
         let Some(history) = self.histories.get(author) else {
             return;
         };
+        let next = history.steps + 1;
         let mut parted = vec![];
         for (key, base) in edited(body) {
             // Almost every change is made on the author's own last one. The rest are looked up: a mark and a page may share a key.
@@ -388,7 +401,7 @@ impl State {
                 && operation_id != op
                 && !self.heads_of([key.clone()])[&key].contains(last)
             {
-                parted.push((key, op.clone()));
+                parted.push((key, next));
             }
         }
         if let Some(history) = self.histories.get_mut(author) {
@@ -405,12 +418,18 @@ impl State {
             .map(|(author, history)| (author.clone(), history.expected.clone()))
             .collect();
         for (author, history) in &mut self.histories {
+            let mut next = 0u64;
+            for step in history.undo.iter_mut().chain(history.redo.iter_mut().rev()) {
+                next += 1;
+                Arc::make_mut(step).order = next;
+            }
+            history.steps = next;
             let shared = |key: &TargetKey| {
                 (changed.iter()).any(|(other, keys)| other != author && keys.contains_key(key))
             };
             for step in history.redo.iter().rev().chain(history.undo.iter().rev()) {
                 for key in step.after.keys().filter(shared) {
-                    (history.since.entry(key)).or_insert_with(|| step.operation.clone());
+                    (history.since.entry(key)).or_insert(step.order);
                 }
             }
         }
@@ -424,10 +443,13 @@ impl State {
         after: Side,
     ) {
         let history = self.histories.entry(author.clone()).or_default();
+        history.steps += 1;
+        let order = history.steps;
         let expected = Arc::make_mut(&mut history.expected);
         expected.extend(after.keys().map(|key| (key, op.clone())));
         history.undo.push(Arc::new(Action {
             operation: op.clone(),
+            order,
             before,
             after,
         }));
