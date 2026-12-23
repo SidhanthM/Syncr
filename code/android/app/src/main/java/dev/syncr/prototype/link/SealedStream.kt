@@ -20,7 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** The Mac at the other end does not hold this phone's pairing: another Mac, or one that has forgotten this phone. */
-class NotPairedException : IOException("The Mac nearby is not the one this phone is paired with.")
+class NotPairedException(message: String = "The Mac nearby is not the one this phone is paired with.") : IOException(message)
 
 /** The tag AES-GCM ends with. */
 private const val TAG = 16
@@ -124,7 +124,9 @@ class SealedStream private constructor(input: DataInputStream, output: OutputStr
             val from = DataInputStream(input)
             val theirs = ByteArray(mine.size)
             val proof = ByteArray(32)
-            try { from.readFully(theirs); from.readFully(proof) } catch (_: EOFException) { throw NotPairedException() }
+            try { from.readFully(theirs); from.readFully(proof) } catch (_: EOFException) {
+                throw NotPairedException("The Mac nearby closed the connection. It may not be paired with this phone.")
+            }
             if (!MessageDigest.isEqual(proof, hmac(token.toByteArray(), "syncr bluetooth mac".toByteArray(), mine, theirs))) throw NotPairedException()
             val shared = KeyAgreement.getInstance("ECDH").run {
                 init(own.private)

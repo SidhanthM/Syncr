@@ -4,6 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -55,9 +56,11 @@ class SealedStreamTest {
     @Test fun aMacWithoutThePairingIsRefusedAndAChangedRecordEndsIt() {
         val answer = bytes(vectors["answer"])
         val wrong = answer.copyOf().also { it[20] = (it[20] + 1).toByte() }
-        assertThrows(NotPairedException::class.java) { SealedStream.open(ByteArrayInputStream(wrong), ByteArrayOutputStream(), token, own) }
-        // The Mac hangs up on a phone it does not know.
-        assertThrows(NotPairedException::class.java) { SealedStream.open(ByteArrayInputStream(ByteArray(0)), ByteArrayOutputStream(), token, own) }
+        val wrongErr = assertThrows(NotPairedException::class.java) { SealedStream.open(ByteArrayInputStream(wrong), ByteArrayOutputStream(), token, own) }
+        assertTrue(wrongErr.message?.contains("is not the one this phone is paired with") == true)
+        // The Mac hangs up on a phone it does not know (or the radio drops mid-hello): softer wording on EOF.
+        val eofErr = assertThrows(NotPairedException::class.java) { SealedStream.open(ByteArrayInputStream(ByteArray(0)), ByteArrayOutputStream(), token, own) }
+        assertTrue(eofErr.message?.contains("closed the connection") == true)
         val (_, sealed) = records("mac_sends").first()
         for (at in sealed.indices) {
             val bad = sealed.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }

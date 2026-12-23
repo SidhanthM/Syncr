@@ -23,6 +23,7 @@ class TextCommandsTest {
         assertEquals(TextSel("hell wor", 4), on("hello", "hell", "hello wor")) // a deletion right before it
         assertEquals(TextSel("hello big world", 10), on("hello world", "hello", "hello big world")) // one round it takes no words that were saved
         assertEquals(TextSel("hellol", 6), on("hello", "hellol", "hello")) // nothing was saved meanwhile
+        assertEquals(TextSel("aXc", 2), TextCommands.rebased("abc", TextSel("aXc", 2), "aXc")) // already stored does not duplicate
     }
     @Test fun pastedLineEndingsAndNulBecomeWhatTheCoreTakes() {
         assertEquals("a\nb\nc\nd", TextCommands.plain("a\r\nb\rc\u0000\nd"))

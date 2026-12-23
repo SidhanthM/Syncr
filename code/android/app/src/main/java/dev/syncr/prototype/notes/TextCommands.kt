@@ -73,6 +73,7 @@ internal object TextCommands {
      * clear of that change moves with it, one at its end goes on from there, and one that overlaps it only adds its words after it: none are lost.
      */
     fun rebased(base: String, typed: TextSel, stored: String): TextSel {
+        if (typed.text == stored) return typed
         val (at, cut, words) = splice(base, typed.text)
         val (theirs, theirCut, theirWords) = splice(base, stored)
         val grown = theirWords.toByteArray().size
