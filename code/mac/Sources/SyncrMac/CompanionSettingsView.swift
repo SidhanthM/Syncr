@@ -183,7 +183,7 @@ import SyncrCompanion
             return line
         }
         let steps: [(String, [String])] = [
-            ("1. In Claude Code, add Syncr. Once is enough.", ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr"]),
+            ("1. In Claude Code, add Syncr. Once is enough.", ["/plugin marketplace add SidhanthM/syncr-plugin", "/plugin install syncr@syncr"]),
             ("2. Start it answering, and leave that window open.", ["/syncr:link"]),
             ("Codex or another agent instead? Add this as an MCP server, then tell it to call wait_for_request. It answers with every tool it has, so give it few.", ["/usr/bin/nc -U \"\(socket)\""])
         ]

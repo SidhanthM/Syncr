@@ -111,7 +111,7 @@ import SyncrMacKit
     // Your own agent: no key, no sign-in and no models to choose, only the line, the state and the setup to copy.
     try choose(provider, "agent")
     try check(source.preferences.provider == "agent" && key.isHiddenOrHasHiddenAncestor && reading.isHiddenOrHasHiddenAncestor, "your own agent has no key and no models")
-    for command in ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr", "/syncr:link", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
+    for command in ["/plugin marketplace add SidhanthM/syncr-plugin", "/plugin install syncr@syncr", "/syncr:link", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
         try check(!(try find(NSButton.self, "Copy \(command)", in: view)).isHiddenOrHasHiddenAncestor, "the setup line \(command) can be copied")
     }
     try choose(provider, "codex")

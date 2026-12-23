@@ -22,7 +22,7 @@ sh scripts/version.sh check-tag v0.2.0
 
 ## Cut a release
 
-1. Bump `VERSION` and the same number in `plugin/.claude-plugin/plugin.json` (`./syncr check rules` refuses a mismatch), commit, and push to `main`.
+1. Bump `VERSION`, commit, and push to `main`.
 2. Tag that commit and push the tag:
    ```sh
    git tag "$(sh scripts/version.sh tag)"
