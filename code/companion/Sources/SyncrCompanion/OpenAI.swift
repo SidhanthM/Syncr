@@ -25,15 +25,13 @@ public struct OpenAIProvider: CompanionProvider {
         for image in r.images { content.append(["type": "input_image", "image_url": preview ? image.summary : "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]) }
         var body: [String: Any] = ["model": r.model, "instructions": r.system, "input": [["role": "user", "content": content]], "stream": true, "store": false, "max_output_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000]
         if let effort = Effort.openAI(r.model, r.purpose) { body["reasoning"] = ["effort": effort] }
-        let schema = r.purpose == .ink ? r.schema : nil
-        if schema != nil {
+        if r.purpose == .ink {
             // The frozen prompt leads as a developer message: `instructions` are placed after the input on newer models and never cache.
             body["instructions"] = nil
             body["input"] = [["role": "developer", "content": [["type": "input_text", "text": r.system]]], ["role": "user", "content": content]]
-            body["text"] = ["format": ["type": "json_schema", "name": "ink_item", "strict": true, "schema": SchemaSplice.placeholder]]
         }
         if r.input.web { body["tools"] = [["type": "web_search"]] }
-        return try SchemaSplice.data(body, schema: schema)
+        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
     public var supportsConcurrentStreams: Bool { true }
     public func streamPreview(_ r: StreamRequest) throws -> String {

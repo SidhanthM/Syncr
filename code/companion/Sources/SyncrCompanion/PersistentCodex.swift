@@ -16,7 +16,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
     private var warming = false, retired = false   // retired: shut down, so no warm-up until the next ask
     private var idleAction: (@Sendable () -> Void)?
     // What the running child already has, so a pass only sends what is missing. All guarded by `lock`; cleared when the child stops.
-    private var sessionFresh = false, configured = false, currentModel: String?, currentLevel: String?
+    private var sessionFresh = false, configured = false, currentModel: String?
     package init(executable: String, trace: (@Sendable (String) -> Void)? = nil, idleTimeout: TimeInterval = 300) {
         self.executable = executable; self.trace = trace; self.idleTimeout = idleTimeout
     }
@@ -60,7 +60,7 @@ package final class PersistentCodexRPC: @unchecked Sendable {
                 do {
                     try checkCancelled(id)
                     let spawned = try start(id)
-                    try prepare(model: request.model, level: Effort.pi(request.purpose))
+                    try prepare(model: request.model)
                     try checkCancelled(id)
                     leg?.mark(.childReady); leg?.fact("cold", spawned ? "1" : "0")
                     var fields: [String: Any] = ["message": request.system + "\n\n" + request.prompt]
@@ -167,16 +167,16 @@ package final class PersistentCodexRPC: @unchecked Sendable {
     /// Sends the setup the child lacks. pi runs commands concurrently, so a session reset and `set_model` are each awaited alone:
     /// both put the thinking level back to pi's default (measured: medium), so the level is sent only after their replies.
     /// A fresh, configured child with the right model needs nothing.
-    private func prepare(model: String?, level: String = Effort.piDefault) throws {
+    private func prepare(model: String?) throws {
         lock.lock(); let reset = !sessionFresh; if reset { configured = false; currentModel = nil }; lock.unlock()
         if reset { try commands([("new_session", [:])]) }
-        lock.lock(); let newModel = model == currentModel ? nil : model; let unconfigured = !configured; let newLevel = level != currentLevel; lock.unlock()
+        lock.lock(); let newModel = model == currentModel ? nil : model; let unconfigured = !configured; lock.unlock()
         if let newModel { try commands([("set_model", ["provider": "openai-codex", "modelId": newModel])]) }
         var list: [(String, [String: Any])] = []
         if unconfigured { list += [("set_auto_retry", ["enabled": false]), ("set_auto_compaction", ["enabled": false])] }
-        if unconfigured || newModel != nil || newLevel { list.append(("set_thinking_level", ["level": level])) }
+        if unconfigured || newModel != nil { list.append(("set_thinking_level", ["level": Effort.piDefault])) }
         try commands(list)
-        lock.lock(); sessionFresh = true; configured = true; currentLevel = level; if let model { currentModel = model }; lock.unlock()
+        lock.lock(); sessionFresh = true; configured = true; if let model { currentModel = model }; lock.unlock()
     }
     private func commands(_ list: [(String, [String: Any])]) throws {
         var waiting = Set<String>()

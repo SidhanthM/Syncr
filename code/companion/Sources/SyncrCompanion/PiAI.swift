@@ -103,9 +103,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
     private var passes: [UUID: Task<Void, Never>] = [:]
 
     public convenience init(store: any PiAICredentialStore = PiAIKeychain()) { self.init(helper: PiAIHelper.shared(store: store)) }
-    /// Ask the provider to hold an ink answer to its schema. Off unless `SYNCR_PI_STRICT=1`.
-    private let strict: Bool
-    package init(helper: PiAIHelper, strict: Bool = ProcessInfo.processInfo.environment["SYNCR_PI_STRICT"] == "1") { self.helper = helper; self.strict = strict }
+    package init(helper: PiAIHelper) { self.helper = helper }
 
     /// The app's copy of the helper, else the source tree's (the owner's own builds).
     /// Note: `bundle.sh` copies the helper into `Contents/Resources/companion-helper`; a standalone Node runtime is still P4.
@@ -196,18 +194,14 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
     private func ask(_ request: StreamRequest) throws -> [String: Any] {
         guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Choose a model in Settings, under Companion.") }
         guard !request.input.web else { throw CompanionError.unavailable("This sign-in cannot search the web. Turn Web off.") }
-        var message: [String: Any] = ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
+        return ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
                 "reasoning": Effort.piAI(request.purpose), "system": request.system, "text": request.prompt,
                 "images": request.images.map { ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }]
-        // Kept as bytes: `PiAIChild.send` puts them in as they are.
-        if strict, let schema = request.schema, (try? JSONSerialization.jsonObject(with: schema)) is [String: Any] { message["schema"] = schema }
-        return message
     }
 
     public func streamPreview(_ request: StreamRequest) throws -> String {
         var object = try ask(request)
         object["images"] = request.images.map(\.summary)
-        if let schema = object["schema"] as? Data { object["schema"] = try JSONSerialization.jsonObject(with: schema) }
         return String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
 
@@ -223,29 +217,19 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
                     leg?.fact("cold", await helper.isRunning ? "0" : "1")
                     try await helper.connect()
                     leg?.mark(.childReady); leg?.fact("promptBytes", String((request.system + request.prompt).utf8.count))
-                    var message = message, wrote = false
-                    func exchange() async throws -> PiAIHelper.Record {
-                        try await helper.exchange(message, onRecord: { record in
-                            leg?.mark(.firstRecord)
-                            switch record["type"] as? String {
-                            case "text":
-                                guard let delta = record["delta"] as? String, !delta.isEmpty else { return }
-                                wrote = true; leg?.mark(.firstText); continuation.yield(.text(delta))
-                            case "usage":
-                                if let level = record["reasoning"] as? String { leg?.fact("thinking", level) }
-                                func count(_ key: String) -> Int { record[key] as? Int ?? 0 }
-                                continuation.yield(.usage(Usage(input: count("input"), output: count("output"), cacheRead: count("cacheRead"), cacheWrite: count("cacheWrite"))))
-                            default: break
-                            }
-                        }, started: { _ in leg?.mark(.promptSent) })
-                    }
-                    var last = try await exchange()
-                    // A provider that will not take the schema is asked once more without it.
-                    if message["schema"] != nil, !wrote, last["type"] as? String == "failed", last["reason"] as? String == "other", last["detail"] as? String == "schema" {
-                        message["schema"] = nil
-                        request.tally.add()
-                        last = try await exchange()
-                    }
+                    let last = try await helper.exchange(message, onRecord: { record in
+                        leg?.mark(.firstRecord)
+                        switch record["type"] as? String {
+                        case "text":
+                            guard let delta = record["delta"] as? String, !delta.isEmpty else { return }
+                            leg?.mark(.firstText); continuation.yield(.text(delta))
+                        case "usage":
+                            if let level = record["reasoning"] as? String { leg?.fact("thinking", level) }
+                            func count(_ key: String) -> Int { record[key] as? Int ?? 0 }
+                            continuation.yield(.usage(Usage(input: count("input"), output: count("output"), cacheRead: count("cacheRead"), cacheWrite: count("cacheWrite"))))
+                        default: break
+                        }
+                    }, started: { _ in leg?.mark(.promptSent) })
                     guard last["type"] as? String == "done" else { throw Self.failure(last, provider: message["provider"] as? String ?? "the provider") }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }

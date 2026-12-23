@@ -25,7 +25,7 @@ func agentProviderChecks() async throws {
     try check(try await provider.models().count == 1 && !provider.supportsConcurrentStreams, "one model, one stream at a time")
     let answered = Task { try await collect(provider.stream(try request())) }
     guard case .request(let asked) = await link.wait(connection: "a", seconds: 5) else { throw CheckFailure("the request reached the agent") }
-    try check(asked.kind == "answer" && asked.instructions.contains("untrusted data") && asked.content.contains("A passage.") && asked.schema == nil, "the engine's own prompt and the note's text")
+    try check(asked.kind == "answer" && asked.instructions.contains("untrusted data") && asked.content.contains("A passage."), "the engine's own prompt and the note's text")
     try check(link.answer(connection: "a", id: asked.id, text: "not an item\n") == "Syncr refused that answer: item header. Send the whole answer again.", "an answer Syncr cannot read is sent back with why")
     try check(link.answer(connection: "a", id: asked.id, text: line) == AgentLink.taken, "a good one is taken")
     try check(try await answered.value == line, "and comes out as the provider's one text")

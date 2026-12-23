@@ -197,14 +197,18 @@ private func claudeStopChecks() async throws {
     try check(stuck.bodies.count == 6, "five continuations: \(stuck.bodies.count)")
 }
 
-/// Sonnet answers, Haiku gates and sketches, and a dearer tier is never filled in.
+/// Sonnet answers and draws, Haiku gates, and a dearer tier is never filled in.
 private func claudeDefaultChecks() async throws {
     let offered = ["claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5"].map { ProviderModel(id: $0, name: $0) }
-    try check(try ModelSettings.defaults(from: offered) == ModelSettings(gate: "claude-haiku-5-5", answer: "claude-sonnet-5-5", ink: "claude-haiku-5-5"), "Sonnet and Haiku by default")
+    try check(try ModelSettings.defaults(from: offered) == ModelSettings(gate: "claude-haiku-5-5", answer: "claude-sonnet-5-5", ink: "claude-sonnet-5-5"), "Sonnet and Haiku by default")
+    let unnamed = try JSONDecoder().decode(ModelSettings.self, from: Data(#"{"gate":"g","answer":"a"}"#.utf8))
+    try check(unnamed.ink == "a" && ModelSettings(gate: "g", answer: "a").ink == "a", "the answering model draws unless one is named")
+    let carbon = ["gemini-3-carbon", "gemini-3-carbon-lite", "claude-sonnet-5-5"].map { ProviderModel(id: $0, name: $0) }
+    try check(try ModelSettings.defaults(from: carbon).ink == "gemini-3-carbon", "Carbon draws where offered")
     try await expectError("Opus or Fable filled in unasked") { _ = try ModelSettings.defaults(from: Array(offered.prefix(3))) }
     // Family names match whole tokens only: "mini" never matches "gemini" or "minimax", and newest compares model IDs before provider prefixes.
     let mixed = ["google/gemini-2.5-pro", "minimax/minimax-m1", "openai/gpt-4o-mini"].map { ProviderModel(id: $0, name: $0) }
-    try check(try ModelSettings.defaults(from: mixed) == ModelSettings(gate: "openai/gpt-4o-mini", answer: "google/gemini-2.5-pro", ink: "openai/gpt-4o-mini"), "mini matches whole token only")
+    try check(try ModelSettings.defaults(from: mixed) == ModelSettings(gate: "openai/gpt-4o-mini", answer: "google/gemini-2.5-pro", ink: "google/gemini-2.5-pro"), "mini matches whole token only")
     let noMini = ["google/gemini-2.5-pro", "minimax/minimax-m1", "anthropic/claude-sonnet-4-5", "z-provider/claude-sonnet-4-0"].map { ProviderModel(id: $0, name: $0) }
     let picked = try ModelSettings.defaults(from: noMini)
     try check(picked.answer == "google/gemini-2.5-pro", "pro beats sonnet")

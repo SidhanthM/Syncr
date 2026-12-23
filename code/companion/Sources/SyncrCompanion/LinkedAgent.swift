@@ -3,11 +3,10 @@ import Foundation
 /// One request for the linked agent, in the words it reads. The engine's own prompt and the note's text, untouched.
 public struct AgentRequest: Sendable {
     public var id: String
-    /// `answer` (words, as the instructions' protocol) or `drawing` (one JSON item that fits `schema`).
+    /// `answer` (words, as the instructions' protocol) or `drawing` (lines of the drawing language, as the instructions say).
     public var kind: String
     public var instructions: String, content: String
     public var images: [NoteImage]
-    public var schema: String?
     /// What an agent that started it itself said it is for (`AgentLink.expect`).
     public var about: String?
 }
@@ -279,7 +278,7 @@ public final class LinkedAgentProvider: CompanionProvider, @unchecked Sendable {
             }
         }
         let asked = AgentRequest(id: UUID().uuidString.lowercased(), kind: request.purpose == .ink ? "drawing" : "answer", instructions: request.system, content: request.prompt,
-                                 images: request.images, schema: request.schema.map { String(decoding: $0, as: UTF8.self) })
+                                 images: request.images)
         return AsyncThrowingStream { stream in
             let task = Task {
                 do {

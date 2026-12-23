@@ -81,9 +81,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     guard piAI ? state.hasPrefix("Signed in with pi-ai") : state == "Signed in with Codex (pi)" else { stop("not signed in (\(state)); no call made.", 3) }
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
     let known = options.reader == nil ? ["ask", "explain"] : ["ask", "explain", "draw"], picked = options.only?.split(separator: ",").map(String.init)
-    // The plot, table and sequence cases are sketch-only, so they sit apart from the judgment set and its recorded answers.
-    let frames = (try? JSONDecoder().decode([JudgmentCase].self, from: Data(contentsOf: folder.appendingPathComponent("frames/frames.json")))) ?? []
-    guard var models = try? ModelSettings.defaults(from: await provider.models()), let cases = try? (JudgmentCase.load(folder: folder) + frames).filter({ c in known.contains(c.expected) && (picked.map { $0.contains(c.expected) || $0.contains(c.id) } ?? true) }), !cases.isEmpty
+    guard var models = try? ModelSettings.defaults(from: await provider.models()), let cases = try? JudgmentCase.load(folder: folder).filter({ c in known.contains(c.expected) && (picked.map { $0.contains(c.expected) || $0.contains(c.id) } ?? true) }), !cases.isEmpty
     else { stop("no models or no cases; no call made.", 3) }
     let kinds = known.filter { kind in cases.contains { $0.expected == kind } }
     if let model = options.model { models.answer = model }
@@ -91,9 +89,12 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     let seen = InkSeen()
     var ink: InkSupport?
     if let reader = options.reader {
-        guard let prompt = try? await ChildProcess.output(of: reader, ["--prompt"], timeout: 30), let schema = try? await ChildProcess.output(of: reader, ["--schema"], timeout: 30)
-        else { stop("the reader gave no prompt or schema; no call made.", 3) }
-        ink = InkSupport(prompt: prompt, schema: schema) { _ in try ProcessReader(reader, seen) }
+        guard let prompt = try? await ChildProcess.output(of: reader, ["--prompt"], timeout: 30) else { stop("the reader gave no prompt; no call made.", 3) }
+        // The core's builder is not linked here: the passage and the brief are all these cases have to say.
+        ink = InkSupport(prompt: String(decoding: prompt, as: UTF8.self), queryBuilder: { query in
+            let passage = query.selection.map { String(decoding: Array(query.markdown.utf8)[$0.start..<$0.end], as: UTF8.self) } ?? query.markdown
+            return ("", "Passage (data):\n" + passage + (query.instruction.isEmpty ? "" : "\nUser request: " + query.instruction))
+        }) { _ in try ProcessReader(reader, seen) }
     }
     let ledgered = Ledgered(inner: provider, ledger: ledger, maxCalls: options.maxCalls, inkOnly: options.inkOnly)
     let engine = CompanionEngine(provider: ledgered, models: models)
@@ -126,7 +127,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
         print("\(c.id) \(c.expected): \(failure ?? "ok")")
         if ink != nil {
             func at(_ key: String) -> String { ms[key].map { String(format: "%.0f", $0) } ?? "-" }
-            print("  model \(sketch ? models.ink : models.answer); ms: ink first text \(at("ink.first_text")), skeleton \(at("ink_skeleton")), strokes \(at("ink_strokes")), item done \(at("ink_done")), frame \(facts["ink_frame"] ?? "-"), words shown \(at("text_shown")), brief \(at("sketch_brief")), pass \(at("done")); input tokens \(usage?.input ?? -1), answer prompt bytes \(facts["answer.promptBytes"] ?? "-")")
+            print("  model \(sketch ? models.ink : models.answer); ms: ink first text \(at("ink.first_text")), strokes \(at("ink_strokes")), item done \(at("ink_done")), words shown \(at("text_shown")), brief \(at("sketch_brief")), pass \(at("done")); input tokens \(usage?.input ?? -1), answer prompt bytes \(facts["answer.promptBytes"] ?? "-")")
             for item in seen.items() { print("  item (\(item.verdict)): \(item.text)") }
             if !words.isEmpty { print("  words: \(words.joined(separator: " / "))") }
         }
@@ -142,12 +143,12 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     let asked = piAI ? "low for words, the lowest for ink" : ProcessInfo.processInfo.environment["SYNCR_CODEX_THINKING"] ?? "low (default)"
     print("\nanswer model \(models.answer), ink model \(models.ink); thinking requested \(asked); \(tool) reports in effect: \(levels)")
     print("ms since ask, median (range). Successful passes only. \(lines(ledger).count) calls in the ledger. Trace kept at \(tracePath)\n")
-    print("| Kind | ok/run | cold/warm | first token | first text | skeleton | item done | done | prompt bytes | input tokens | cached tokens |\n|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Kind | ok/run | cold/warm | first token | first text | strokes | item done | done | prompt bytes | input tokens | cached tokens |\n|---|---|---|---|---|---|---|---|---|---|---|")
     for kind in kinds {
         let all = rows.filter { $0.kind == kind }, ok = all.filter(\.ok), leg = kind == "draw" ? "ink." : "answer."
         func stage(_ name: String) -> String { cell(ok.compactMap { $0.ms[name] }) }
         let cold = ok.filter { $0.facts[leg + "cold"] == "1" }.count
-        print("| \(kind) | \(ok.count)/\(all.count) | \(cold)/\(ok.count - cold) | \(stage(leg + "first_text")) | \(stage("text_shown")) | \(stage("ink_skeleton")) | \(stage("ink_done")) | \(stage("done")) | \(cell(ok.compactMap { $0.facts[leg + "promptBytes"].flatMap(Double.init) })) | \(cell(ok.compactMap { $0.usage.map { Double($0.input) } })) | \(cell(ok.compactMap { $0.usage.map { Double($0.cacheRead) } })) |")
+        print("| \(kind) | \(ok.count)/\(all.count) | \(cold)/\(ok.count - cold) | \(stage(leg + "first_text")) | \(stage("text_shown")) | \(stage("ink_strokes")) | \(stage("ink_done")) | \(stage("done")) | \(cell(ok.compactMap { $0.facts[leg + "promptBytes"].flatMap(Double.init) })) | \(cell(ok.compactMap { $0.usage.map { Double($0.input) } })) | \(cell(ok.compactMap { $0.usage.map { Double($0.cacheRead) } })) |")
     }
     exit(rows.count == cases.count && rows.allSatisfy(\.ok) ? 0 : 1)
 }
@@ -218,10 +219,10 @@ final class ProcessReader: InkReader, @unchecked Sendable {
             let count = event["strokes"] as? Int
             strokes += count ?? 0
             switch event["kind"] as? String {
-            case "skeletonReady": return InkEvent(.skeletonReady)
-            case "step": return InkEvent(.step, payload: count)
-            case "callout": return InkEvent(.callout, payload: count)
-            case "done": seen.verdict(index, "accepted, \(strokes) strokes"); return InkEvent(.done, payload: count)
+            case "say": return InkEvent(.say, payload: event["caption"] as? String)
+            case "drawn": return InkEvent(.drawn, payload: count)
+            case "room": return InkEvent(.room)
+            case "done": seen.verdict(index, "accepted, \(strokes) strokes"); return InkEvent(.done)
             case "refused":
                 let reason = event["reason"] as? String ?? ""
                 seen.verdict(index, "refused: " + reason); return InkEvent(.refused(reason))

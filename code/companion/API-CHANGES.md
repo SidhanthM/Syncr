@@ -1,3 +1,15 @@
+## The drawing language (drawing-language v1, 2026-12-23)
+
+Drawings are lines of the core's drawing language, so nothing is held to a schema and there are no kinds of drawing.
+
+- `InkSupport(prompt: String, queryBuilder:, reader:)`: one prompt for a drawing and for marks on handwriting, and the builder is required. Removed: `schema`, `marksPrompt`, `marksSchema`, and with them `StreamRequest.schema` and `AgentRequest.schema`.
+- `SketchQueryRequest(title:markdown:selection:instruction:earlier:)`: `clusters` (the host's own drawing request has them) and `preferredFrame` are gone. `RequestInput.preferredFrame` is now `earlier`, the lines of the drawing this one changes.
+- `InkEvent.Kind` is `say`, `drawn`, `room`, `done`, `refused`, `hedging`, `restart`. Removed: `header`, `skeletonReady`, `step`, `callout`.
+- `EngineOutput.sketchBrief(about:)` and `ParsedStreamEvent.sketch(about:)` lose the frame.
+- `ModelSettings.ink` defaults to `answer`. `InkDeadlines` defaults: hedge 10 s, first byte 20 s. A backup or retry uses the same model as the first request, and a drawing is told the effort words are (Claude Sonnet 5.6 refuses thinking turned off).
+- Traces: `ink_skeleton` and the `ink_frame` fact are gone. `SYNCR_PI_STRICT` is gone.
+- A finished drawing whose stream stays open is no longer kept: nothing says it is finished, so it stalls like any other.
+
 # v2 additive API (engine)
 
 Existing `CompanionProvider.send`, `CompanionRequest`, tools, `CompanionSession`, and primitive drawings remain source-compatible.

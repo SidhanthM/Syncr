@@ -13,7 +13,7 @@ public enum EngineOutput: Sendable {
     case textPreview(StreamTextPreview?)
     case item(StreamItem)
     /// An Ask or reply said that a sketch follows and what of. Once per pass, before the ink model is asked.
-    case sketchBrief(about: String, frame: String)
+    case sketchBrief(about: String)
     /// An event of the pass's ink item (`item` is 0: a pass draws at most one). Stage its strokes like any item; drop them on `.refused`.
     case ink(item: Int, event: InkEvent)
     case usage(Usage)
@@ -166,10 +166,9 @@ public actor CompanionEngine {
             defer { parallelSketch?.cancel() }   // a cancelled or failed pass leaves no sketch running
             // What the drawing of a brief is asked: the brief alone, on one line. The request's own instruction is the host's wording for
             // the text model, and what was asked is in the passage.
-            func briefed(_ brief: (about: String, frame: String)) -> RequestInput {
+            func briefed(_ about: String) -> RequestInput {
                 var asked = original
-                asked.instruction = String(("Draw: " + brief.about.split(whereSeparator: \.isWhitespace).joined(separator: " ")).prefix(512))
-                if !brief.frame.isEmpty { asked.preferredFrame = brief.frame }
+                asked.instruction = String(("Draw: " + about.split(whereSeparator: \.isWhitespace).joined(separator: " ")).prefix(512))
                 return asked
             }
             let answered = try await answer(input, reading: reading, ink: answerInk, id: id) { brief in
@@ -233,8 +232,8 @@ public actor CompanionEngine {
     }
     private static let wordsOnly = " Words only: no drawing made of characters."
     /// What an answer has given: whether it showed any words, and the brief for a drawing it ended with.
-    private struct Answered { var margins = 0; var words = false; var brief: (about: String, frame: String)? }
-    private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID, onBrief: ((about: String, frame: String)) -> Void = { _ in }) async throws -> Answered {
+    private struct Answered { var margins = 0; var words = false; var brief: String? }
+    private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID, onBrief: (String) -> Void = { _ in }) async throws -> Answered {
         var request = try StreamRequest(model: models.answer, input: input, ink: ink)
         var briefs = ink != nil && !input.isInkOnly
         if briefs && !provider.carriesInk(request) { briefs = false; request = try StreamRequest(model: models.answer, input: input) }
@@ -275,7 +274,7 @@ public actor CompanionEngine {
         try consume(final, id: id, reading: reading, state: &state, onBrief: onBrief)
         return state
     }
-    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, state: inout Answered, onBrief: ((about: String, frame: String)) -> Void) throws {
+    private func consume(_ parsed: [ParsedStreamEvent], id: UUID, reading: Bool, state: inout Answered, onBrief: (String) -> Void) throws {
         for value in parsed {
             switch value {
             case .textPreview(let preview): if preview != nil { try self.step(.writing, id: id) }; try emit(.textPreview(preview), id: id)
@@ -285,8 +284,8 @@ public actor CompanionEngine {
                     try emit(.item(item), id: id)
                     if item.isMargin { state.margins += 1 }
                 }
-            case .sketch(let about, let frame):
-                if state.brief == nil { state.brief = (about, frame); pass?.mark(.sketchBrief); try emit(.sketchBrief(about: about, frame: frame), id: id); onBrief((about, frame)) }
+            case .sketch(let about):
+                if state.brief == nil { state.brief = about; pass?.mark(.sketchBrief); try emit(.sketchBrief(about: about), id: id); onBrief(about) }
             }
         }
     }
@@ -333,26 +332,24 @@ public actor CompanionEngine {
         request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)
-        var fallback = request; fallback.model = models.gate
-        if !provider.carriesInk(fallback) { fallback = request }
         let limits = inkDeadlines, sideBySide = provider.supportsConcurrentStreams
         let (signals, signal) = AsyncStream.makeStream(of: InkSignal.self)
         var live: [Int: Task<Void, Never>] = [:], unmetered = Set<Int>(), made = 0, winner: Int?, beside = 0
         var timer: Task<Void, Never>?, armed = 0, hedging = false
-        var refused = false, whole = false, head = ""
+        var refused = false
         let start = Date()
         wakeSketch = { signal.yield(.dropped) }
         defer {
             wakeSketch = nil
             timer?.cancel(); live.values.forEach { $0.cancel() }
             inFlight -= unmetered.count
-            for _ in 0..<(unmetered.count + request.tally.count) { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
+            for _ in 0..<unmetered.count { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
             if made > 1 && active == id { pass?.fact("ink_retry", String(made - 1)) }
         }
         /// One more request is allowed: of this sketch's attempts, and of the budget with everything in flight counted.
         func another() -> Bool {
             var meter = budget
-            for _ in 0..<(inFlight + request.tally.count) { meter.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
+            for _ in 0..<inFlight { meter.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
             return made < limits.attempts && (!meter.reached || confirmedBudget)
         }
         func arm(_ seconds: Double, hedge: Bool = false) {
@@ -365,7 +362,7 @@ public actor CompanionEngine {
         func attempt() {
             made += 1; let number = made
             unmetered.insert(number); inFlight += 1
-            let stream = provider.stream(number == 1 ? request : fallback)
+            let stream = provider.stream(request)
             live[number] = Task {
                 do { for try await event in stream { signal.yield(.event(number, event)) }; signal.yield(.ended(number, nil)) }
                 catch { signal.yield(.ended(number, error)) }
@@ -400,15 +397,7 @@ public actor CompanionEngine {
                     if !timedFirstToken { timedFirstToken = true; try emit(.firstToken(seconds: Date().timeIntervalSince(start)), id: id) }
                 }
                 arm(limits.stall)
-                // The schema puts the frame first, so the item's first bytes name it. Only the five fixed words are ever traced.
-                if pass != nil && head.utf8.count < 200 {
-                    head += delta
-                    if let found = head.range(of: #""frame"\s*:\s*"(graph|grid|axes|freehand|canvas_anchor)""#, options: .regularExpression) {
-                        pass?.fact("ink_frame", String(head[found].dropLast().split(separator: "\"").last ?? ""))
-                    }
-                }
                 let events = reader.feed(Data(delta.utf8))
-                whole = whole || events.contains { $0.kind == .done }
                 refused = try forward(events, id: id)
                 if refused { break reading }
             case .ended(let number, let error):
@@ -418,7 +407,6 @@ public actor CompanionEngine {
                 break reading
             case .late(let generation):
                 guard generation == armed else { continue }
-                if whole { break reading }   // the item is complete: only the stream's end is late
                 if hedging {
                     if another() { attempt(); beside = made; try emit(.ink(item: 0, event: InkEvent(.hedging)), id: id) }
                     else { arm(limits.firstByte - limits.hedge) }
@@ -428,7 +416,7 @@ public actor CompanionEngine {
                 if another() {
                     await stop(); try alive(id)
                     if sketchDropped { break reading }
-                    winner = nil; head = ""
+                    winner = nil
                     if let fresh = try? ink.reader(input) {
                         reader = fresh
                         try emit(.ink(item: 0, event: InkEvent(.restart)), id: id)
@@ -449,11 +437,10 @@ public actor CompanionEngine {
     private func forward(_ events: [InkEvent], id: UUID) throws -> Bool {
         for event in events {
             switch event.kind {
-            case .skeletonReady: pass?.mark(.inkSkeleton); try step(.writing, id: id)
-            case .step, .callout, .done:
-                if event.payload != nil { pass?.mark(.inkStrokes) }
-                if event.kind == .done { pass?.mark(.inkDone) }
-            case .header, .hedging, .refused, .restart: break
+            case .say: try step(.writing, id: id)
+            case .drawn: try step(.writing, id: id); if event.payload != nil { pass?.mark(.inkStrokes) }
+            case .done: pass?.mark(.inkDone)
+            case .room, .hedging, .refused, .restart: break
             }
             try emit(.ink(item: 0, event: event), id: id)
             if case .refused = event.kind { return true }

@@ -1,5 +1,5 @@
 // pi-ai's fake provider, with a sign-in of each kind, for the checks. The prompt says what to do:
-// `faux:say <one line>`, `faux:slow`, `faux:fail <message>`, `faux:length`, `faux:see` (what arrived, and the payload of an ask with a schema), else quiet.
+// `faux:say <one line>`, `faux:slow`, `faux:fail <message>`, `faux:length`, `faux:see` (what arrived), else quiet.
 import { createModels, fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai';
 import type { CredentialStore, FauxResponseFactory, Provider } from '@earendil-works/pi-ai';
 
@@ -11,8 +11,6 @@ export function fauxModels(credentials: CredentialStore) {
   });
   const reply: FauxResponseFactory = async (context, options, _state, model) => {
     faux.appendResponses([reply]);
-    // The fake provider builds no request, so it stands in for the Responses API.
-    const payload = await options?.onPayload?.({}, { ...model, api: 'openai-responses' });
     const system = context.messages.find((m) => m.role === 'system');
     const user = context.messages.findLast((m) => m.role === 'user');
     const blocks = typeof user?.content === 'string' ? [{ type: 'text', text: user.content }] : (user?.content ?? []);
@@ -25,7 +23,7 @@ export function fauxModels(credentials: CredentialStore) {
     if (text.includes('faux:see')) {
       return fauxAssistantMessage(JSON.stringify({ model: model.id, system: (system as any)?.content, text,
         images: blocks.filter((b: any) => b.type === 'image').length, reasoning: options?.reasoning ?? null,
-        sessionId: options?.sessionId, payload, environment: Object.keys(process.env).sort() }));
+        sessionId: options?.sessionId, environment: Object.keys(process.env).sort() }));
     }
     return fauxAssistantMessage('{"type":"quiet"}\n');
   };

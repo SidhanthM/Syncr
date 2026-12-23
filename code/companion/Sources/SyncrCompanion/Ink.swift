@@ -1,38 +1,31 @@
 import Foundation
 
-/// What a host hands the engine so it can draw: the core's prompts and schemas (diagram + handwriting marks),
-/// and the core's reader behind a small protocol. Passed per pass, so the reader can capture where this ask's
-/// sketch goes. This package never looks inside what the reader makes.
+/// What a host hands the engine so it can draw: the core's one prompt, its builder of the user message, and its reader behind
+/// a small protocol. Passed per pass, so the reader can capture where this ask's sketch goes. This package never looks inside
+/// what the reader makes.
 public struct InkSupport: Sendable {
-    /// `ink_prompt().bytes` and `ink_schema().bytes` for diagram frames (`graph`, `grid`, `axes`).
-    public var prompt: Data
-    public var schema: Data
-    /// `ink_marks_prompt().bytes` and `ink_marks_schema().bytes` for handwriting marks (`canvas_anchor`).
-    /// Falls back to `prompt` / `schema` when nil.
-    public var marksPrompt: Data?
-    public var marksSchema: Data?
-    /// The core's builder of a sketch's user message. Nil: this package sends the passage and its paragraph.
-    /// A throw refuses the request ("Select some typed text to sketch.").
-    public var queryBuilder: (@Sendable (SketchQueryRequest) throws -> (context: String, changed: String))?
-    /// A new reader for one ink item, given the request it answers. A throw counts as a refusal.
+    /// `ink_prompt()`: for a drawing under text and for marks on handwriting.
+    public var prompt: String
+    /// The core's builder of a sketch's user message. A throw refuses the request ("Select some typed text to sketch.").
+    public var queryBuilder: @Sendable (SketchQueryRequest) throws -> (context: String, changed: String)
+    /// A new reader for one drawing, given the request it answers. A throw counts as a refusal.
     public var reader: @Sendable (RequestInput) throws -> any InkReader
-    public init(prompt: Data, schema: Data, marksPrompt: Data? = nil, marksSchema: Data? = nil,
-                queryBuilder: (@Sendable (SketchQueryRequest) throws -> (context: String, changed: String))? = nil,
+    public init(prompt: String, queryBuilder: @escaping @Sendable (SketchQueryRequest) throws -> (context: String, changed: String),
                 reader: @escaping @Sendable (RequestInput) throws -> any InkReader) {
-        self.prompt = prompt; self.schema = schema; self.marksPrompt = marksPrompt; self.marksSchema = marksSchema; self.queryBuilder = queryBuilder; self.reader = reader
+        self.prompt = prompt; self.queryBuilder = queryBuilder; self.reader = reader
     }
 }
-/// What a sketch's user message is built from.
+/// What a sketch's user message is built from. The handwriting's clusters are in the host's own drawing request.
 public struct SketchQueryRequest: Sendable {
     public var title, markdown: String
     /// UTF-8 bytes of `markdown`: the selection, else the changed passage.
     public var selection: ByteSpan?
-    public var clusters: [Int]
-    /// The user's words or the answer's brief, trimmed; empty when there are none. And the frame asked for, or empty.
-    public var instruction, preferredFrame: String
-    public init(title: String, markdown: String, selection: ByteSpan?, clusters: [Int], instruction: String, preferredFrame: String) {
-        self.title = title; self.markdown = markdown; self.selection = selection; self.clusters = clusters
-        self.instruction = instruction; self.preferredFrame = preferredFrame
+    /// The user's words or the answer's brief, trimmed; empty when there are none. And the lines of the drawing this one
+    /// changes, or empty.
+    public var instruction, earlier: String
+    public init(title: String, markdown: String, selection: ByteSpan?, instruction: String, earlier: String) {
+        self.title = title; self.markdown = markdown; self.selection = selection
+        self.instruction = instruction; self.earlier = earlier
     }
 }
 /// How long a sketch waits for the model, in seconds. See the README, "Ink".
@@ -45,24 +38,23 @@ public struct InkDeadlines: Sendable, Equatable {
     public var stall: Double
     /// The most requests one sketch makes.
     public var attempts: Int
-    public init(hedge: Double = 6, firstByte: Double = 12, stall: Double = 12, attempts: Int = 2) {
+    public init(hedge: Double = 10, firstByte: Double = 20, stall: Double = 12, attempts: Int = 2) {
         self.hedge = hedge; self.firstByte = firstByte; self.stall = stall; self.attempts = attempts
     }
 }
-/// One ink item's bytes as they arrive, in; events, out. Called from the engine's actor, one call at a time.
+/// One drawing's bytes as they arrive, in; events, out. Called from the engine's actor, one call at a time.
 public protocol InkReader: Sendable {
     func feed(_ bytes: Data) -> [InkEvent]
-    /// The item's bytes ended. Parses/synthesizes the item or returns `.refused`.
+    /// The drawing's bytes ended: `done`, or `refused`.
     func finish() -> [InkEvent]
 }
 public struct InkEvent: Sendable {
     public enum Kind: Sendable, Equatable {
-        case skeletonReady, step, callout, done, refused(String)
-        /// What the item is so far (the host reader's own payload). Arrives before `skeletonReady`; the newest replaces the others.
-        case header
+        /// A stage begins, with its caption; an element was drawn; the room under the text grew.
+        case say, drawn, room, done, refused(String)
         /// No byte yet at `inkDeadlines.hedge`: a second request has just been started beside the first.
         case hedging
-        /// The request stalled and is being made again: drop every stroke and header of the item and wait for new ones.
+        /// The request stalled and is being made again: drop every stroke and caption of the drawing and wait for new ones.
         case restart
     }
     public var kind: Kind

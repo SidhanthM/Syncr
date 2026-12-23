@@ -78,7 +78,7 @@ private func routeChecks() async throws {
     sketch.images = [NoteImage(id: "ink-page", data: Data([1, 2, 3]))]
     let drawn = try await collect(provider, sketch)
     let ink = try JSONSerialization.jsonObject(with: Data(drawn.text.utf8)) as? [String: Any]
-    try check(ink?["system"] as? String == "INK RULES − exactly\n" && ink?["images"] as? Int == 1 && ink?["reasoning"] is NSNull, "the frozen prompt, the picture and the least effort: \(drawn.text)")
+    try check(ink?["system"] as? String == "INK RULES − exactly\n" && ink?["images"] as? Int == 1 && ink?["reasoning"] as? String == "low", "the prompt, the picture and the effort of words: \(drawn.text)")
 
     try await expectError("limit", matching: says("limit is used up")) { _ = try await collect(provider, try request("faux:fail 429 usage limit reached")) }
     try await expectError("signed out", matching: says("Sign in to faux")) { _ = try await collect(provider, try request("faux:fail 401 nope")) }
@@ -124,33 +124,6 @@ private func cancelChecks() async throws {
     try check(again.text == "back", "a new helper after the idle one")
 }
 
-/// The ink schema goes to the helper only under `SYNCR_PI_STRICT=1`, as the host's bytes; refused, the ask is made again without it.
-private func strictChecks() async throws {
-    var sketch = try request("faux:see", purpose: .ink, ink: fakeInk())
-    for flag in [false, true] {
-        if flag { setenv("SYNCR_PI_STRICT", "1", 1) } else { unsetenv("SYNCR_PI_STRICT") }
-        defer { unsetenv("SYNCR_PI_STRICT") }
-        let provider = PiAIProvider(helper: helper(signedIn()))
-        let seen = try await collect(provider, sketch).text
-        // The order is the host's: a model writes properties as the schema lists them.
-        try check(seen.contains("\"schema\":{\"z\":1,\"a\":") == flag && seen.contains("json_schema") == flag, "schema with the flag \(flag): \(seen)")
-        _ = try provider.streamPreview(sketch)
-        let words = try await collect(provider, try request("faux:see", ink: fakeInk())).text
-        try check(!words.contains("json_schema"), "a text answer is never constrained")
-    }
-    let script = Bundle.module.url(forResource: "pi-helper-fake", withExtension: "mjs", subdirectory: "Fixtures")!.path
-    sketch.changed = "refuse-schema"
-    let second = try await collect(PiAIProvider(helper: PiAIHelper(store: signedIn(), script: script), strict: true), sketch)
-    try check(second.text == "{\"frame\":\"graph\"}", "asked again without the schema: \(second.text)")
-    // Both asks are in the meter.
-    let engine = CompanionEngine(provider: PiAIProvider(helper: PiAIHelper(store: signedIn(), script: script), strict: true),
-                                 models: ModelSettings(gate: "faux/a", answer: "faux/a", ink: "faux/a"))
-    for await _ in try await engine.events(for: .sketch(RequestInput(markdown: "refuse-schema", instruction: "")), at: 0, ink: fakeInk()) {}
-    let requests = await engine.meter().requests
-    try check(requests == 2, "the refused ask is metered: \(requests)")
-    await engine.shutdown()
-}
-
 private func failingHelperChecks() async throws {
     let script = Bundle.module.url(forResource: "pi-helper-fake", withExtension: "mjs", subdirectory: "Fixtures")!.path
     let broken = PiAIHelper(store: signedIn(), script: script, cancelGrace: 0.2)
@@ -192,7 +165,6 @@ let piAISuite: [AsyncCheck] = [
     AsyncCheck("pi-ai.route", "pi-ai") { setenv("ANTHROPIC_API_KEY", "stray", 1); defer { unsetenv("ANTHROPIC_API_KEY") }; try await routeChecks() },
     AsyncCheck("pi-ai.engine", "pi-ai") { try await engineChecks() },
     AsyncCheck("pi-ai.cancel", "pi-ai") { try await cancelChecks() },
-    AsyncCheck("pi-ai.strict", "pi-ai") { try await strictChecks() },
     AsyncCheck("pi-ai.failing-helper", "pi-ai") { try await failingHelperChecks() },
     AsyncCheck("pi-ai.node", "pi-ai") { try await withTempFolder { try await nodeChecks(tmp: $0) } },
 ]

@@ -96,15 +96,11 @@ public struct ClaudeProvider: CompanionProvider {
             content.append(["type": "image", "source": ["type": "base64", "media_type": image.mimeType, "data": preview ? image.summary : image.data.base64EncodedString()]])
         }
         var body: [String: Any] = ["model": r.model, "stream": true, "max_tokens": r.purpose == .gate ? StreamRequest.gateOutputCap : 12000, "system": [block(r.system, cached: true)], "messages": [["role": "user", "content": content]]]
-        let schema = r.purpose == .ink ? r.schema.map(cutSchemaArrayLimits) : nil
         let effort = Effort.claude(r.model, r.purpose)
-        var output: [String: Any] = [:]
-        if let level = effort.effort { output["effort"] = level }
-        if schema != nil { output["format"] = ["type": "json_schema", "schema": SchemaSplice.placeholder] }
-        if !output.isEmpty { body["output_config"] = output }
+        if let level = effort.effort { body["output_config"] = ["effort": level] }
         if let off = effort.thinkingOff { body["thinking"] = ["type": off] }
         if r.input.web { body["tools"] = [["type": "web_search_20260318", "name": "web_search", "max_uses": 3]] }
-        return try SchemaSplice.data(body, schema: schema)
+        return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
     }
     public var supportsConcurrentStreams: Bool { true }
 }

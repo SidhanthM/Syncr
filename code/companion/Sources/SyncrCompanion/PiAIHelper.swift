@@ -227,11 +227,7 @@ package final class PiAIChild: @unchecked Sendable {
         }
     }
     func send(_ record: PiAIHelper.Record) {
-        var record = record
-        // An ink schema travels as the host's own bytes (a model writes properties in schema order), on one line.
-        let schema = (record["schema"] as? Data).map { Data($0.filter { $0 != 10 && $0 != 13 }) }
-        if schema != nil { record["schema"] = SchemaSplice.placeholder }
-        guard var line = try? SchemaSplice.data(record, schema: schema) else { return }
+        guard var line = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]) else { return }
         line.append(10)
         child.send(line)
     }

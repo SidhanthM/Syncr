@@ -2,9 +2,9 @@ import Foundation
 
 public struct ModelSettings: Codable, Equatable, Sendable {
     public var gate: String; public var answer: String
-    /// Writes ink items. Its default is Gemini Carbon where offered, else the gate's small fast model.
+    /// Draws. Its default is Gemini Carbon where offered, else the model that answers.
     public var ink: String
-    public init(gate: String, answer: String, ink: String? = nil) { self.gate = gate; self.answer = answer; self.ink = ink ?? gate }
+    public init(gate: String, answer: String, ink: String? = nil) { self.gate = gate; self.answer = answer; self.ink = ink ?? answer }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(gate: c.decode(String.self, forKey: .gate), answer: c.decode(String.self, forKey: .answer), ink: c.decodeIfPresent(String.self, forKey: .ink))
@@ -32,7 +32,7 @@ public struct ModelSettings: Codable, Equatable, Sendable {
         }.first?.id
         let gate = cheapest ?? family(["hydrogen", "nano", "haiku", "spark", "luna", "mini", "terra"]) ?? newest(ids)!
         let answer = family(["neon", "carbon", "sol", "pro", "astra", "sonnet"]) ?? newest(ids)!
-        // Carbon drew best in the freehand trial; elsewhere the small model writes ink items.
+        // Carbon drew best in the freehand trial; elsewhere the answering model draws.
         let ink = newest(ids.filter { let t = tokens($0); return t.contains("carbon") && !t.contains("lite") })
         return ModelSettings(gate: gate, answer: answer, ink: ink)
     }

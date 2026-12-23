@@ -72,29 +72,6 @@ export function reasonFor(message: string): 'signed_out' | 'limit' | 'refused' |
   return 'other';
 }
 
-const withoutArrayLimits = (schema: object) => JSON.parse(JSON.stringify(schema, (key, value) =>
-  (key === 'minItems' || key === 'maxItems') && typeof value === 'number' ? undefined : value));
-
-/** pi-ai holds only tool calls to a schema, so an ask's schema goes into the provider's own request field. */
-export function strictPayload(api: string, payload: any, schema: object): object | undefined {
-  const named = { name: 'ink_item', strict: true, schema };
-  switch (api) {
-    case 'openai-responses':
-    case 'openai-codex-responses':
-    case 'azure-openai-responses':
-      return { ...payload, text: { ...payload.text, format: { type: 'json_schema', ...named } } };
-    case 'openai-completions':
-      return { ...payload, response_format: { type: 'json_schema', json_schema: named } };
-    case 'anthropic-messages':
-      // Anthropic refuses array limits.
-      return { ...payload, output_config: { ...payload.output_config, format: { type: 'json_schema', schema: withoutArrayLimits(schema) } } };
-    case 'google-generative-ai':
-    case 'google-vertex':
-      // The Google SDK takes the generation settings in `config`.
-      return { ...payload, config: { ...payload.config, responseMimeType: 'application/json', responseJsonSchema: schema } };
-  }
-}
-
 function piVersion(): string {
   return JSON.parse(readFileSync(new URL('./node_modules/@earendil-works/pi-ai/package.json', import.meta.url), 'utf8')).version;
 }
@@ -136,7 +113,6 @@ export function serve(pipes: Pipes) {
     // "off" asks for the least the model takes.
     const level = clampThinkingLevel(model, m.reasoning ?? 'off');
     signal.throwIfAborted();
-    let constrained = false, httpStatus = 0;
     const stream = models.streamSimple(model, {
       systemPrompt: m.system,
       messages: [{ role: 'user', timestamp: Date.now(), content: [
@@ -149,15 +125,6 @@ export function serve(pipes: Pipes) {
       // One cache key per standing prompt, and no server-side conversation: every ask is a fresh one.
       sessionId: 'syncr-' + createHash('sha256').update(m.system).digest('hex').slice(0, 32),
       disableContinuation: true,
-      ...(m.schema ? {
-        onPayload(payload: unknown, used: { api: string }) {
-          const next = strictPayload(used.api, payload, m.schema);
-          constrained = next !== undefined;
-          return next;
-        },
-        // Not every provider's error text has the status in it.
-        onResponse(response: { status: number }) { httpStatus = response.status; },
-      } : {}),
     });
     for await (const event of stream) {
       if (event.type === 'text_delta' && event.delta) send({ type: 'text', id: m.id, delta: event.delta });
@@ -171,13 +138,7 @@ export function serve(pipes: Pipes) {
     if (result.stopReason === 'length') return failed('cut_off');
     const message = result.errorMessage ?? '';
     const status = message.match(/\b[45]\d\d\b/)?.[0];
-    const reason = reasonFor(message);
-    // A 400 to a request that carried the schema, or an error that names it: the app can tell and ask without.
-    if (constrained && (reason === 'other' || reason === 'outdated')
-      && (httpStatus === 400 || status === '400' || /schema|response_?format|output_config|text\.format/i.test(message))) {
-      return failed('other', 'schema');
-    }
-    failed(reason, status ? 'status ' + status : undefined);
+    failed(reasonFor(message), status ? 'status ' + status : undefined);
   }
 
   function raceAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {

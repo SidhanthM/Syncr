@@ -150,29 +150,6 @@ private struct ClaudeTurn {
         guard let body, var root = try JSONSerialization.jsonObject(with: body) as? [String: Any], let messages = root["messages"] as? [[String: Any]] else { throw CompanionError.invalid("paused Claude turn") }
         root["messages"] = messages + [["role": "assistant", "content": blocks]]
         if let container { root["container"] = container }
-        // Only a Web ask pauses, and it carries no spliced schema, so encoding the body again moves nothing.
         return try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
     }
-}
-
-/// A request body with the ink schema put in as the host's own bytes. Encoding it with the rest would sort its keys, and a model
-/// writes an item's properties in schema order: skeleton before steps is what lets the pen start early. `body` holds `placeholder`
-/// where the schema goes.
-enum SchemaSplice {
-    static let placeholder = "@syncr-ink-schema"
-    static func data(_ body: [String: Any], schema: Data?) throws -> Data {
-        var encoded = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
-        // The quotes are bare only where `body` put them: inside a note's text they would be escaped.
-        if let schema, let range = encoded.range(of: Data("\"schema\":\"\(placeholder)\"".utf8)) {
-            encoded.replaceSubrange(range, with: Data("\"schema\":".utf8) + schema)
-        }
-        return encoded
-    }
-}
-
-/// Claude refuses the count limits, so they are cut out of the text, order untouched; the core's reader enforces them.
-/// First the limits that a comma follows, then those that end an object, with the comma before if there is one.
-func cutSchemaArrayLimits(_ schema: Data) -> Data {
-    Data([#""(minItems|maxItems)"\s*:\s*\d+\s*,\s*"#, #"(,\s*)?"(minItems|maxItems)"\s*:\s*\d+"#]
-        .reduce(String(decoding: schema, as: UTF8.self)) { $0.replacingOccurrences(of: $1, with: "", options: .regularExpression) }.utf8)
 }

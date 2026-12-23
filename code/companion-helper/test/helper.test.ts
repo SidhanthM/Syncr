@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { fauxModels } from '../faux.ts';
-import { reasonFor, serve, strictPayload } from '../helper.ts';
+import { reasonFor, serve } from '../helper.ts';
 
 type Message = Record<string, any>;
 
@@ -181,54 +181,12 @@ test('the real process writes only the protocol and ends when its input closes',
   assert.ok(ready.providers.some((p: Message) => p.id === 'openai-codex' && p.oauth));
 });
 
-const schema = { type: 'object', properties: { pts: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 48 } },
-  required: ['pts'], additionalProperties: false };
-const named = { name: 'ink_item', strict: true, schema };
-
-test('the schema goes into each Responses payload beside the other text settings', () => {
-  const codex = { model: 'm', input: [], text: { verbosity: 'low' } };
-  assert.deepEqual(strictPayload('openai-codex-responses', codex, schema),
-    { model: 'm', input: [], text: { verbosity: 'low', format: { type: 'json_schema', ...named } } });
-  assert.deepEqual(codex.text, { verbosity: 'low' });
-  for (const api of ['openai-responses', 'azure-openai-responses']) {
-    assert.deepEqual(strictPayload(api, { model: 'm', input: [] }, schema), { model: 'm', input: [], text: { format: { type: 'json_schema', ...named } } });
-  }
-});
-
-test('the schema goes into a Chat Completions payload as its response format', () => {
-  assert.deepEqual(strictPayload('openai-completions', { model: 'm', messages: [] }, schema),
-    { model: 'm', messages: [], response_format: { type: 'json_schema', json_schema: named } });
-});
-
-test('the schema goes to Anthropic without array limits, beside the effort', () => {
-  const bare = { ...schema, properties: { pts: { type: 'array', items: { type: 'integer' } } } };
-  assert.deepEqual(strictPayload('anthropic-messages', { model: 'm', output_config: { effort: 'low' } }, schema),
-    { model: 'm', output_config: { effort: 'low', format: { type: 'json_schema', schema: bare } } });
-  assert.equal(schema.properties.pts.maxItems, 48);
-});
-
-test('the schema goes into a Google payload\'s config', () => {
-  for (const api of ['google-generative-ai', 'google-vertex']) {
-    assert.deepEqual(strictPayload(api, { model: 'm', contents: [], config: { systemInstruction: 's' } }, schema),
-      { model: 'm', contents: [], config: { systemInstruction: 's', responseMimeType: 'application/json', responseJsonSchema: schema } });
-  }
-});
-
-test('other apis are left alone', () => {
-  assert.equal(strictPayload('mistral-conversations', {}, schema), undefined);
-});
-
-test('only an ask with a schema changes the request, and a 400 to it says so', async () => {
+test('a failed ask carries its reason and status, never the provider\'s words', async () => {
   const a = signedIn();
-  const see = async (extra: Message) => { const id = a.ask('faux:see', extra); await a.end(id); return JSON.parse(a.text(id)); };
-  assert.ok(!('payload' in await see({})));
-  assert.deepEqual((await see({ schema })).payload, { text: { format: { type: 'json_schema', ...named } } });
-  const failure = async (prompt: string, extra: Message) => {
-    const { reason, detail } = await a.end(a.ask(prompt, extra));
+  const failure = async (prompt: string) => {
+    const { reason, detail } = await a.end(a.ask(prompt));
     return [reason, detail];
   };
-  assert.deepEqual(await failure('faux:fail 400 Bad Request', { schema }), ['other', 'schema']);
-  assert.deepEqual(await failure('faux:fail Codex error: Invalid schema for response_format', { schema }), ['other', 'schema']);
-  assert.deepEqual(await failure('faux:fail 400 Bad Request', {}), ['other', 'status 400']);
-  assert.deepEqual(await failure('faux:fail 429 rate limit', { schema }), ['limit', 'status 429']);
+  assert.deepEqual(await failure('faux:fail 400 Bad Request'), ['other', 'status 400']);
+  assert.deepEqual(await failure('faux:fail 429 rate limit'), ['limit', 'status 429']);
 });
