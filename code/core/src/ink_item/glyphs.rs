@@ -1,4 +1,5 @@
-//! Single-stroke lettering for labels (companion ink v1 K4), from the Hershey table in `hershey.rs`.
+//! Single-stroke lettering, from the Hershey table in `hershey.rs`. `^` raises and `_` lowers what follows, at the
+//! letters' own widths, which whoever wrote the text cannot know.
 use super::{geometry::P, hershey::GLYPHS};
 
 /// Hershey units: capitals run from y -12 to the baseline at 9.
@@ -28,21 +29,29 @@ const KERNING: &[(char, char, f64)] = &[
     ('r', ',', -2.0),
 ];
 
-/// Typographic forms a model writes for characters the table has.
+/// How large a raised or lowered character is, and how far its middle moves, in capitals.
+const SCRIPT_SCALE: f64 = 0.62;
+const SCRIPT_SHIFT: f64 = 0.55;
+
+/// Raised and lowered characters as Unicode has them, and what each is written as.
+const RAISED: (&str, &str) = ("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ", "0123456789+-=()ni");
+const LOWERED: (&str, &str) = ("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎ₐₑₒₓₙₘₖᵢₜ", "0123456789+-=()aeoxnmkit");
+
+/// Other forms of characters the table has.
 fn plain(c: char) -> char {
     match c {
-        '‘' | '’' => '\'',
-        '“' | '”' => '"',
+        '‘' | '’' | '′' => '\'',
+        '“' | '”' | '″' => '"',
         '–' | '—' | '−' => '-',
         'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' => 'a',
         'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' => 'A',
         'é' | 'è' | 'ê' | 'ë' => 'e',
         'É' | 'È' | 'Ê' | 'Ë' => 'E',
-        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'í' | 'ì' | 'î' | 'ï' | 'ι' => 'i',
         'Í' | 'Ì' | 'Î' | 'Ï' => 'I',
-        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' => 'o',
+        'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ο' => 'o',
         'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' | 'Ø' => 'O',
-        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ú' | 'ù' | 'û' | 'ü' | 'υ' => 'u',
         'Ú' | 'Ù' | 'Û' | 'Ü' => 'U',
         'ñ' => 'n',
         'Ñ' => 'N',
@@ -50,8 +59,18 @@ fn plain(c: char) -> char {
         'Ç' => 'C',
         'ý' | 'ÿ' => 'y',
         'Ý' => 'Y',
-        '·' | '•' => '*',
-        '≈' => '~',
+        '•' | '⋅' | '∙' => '·',
+        'µ' => 'μ',
+        'ϕ' => 'φ',
+        'ϵ' => 'ε',
+        '∆' => 'Δ',
+        '∑' => 'Σ',
+        '∏' => 'Π',
+        '\u{2126}' => 'Ω',
+        '⇒' | '⟶' => '→',
+        '⇔' | '⟷' => '↔',
+        '⇄' => '⇌',
+        '⟂' => '⊥',
         _ => c,
     }
 }
@@ -67,54 +86,47 @@ pub(crate) fn can_write(c: char) -> bool {
     glyph(c).is_some()
 }
 
-/// Normalises a label so the Hershey pen can always write it, clamping at `max_chars` on a word boundary when possible.
-pub(crate) fn sanitize_label(text: &str, max_chars: usize) -> String {
+/// `text` as the pen can write it: other forms made plain, Unicode's raised and lowered characters marked with `^` and
+/// `_`, and what the table does not have left out. At most `max` characters.
+pub(crate) fn clean(text: &str, max: usize) -> String {
+    let script = |c: char| {
+        [('^', RAISED), ('_', LOWERED)]
+            .into_iter()
+            .find_map(|(mark, (from, to))| {
+                let at = from.chars().position(|f| f == c)?;
+                Some((mark, to.chars().nth(at)?))
+            })
+    };
     let mut out = String::with_capacity(text.len());
-    let mut last_space = true;
-    for c in text.chars() {
-        let expanded: Option<&str> = match c {
-            '⁰' => Some("^0"),
-            '¹' => Some("^1"),
-            '²' => Some("^2"),
-            '³' => Some("^3"),
-            '⁴' => Some("^4"),
-            '⁵' => Some("^5"),
-            '⁶' => Some("^6"),
-            '⁷' => Some("^7"),
-            '⁸' => Some("^8"),
-            '⁹' => Some("^9"),
-            'ⁿ' => Some("^n"),
-            '…' => Some("..."),
-            '±' => Some("+-"),
-            _ => None,
-        };
-        if let Some(s) = expanded {
-            out.push_str(s);
-            last_space = false;
-            continue;
-        }
-        let mapped = plain(c);
-        if mapped.is_whitespace() {
-            if !last_space {
-                out.push(' ');
-                last_space = true;
+    // The mark of the braces that are open.
+    let mut open = None;
+    for c in text.chars().take(max) {
+        let found = script(c);
+        let mark = found.map(|(mark, _)| mark);
+        if open != mark {
+            if open.is_some() {
+                out.push('}');
             }
-        } else if glyph(mapped).is_some() {
-            out.push(mapped);
-            last_space = false;
+            if let Some(mark) = mark {
+                out.extend([mark, '{']);
+            }
+            open = mark;
+        }
+        let c = found.map_or(plain(c), |(_, c)| c);
+        if c == '…' {
+            out.push_str("...");
+        } else if c.is_whitespace() {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else if glyph(c).is_some() {
+            out.push(c);
         }
     }
-    let trimmed = out.trim();
-    if trimmed.chars().count() <= max_chars {
-        return trimmed.to_string();
+    if open.is_some() {
+        out.push('}');
     }
-    let cut: String = trimmed.chars().take(max_chars).collect();
-    if let Some(pos) = cut.rfind(' ')
-        && pos >= max_chars / 2
-    {
-        return cut[..pos].trim_end().to_string();
-    }
-    cut.trim_end().to_string()
+    out.trim().to_owned()
 }
 
 /// Cleans a serif caption (normalising newlines/control chars) and clamps it cleanly to `max_chars`.
@@ -154,19 +166,89 @@ fn coordinate(byte: u8) -> f64 {
     f64::from(i16::from(byte) - i16::from(b'R'))
 }
 
+/// Where what the `^` or `_` at `at` moves ends, or `at` when the mark is only itself: something in braces, a number with
+/// its sign, brackets, or letters. In `user_id` and `MAX_SIZE` the mark joins two words, so it is only itself.
+fn script_end(text: &[char], at: usize) -> usize {
+    let from = at + 1;
+    let run = |from: usize, of: fn(char) -> bool| {
+        from + text[from.min(text.len())..]
+            .iter()
+            .take_while(|c| of(**c))
+            .count()
+    };
+    let digit = |c: char| c.is_ascii_digit();
+    match text.get(from) {
+        Some(open @ ('{' | '(')) => {
+            let close = if *open == '{' { '}' } else { ')' };
+            let mut depth = 0;
+            for (i, c) in text.iter().enumerate().skip(from) {
+                depth += i32::from(c == open) - i32::from(*c == close);
+                if depth == 0 {
+                    return i + 1;
+                }
+            }
+            text.len()
+        }
+        Some('+' | '-') => {
+            run(from + 1, digit).max(run(from + 1, char::is_alphabetic).min(from + 2))
+        }
+        Some(c) if digit(*c) => run(from, digit),
+        Some(c) if c.is_alphabetic() => {
+            let end = run(from, char::is_alphabetic);
+            let word = text[..at].iter().rev().take_while(|c| c.is_alphabetic());
+            if text[at] == '_' && end - from > 1 && word.count() > 1 {
+                at
+            } else {
+                end
+            }
+        }
+        _ => at,
+    }
+}
+
+/// The characters of `text` with each one's scale and how far down it is moved, in capitals.
+fn set(text: &[char], scale: f64, down: f64, out: &mut Vec<(char, f64, f64)>) {
+    let mut i = 0;
+    while i < text.len() {
+        let end = if matches!(text[i], '^' | '_') {
+            script_end(text, i)
+        } else {
+            i
+        };
+        if end == i {
+            out.push((text[i], scale, down));
+            i += 1;
+            continue;
+        }
+        let shift = if text[i] == '^' {
+            -SCRIPT_SHIFT
+        } else {
+            SCRIPT_SHIFT
+        };
+        let inner = match &text[i + 1..end] {
+            ['{', inner @ .., '}'] | ['{', inner @ ..] => inner,
+            inner => inner,
+        };
+        set(inner, scale * SCRIPT_SCALE, down + shift * scale, out);
+        i = end;
+    }
+}
+
 /// A line of lettering `cap` units tall: its width and its pen paths, with x from the left edge and y (down) from
 /// the middle of the capitals.
 pub(crate) fn write(text: &str, cap: f64) -> (f64, Vec<Vec<P>>) {
-    let scale = cap / CAP_UNITS;
+    let mut placed = vec![];
+    set(&text.chars().collect::<Vec<_>>(), 1.0, 0.0, &mut placed);
     let (mut x, mut previous) = (0.0, None);
     let mut strokes = vec![];
-    for c in text.chars() {
+    for (c, scale, down) in placed {
         let Some(data) = glyph(c) else { continue };
+        let scale = scale * cap / CAP_UNITS;
         let kern = KERNING
             .iter()
             .find(|k| Some(k.0) == previous && k.1 == c)
             .map_or(0.0, |k| k.2);
-        x += kern;
+        x += kern * scale;
         let (left, right) = (coordinate(data[0]), coordinate(data[1]));
         let mut path = vec![];
         for pair in data[2..].chunks_exact(2) {
@@ -175,19 +257,20 @@ pub(crate) fn write(text: &str, cap: f64) -> (f64, Vec<Vec<P>>) {
             } else {
                 let (gx, gy) = (coordinate(pair[0]), coordinate(pair[1]));
                 path.push([
-                    (x + gx - left + SLANT * (BASELINE - gy)) * scale,
-                    (gy - CAP_MIDDLE) * scale,
+                    x + (gx - left + SLANT * (BASELINE - gy)) * scale,
+                    (gy - CAP_MIDDLE) * scale + down * cap,
                 ]);
             }
         }
         strokes.push(path);
-        x += right - left + TRACKING;
+        x += (right - left + TRACKING) * scale;
         previous = Some(c);
     }
     strokes.retain(|s: &Vec<P>| !s.is_empty());
-    ((x - TRACKING).max(0.0) * scale, strokes)
+    ((x - TRACKING * cap / CAP_UNITS).max(0.0), strokes)
 }
 
+#[cfg(test)]
 pub(crate) fn width(text: &str, cap: f64) -> f64 {
     write(text, cap).0
 }
@@ -197,24 +280,69 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_character_the_contract_names_can_be_written() {
-        let named = "+−×÷=≠<>≤≥()[]/^√πΣ∞θΔ→,.?!:";
-        let letters = ('a'..='z').chain('A'..='Z').chain('0'..='9');
-        for c in letters.chain(named.chars()) {
+    fn every_character_the_prompt_names_can_be_written() {
+        let ascii = (b' '..=b'~').map(char::from);
+        let greek = "αβγδεζηθικλμνξοπρστυφχψωΓΔΘΛΞΠΣΦΨΩ".chars();
+        let signs = super::super::prompt::SIGNS.chars();
+        for c in ascii.chain(greek).chain(signs) {
             assert!(can_write(c), "{c}");
-            assert!(!write(&c.to_string(), 21.0).1.is_empty(), "{c}");
+            assert!(c == ' ' || !write(&c.to_string(), 21.0).1.is_empty(), "{c}");
         }
-        assert!(can_write('°') && can_write('é'));
         assert!(!can_write('😀') && !can_write('\n'));
-        assert_eq!(sanitize_label("85°C café x²", 18), "85°C cafe x^2");
-        assert_eq!(
-            sanitize_label("a very long diagram node label", 18),
-            "a very long"
-        );
+    }
+
+    #[test]
+    fn text_is_cleaned_to_what_the_pen_can_write() {
+        for (text, clean) in [
+            ("85°C  café\n😀", "85°C cafe"),
+            ("x² + 10⁻³ H₂O…", "x^{2} + 10^{-3} H_{2}O..."),
+            ("∑µ⋅∆", "Σμ·Δ"),
+        ] {
+            assert_eq!(super::clean(text, 80), clean);
+        }
+        assert_eq!(super::clean("abcdef", 3), "abc");
         assert_eq!(
             sanitize_caption("line one\nline two", 90),
             "line one line two"
         );
+    }
+
+    /// The characters of `text` that are moved up or down, in brackets with the direction.
+    fn scripts(text: &str) -> String {
+        let mut placed = vec![];
+        set(&text.chars().collect::<Vec<_>>(), 1.0, 0.0, &mut placed);
+        placed
+            .iter()
+            .map(|(c, _, down)| match down.total_cmp(&0.0) {
+                std::cmp::Ordering::Less => format!("↑{c}"),
+                std::cmp::Ordering::Equal => c.to_string(),
+                std::cmp::Ordering::Greater => format!("↓{c}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_caret_raises_and_an_underscore_lowers_what_belongs_to_it() {
+        for (text, set) in [
+            ("e^0 = 1", "e↑0 = 1"),
+            ("e^{2x}dx", "e↑2↑xdx"),
+            ("10^-3 m", "10↑-↑3 m"),
+            ("O^- Na^+", "O↑- Na↑+"),
+            ("e^-x", "e↑-↑x"),
+            ("(1.07)^(t+1)-1", "(1.07)↑(↑t↑+↑1↑)-1"),
+            ("C_6H_12O_6", "C↓6H↓1↓2O↓6"),
+            ("v_max, log_2 n", "v↓m↓a↓x, log↓2 n"),
+            ("2^nd", "2↑n↑d"),
+            // Between two words it is only an underscore, and at the end nothing follows.
+            ("user_id MAX_SIZE", "user_id MAX_SIZE"),
+            ("a ^ b_", "a ^ b_"),
+            ("e^{x", "e↑x"),
+        ] {
+            assert_eq!(scripts(text), set, "{text}");
+        }
+        let (plain, raised) = (write("e2", 42.0), write("e^2", 42.0));
+        let top = |s: &[Vec<P>]| s.iter().flatten().map(|p| p[1]).fold(f64::MAX, f64::min);
+        assert!(top(&raised.1) < top(&plain.1) - 10.0 && raised.0 < plain.0);
     }
 
     #[test]

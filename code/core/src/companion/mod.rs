@@ -65,7 +65,9 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
         .len()
         > match body {
             // The owner's cuts are sample bytes: room for a whole dense drawing of them, up to what an operation carries.
-            CompanionBody::Sketch { .. } => crate::model::text::MAX_TEXT_BYTES,
+            CompanionBody::Sketch { .. } | CompanionBody::OldSketch { .. } => {
+                crate::model::text::MAX_TEXT_BYTES
+            }
             _ => 64 * 1024,
         }
     {
@@ -120,58 +122,27 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             bounded(text, 8192, false)?;
             sources(urls)?;
         }
-        // Stored by builds before ink. Kept so their notes open, merge and sync; the source is never read.
+        // Stored by older builds. Kept so their notes open, merge and sync; what they drew is never read.
         CompanionBody::Picture {
             anchor_id, title, ..
         } => {
             crate::model::validation::id(anchor_id.as_str())?;
             bounded(title, 256, false)?;
         }
+        CompanionBody::OldSketch { anchor_id, .. } => {
+            crate::model::validation::id(anchor_id.as_str())?;
+        }
         CompanionBody::Sketch {
             anchor_id,
-            item_json,
-            column_width,
+            lines,
             offset_x,
             offset_y,
-            clusters,
-            captions,
             edits,
-            obstacles,
             ..
         } => {
             crate::model::validation::id(anchor_id.as_str())?;
-            finite(&[*column_width, *offset_x, *offset_y].map(f64::from))?;
-            if *column_width <= 0.0 {
-                return Err(invalid("Sketch column width must be positive"));
-            }
-            bounded(item_json, 16384, false)?;
-            if clusters.len() > 24
-                || captions.len() > MAX_SKETCH_STEPS
-                || obstacles.len() > crate::ink_item::MAX_SKETCH_OBSTACLES
-            {
-                return Err(limit("Sketch exceeds limit"));
-            }
-            for c in clusters {
-                finite(
-                    &[
-                        c.bounds.x,
-                        c.bounds.y,
-                        c.bounds.width,
-                        c.bounds.height,
-                        c.tag.x,
-                        c.tag.y,
-                        c.tag.width,
-                        c.tag.height,
-                    ]
-                    .map(f64::from),
-                )?;
-            }
-            for o in obstacles {
-                finite(&[o.x, o.y, o.width, o.height].map(f64::from))?;
-            }
-            for caption in captions {
-                bounded(caption, 360, true)?;
-            }
+            finite(&[*offset_x, *offset_y].map(f64::from))?;
+            bounded(lines, 128 * 1024, false)?;
             sketch_edits(edits)?;
         }
     }
@@ -202,7 +173,7 @@ fn sketch_edits(edits: &[SketchEdit]) -> CoreResult<()> {
 }
 /// Whether the record holds changes of the owner's, which the companion may not touch.
 pub(crate) fn owner_edited(body: &CompanionBody) -> bool {
-    matches!(body, CompanionBody::Sketch { edits, .. } if !edits.is_empty())
+    matches!(body, CompanionBody::Sketch { edits, .. } | CompanionBody::OldSketch { edits, .. } if !edits.is_empty())
 }
 /// Sample bytes as base64 text: the item is JSON, where a byte array would take three times the room.
 mod base64_bytes {
@@ -465,6 +436,7 @@ impl State {
             },
             CompanionBody::MarginNote { anchor_id, .. }
             | CompanionBody::Picture { anchor_id, .. }
+            | CompanionBody::OldSketch { anchor_id, .. }
             | CompanionBody::Sketch { anchor_id, .. } => {
                 // Live is enough here and below: a pin or a move made on the other device since changes nothing this hangs from, and asking
                 // for the head would have one device refuse what the other keeps.
@@ -689,42 +661,48 @@ pub enum CompanionBody {
         title: String,
         svg: String,
     },
-    /// A parametric drawing the companion made: stored as compact semantic item JSON + seed and
-    /// synthesized deterministically on load instead of storing 50–120 raw strokes in the note.
-    Sketch {
+    /// A sketch as builds before the drawing language stored it, by the kind of drawing it was. Read, merged and synced;
+    /// never shown, and the companion cannot add one. Its JSON is part of stored identities: nothing here may change.
+    #[serde(rename = "Sketch")]
+    OldSketch {
         anchor_id: MarkId,
-        /// Compact validated ink item JSON (~400–900 bytes).
         item_json: String,
-        /// Deterministic pen seed.
         seed: u32,
-        /// Column width used to lay out text-anchored sketches.
         column_width: f32,
-        /// Offset from the anchored text (or canvas origin for pinned marks).
         offset_x: f32,
         offset_y: f32,
-        /// Handwriting clusters for `canvas_anchor` marks; empty for text-anchored diagrams.
         #[serde(default)]
         clusters: Vec<crate::StrokeCluster>,
-        /// Step captions in playing order.
         #[serde(default)]
         captions: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        edits: Vec<SketchEdit>,
+        #[serde(default, skip_serializing_if = "is_zero")]
+        synth_version: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        obstacles: Vec<crate::SketchRect>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<String>,
+    },
+    /// A drawing the companion made, kept as its lines in the drawing language and penned anew whenever it is shown,
+    /// in place of the 50 to 500 strokes it comes to.
+    #[serde(rename = "Lines")]
+    Sketch {
+        anchor_id: MarkId,
+        /// Everything in its final place, in canvas units from the corner of the sketch's own page.
+        lines: String,
+        /// The hand's chance: the same lines and seed draw the same strokes.
+        seed: u32,
+        /// Where the page's corner is: from the column's left edge and the anchored text's bottom, or, for a pinned
+        /// one, on the canvas.
+        offset_x: f32,
+        offset_y: f32,
+        /// Marks on handwriting: it stays where that is, and takes no room under a paragraph.
+        pinned: bool,
         /// The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
-        // Left out when empty, so an unedited record keeps the bytes it was committed with.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[uniffi(default = [])]
         edits: Vec<SketchEdit>,
-        /// Layout and pen synthesizer version that produced this sketch (0 on records written before versioning).
-        #[serde(default, skip_serializing_if = "is_zero")]
-        #[uniffi(default = 0)]
-        synth_version: u32,
-        /// Nearby obstacles avoided at draw time (anchor-relative for text-anchored diagrams, canvas-relative for
-        /// pinned marks), kept so re-synthesis reproduces the original layout deterministically.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[uniffi(default = [])]
-        obstacles: Vec<crate::SketchRect>,
-        /// The look it was made in, kept for good: `edits` name the strokes of this one.
-        #[serde(default, skip_serializing_if = "crate::SketchStyle::is_boxed")]
-        style: crate::SketchStyle,
     },
 }
 fn is_zero(v: &u32) -> bool {
@@ -732,7 +710,7 @@ fn is_zero(v: &u32) -> bool {
 }
 /// What one drawn stroke of a sketch has become.
 // shortcut: `index` names the same stroke only while the core pens an item the same way; keep every stroke's samples
-// in the record if the layout or the pen changes after launch.
+// in the record if the letters or the pen change after launch.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchEdit {
     /// The stroke's place in what the record draws with no edits. One past the end is ignored.
@@ -758,7 +736,6 @@ pub struct SketchPart {
     #[uniffi(default = None)]
     pub brush: Option<Brush>,
 }
-pub(crate) const MAX_SKETCH_STEPS: usize = 5;
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CompanionItemView {
     pub id: MarkId,

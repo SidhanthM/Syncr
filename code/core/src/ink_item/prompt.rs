@@ -1,18 +1,11 @@
-//! Lean split prompts, JSON schemas, and shared user-query builder for companion ink items.
-//!
-//! Sketches (`graph`, `grid`, `axes`, `freehand`) use `ink_prompt()` / `ink_schema()`.
-//! Handwriting annotations (`canvas_anchor`) use `ink_marks_prompt()` / `ink_marks_schema()`.
-//! Both apps build a sketch's user message with `build_sketch_query`, so the ink model gets the same context from each.
+//! What the companion is told when it draws: one system prompt for every drawing, and the user message both apps send.
 
-use crate::{CoreResult, error::invalid};
-use std::ops::Range;
+use super::{Drawing, Page, SketchRequest, rect, synthesize_sketch};
+use crate::{AnchorTarget, CompanionBody, CompanionItemView, CoreResult, MarkId, error::invalid};
+use std::{collections::HashSet, ops::Range};
 
-/// Frozen text and its version.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct FrozenInk {
-    pub version: u32,
-    pub bytes: Vec<u8>,
-}
+/// What the pen can write besides ASCII and Greek.
+pub(super) const SIGNS: &str = "± · × ÷ ≠ ≈ ≤ ≥ ≡ ∝ √ ∞ ° ∫ ∂ ∇ ∈ ∠ ⊥ → ← ↑ ↓ ↔ ⇌";
 
 /// Inputs for building the user message of a companion sketch request (shared by Mac and phone).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -24,15 +17,14 @@ pub struct SketchQueryInput {
     /// UTF-8 byte offsets of the selected/changed passage; `start == end` is a caret, or no selection when 0.
     pub selection_start: u32,
     pub selection_end: u32,
-    /// Numbered handwriting clusters tagged in the attached crop (empty for text sketches).
-    #[uniffi(default = [])]
-    pub clusters: Vec<u32>,
     /// Optional user steer or Ask-generated sketch brief.
     #[uniffi(default = "")]
     pub instruction: String,
-    /// Optional frame hint (`graph`, `grid`, `axes`, `freehand`); anything else is ignored.
+    /// The drawing this one may be a change of, as lines: `earlier_sketch`, or what was drawn so far of one that is
+    /// being redirected (`SketchEvent::Drawn`). Only an instruction can ask for a change, so it is left out without
+    /// one, and over handwriting.
     #[uniffi(default = "")]
-    pub preferred_frame: String,
+    pub earlier: String,
 }
 
 /// Split context and subject blocks for a sketch request (`context` is background, `changed` is the primary target).
@@ -42,40 +34,59 @@ pub struct SketchQuery {
     pub changed: String,
 }
 
-const PROMPT: (u32, &[u8]) = (5, include_bytes!("ink_prompt.txt"));
-const SCHEMA: (u32, &[u8]) = (5, include_bytes!("ink_schema.json"));
-const MARKS_PROMPT: (u32, &[u8]) = (3, include_bytes!("ink_marks_prompt.txt"));
-const MARKS_SCHEMA: (u32, &[u8]) = (3, include_bytes!("ink_marks_schema.json"));
+/// The system prompt of every drawing, on a page or over handwriting. The same text every time, so it can be cached.
+#[uniffi::export]
+pub fn ink_prompt() -> String {
+    include_str!("ink_prompt.txt").replace("{SIGNS}", SIGNS)
+}
 
-fn frozen((version, bytes): (u32, &[u8])) -> FrozenInk {
-    FrozenInk {
-        version,
-        bytes: bytes.to_vec(),
+/// The lines of the sketch a request hung from byte `at` of a text may be a change of: the nearest one hung from there
+/// or above it, the newest where there are more, without what the owner has erased whole. Empty when there is none.
+#[uniffi::export]
+pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) -> String {
+    let place = |id: &MarkId| {
+        items.iter().find_map(|v| match &v.body {
+            CompanionBody::Anchor {
+                target:
+                    AnchorTarget::Text {
+                        block_id: block,
+                        start,
+                        detached: false,
+                        ..
+                    },
+            } if v.id == *id && *block == block_id && *start <= at => Some(*start),
+            _ => None,
+        })
+    };
+    let found = items
+        .iter()
+        .filter(|v| !v.tombstone)
+        .filter_map(|v| match &v.body {
+            CompanionBody::Sketch { anchor_id, .. } => Some((place(anchor_id)?, &v.id, &v.body)),
+            _ => None,
+        })
+        .max_by_key(|(at, id, _)| (*at, *id));
+    let Some((_, _, body @ CompanionBody::Sketch { lines, edits, .. })) = found else {
+        return String::new();
+    };
+    if edits.is_empty() {
+        return lines.clone();
     }
-}
-
-/// Lean system prompt for diagram sketches (`graph`, `grid`, `axes`, `freehand`).
-#[uniffi::export]
-pub fn ink_prompt() -> FrozenInk {
-    frozen(PROMPT)
-}
-
-/// JSON Schema for diagram sketches (`graph`, `grid`, `axes`, `freehand`, or `none`).
-#[uniffi::export]
-pub fn ink_schema() -> FrozenInk {
-    frozen(SCHEMA)
-}
-
-/// Lean system prompt for handwriting annotations (`canvas_anchor`).
-#[uniffi::export]
-pub fn ink_marks_prompt() -> FrozenInk {
-    frozen(MARKS_PROMPT)
-}
-
-/// JSON Schema for handwriting annotations (`canvas_anchor`, or `none`).
-#[uniffi::export]
-pub fn ink_marks_schema() -> FrozenInk {
-    frozen(MARKS_SCHEMA)
+    let Ok(left) = synthesize_sketch(body.clone(), 0.0, 0.0) else {
+        return String::new();
+    };
+    let drawn: HashSet<u32> = left.strokes.iter().map(|s| s.part).collect();
+    let (all, mut kept) = (Drawing::read(lines), Drawing::default());
+    let mut says = all.says.into_iter().peekable();
+    for (i, element) in all.elements.into_iter().enumerate() {
+        while let Some((_, caption)) = says.next_if(|(at, _)| *at <= i) {
+            kept.says.push((kept.elements.len(), caption));
+        }
+        if drawn.contains(&(i as u32)) {
+            kept.elements.push(element);
+        }
+    }
+    kept.text()
 }
 
 fn prefix_chars(s: &str, max: usize) -> &str {
@@ -192,9 +203,12 @@ fn previous_paragraph<'a>(
         .map_or("", |text| suffix_chars(text, 600))
 }
 
-/// Builds the shared Mac/Phone user-message context and subject for a sketch pass.
+/// Builds the shared Mac/Phone user-message context and subject of the sketch that `request` places.
 #[uniffi::export]
-pub fn build_sketch_query(input: SketchQueryInput) -> CoreResult<SketchQuery> {
+pub fn build_sketch_query(
+    input: SketchQueryInput,
+    request: SketchRequest,
+) -> CoreResult<SketchQuery> {
     let md = input.markdown.as_str();
     let mut start = input.selection_start as usize;
     let mut end = input.selection_end as usize;
@@ -226,7 +240,7 @@ pub fn build_sketch_query(input: SketchQueryInput) -> CoreResult<SketchQuery> {
             .cloned()
             .unwrap_or(0..0)
     };
-    let tagged = !input.clusters.is_empty();
+    let tagged = !request.clusters.is_empty();
     // The passage, the start of its paragraph, and the rest of that paragraph either side of a selection.
     let (passage, para_start, before, after) = if start < end {
         let para_start = holding(start).start.min(start);
@@ -271,24 +285,22 @@ pub fn build_sketch_query(input: SketchQueryInput) -> CoreResult<SketchQuery> {
         }
     }
 
+    let instruction = input.instruction.trim();
+    let earlier = input.earlier.trim();
+    if !tagged && !instruction.is_empty() && !earlier.is_empty() {
+        context_parts.push(format!("Earlier drawing in this note (data):\n{earlier}"));
+    }
+
     let mut changed_parts: Vec<String> = Vec::new();
     if !passage.is_empty() {
         changed_parts.push(format!("Passage (data):\n{}", prefix_chars(passage, 4000)));
     }
+    let page = Page::of(&request);
     if tagged {
-        let names = input
-            .clusters
-            .iter()
-            .map(|c| format!("m{c}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        changed_parts.push(format!("Tagged clusters: {names}"));
+        changed_parts.push(marks(&request, &page));
+    } else if page.width < super::PAGE {
+        changed_parts.push(format!("The page is {:.0} across.", page.width));
     }
-    let frame = input.preferred_frame.trim().to_ascii_lowercase();
-    if matches!(frame.as_str(), "graph" | "grid" | "axes" | "freehand") {
-        changed_parts.push(format!("Preferred frame: {frame}"));
-    }
-    let instruction = input.instruction.trim();
     if !instruction.is_empty() {
         changed_parts.push(format!("User request: {}", prefix_chars(instruction, 512)));
     }
@@ -299,10 +311,39 @@ pub fn build_sketch_query(input: SketchQueryInput) -> CoreResult<SketchQuery> {
     })
 }
 
+/// Where the tagged marks are, in the units the answer is in, and how large to write beside them.
+fn marks(request: &SketchRequest, page: &Page) -> String {
+    let boxes: Vec<_> = request.clusters.iter().map(|c| rect(&c.bounds)).collect();
+    let places = request.clusters.iter().zip(&boxes).map(|(c, r)| {
+        format!(
+            "{}: {:.0} by {:.0} at {:.0},{:.0}",
+            c.number,
+            r.width(),
+            r.height(),
+            r.x0 - f64::from(page.offset.0),
+            r.y0 - f64::from(page.offset.1),
+        )
+    });
+    let places = places.collect::<Vec<_>>().join("; ");
+    let mut heights: Vec<f64> = boxes.iter().map(|r| r.height()).collect();
+    heights.sort_by(f64::total_cmp);
+    // A good two fifths of the handwriting's own height, as a note beside it is written.
+    let size = heights
+        .get(heights.len() * 3 / 4)
+        .map_or(28.0, |h| (h * 0.38).clamp(26.0, 64.0));
+    format!(
+        "Marks (width by height at x,y): {places}\nThe page reaches from x {:.0} to {:.0}. Write at size {size:.0}.",
+        page.sides.0, page.sides.1,
+    )
+}
+
 /// Convenience helper returning the combined user prompt text (`context` + `changed`) for single-message hosts.
 #[uniffi::export]
-pub fn build_sketch_prompt_text(input: SketchQueryInput) -> CoreResult<String> {
-    let q = build_sketch_query(input)?;
+pub fn build_sketch_prompt_text(
+    input: SketchQueryInput,
+    request: SketchRequest,
+) -> CoreResult<String> {
+    let q = build_sketch_query(input, request)?;
     Ok(match (q.context.is_empty(), q.changed.is_empty()) {
         (true, _) => q.changed,
         (_, true) => q.context,
@@ -313,6 +354,34 @@ pub fn build_sketch_prompt_text(input: SketchQueryInput) -> CoreResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{SketchRect, StrokeCluster};
+
+    /// A drawing under the text of a column `width` wide, or marks on `clusters`.
+    fn request(width: f32, clusters: Vec<StrokeCluster>) -> SketchRequest {
+        SketchRequest {
+            seed: 1,
+            anchor_id: crate::new_id().into(),
+            column_x: 100.0,
+            column_width: width,
+            anchor_y: 300.0,
+            obstacles: vec![],
+            clusters,
+        }
+    }
+    fn cluster(number: u32, x: f32, y: f32, width: f32, height: f32) -> StrokeCluster {
+        let bounds = SketchRect {
+            x,
+            y,
+            width,
+            height,
+        };
+        StrokeCluster {
+            number,
+            tag: bounds.clone(),
+            bounds,
+            strokes: vec![],
+        }
+    }
 
     #[test]
     fn sketch_query_includes_title_heading_path_and_previous_paragraph() {
@@ -320,16 +389,15 @@ mod tests {
         let sel = "how it splits";
         let start = md.find(sel).unwrap() as u32;
         let end = start + sel.len() as u32;
-        let q = build_sketch_query(SketchQueryInput {
+        let input = SketchQueryInput {
             title: "Database Notes".into(),
             markdown: md.into(),
             selection_start: start,
             selection_end: end,
-            clusters: vec![],
             instruction: "Show median moving up".into(),
-            preferred_frame: "graph".into(),
-        })
-        .unwrap();
+            earlier: "SAY A node.\nT 500 40 28 40\n".into(),
+        };
+        let q = build_sketch_query(input.clone(), request(1400.0, vec![])).unwrap();
         assert!(q.context.contains("Note title (data): Database Notes"));
         assert!(q.context.contains("Section (data): Storage > B-Trees"));
         assert!(!q.context.contains("not a heading"));
@@ -340,25 +408,47 @@ mod tests {
         assert!(q.context.contains(
             "Its paragraph (data):\nWhen full, how it splits depends on median promotion."
         ));
-        assert!(q.changed.contains("Passage (data):\nhow it splits"));
-        assert!(q.changed.contains("Preferred frame: graph"));
-        assert!(q.changed.contains("User request: Show median moving up"));
+        assert!(
+            q.context
+                .ends_with("Earlier drawing in this note (data):\nSAY A node.\nT 500 40 28 40")
+        );
+        assert_eq!(
+            q.changed,
+            "Passage (data):\nhow it splits\nUser request: Show median moving up"
+        );
+        // A column too narrow for the usual page says so.
+        let narrow = build_sketch_query(input.clone(), request(640.0, vec![])).unwrap();
+        assert!(narrow.changed.contains("\nThe page is 640 across.\n"));
+        // With nothing asked there is nothing to change.
+        let unasked = SketchQueryInput {
+            instruction: " ".into(),
+            ..input
+        };
+        let q = build_sketch_query(unasked, request(1400.0, vec![])).unwrap();
+        assert!(!q.context.contains("Earlier drawing"));
     }
 
     #[test]
-    fn sketch_query_handles_handwriting_marks_without_text() {
-        let q = build_sketch_query(SketchQueryInput {
+    fn sketch_query_says_where_the_handwriting_is_and_needs_no_text() {
+        let input = SketchQueryInput {
             title: "Algebra".into(),
             markdown: "".into(),
             selection_start: 0,
             selection_end: 0,
-            clusters: vec![1, 3],
             instruction: "".into(),
-            preferred_frame: "invalid_ignored".into(),
-        })
-        .unwrap();
+            earlier: "L 0 0 9 9".into(),
+        };
+        let marks = vec![
+            cluster(1, 400.0, 500.0, 60.0, 90.0),
+            cluster(3, 480.0, 520.0, 40.0, 80.0),
+        ];
+        let q = build_sketch_query(input, request(1400.0, marks)).unwrap();
         assert_eq!(q.context, "Note title (data): Algebra");
-        assert_eq!(q.changed, "Tagged clusters: m1, m3");
+        assert_eq!(
+            q.changed,
+            "Marks (width by height at x,y): 1: 60 by 90 at 0,0; 3: 40 by 80 at 80,20\n\
+             The page reaches from x -300 to 1100. Write at size 34."
+        );
     }
 
     #[test]
@@ -367,15 +457,15 @@ mod tests {
     }
 
     fn query(markdown: &str, start: usize, end: usize) -> CoreResult<SketchQuery> {
-        build_sketch_query(SketchQueryInput {
+        let input = SketchQueryInput {
             title: String::new(),
             markdown: markdown.into(),
             selection_start: start as u32,
             selection_end: end as u32,
-            clusters: vec![],
             instruction: String::new(),
-            preferred_frame: String::new(),
-        })
+            earlier: String::new(),
+        };
+        build_sketch_query(input, request(1400.0, vec![]))
     }
 
     #[test]

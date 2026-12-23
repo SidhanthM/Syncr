@@ -133,13 +133,14 @@ pub fn edit_sketch(
     let CompanionBody::Sketch {
         offset_x,
         offset_y,
+        pinned,
         edits,
         ..
     } = &mut body
     else {
         return Err(invalid("Expected a CompanionBody::Sketch"));
     };
-    let origin = if drawn.pinned {
+    let origin = if *pinned {
         origin(0.0, 0.0, *offset_x, *offset_y)
     } else {
         origin(column_x, anchor_y, *offset_x, *offset_y)

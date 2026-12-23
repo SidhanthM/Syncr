@@ -3,17 +3,24 @@
 //!
 //! The yardstick is the writing's own height, the third quartile of the strokes' heights. Strokes join across a word's
 //! letter gap but not its word space; strokes written far apart in time must nearly touch.
-use super::{
-    SketchRect,
-    geometry::Rect,
-    place::{ABOVE, Scene},
-    rect, sketch_rect,
-};
+use super::{SketchRect, geometry::Rect, rect, sketch_rect};
 use crate::{AuthorId, MarkId};
 
 pub(crate) const MAX_CLUSTERS: usize = 24;
 /// The side of the square a cluster's number goes in.
 const TAG: f64 = 32.0;
+/// Where the square may stand round its cluster, as (x, y) sides, best first; and how far off, nearest first.
+const SIDES: [(f64, f64); 8] = [
+    (0.0, -1.0),
+    (1.0, 0.0),
+    (0.0, 1.0),
+    (-1.0, 0.0),
+    (1.0, 1.0),
+    (1.0, -1.0),
+    (-1.0, 1.0),
+    (-1.0, -1.0),
+];
+const GAPS: [f64; 3] = [8.0, 36.0, 80.0];
 /// Strokes begun within this of each other are one burst of writing.
 const BURST_MS: u64 = 3000;
 
@@ -108,6 +115,31 @@ fn merge_to(groups: &mut Vec<Group>, max: usize) {
     groups.extend(slots.into_iter().flatten());
 }
 
+/// A square beside `anchor`: the first clear one, else the one that covers least.
+fn tag_place(taken: &[Rect], (left, right): (f64, f64), anchor: Rect) -> Rect {
+    let centre = anchor.centre();
+    let mut best = (f64::MAX, anchor);
+    for gap in GAPS {
+        for (x, y) in SIDES {
+            let at = [
+                centre[0] + x * ((anchor.width() + TAG) / 2.0 + gap),
+                centre[1] + y * ((anchor.height() + TAG) / 2.0 + gap),
+            ];
+            let square = Rect::centred(at, TAG, TAG);
+            let outside = (left - square.x0).max(0.0) + (square.x1 - right).max(0.0);
+            let covered: f64 = taken.iter().map(|t| square.overlap(t)).sum();
+            let cost = outside * TAG + covered;
+            if cost == 0.0 {
+                return square;
+            }
+            if cost < best.0 {
+                best = (cost, square);
+            }
+        }
+    }
+    best.1
+}
+
 /// The owner's strokes whose centres lie in `region`, as at most 24 clusters: the same every time, however the
 /// strokes are ordered. The companion's strokes and highlighting are left out.
 #[uniffi::export]
@@ -192,17 +224,14 @@ pub fn stroke_clusters(
             start = i;
         }
     }
-    let mut scene = Scene {
-        taken: groups.iter().map(|g| g.bounds).collect(),
-        left: region.x0 - TAG - 8.0,
-        right: region.x1 + TAG + 8.0,
-    };
+    let mut taken: Vec<Rect> = groups.iter().map(|g| g.bounds).collect();
+    let sides = (region.x0 - TAG - 8.0, region.x1 + TAG + 8.0);
     groups
         .into_iter()
         .enumerate()
         .map(|(i, g)| {
-            let tag = scene.slot(TAG, TAG, g.bounds, ABOVE);
-            scene.taken.push(tag);
+            let tag = tag_place(&taken, sides, g.bounds);
+            taken.push(tag);
             StrokeCluster {
                 number: i as u32 + 1,
                 bounds: sketch_rect(g.bounds),

@@ -735,8 +735,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_samples(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_sketch_pinned(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_synthesize_sketch(
     ): Int
     external fun uniffi_syncr_core_checksum_func_stroke_clusters(
@@ -744,8 +742,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_edit_sketch(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_pause_ms(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_sketch_pace(
     ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_pens(
     ): Int
@@ -755,13 +751,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_build_sketch_query(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_ink_marks_prompt(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_ink_marks_schema(
+    external fun uniffi_syncr_core_checksum_func_earlier_sketch(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_prompt(
-    ): Int
-    external fun uniffi_syncr_core_checksum_func_ink_schema(
     ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_wait_view(
     ): Int
@@ -1441,8 +1433,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_samples(`channels`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_sketch_pinned(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
     external fun uniffi_syncr_core_fn_func_synthesize_sketch(`body`: RustBuffer.ByValue,`columnX`: Float,`anchorY`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_stroke_clusters(`strokes`: RustBuffer.ByValue,`companion`: RustBuffer.ByValue,`region`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1451,23 +1441,17 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_pause_ms(`fromX`: Float,`fromY`: Float,`toX`: Float,`toY`: Float,`sameLabel`: Byte,`newStep`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_syncr_core_fn_func_sketch_pace(`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_sketch_pens(uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_syncr_core_fn_func_sketch_starts(`beats`: RustBuffer.ByValue,`pace`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_func_sketch_starts(`beats`: RustBuffer.ByValue,`pens`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_build_sketch_prompt_text(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_func_build_sketch_prompt_text(`input`: RustBuffer.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_build_sketch_query(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_func_build_sketch_query(`input`: RustBuffer.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_ink_marks_prompt(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_ink_marks_schema(uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_func_earlier_sketch(`items`: RustBuffer.ByValue,`blockId`: RustBuffer.ByValue,`at`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_prompt(uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_ink_schema(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_sketch_wait_view(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1728,10 +1712,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_encode_samples() and 0xFFFF) != 52417) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_sketch_pinned() and 0xFFFF) != 58469) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_synthesize_sketch() and 0xFFFF) != 17876) {
+    if ((lib.uniffi_syncr_core_checksum_func_synthesize_sketch() and 0xFFFF) != 33851) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_stroke_clusters() and 0xFFFF) != 53535) {
@@ -1743,31 +1724,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_ink_pause_ms() and 0xFFFF) != 18594) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_sketch_pace() and 0xFFFF) != 36701) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_func_sketch_pens() and 0xFFFF) != 64639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_sketch_starts() and 0xFFFF) != 53376) {
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_starts() and 0xFFFF) != 4749) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_build_sketch_prompt_text() and 0xFFFF) != 37741) {
+    if ((lib.uniffi_syncr_core_checksum_func_build_sketch_prompt_text() and 0xFFFF) != 2321) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_build_sketch_query() and 0xFFFF) != 47055) {
+    if ((lib.uniffi_syncr_core_checksum_func_build_sketch_query() and 0xFFFF) != 16464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_marks_prompt() and 0xFFFF) != 13251) {
+    if ((lib.uniffi_syncr_core_checksum_func_earlier_sketch() and 0xFFFF) != 18595) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_marks_schema() and 0xFFFF) != 33586) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 4506) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_ink_schema() and 0xFFFF) != 50752) {
+    if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 8781) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_sketch_wait_view() and 0xFFFF) != 58792) {
@@ -1947,10 +1919,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_feed() and 0xFFFF) != 20021) {
+    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_feed() and 0xFFFF) != 50946) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_finish() and 0xFFFF) != 44072) {
+    if ((lib.uniffi_syncr_core_checksum_method_inksketcher_finish() and 0xFFFF) != 655) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_note_agent_author_id() and 0xFFFF) != 3282) {
@@ -3875,21 +3847,27 @@ public object FfiConverterTypeInkOut: FfiConverter<InkOut, Long> {
 //
 
 
+/**
+ * Reads one drawing as it arrives and draws each line of it at once.
+ */
 public interface InkSketcherInterface {
     
     /**
-     * Buffers incoming bytes of the ink item. Returns `Refused` immediately if the payload exceeds budget.
+     * The next bytes, however they are cut: what every line they end draws.
      */
     fun `feed`(`bytes`: kotlin.ByteArray): List<SketchEvent>
     
     /**
-     * Parses the buffered ink item in one shot and emits its synthesized events (or `Refused`).
+     * The bytes have ended: the last line, and the record (or `Refused`, when nothing was drawn).
      */
     fun `finish`(): List<SketchEvent>
     
     companion object
 }
 
+/**
+ * Reads one drawing as it arrives and draws each line of it at once.
+ */
 open class InkSketcher: Disposable, AutoCloseable, InkSketcherInterface
 {
 
@@ -4002,7 +3980,7 @@ open class InkSketcher: Disposable, AutoCloseable, InkSketcherInterface
 
     
     /**
-     * Buffers incoming bytes of the ink item. Returns `Refused` immediately if the payload exceeds budget.
+     * The next bytes, however they are cut: what every line they end draws.
      */override fun `feed`(`bytes`: kotlin.ByteArray): List<SketchEvent> {
             return FfiConverterSequenceTypeSketchEvent.lift(
     callWithHandle {
@@ -4019,7 +3997,7 @@ open class InkSketcher: Disposable, AutoCloseable, InkSketcherInterface
 
     
     /**
-     * Parses the buffered ink item in one shot and emits its synthesized events (or `Refused`).
+     * The bytes have ended: the last line, and the record (or `Refused`, when nothing was drawn).
      */override fun `finish`(): List<SketchEvent> {
             return FfiConverterSequenceTypeSketchEvent.lift(
     callWithHandle {
@@ -9361,47 +9339,6 @@ public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
 
 
 
-/**
- * Frozen text and its version.
- */
-data class FrozenInk (
-    var `version`: kotlin.UInt
-    , 
-    var `bytes`: kotlin.ByteArray
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFrozenInk: FfiConverterRustBuffer<FrozenInk> {
-    override fun read(buf: ByteBuffer): FrozenInk {
-        return FrozenInk(
-            FfiConverterUInt.read(buf),
-            FfiConverterByteArray.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FrozenInk) = (
-            FfiConverterUInt.allocationSize(value.`version`) +
-            FfiConverterByteArray.allocationSize(value.`bytes`)
-    )
-
-    override fun write(value: FrozenInk, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`version`, buf)
-            FfiConverterByteArray.write(value.`bytes`, buf)
-    }
-}
-
-
-
 data class ImageMarkView (
     var `id`: MarkId
     , 
@@ -11916,53 +11853,6 @@ public object FfiConverterTypeSketchEdit: FfiConverterRustBuffer<SketchEdit> {
 
 
 
-/**
- * How a sketch plays unless told otherwise.
- */
-data class SketchPace (
-    /**
-     * How many hands draw it.
-     */
-    var `pens`: kotlin.UInt
-    , 
-    /**
-     * Whether each step waits for the one before, so its caption can be read.
-     */
-    var `byStep`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSketchPace: FfiConverterRustBuffer<SketchPace> {
-    override fun read(buf: ByteBuffer): SketchPace {
-        return SketchPace(
-            FfiConverterUInt.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SketchPace) = (
-            FfiConverterUInt.allocationSize(value.`pens`) +
-            FfiConverterBoolean.allocationSize(value.`byStep`)
-    )
-
-    override fun write(value: SketchPace, buf: ByteBuffer) {
-            FfiConverterUInt.write(value.`pens`, buf)
-            FfiConverterBoolean.write(value.`byStep`, buf)
-    }
-}
-
-
-
 data class SketchPart (
     /**
      * A piece the eraser left, as SYNS bytes in the sketch's own coordinates (what `synthesize_sketch(body, 0, 0)`
@@ -12079,19 +11969,16 @@ data class SketchQueryInput (
     var `selectionEnd`: kotlin.UInt
     , 
     /**
-     * Numbered handwriting clusters tagged in the attached crop (empty for text sketches).
-     */
-    var `clusters`: List<kotlin.UInt> = listOf() 
-    , 
-    /**
      * Optional user steer or Ask-generated sketch brief.
      */
     var `instruction`: kotlin.String = "" 
     , 
     /**
-     * Optional frame hint (`graph`, `grid`, `axes`, `freehand`); anything else is ignored.
+     * The drawing this one may be a change of, as lines: `earlier_sketch`, or what was drawn so far of one that is
+     * being redirected (`SketchEvent::Drawn`). Only an instruction can ask for a change, so it is left out without
+     * one, and over handwriting.
      */
-    var `preferredFrame`: kotlin.String = "" 
+    var `earlier`: kotlin.String = "" 
     
 ){
     
@@ -12112,7 +11999,6 @@ public object FfiConverterTypeSketchQueryInput: FfiConverterRustBuffer<SketchQue
             FfiConverterString.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
-            FfiConverterSequenceUInt.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
         )
@@ -12123,9 +12009,8 @@ public object FfiConverterTypeSketchQueryInput: FfiConverterRustBuffer<SketchQue
             FfiConverterString.allocationSize(value.`markdown`) +
             FfiConverterUInt.allocationSize(value.`selectionStart`) +
             FfiConverterUInt.allocationSize(value.`selectionEnd`) +
-            FfiConverterSequenceUInt.allocationSize(value.`clusters`) +
             FfiConverterString.allocationSize(value.`instruction`) +
-            FfiConverterString.allocationSize(value.`preferredFrame`)
+            FfiConverterString.allocationSize(value.`earlier`)
     )
 
     override fun write(value: SketchQueryInput, buf: ByteBuffer) {
@@ -12133,9 +12018,8 @@ public object FfiConverterTypeSketchQueryInput: FfiConverterRustBuffer<SketchQue
             FfiConverterString.write(value.`markdown`, buf)
             FfiConverterUInt.write(value.`selectionStart`, buf)
             FfiConverterUInt.write(value.`selectionEnd`, buf)
-            FfiConverterSequenceUInt.write(value.`clusters`, buf)
             FfiConverterString.write(value.`instruction`, buf)
-            FfiConverterString.write(value.`preferredFrame`, buf)
+            FfiConverterString.write(value.`earlier`, buf)
     }
 }
 
@@ -12194,7 +12078,7 @@ public object FfiConverterTypeSketchRect: FfiConverterRustBuffer<SketchRect> {
  */
 data class SketchRequest (
     /**
-     * The same item and seed draw the same strokes.
+     * The same lines and seed draw the same strokes.
      */
     var `seed`: kotlin.UInt
     , 
@@ -12216,20 +12100,15 @@ data class SketchRequest (
     var `anchorY`: kotlin.Float
     , 
     /**
-     * What labels and curves keep off, such as the user's strokes.
+     * What writing keeps off, such as the user's strokes.
      */
     var `obstacles`: List<SketchRect>
     , 
     /**
-     * The clusters tagged in the picture the request carries, as `stroke_clusters` gave them: what a
-     * `canvas_anchor` item may mark. Empty otherwise.
+     * The handwriting it marks: the clusters tagged in the picture the request carries, as `stroke_clusters` gave them.
+     * With none it is a drawing under the text.
      */
     var `clusters`: List<StrokeCluster> = listOf() 
-    , 
-    /**
-     * The look a diagram is drawn and kept in.
-     */
-    var `style`: SketchStyle
     
 ){
     
@@ -12253,7 +12132,6 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.read(buf),
             FfiConverterSequenceTypeSketchRect.read(buf),
             FfiConverterSequenceTypeStrokeCluster.read(buf),
-            FfiConverterTypeSketchStyle.read(buf),
         )
     }
 
@@ -12264,8 +12142,7 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.allocationSize(value.`columnWidth`) +
             FfiConverterFloat.allocationSize(value.`anchorY`) +
             FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`) +
-            FfiConverterSequenceTypeStrokeCluster.allocationSize(value.`clusters`) +
-            FfiConverterTypeSketchStyle.allocationSize(value.`style`)
+            FfiConverterSequenceTypeStrokeCluster.allocationSize(value.`clusters`)
     )
 
     override fun write(value: SketchRequest, buf: ByteBuffer) {
@@ -12276,7 +12153,6 @@ public object FfiConverterTypeSketchRequest: FfiConverterRustBuffer<SketchReques
             FfiConverterFloat.write(value.`anchorY`, buf)
             FfiConverterSequenceTypeSketchRect.write(value.`obstacles`, buf)
             FfiConverterSequenceTypeStrokeCluster.write(value.`clusters`, buf)
-            FfiConverterTypeSketchStyle.write(value.`style`, buf)
     }
 }
 
@@ -12296,12 +12172,12 @@ data class SketchStroke (
     var `brush`: Brush
     , 
     /**
-     * 1-based step index.
+     * The stage it belongs to, from 1: `SketchEvent::Say`.
      */
     var `step`: kotlin.UInt
     , 
     /**
-     * Its part index within the sketch.
+     * The element it draws, from 0.
      */
     var `part`: kotlin.UInt
     , 
@@ -12390,9 +12266,9 @@ data class SketchWaitInput (
     var `brief`: kotlin.String?
     , 
     /**
-     * What the arriving item's `Header` named so far, if any.
+     * The drawing's first line has arrived.
      */
-    var `label`: kotlin.String?
+    var `drawing`: kotlin.Boolean
     , 
     /**
      * A backup request was genuinely started beside the first.
@@ -12445,7 +12321,7 @@ public object FfiConverterTypeSketchWaitInput: FfiConverterRustBuffer<SketchWait
     override fun read(buf: ByteBuffer): SketchWaitInput {
         return SketchWaitInput(
             FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
@@ -12458,7 +12334,7 @@ public object FfiConverterTypeSketchWaitInput: FfiConverterRustBuffer<SketchWait
 
     override fun allocationSize(value: SketchWaitInput) = (
             FfiConverterOptionalString.allocationSize(value.`brief`) +
-            FfiConverterOptionalString.allocationSize(value.`label`) +
+            FfiConverterBoolean.allocationSize(value.`drawing`) +
             FfiConverterBoolean.allocationSize(value.`hedging`) +
             FfiConverterBoolean.allocationSize(value.`restarting`) +
             FfiConverterBoolean.allocationSize(value.`handwriting`) +
@@ -12470,7 +12346,7 @@ public object FfiConverterTypeSketchWaitInput: FfiConverterRustBuffer<SketchWait
 
     override fun write(value: SketchWaitInput, buf: ByteBuffer) {
             FfiConverterOptionalString.write(value.`brief`, buf)
-            FfiConverterOptionalString.write(value.`label`, buf)
+            FfiConverterBoolean.write(value.`drawing`, buf)
             FfiConverterBoolean.write(value.`hedging`, buf)
             FfiConverterBoolean.write(value.`restarting`, buf)
             FfiConverterBoolean.write(value.`handwriting`, buf)
@@ -13145,16 +13021,17 @@ public object FfiConverterTypeSyncDigest: FfiConverterRustBuffer<SyncDigest> {
 
 
 /**
- * Deterministic strokes and bounds synthesized from a stored parametric `CompanionBody::Sketch`.
+ * Deterministic strokes and bounds synthesized from a stored `CompanionBody::Sketch`.
  */
 data class SynthesizedSketch (
     var `bounds`: SketchRect
     , 
     var `strokes`: List<SketchStroke>
     , 
+    /**
+     * What each stage says, in order.
+     */
     var `captions`: List<kotlin.String>
-    , 
-    var `pinned`: kotlin.Boolean
     
 ){
     
@@ -13174,22 +13051,19 @@ public object FfiConverterTypeSynthesizedSketch: FfiConverterRustBuffer<Synthesi
             FfiConverterTypeSketchRect.read(buf),
             FfiConverterSequenceTypeSketchStroke.read(buf),
             FfiConverterSequenceString.read(buf),
-            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: SynthesizedSketch) = (
             FfiConverterTypeSketchRect.allocationSize(value.`bounds`) +
             FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`) +
-            FfiConverterSequenceString.allocationSize(value.`captions`) +
-            FfiConverterBoolean.allocationSize(value.`pinned`)
+            FfiConverterSequenceString.allocationSize(value.`captions`)
     )
 
     override fun write(value: SynthesizedSketch, buf: ByteBuffer) {
             FfiConverterTypeSketchRect.write(value.`bounds`, buf)
             FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
             FfiConverterSequenceString.write(value.`captions`, buf)
-            FfiConverterBoolean.write(value.`pinned`, buf)
     }
 }
 
@@ -15462,53 +15336,57 @@ sealed class CompanionBody {
     }
     
     /**
-     * A parametric drawing the companion made: stored as compact semantic item JSON + seed and
-     * synthesized deterministically on load instead of storing 50–120 raw strokes in the note.
+     * A sketch as builds before the drawing language stored it, by the kind of drawing it was. Read, merged and synced;
+     * never shown, and the companion cannot add one. Its JSON is part of stored identities: nothing here may change.
+     */
+    data class OldSketch(
+        val `anchorId`: dev.syncr.core.MarkId, 
+        val `itemJson`: kotlin.String, 
+        val `seed`: kotlin.UInt, 
+        val `columnWidth`: kotlin.Float, 
+        val `offsetX`: kotlin.Float, 
+        val `offsetY`: kotlin.Float, 
+        val `clusters`: List<dev.syncr.core.StrokeCluster>, 
+        val `captions`: List<kotlin.String>, 
+        val `edits`: List<dev.syncr.core.SketchEdit>, 
+        val `synthVersion`: kotlin.UInt, 
+        val `obstacles`: List<dev.syncr.core.SketchRect>, 
+        val `style`: kotlin.String?) : CompanionBody()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * A drawing the companion made, kept as its lines in the drawing language and penned anew whenever it is shown,
+     * in place of the 50 to 500 strokes it comes to.
      */
     data class Sketch(
         val `anchorId`: dev.syncr.core.MarkId, 
         /**
-         * Compact validated ink item JSON (~400–900 bytes).
+         * Everything in its final place, in canvas units from the corner of the sketch's own page.
          */
-        val `itemJson`: kotlin.String, 
+        val `lines`: kotlin.String, 
         /**
-         * Deterministic pen seed.
+         * The hand's chance: the same lines and seed draw the same strokes.
          */
         val `seed`: kotlin.UInt, 
         /**
-         * Column width used to lay out text-anchored sketches.
-         */
-        val `columnWidth`: kotlin.Float, 
-        /**
-         * Offset from the anchored text (or canvas origin for pinned marks).
+         * Where the page's corner is: from the column's left edge and the anchored text's bottom, or, for a pinned
+         * one, on the canvas.
          */
         val `offsetX`: kotlin.Float, 
         val `offsetY`: kotlin.Float, 
         /**
-         * Handwriting clusters for `canvas_anchor` marks; empty for text-anchored diagrams.
+         * Marks on handwriting: it stays where that is, and takes no room under a paragraph.
          */
-        val `clusters`: List<dev.syncr.core.StrokeCluster>, 
-        /**
-         * Step captions in playing order.
-         */
-        val `captions`: List<kotlin.String>, 
+        val `pinned`: kotlin.Boolean, 
         /**
          * The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
          */
-        val `edits`: List<dev.syncr.core.SketchEdit> = listOf() , 
-        /**
-         * Layout and pen synthesizer version that produced this sketch (0 on records written before versioning).
-         */
-        val `synthVersion`: kotlin.UInt = 0u , 
-        /**
-         * Nearby obstacles avoided at draw time (anchor-relative for text-anchored diagrams, canvas-relative for
-         * pinned marks), kept so re-synthesis reproduces the original layout deterministically.
-         */
-        val `obstacles`: List<dev.syncr.core.SketchRect> = listOf() , 
-        /**
-         * The look it was made in, kept for good: `edits` name the strokes of this one.
-         */
-        val `style`: dev.syncr.core.SketchStyle) : CompanionBody()
+        val `edits`: List<dev.syncr.core.SketchEdit> = listOf() ) : CompanionBody()
         
     {
         
@@ -15555,7 +15433,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            5 -> CompanionBody.Sketch(
+            5 -> CompanionBody.OldSketch(
                 FfiConverterTypeMarkId.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterUInt.read(buf),
@@ -15567,7 +15445,16 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterSequenceTypeSketchEdit.read(buf),
                 FfiConverterUInt.read(buf),
                 FfiConverterSequenceTypeSketchRect.read(buf),
-                FfiConverterTypeSketchStyle.read(buf),
+                FfiConverterOptionalString.read(buf),
+                )
+            6 -> CompanionBody.Sketch(
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterString.read(buf),
+                FfiConverterUInt.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterSequenceTypeSketchEdit.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -15613,7 +15500,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 + FfiConverterString.allocationSize(value.`svg`)
             )
         }
-        is CompanionBody.Sketch -> {
+        is CompanionBody.OldSketch -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
@@ -15628,7 +15515,20 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 + FfiConverterSequenceTypeSketchEdit.allocationSize(value.`edits`)
                 + FfiConverterUInt.allocationSize(value.`synthVersion`)
                 + FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`)
-                + FfiConverterTypeSketchStyle.allocationSize(value.`style`)
+                + FfiConverterOptionalString.allocationSize(value.`style`)
+            )
+        }
+        is CompanionBody.Sketch -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
+                + FfiConverterString.allocationSize(value.`lines`)
+                + FfiConverterUInt.allocationSize(value.`seed`)
+                + FfiConverterFloat.allocationSize(value.`offsetX`)
+                + FfiConverterFloat.allocationSize(value.`offsetY`)
+                + FfiConverterBoolean.allocationSize(value.`pinned`)
+                + FfiConverterSequenceTypeSketchEdit.allocationSize(value.`edits`)
             )
         }
     }
@@ -15666,7 +15566,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterString.write(value.`svg`, buf)
                 Unit
             }
-            is CompanionBody.Sketch -> {
+            is CompanionBody.OldSketch -> {
                 buf.putInt(5)
                 FfiConverterTypeMarkId.write(value.`anchorId`, buf)
                 FfiConverterString.write(value.`itemJson`, buf)
@@ -15679,7 +15579,18 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterSequenceTypeSketchEdit.write(value.`edits`, buf)
                 FfiConverterUInt.write(value.`synthVersion`, buf)
                 FfiConverterSequenceTypeSketchRect.write(value.`obstacles`, buf)
-                FfiConverterTypeSketchStyle.write(value.`style`, buf)
+                FfiConverterOptionalString.write(value.`style`, buf)
+                Unit
+            }
+            is CompanionBody.Sketch -> {
+                buf.putInt(6)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+                FfiConverterString.write(value.`lines`, buf)
+                FfiConverterUInt.write(value.`seed`, buf)
+                FfiConverterFloat.write(value.`offsetX`, buf)
+                FfiConverterFloat.write(value.`offsetY`, buf)
+                FfiConverterBoolean.write(value.`pinned`, buf)
+                FfiConverterSequenceTypeSketchEdit.write(value.`edits`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -19829,13 +19740,11 @@ public object FfiConverterTypeSketchChange : FfiConverterRustBuffer<SketchChange
 sealed class SketchEvent {
     
     /**
-     * What the arriving item is, as far as its bytes say so far. Sent from `feed`, before `SkeletonReady`, each time
-     * more is known; each one holds everything known, so the newest replaces the ones before.
+     * A stage of the drawing begins: what the companion says while its strokes are drawn (its words, not ink).
      */
-    data class Header(
-        val `frame`: kotlin.String, 
-        val `label`: kotlin.String, 
-        val `parts`: List<kotlin.String>) : SketchEvent()
+    data class Say(
+        val `step`: kotlin.UInt, 
+        val `caption`: kotlin.String) : SketchEvent()
         
     {
         
@@ -19844,9 +19753,22 @@ sealed class SketchEvent {
     }
     
     /**
-     * The layout is fixed from here: nothing moves.
+     * One element: its line, for `SketchQueryInput::earlier`, and its strokes. It stays where it is drawn.
      */
-    data class SkeletonReady(
+    data class Drawn(
+        val `line`: kotlin.String, 
+        val `strokes`: List<dev.syncr.core.SketchStroke>) : SketchEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The room the drawing takes, each time it needs more; only its bottom moves.
+     */
+    data class Room(
         val `bounds`: dev.syncr.core.SketchRect) : SketchEvent()
         
     {
@@ -19856,35 +19778,9 @@ sealed class SketchEvent {
     }
     
     /**
-     * A step's caption (companion text, not ink) and what it draws.
-     */
-    data class Step(
-        val `step`: kotlin.UInt, 
-        val `caption`: kotlin.String, 
-        val `strokes`: List<dev.syncr.core.SketchStroke>) : SketchEvent()
-        
-    {
-        
-
-        companion object
-    }
-    
-    data class Callout(
-        val `step`: kotlin.UInt, 
-        val `strokes`: List<dev.syncr.core.SketchStroke>) : SketchEvent()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * The item is whole: `strokes` draws any remaining elements, and `record` is the parametric
-     * `CompanionBody::Sketch` to store in one `SetCompanionItem` mutation.
+     * The drawing is whole: `record` is the `CompanionBody::Sketch` to store in one `SetCompanionItem` mutation.
      */
     data class Done(
-        val `strokes`: List<dev.syncr.core.SketchStroke>, 
         val `record`: dev.syncr.core.CompanionBody) : SketchEvent()
         
     {
@@ -19894,7 +19790,7 @@ sealed class SketchEvent {
     }
     
     /**
-     * The whole item is refused: drop every stroke given so far and answer in words.
+     * The whole drawing is refused: drop every stroke given so far and answer in words.
      */
     data class Refused(
         val `reason`: kotlin.String) : SketchEvent()
@@ -19921,28 +19817,21 @@ sealed class SketchEvent {
 public object FfiConverterTypeSketchEvent : FfiConverterRustBuffer<SketchEvent>{
     override fun read(buf: ByteBuffer): SketchEvent {
         return when(buf.getInt()) {
-            1 -> SketchEvent.Header(
+            1 -> SketchEvent.Say(
+                FfiConverterUInt.read(buf),
                 FfiConverterString.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterSequenceString.read(buf),
                 )
-            2 -> SketchEvent.SkeletonReady(
+            2 -> SketchEvent.Drawn(
+                FfiConverterString.read(buf),
+                FfiConverterSequenceTypeSketchStroke.read(buf),
+                )
+            3 -> SketchEvent.Room(
                 FfiConverterTypeSketchRect.read(buf),
                 )
-            3 -> SketchEvent.Step(
-                FfiConverterUInt.read(buf),
-                FfiConverterString.read(buf),
-                FfiConverterSequenceTypeSketchStroke.read(buf),
-                )
-            4 -> SketchEvent.Callout(
-                FfiConverterUInt.read(buf),
-                FfiConverterSequenceTypeSketchStroke.read(buf),
-                )
-            5 -> SketchEvent.Done(
-                FfiConverterSequenceTypeSketchStroke.read(buf),
+            4 -> SketchEvent.Done(
                 FfiConverterTypeCompanionBody.read(buf),
                 )
-            6 -> SketchEvent.Refused(
+            5 -> SketchEvent.Refused(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -19950,44 +19839,33 @@ public object FfiConverterTypeSketchEvent : FfiConverterRustBuffer<SketchEvent>{
     }
 
     override fun allocationSize(value: SketchEvent): ULong = when(value) {
-        is SketchEvent.Header -> {
+        is SketchEvent.Say -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`frame`)
-                + FfiConverterString.allocationSize(value.`label`)
-                + FfiConverterSequenceString.allocationSize(value.`parts`)
+                + FfiConverterUInt.allocationSize(value.`step`)
+                + FfiConverterString.allocationSize(value.`caption`)
             )
         }
-        is SketchEvent.SkeletonReady -> {
+        is SketchEvent.Drawn -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`line`)
+                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
+            )
+        }
+        is SketchEvent.Room -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
                 + FfiConverterTypeSketchRect.allocationSize(value.`bounds`)
             )
         }
-        is SketchEvent.Step -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterUInt.allocationSize(value.`step`)
-                + FfiConverterString.allocationSize(value.`caption`)
-                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
-            )
-        }
-        is SketchEvent.Callout -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterUInt.allocationSize(value.`step`)
-                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
-            )
-        }
         is SketchEvent.Done -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterSequenceTypeSketchStroke.allocationSize(value.`strokes`)
                 + FfiConverterTypeCompanionBody.allocationSize(value.`record`)
             )
         }
@@ -20002,89 +19880,34 @@ public object FfiConverterTypeSketchEvent : FfiConverterRustBuffer<SketchEvent>{
 
     override fun write(value: SketchEvent, buf: ByteBuffer) {
         when(value) {
-            is SketchEvent.Header -> {
+            is SketchEvent.Say -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`frame`, buf)
-                FfiConverterString.write(value.`label`, buf)
-                FfiConverterSequenceString.write(value.`parts`, buf)
+                FfiConverterUInt.write(value.`step`, buf)
+                FfiConverterString.write(value.`caption`, buf)
                 Unit
             }
-            is SketchEvent.SkeletonReady -> {
+            is SketchEvent.Drawn -> {
                 buf.putInt(2)
+                FfiConverterString.write(value.`line`, buf)
+                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
+                Unit
+            }
+            is SketchEvent.Room -> {
+                buf.putInt(3)
                 FfiConverterTypeSketchRect.write(value.`bounds`, buf)
                 Unit
             }
-            is SketchEvent.Step -> {
-                buf.putInt(3)
-                FfiConverterUInt.write(value.`step`, buf)
-                FfiConverterString.write(value.`caption`, buf)
-                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
-                Unit
-            }
-            is SketchEvent.Callout -> {
-                buf.putInt(4)
-                FfiConverterUInt.write(value.`step`, buf)
-                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
-                Unit
-            }
             is SketchEvent.Done -> {
-                buf.putInt(5)
-                FfiConverterSequenceTypeSketchStroke.write(value.`strokes`, buf)
+                buf.putInt(4)
                 FfiConverterTypeCompanionBody.write(value.`record`, buf)
                 Unit
             }
             is SketchEvent.Refused -> {
-                buf.putInt(6)
+                buf.putInt(5)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
-    }
-}
-
-
-
-
-
-/**
- * How a diagram looks. Freehand drawings and marks on handwriting have one look.
- *
- * It is part of a sketch's record: the owner's edits name strokes by number, and another look draws other strokes.
- * For the same reason a look may not change what it draws once sketches are stored in it.
- */
-
-enum class SketchStyle {
-    
-    /**
-     * Outlined nodes and ruled tables, all in one weight. Records without a style are in it.
-     */
-    BOXED,
-    /**
-     * Words with no outlines, a thinner pen, faint lines and more room.
-     */
-    QUIET;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSketchStyle: FfiConverterRustBuffer<SketchStyle> {
-    override fun read(buf: ByteBuffer) = try {
-        SketchStyle.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: SketchStyle) = 4UL
-
-    override fun write(value: SketchStyle, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -24114,23 +23937,8 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * Whether a sketch marks the owner's handwriting (`canvas_anchor`): pinned to the canvas, keeping no room
-         * under a paragraph.
-         */ fun `sketchPinned`(`body`: CompanionBody): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_sketch_pinned(
-    
-        
-        FfiConverterTypeCompanionBody.lower(`body`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Deterministically synthesizes a stored parametric `CompanionBody::Sketch` into strokes and bounds at
-         * `(column_x + offset_x, anchor_y + offset_y)` (or at its stored clusters + offset when pinned).
+         * Deterministically pens a stored `CompanionBody::Sketch` at `(column_x + offset_x, anchor_y + offset_y)`, or at its
+         * offset on the canvas when it is pinned.
          *
          * Hosts can call this once with `(0.0, 0.0)` to cache anchor-relative GPU meshes and draw them translated
          * by the live paragraph position, or pass the live `(column_x, anchor_y)` directly for replay or copying
@@ -24210,20 +24018,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * A freehand drawing is drawn by every hand, straight through; anything else by one, step by step.
-         */ fun `sketchPace`(`frame`: kotlin.String): SketchPace {
-            return FfiConverterTypeSketchPace.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_sketch_pace(
-    
-        
-        FfiConverterString.lower(`frame`),_status)
-}
-    )
-    }
-    
-
-        /**
          * The most hands a sketch is ever drawn with: how many pen heads a host needs.
          */ fun `sketchPens`(): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -24238,17 +24032,16 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
 
         /**
          * When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
-         * (`lane % pace.pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands
-         * for its pause too, each a little after the last; with `by_step` false every beat counts as one step. A beat added
-         * at the end never moves an earlier one.
-         */ fun `sketchStarts`(`beats`: List<SketchBeat>, `pace`: SketchPace): List<kotlin.UInt> {
+         * (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands for
+         * its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+         */ fun `sketchStarts`(`beats`: List<SketchBeat>, `pens`: kotlin.UInt): List<kotlin.UInt> {
             return FfiConverterSequenceUInt.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_sketch_starts(
     
         
         FfiConverterSequenceTypeSketchBeat.lower(`beats`),
-        FfiConverterTypeSketchPace.lower(`pace`),_status)
+        FfiConverterUInt.lower(`pens`),_status)
 }
     )
     }
@@ -24257,78 +24050,58 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         /**
          * Convenience helper returning the combined user prompt text (`context` + `changed`) for single-message hosts.
          */
-    @Throws(CoreException::class) fun `buildSketchPromptText`(`input`: SketchQueryInput): kotlin.String {
+    @Throws(CoreException::class) fun `buildSketchPromptText`(`input`: SketchQueryInput, `request`: SketchRequest): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_build_sketch_prompt_text(
     
         
-        FfiConverterTypeSketchQueryInput.lower(`input`),_status)
+        FfiConverterTypeSketchQueryInput.lower(`input`),
+        FfiConverterTypeSketchRequest.lower(`request`),_status)
 }
     )
     }
     
 
         /**
-         * Builds the shared Mac/Phone user-message context and subject for a sketch pass.
+         * Builds the shared Mac/Phone user-message context and subject of the sketch that `request` places.
          */
-    @Throws(CoreException::class) fun `buildSketchQuery`(`input`: SketchQueryInput): SketchQuery {
+    @Throws(CoreException::class) fun `buildSketchQuery`(`input`: SketchQueryInput, `request`: SketchRequest): SketchQuery {
             return FfiConverterTypeSketchQuery.lift(
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_build_sketch_query(
     
         
-        FfiConverterTypeSketchQueryInput.lower(`input`),_status)
+        FfiConverterTypeSketchQueryInput.lower(`input`),
+        FfiConverterTypeSketchRequest.lower(`request`),_status)
 }
     )
     }
     
 
         /**
-         * Lean system prompt for handwriting annotations (`canvas_anchor`).
-         */ fun `inkMarksPrompt`(): FrozenInk {
-            return FfiConverterTypeFrozenInk.lift(
+         * The lines of the sketch a request hung from byte `at` of a text may be a change of: the nearest one hung from there
+         * or above it, the newest where there are more, without what the owner has erased whole. Empty when there is none.
+         */ fun `earlierSketch`(`items`: List<CompanionItemView>, `blockId`: MarkId, `at`: kotlin.UInt): kotlin.String {
+            return FfiConverterString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_ink_marks_prompt(
+    UniffiLib.uniffi_syncr_core_fn_func_earlier_sketch(
     
-        _status)
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),
+        FfiConverterTypeMarkId.lower(`blockId`),
+        FfiConverterUInt.lower(`at`),_status)
 }
     )
     }
     
 
         /**
-         * JSON Schema for handwriting annotations (`canvas_anchor`, or `none`).
-         */ fun `inkMarksSchema`(): FrozenInk {
-            return FfiConverterTypeFrozenInk.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_ink_marks_schema(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * Lean system prompt for diagram sketches (`graph`, `grid`, `axes`, `freehand`).
-         */ fun `inkPrompt`(): FrozenInk {
-            return FfiConverterTypeFrozenInk.lift(
+         * The system prompt of every drawing, on a page or over handwriting. The same text every time, so it can be cached.
+         */ fun `inkPrompt`(): kotlin.String {
+            return FfiConverterString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_func_ink_prompt(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * JSON Schema for diagram sketches (`graph`, `grid`, `axes`, `freehand`, or `none`).
-         */ fun `inkSchema`(): FrozenInk {
-            return FfiConverterTypeFrozenInk.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_ink_schema(
     
         _status)
 }

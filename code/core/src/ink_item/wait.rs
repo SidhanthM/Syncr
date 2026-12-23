@@ -8,8 +8,8 @@ const WAITING: &str = "Still waiting — trying a backup request…";
 pub struct SketchWaitInput {
     /// What an Ask's first-line brief said it is about to draw, if any.
     pub brief: Option<String>,
-    /// What the arriving item's `Header` named so far, if any.
-    pub label: Option<String>,
+    /// The drawing's first line has arrived.
+    pub drawing: bool,
     /// A backup request was genuinely started beside the first.
     pub hedging: bool,
     /// A stalled attempt is genuinely being retried.
@@ -50,10 +50,10 @@ pub fn sketch_wait_view(input: SketchWaitInput) -> SketchWaitView {
         "Answering in words…"
     } else if input.restarting {
         "First try stalled — restarting…"
-    } else if let Some(label) = non_empty(input.label.as_deref()) {
-        label
     } else if let Some(brief) = non_empty(input.brief.as_deref()) {
         brief
+    } else if input.drawing {
+        "Drawing…"
     } else if input.hedging {
         WAITING
     } else if input.handwriting {
@@ -85,7 +85,7 @@ mod tests {
     fn base() -> SketchWaitInput {
         SketchWaitInput {
             brief: None,
-            label: None,
+            drawing: false,
             hedging: false,
             restarting: false,
             handwriting: false,
@@ -120,15 +120,17 @@ mod tests {
         assert_eq!(v.message, "How signup hashes a password");
         assert_eq!(v.note.as_deref(), Some(WAITING));
 
-        // Header label supersedes brief once bytes arrive.
+        // What it is about stays up while it is drawn.
+        let drawing = SketchWaitInput {
+            drawing: true,
+            ..base()
+        };
+        assert_eq!(sketch_wait_view(drawing.clone()).message, "Drawing…");
         let v = sketch_wait_view(SketchWaitInput {
             brief: Some("How signup hashes a password".into()),
-            label: Some("Flow diagram".into()),
-            hedging: true,
-            ..base()
+            ..drawing
         });
-        assert_eq!(v.message, "Flow diagram");
-        assert_eq!(v.note.as_deref(), Some(WAITING));
+        assert_eq!(v.message, "How signup hashes a password");
 
         // Hedging alone promotes to primary message without duplicating into note.
         let v = sketch_wait_view(SketchWaitInput {
@@ -140,7 +142,7 @@ mod tests {
 
         // Restarting, held, in_words and queued all suppress the secondary hedge note.
         let v = sketch_wait_view(SketchWaitInput {
-            label: Some("Tree".into()),
+            drawing: true,
             hedging: true,
             restarting: true,
             ..base()

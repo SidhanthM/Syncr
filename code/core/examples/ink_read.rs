@@ -1,36 +1,26 @@
-//! The core's ink reader as a process, for the companion's runner (`SyncrCompanionReplay --asks --reader`), which does not link the core.
+//! The core's reader of drawings as a process, for the companion's runner (`SyncrCompanionReplay --asks --reader`), which does not link
+//! the core.
 //!
-//! `ink_read --prompt` and `ink_read --schema` print the frozen bytes. Otherwise it reads one ink item as JSON lines on stdin,
-//! `{"bytes":[…]}` for each chunk and `{"end":true}` last, and answers every line with one line: `{"events":[…]}`.
+//! `ink_read --prompt` prints the system prompt. Otherwise it reads one drawing as JSON lines on stdin, `{"bytes":[…]}` for each chunk and
+//! `{"end":true}` last, and answers every line with one line: `{"events":[…]}`.
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use syncr_core::{
-    InkSketcher, MarkId, SketchEvent, SketchRequest, SketchStroke, ink_prompt, ink_schema, new_id,
-};
+use syncr_core::{InkSketcher, MarkId, SketchEvent, SketchRequest, ink_prompt, new_id};
 
 fn event(event: SketchEvent) -> Value {
-    let drawn =
-        |kind: &str, strokes: &[SketchStroke]| json!({"kind": kind, "strokes": strokes.len()});
     match event {
-        SketchEvent::Header {
-            frame,
-            label,
-            parts,
-        } => json!({"kind": "header", "frame": frame, "label": label, "parts": parts}),
-        SketchEvent::SkeletonReady { .. } => json!({"kind": "skeletonReady"}),
-        SketchEvent::Step { strokes, .. } => drawn("step", &strokes),
-        SketchEvent::Callout { strokes, .. } => drawn("callout", &strokes),
-        SketchEvent::Done { strokes, .. } => drawn("done", &strokes),
+        SketchEvent::Say { caption, .. } => json!({"kind": "say", "caption": caption}),
+        SketchEvent::Drawn { strokes, .. } => json!({"kind": "drawn", "strokes": strokes.len()}),
+        SketchEvent::Room { .. } => json!({"kind": "room"}),
+        SketchEvent::Done { .. } => json!({"kind": "done"}),
         SketchEvent::Refused { reason } => json!({"kind": "refused", "reason": reason}),
     }
 }
 
 fn main() {
     let mut out = std::io::stdout().lock();
-    match std::env::args().nth(1).as_deref() {
-        Some("--prompt") => return out.write_all(&ink_prompt().bytes).expect("stdout"),
-        Some("--schema") => return out.write_all(&ink_schema().bytes).expect("stdout"),
-        _ => {}
+    if std::env::args().nth(1).as_deref() == Some("--prompt") {
+        return out.write_all(ink_prompt().as_bytes()).expect("stdout");
     }
     // The apps' column on an empty page: nothing to keep off.
     let sketcher = InkSketcher::new(SketchRequest {
@@ -41,7 +31,6 @@ fn main() {
         anchor_y: 0.0,
         obstacles: vec![],
         clusters: vec![],
-        style: syncr_core::SketchStyle::Boxed,
     })
     .expect("a finite column");
     for line in std::io::stdin().lock().lines() {

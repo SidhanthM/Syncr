@@ -34,18 +34,14 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
 | `companion/threads.rs` | Threads, once for both apps: where a thread sits (`companion_threads`), the fixed words and default settings (`companion_words`), the ask and pin commands, the 4,000-character cut |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
-| `ink_item/mod.rs` | The companion's ink item to strokes (companion ink v1): `InkSketcher`, its events and the sketch record |
+| `ink_item/mod.rs` | The companion's drawings: `InkSketcher`, its events, the page a drawing is made on, and `synthesize_sketch` |
 | `ink_item/edit.rs` | The owner's edits to a stored sketch: `edit_sketch` writes them into the record, synthesis applies them |
-| `ink_item/reader.rs` | The item's incremental reader and its budgets |
-| `ink_item/header.rs` | What an arriving item says it is (`SketchEvent::Header`): frame, host label and the whole names so far |
-| `ink_item/layout.rs`, `place.rs`, `geometry.rs` | The `graph` frame and the callouts in canvas units; labels pick among 8 slots, curves bend off what is in the way |
-| `ink_item/frames.rs` | The `grid` (table or sequence) and `axes` frames, and the elements of `canvas_anchor` |
-| `ink_item/flow.rs` | Where a Quiet `layers` graph goes, and what each of its lines looks like |
-| `ink_item/freehand.rs` | The `freehand` frame: the curve through a stroke's points, circles and ellipses, joining stroke ends, where the page lands, and reading an item as it arrives |
+| `ink_item/lines.rs` | The drawing language: what a line means, read loosely, and the form a record keeps |
+| `ink_item/tidy.rs`, `geometry.rs` | The one placing rule: writing that something crosses moves to the nearest clear spot, or is written a little smaller |
 | `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
-| `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces (acknowledgement in `ink_item/HERSHEY.md`) |
-| `ink_item/pen.rs` | A path to stored samples, the same on every device, the pause rule between strokes, and `sketch_pace` and `sketch_starts` (how many pens draw and when each stroke starts) |
-| `ink_item/prompt.rs` | `build_sketch_query`, the user message both apps send; and the frozen diagram (`ink_prompt.txt`, `ink_schema.json`) and handwriting marks (`ink_marks_prompt.txt`, `ink_marks_schema.json`) prompts and schemas, each with a version |
+| `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces, with raised and lowered parts (acknowledgement in `ink_item/HERSHEY.md`) |
+| `ink_item/pen.rs` | A path to stored samples, the same on every device, the pause rule between strokes, and `sketch_starts` (when each stroke starts) |
+| `ink_item/prompt.rs` | `ink_prompt` (the text is `ink_prompt.txt`), `build_sketch_query`, the user message both apps send, and `earlier_sketch`, the drawing a request may be a change of |
 | `ink/brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
 | `ink/mesh.rs` | Deterministic stroke tessellation |
 | `ink/oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
@@ -91,7 +87,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins` |
 | Companion threads | `companion_words`, `companion_threads`, `ask_thread_command`, `margin_state_command`, `clip_ask_text` |
-| Companion ink | `ink_prompt`, `ink_schema`, `ink_marks_prompt`, `ink_marks_schema`, `build_sketch_query`, `build_sketch_prompt_text`, `ink_pause_ms`, `sketch_pace`, `sketch_starts`, `sketch_pens`, `synthesize_sketch`, `edit_sketch`, `sketch_pinned`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `sketch_wait_view`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -172,31 +168,51 @@ Published note files are authoritative. A library made by an earlier core also h
 
 ## Companion ink
 
-Each `SketchStroke` has a `lane`: the strokes of a lane are drawn in order by one hand, lanes at the same time, and `delay_ms` is the pause after the stroke before it in the lane. Hosts give `sketch_starts` one `SketchBeat` for each stroke, in the order received, with the `SketchPace` that `sketch_pace(frame)` gives, and play each from the time it returns; with one pen that is one after another.
+**The drawing language.** Everything the companion draws is lines of text, one element a line, whatever it is a drawing of. There are no kinds of drawing: the model decides what goes where, and the core holds the same few rules for all of it.
 
-`InkSketcher` buffers an ink item's bytes (accepting keys in any order and stripping markdown fences) and at `finish()` (a `freehand` item earlier, see below) parses, sanitizes/clamps, lays out and emits `SkeletonReady`, `Step`, `Callout`, then `Done` with the compact parametric `CompanionBody::Sketch` record (`anchor_id`, `item_json`, `seed`, `column_width`, `offset_x`, `offset_y`, `clusters`, `captions`, and an empty `edits`), or `Refused`. While the item arrives, `feed` also sends `Header` (frame, a label for the host's words, and the names inside `skeleton` that are whole), each replacing the last. The frames are `graph`, `grid` (a table of `cols`, `rows`, `cells`, or a sequence of `lanes` and `messages`), `axes`, `freehand` and `canvas_anchor`; the callouts are `circle`, `underline`, `strike`, `brace`, `wash`, `sweep` and `note`, each on any element. The host stores a finished sketch with one two-mutation `Marks` command (`SetCompanionItem` for the anchor and the parametric record, zero raw strokes in `s.strokes`), so removing it is a single undoable tombstone.
+| Line | Meaning |
+|---|---|
+| `SAY sentence` | What the companion says while the lines after it are drawn. Each one begins a stage |
+| `AT number` | The lines after it are measured from that numbered mark of the owner's handwriting |
+| `T x y size text` | Writing, centred on x, y; `size` is the height of its capitals; `^` raises and `_` lowers what follows |
+| `L x y x y …` | A straight line through points |
+| `C x y x1 y1 x2 y2 x3 y3 …` | A curve: a start, then two control points and an end for each cubic piece |
+| `O x y rx ry` | An oval |
+| `D x y` | A dot |
+
+One unit is one canvas unit, y goes down, and the page is 1000 across, or as wide as the text column where that is narrower. `lines.rs` reads loosely (commas, quotes, a stray letter inside a line, prose around the drawing) and drops what it cannot read; nothing a model sends is an error by itself.
+
+**Drawing.** Give `InkSketcher` a `SketchRequest` and feed it the answer's bytes as they arrive, however they are cut. Each line is drawn as soon as it ends and stays where it is:
+
+| Event | Meaning |
+|---|---|
+| `Say` | A stage begins, with its caption |
+| `Drawn` | One element: its line (for a redirect, see below) and its strokes |
+| `Room` | The room the drawing takes under its text, each time it needs more. It grows in steps; the top never moves |
+| `Done` | The `CompanionBody::Sketch` to store |
+| `Refused` | Nothing was drawn (the model answered `NONE` or in words), or there was far too much: drop every stroke and answer in words |
+
+`tidy.rs` has the only placing rule. Only the pen knows how wide its letters are, so writing that a line, other writing or the owner's own ink crosses moves to the nearest clear spot, is written smaller (down to 0.7 of its size), or a little of both; a line that ends just inside a letter moves nothing, writing in a closed shape stays in it, and writing wider than the ring round it is written to fit. `finish()` applies the rule once more against everything, since a line may arrive after the writing it crosses. So the stored drawing can differ a little from the one that played; hosts replace the playing strokes with `synthesize_sketch` of the record.
+
+**Playing.** Each `SketchStroke` has a `lane`: the strokes of a lane are drawn in order by one hand, lanes at the same time, and `delay_ms` is the pause after the stroke before it in the lane. A picture goes round `sketch_pens()` hands; from the first writing on, and for marks on handwriting, one hand draws everything in order, so that it can be followed. Hosts give `sketch_starts` one `SketchBeat` for each stroke, in the order received, and play each from the time it returns; a stage (`step`) waits for the one before it.
+
+**The record** keeps the lines in their final places, a seed, the offset of the page's corner and `pinned`, and no strokes. The host stores a finished sketch with one two-mutation `Marks` command (`SetCompanionItem` for the anchor and the sketch), so removing it is a single undoable tombstone. `synthesize_sketch(body, column_x, anchor_y)` pens it anew, the same way every time, and gives the strokes, the bounds and the captions. Hosts call it once for each item head at `(0, 0)`, cache the meshes and draw them at the anchored paragraph's live position, without ever writing strokes into the note. A pinned sketch ignores both numbers. `edits` name strokes by number, so the letters and the pen may not change once sketches are stored, unless the record says which it was made with.
+
+**A change to a drawing.** `earlier_sketch(items, block_id, at)` gives the lines of the nearest sketch hung at or above a place in a text, without what the owner erased whole. Pass them as `SketchQueryInput::earlier`: the model then answers with all the lines of the new drawing and keeps the pose of what still fits. While a drawing is still arriving, pass the `Drawn` lines so far instead.
 
 `submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. It neither writes sketch `edits` nor changes or removes a sketch that holds any.
 
-`synthesize_sketch(body, column_x, anchor_y)` deterministically reconstructs a stored parametric sketch's strokes, bounds, pinned flag and captions from its `CompanionBody::Sketch` payload. Hosts synthesize once per item head at `(0, 0)` (or at stored cluster coordinates when `sketch_pinned` is true), cache the strokes/meshes, and draw them at the anchored paragraph's live position without ever mutating SQLite or exploding strokes into `s.strokes`. A pinned sketch ignores `column_x` and `anchor_y`.
+The owner's edits stay in the record, so an edited sketch still follows the text and keeps its room. Each `SketchStroke` carries `index` (its place with no edits) and `piece` (which part of a cut stroke), which name it while the record is unchanged; `mark_id` is new at every synthesis. `edit_sketch(body, column_x, anchor_y, changes)` returns the record with one gesture written in (`Replace` with the pieces the eraser left, or none; `Transform`; `Restyle`), in the coordinates that `column_x` and `anchor_y` were synthesized at, for one owner `SetCompanionItem` with the item's head as base. A record left drawing nothing should be removed instead. `bounds` holds every edited stroke as well as the drawing, so it grows with a part dragged lower and does not shrink on erase. A `Transform` moves points and leaves the line width to the brush. A sketch record may be 1 MiB (what an operation carries); pieces' samples are base64 in its JSON, and `edit_sketch` refuses a gesture that would pass it. `submit_agent` refuses to change an item the owner removed, or to remove or retarget the anchor of a live sketch with edits.
 
-The owner's edits stay in the record, so an edited sketch still follows the text and keeps its room. Each `SketchStroke` carries `index` (its place with no edits) and `piece` (which part of a cut stroke), which name it while the record is unchanged; `mark_id` is new at every synthesis. `edit_sketch(body, column_x, anchor_y, changes)` returns the record with one gesture written in (`Replace` with the pieces the eraser left, or none; `Transform`; `Restyle`), in the coordinates that `column_x` and `anchor_y` were synthesized at, for one owner `SetCompanionItem` with the item's head as base. A record left drawing nothing should be removed instead. `bounds` holds every edited stroke as well as the layout, so it grows with a part dragged lower and does not shrink on erase. A `Transform` moves points and leaves the line width to the brush. A sketch record may be 1 MiB (what an operation carries); pieces' samples are base64 in its JSON, and `edit_sketch` refuses a gesture that would pass it. `submit_agent` refuses to change an item the owner removed, or to remove or retarget the anchor of a live sketch with edits.
-
-**Elements** are named by position: `n` a node, cell (reading order), lane or point; `e` an edge or message; `c` a curve; `r` a region (a stretch `x0..x1` of the axis, hatched in the accent up to curve `under`, or the whole height for `-1`); `m` a cluster of handwriting by its number.
-
-**Looks** (`SketchStyle`): a diagram is `Boxed` (outlined nodes, ruled tables) or `Quiet` (no outlines, a thinner pen, faint lines, more room). The host names it in the `SketchRequest`; the record keeps it, and a record without one is `Boxed`. `edits` name strokes by number, so what a look draws may not change once sketches are stored in it: a test pins every `Boxed` stroke. `freehand` and `canvas_anchor` items have one look and store none. A Quiet `layers` graph is placed by `ink_item/flow.rs`: things that combine curve together with no arrowhead, the next step is a straight arrow, a line that passes a row goes round the outside, and a start used only partway down opens a section on the left with a right-angled line. A graph too tangled for that (a cycle, over 3 sections or outside lines) is laid out as in Boxed, without the outlines.
-
-**Drawings of things** (`freehand`): `skeleton.parts` names the parts, and the top-level `strokes` give each pen stroke as `part` and `x, y` pairs on a 0 to 100 page square. Over 10 parts, 40 strokes or 24 points a stroke, or with a bad part index, the item is refused whole. With the keys in the order `frame`, `skeleton`, `steps`, `strokes`, `feed` draws each stroke as its object closes: `SkeletonReady` (the whole square), then each step's first stroke as `Step` and its others as `Callout`. A stroke's `part` is its index in `parts`. The stored sketch is trimmed to what was drawn, so `synthesize_sketch` gives the playing strokes moved up and centred.
-
-**Marks on handwriting** (`canvas_anchor`):
+**Marks on handwriting:**
 
 1. `stroke_clusters(strokes, companion, region)`, off the pen's path: `strokes` are the sheet's live strokes (`mark_id`, `author_id`, whether a highlighter, and the box round each as drawn, in canvas units), `companion` is the note's `agent_author_id()`, `region` is the looped or chosen rectangle. It reads and locks nothing. At most 24 clusters come back, numbered from 1 in reading order.
 2. Render the picture of `region`, padded by 48 units for the tags, and write each cluster's bare `number` in its `tag` square.
-3. Send the picture with `ink_marks_prompt()`/`ink_marks_schema()` and one line, exactly this form, listing every cluster: `Tagged clusters: m1, m2, m3`
-4. `InkSketcher` with `clusters` set to what step 1 gave and `obstacles` to the strokes outside them. `column_x` and `column_width` are the note's; `anchor_y` is unused by this frame. A `canvas_anchor` item is refused without clusters, or if it names one the request does not carry.
-5. Store as a parametric sketch hung from a `Canvas` anchor over the region (carrying its `clusters`). `sketch_pinned(record.body)` is true for it: no room is kept for it under a paragraph and it renders at its pinned canvas coordinates.
+3. Send the picture with `ink_prompt()` and `build_sketch_query`, whose `SketchRequest` has `clusters` set to what step 1 gave and `obstacles` to the strokes outside them: the message then says where each mark is, how far the page reaches and how large to write.
+4. Give `InkSketcher` the same request. Its `anchor_y` is not used, the ink is the accent colour, and the record is `pinned`: it stays on the handwriting and takes no room under a paragraph.
+5. Store it hung from a `Canvas` anchor over the region.
 
-The sketch record and `SetCompanionItem` are additive: the note schema stays `user_version = 10` and older notes open unchanged. A core from before them cannot read a note that holds one.
+**Sketches of older builds** were stored by the kind of drawing they were, with the layout left to the core. They read, merge and sync as `CompanionBody::OldSketch`, whose JSON is unchanged (`fixtures/sketch-v1/`), but nothing can draw them any more and the companion cannot add one. The note schema stays `user_version = 10`. A core from before the drawing language cannot read a note that holds a new sketch.
 
 ## SYNO v1 canonical bytes
 

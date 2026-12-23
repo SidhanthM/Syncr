@@ -399,11 +399,15 @@ pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt>
         CommandBody::Undo { .. } | CommandBody::Redo { .. } => {}
         _ => return Err(invalid("Agent cannot edit user text or settings")),
     }
-    if items
-        .iter()
-        .any(|m| matches!(m.body, CompanionBody::Picture { .. }))
-    {
-        return Err(invalid("Agent cannot add or change a picture"));
+    if items.iter().any(|m| {
+        matches!(
+            m.body,
+            CompanionBody::Picture { .. } | CompanionBody::OldSketch { .. }
+        )
+    }) {
+        return Err(invalid(
+            "Agent cannot add or change a picture or an old sketch",
+        ));
     }
     let mut r = lock(&note.runtime)?;
     r.db()?;

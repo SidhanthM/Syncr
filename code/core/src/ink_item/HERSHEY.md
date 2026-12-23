@@ -10,7 +10,7 @@ Terms: the data may be used by anyone for any purpose, provided these acknowledg
 Source: the `.jhf` files of <https://github.com/kamalmostafa/hershey-fonts> (`hershey-fonts/`, terms in `hershey-fonts.notes`), fetched 2026-12-08:
 
 - `futural.jhf` (Roman Simplex, one stroke, no serifs): ASCII. Chosen over `rowmans.jhf`, whose `^` is an up arrow.
-- `mathlow.jhf`: `× ÷ ≠ ≤ ≥ ∞ →`.
-- `greeks.jhf`: `π Σ Δ`.
+- `mathlow.jhf`: `× ÷ ≠ ≤ ≥ ∞ → ± · ≡ ∝ ∈ ↑ ← ↓ ∠ ⊥`.
+- `greeks.jhf`: `π Σ Δ` and, fetched 2026-12-23, the other Greek letters.
 
-Changed here: `[ ] √` are redrawn as single strokes, `θ` is drawn here (Hershey's is the looped `ϑ`), and `≤ ≥` drop the second bar of Hershey's `≦ ≧`.
+Changed here: `[ ] √` are redrawn as single strokes, `θ` is drawn here (Hershey's is the looped `ϑ`), `∫ ≈ ∇ ↔ ⇌ ∂` are drawn here (Hershey's are heavy, or missing), and `≤ ≥` drop the second bar of Hershey's `≦ ≧`.

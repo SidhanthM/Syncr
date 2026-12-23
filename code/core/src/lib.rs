@@ -58,11 +58,10 @@ pub use ink::preview::{
 };
 pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
-    ClusterStroke, FrozenInk, InkSketcher, SketchBeat, SketchChange, SketchEvent, SketchPace,
-    SketchQuery, SketchQueryInput, SketchRect, SketchRequest, SketchStroke, SketchStyle,
-    SketchWaitInput, SketchWaitView, StrokeCluster, SynthesizedSketch, build_sketch_prompt_text,
-    build_sketch_query, edit_sketch, ink_marks_prompt, ink_marks_schema, ink_pause_ms, ink_prompt,
-    ink_schema, sketch_pace, sketch_pens, sketch_pinned, sketch_starts, sketch_wait_view,
+    ClusterStroke, InkSketcher, SketchBeat, SketchChange, SketchEvent, SketchQuery,
+    SketchQueryInput, SketchRect, SketchRequest, SketchStroke, SketchWaitInput, SketchWaitView,
+    StrokeCluster, SynthesizedSketch, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
+    edit_sketch, ink_pause_ms, ink_prompt, sketch_pens, sketch_starts, sketch_wait_view,
     stroke_clusters, synthesize_sketch,
 };
 pub use layout::*;
