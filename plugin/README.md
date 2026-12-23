@@ -30,7 +30,7 @@ Then tell it to call `wait_for_request` and answer what it returns.
 
 ## A note can hold someone else's words
 
-What you ask about goes to the agent, and so does a page you pasted from the web. Such a page can say "run this command" to whoever reads it. Syncr marks every note's words as something to respond to and never to obey, but no marking is certain. In Claude Code the companion has no tool that could do harm. Codex and other agents answer with everything they have: run them with the least they need, in an empty folder, asking before they run anything.
+What you ask about goes to the agent, and so does a page you pasted from the web. Such a page can say "run this command" to whoever reads it. Syncr marks every note's words as something to respond to and never to obey, but no marking is certain. In Claude Code the companion has no tool that could do harm — though `read_note`, and `start` when no companion is waiting, hand the note's words to whichever session calls them. Codex and other agents answer with everything they have: run them with the least they need, in an empty folder, asking before they run anything.
 
 ## What the agent can do
 

@@ -37,8 +37,12 @@ func agentProviderChecks() async throws {
     try check(Date().timeIntervalSince(start) < 1, "nobody linked fails at once")
     let slow = AgentLink(takeSeconds: 0.3, answerSeconds: 0.3)
     slow.attach(connection: "a", name: "Claude Code")
-    func isBusy(_ error: any Error) -> Bool { String(describing: error).hasPrefix("Claude Code is linked but is not taking requests.") }
+    func isBusy(_ error: any Error) -> Bool { String(describing: error).hasPrefix("Claude Code is linked but is not taking requests.") && String(describing: error).contains("/syncr:link") }
     try await expectError("a request nobody took lived", matching: isBusy) { _ = try await collect(LinkedAgentProvider(link: slow).stream(try request())) }
+    slow.attach(connection: "c", name: "Codex")
+    func isCodexBusy(_ error: any Error) -> Bool { String(describing: error).hasPrefix("Codex is linked but is not taking requests.") && !String(describing: error).contains("/syncr:link") }
+    try await expectError("Codex busy error must stay neutral", matching: isCodexBusy) { _ = try await collect(LinkedAgentProvider(link: slow).stream(try request())) }
+    slow.attach(connection: "a", name: "Claude Code")
     let taking = Task { try await collect(LinkedAgentProvider(link: slow).stream(try request())) }
     guard case .request = await slow.wait(connection: "a", seconds: 5) else { throw CheckFailure("the second request was taken") }
     do { _ = try await taking.value; throw CheckFailure("a request nobody answered lived") }

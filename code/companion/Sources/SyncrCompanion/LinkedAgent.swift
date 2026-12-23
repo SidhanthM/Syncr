@@ -104,8 +104,9 @@ public final class AgentLink: @unchecked Sendable {
         lock.lock()
         for waiter in waiters where waiter.connection == connection { out.append(finish(waiter, .nothing)) }
         if linked?.connection == connection {
+            let relink = linked?.name == "Claude Code" ? "Run /syncr:link again." : "Link it again."
             linked = nil
-            for pending in queue + Array(taken.values) { settle(pending, .failure(CompanionError.unavailable(pending.connection == nil ? Self.noAgent : "Your agent closed before it answered. Run /syncr:link again.")), &out) }
+            for pending in queue + Array(taken.values) { settle(pending, .failure(CompanionError.unavailable(pending.connection == nil ? Self.noAgent : "Your agent closed before it answered. \(relink)")), &out) }
             wasLinked = true
         }
         lock.unlock()
@@ -243,7 +244,10 @@ public final class AgentLink: @unchecked Sendable {
         lock.lock()
         if !pending.done, (pending.connection != nil) == wasTaken {
             let why = wasTaken ? "Your agent took the request and did not answer in 5 minutes. Ask again."
-                : linked.map { "\($0.name) is linked but is not taking requests. See what it is doing, then run /syncr:link there again." } ?? Self.noAgent
+                : linked.map {
+                    let again = $0.name == "Claude Code" ? "run /syncr:link there again." : "link it again."
+                    return "\($0.name) is linked but is not taking requests. See what it is doing, then \(again)"
+                } ?? Self.noAgent
             settle(pending, .failure(CompanionError.unavailable(why)), &out)
         }
         lock.unlock()
