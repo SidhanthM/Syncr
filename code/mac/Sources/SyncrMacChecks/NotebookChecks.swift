@@ -25,6 +25,7 @@ import SyncrMacKit
             try check(bytes == Data(new.utf8), "UTF-8 splice \(old) -> \(new)")
         } else { try check(Data(old.utf8) == Data(new.utf8), "byte-distinct Unicode must splice") }
     }
+    try check(TextSplice.rebased(base: "abc", edited: "aXc", onto: "aXc") == nil, "already stored edit rebases to nil")
     func enter(_ t: String) -> String { MarkdownEditing.enter(t, selection: NSRange(location: t.utf16.count, length: 0)).text }
     try check(enter("- item") == "- item\n- " && enter("- ") == "", "continue/end bullet")
     try check(enter("- [x] done") == "- [x] done\n- [ ] " && enter("- [ ] ") == "", "continue/end task")

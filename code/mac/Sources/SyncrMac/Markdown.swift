@@ -16,6 +16,7 @@ package struct TextSplice: Equatable {
     /// The edit `base -> edited` as a splice of `stored`, which another writer changed from `base` meanwhile. An edit clear of the
     /// other writer's moves with it; one that overlaps it only inserts, after the other's text, so neither side's words are lost.
     package static func rebased(base: String, edited: String, onto stored: String) -> TextSplice? {
+        guard !edited.utf8.elementsEqual(stored.utf8) else { return nil }
         guard var mine = between(base, edited) else { return nil }
         guard let other = between(base, stored) else { return mine }
         if mine.offset + mine.delete <= other.offset { return mine }
