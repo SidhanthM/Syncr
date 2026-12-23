@@ -747,6 +747,40 @@ fn a_manifest_larger_than_one_message_splits_and_is_all_asked_for() {
 }
 
 #[test]
+fn a_have_for_an_older_export_does_not_forget_what_the_peer_said_it_holds_since() {
+    for role in ROLES {
+        let p = Dialogue::new(role);
+        let (older, newer) = (heads("x", "5"), heads("x", "9"));
+        let started = p.peer_want(
+            vec!["a".into()],
+            Some(HashMap::from([("a".to_string(), newer.clone())])),
+        );
+        let (ticket, ..) = started.export().expect("export");
+        p.export_done(ticket, ready(1, Some("D"), true, Some(older)), 1);
+        // The peer's own, newer file is merged before it answers this one.
+        p.receive(
+            incoming("a", 1, true, Some(newer.clone())),
+            ApplyResult::Applied {
+                seq: 4,
+                digest: Some("E".into()),
+                ops: Some(5),
+                rejected: 0,
+                nothing_new: false,
+            },
+            2,
+        );
+        p.peer_have("a".into(), 1, Some("E".into()));
+        let push = p.try_push("a".into());
+        let (_, _, base, _) = push.actions.export().expect("a push exports");
+        assert_eq!(
+            base,
+            Some(newer),
+            "{role:?}: its own operations would go back to it"
+        );
+    }
+}
+
+#[test]
 fn a_push_of_nothing_sends_nothing() {
     for role in ROLES {
         let p = Dialogue::new(role);

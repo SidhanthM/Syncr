@@ -2,7 +2,7 @@
 use crate::{
     error::{collision, dependency, missing, stale},
     ids::TargetKey,
-    model::text::{TextEdit, TextEffect},
+    model::text::{Splices, TextEdit, TextEffect},
     pages::{CanvasStyle, Headed, PageEdit, install_page_edit},
     *,
 };
@@ -198,6 +198,9 @@ pub(crate) struct State {
     // Candidate-only effects; persisted separately in the commit transaction.
     #[serde(skip)]
     pub text_effects: Vec<TextEffect>,
+    // For the command being applied: how the text its anchors name changed since they were made (`store::missed_text`).
+    #[serde(skip)]
+    pub text_missed: Vec<(MarkId, Splices)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companion_items: Arc<Vec<CompanionItemView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -252,6 +255,7 @@ impl State {
             strokes: Arc::default(),
             text_blocks: Arc::default(),
             text_effects: vec![],
+            text_missed: vec![],
             companion_items: Arc::default(),
             companion_settings: None,
             images: Arc::default(),

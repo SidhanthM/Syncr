@@ -14,7 +14,7 @@ pub use threads::{
 };
 
 use crate::{
-    error::{collision, invalid, limit, missing, stale},
+    error::{collision, dependency, invalid, limit, missing, stale},
     model::reducer::{Action, Side, State, check_base, check_history_head, head, require},
     *,
 };
@@ -364,13 +364,12 @@ impl State {
                 body: m.body.clone(),
             }
         };
-        self.check_companion_reference(&m.body, &m.id, deps)?;
         let value = CompanionItemView {
             id: m.id.clone(),
             author_id: old.author_id.clone(),
             head: head(op),
             tombstone: m.tombstone,
-            body: m.body.clone(),
+            body: self.placed_body(&m.body, &m.id, deps)?,
         };
         if let Some(index) = current {
             Arc::make_mut(&mut self.companion_items)[index] = value.clone();
@@ -379,13 +378,44 @@ impl State {
         }
         Ok((old, value))
     }
-    fn check_companion_reference(
+    /// The texts `c` anchors something to that were edited after the operations it names: the other device had not seen those edits.
+    pub(crate) fn outdated_anchors<'a>(&self, c: &'a Command) -> Vec<&'a MarkId> {
+        let mutations: Vec<&CompanionMutation> = match &c.body {
+            CommandBody::CompanionMarks { mutations } => mutations.iter().collect(),
+            CommandBody::Marks { mutations } => mutations
+                .iter()
+                .filter_map(|m| match m {
+                    MarkMutation::SetCompanionItem { mutation } => Some(mutation),
+                    _ => None,
+                })
+                .collect(),
+            _ => vec![],
+        };
+        mutations
+            .into_iter()
+            .filter_map(|m| match &m.body {
+                CompanionBody::Anchor {
+                    target: AnchorTarget::Text { block_id, .. },
+                } => Some(block_id),
+                _ => None,
+            })
+            .filter(|id| {
+                self.text_blocks
+                    .iter()
+                    .any(|b| b.id == **id && !c.dependencies.contains(&b.head.operation_id))
+            })
+            .collect()
+    }
+    /// `body`, once what it hangs from is there. An anchor made on an older text is moved with the edits made since (`text_missed`), as it would
+    /// have been had it come first, so the order two devices met in does not matter.
+    fn placed_body(
         &self,
         body: &CompanionBody,
         item_id: &MarkId,
         deps: &HashSet<&OperationId>,
-    ) -> CoreResult<()> {
-        match body {
+    ) -> CoreResult<CompanionBody> {
+        let mut body = body.clone();
+        match &mut body {
             CompanionBody::Anchor { target } => match target {
                 AnchorTarget::Text {
                     block_id,
@@ -398,11 +428,21 @@ impl State {
                         .iter()
                         .find(|b| b.id == *block_id)
                         .ok_or_else(missing)?;
-                    require(deps, &block.head.operation_id)?;
+                    if !deps.contains(&block.head.operation_id) {
+                        let (_, splices) = self
+                            .text_missed
+                            .iter()
+                            .find(|(id, _)| id == block_id)
+                            .ok_or_else(dependency)?;
+                        for &(offset, delete, insert) in splices {
+                            move_passage(start, end, detached, offset, delete, insert);
+                        }
+                        *detached |= block.tombstone;
+                    }
                     if *end as usize > block.text.len()
                         || !block.text.is_char_boundary(*start as usize)
                         || !block.text.is_char_boundary(*end as usize)
-                        || (!detached && start == end)
+                        || (!*detached && start == end)
                     {
                         return Err(invalid("Anchor range must name existing text"));
                     }
@@ -444,7 +484,7 @@ impl State {
                 if self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
             }
         }
-        Ok(())
+        Ok(body)
     }
     pub(crate) fn check_companion_history(
         &self,
@@ -486,24 +526,7 @@ impl State {
             if block_id != block {
                 return;
             }
-            let cut_end = offset + delete;
-            let map = |p: u32, right: bool| {
-                if p < offset || (p == offset && !right) {
-                    p
-                } else if p >= cut_end {
-                    p - delete + insert
-                } else {
-                    offset + if right { insert } else { 0 }
-                }
-            };
-            // At an insertion at the start, the original passage follows the insertion.
-            let new_start = map(*start, true);
-            let new_end = map(*end, false).max(new_start);
-            if delete > 0 && offset <= *start && cut_end >= *end {
-                *detached = true;
-            }
-            *start = new_start;
-            *end = new_end;
+            move_passage(start, end, detached, offset, delete, insert);
         }
         self.edit_items(
             |v| {
@@ -513,6 +536,35 @@ impl State {
             |v| move_item(v, block, offset, delete, insert),
         );
     }
+}
+
+/// Where a passage is after one splice of its text; detached when all of it went.
+fn move_passage(
+    start: &mut u32,
+    end: &mut u32,
+    detached: &mut bool,
+    offset: u32,
+    delete: u32,
+    insert: u32,
+) {
+    let cut_end = offset + delete;
+    let map = |p: u32, right: bool| {
+        if p < offset || (p == offset && !right) {
+            p
+        } else if p >= cut_end {
+            p - delete + insert
+        } else {
+            offset + if right { insert } else { 0 }
+        }
+    };
+    // At an insertion at the start, the original passage follows the insertion.
+    let new_start = map(*start, true);
+    let new_end = map(*end, false).max(new_start);
+    if delete > 0 && offset <= *start && cut_end >= *end {
+        *detached = true;
+    }
+    *start = new_start;
+    *end = new_end;
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]

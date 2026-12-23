@@ -5,6 +5,7 @@ use crate::{
     fault::crash_point,
     files,
     model::reducer::State,
+    model::text::{Splices, TextEffect},
     model::validation,
     *,
 };
@@ -113,10 +114,47 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
     let (_, payload) = rows.first().ok_or_else(internal)?;
     let mut state = State::new(&parse::<CreateNoteRequest>(payload)?);
     for (author, payload) in &rows[1..] {
-        state.apply_logged(&parse::<Command>(payload)?, author)?;
+        let command = parse::<Command>(payload)?;
+        state.text_missed = missed_text(db, &state, &command)?;
+        state.apply_logged(&command, author)?;
         state.sequence += 1;
     }
     Ok(state)
+}
+/// How each text that `command` anchors something to changed after the operation the anchor was made on, when it did: read from the log's
+/// own record of every text edit, undo and redo included. The reducer moves the anchor with it. A text whose edit the command does not name is
+/// left out, and the reducer refuses the anchor as it always has.
+pub(crate) fn missed_text(
+    db: &Connection,
+    state: &State,
+    command: &Command,
+) -> CoreResult<Vec<(MarkId, Splices)>> {
+    let mut missed = vec![];
+    for block in state.outdated_anchors(command) {
+        let mut statement = db
+            .prepare(
+                "SELECT t.operation_id, t.effects FROM text_effects t JOIN operations o ON o.id=t.operation_id WHERE o.local_sequence<=?1 ORDER BY o.local_sequence DESC",
+            )
+            .map_err(storage)?;
+        let mut rows = statement
+            .query([state.sequence.to_be_bytes().as_slice()])
+            .map_err(storage)?;
+        let mut splices = Splices::new();
+        while let Some(row) = rows.next().map_err(storage)? {
+            let effects: Vec<TextEffect> = parse(&row.get::<_, String>(1).map_err(storage)?)?;
+            let on_block: Vec<_> = effects.iter().filter_map(|e| e.on(block)).collect();
+            if on_block.is_empty() {
+                continue;
+            }
+            if command.dependencies.contains(&row.get(0).map_err(storage)?) {
+                splices.reverse();
+                missed.push((block.clone(), splices));
+                break;
+            }
+            splices.extend(on_block.into_iter().rev().flatten());
+        }
+    }
+    Ok(missed)
 }
 /// Display-only (created, modified) wall-clock times. Never identity.
 pub(crate) fn times(db: &Connection, state: &State) -> CoreResult<(i64, i64)> {
@@ -193,11 +231,14 @@ fn catch_up(db: &Connection, state: &mut State) -> CoreResult<(u64, u64)> {
         .map_err(storage)?;
     let mut bytes = 0u64;
     for (author, payload) in &rows {
-        state.apply_logged(&parse::<Command>(payload)?, author)?;
+        let command = parse::<Command>(payload)?;
+        state.text_missed = missed_text(db, state, &command)?;
+        state.apply_logged(&command, author)?;
         state.sequence = state.sequence.checked_add(1).ok_or_else(internal)?;
         bytes += payload.len() as u64;
     }
     state.text_effects.clear();
+    state.text_missed.clear();
     Ok((rows.len() as u64, bytes))
 }
 /// Stores the projection; returns its size in bytes.

@@ -710,8 +710,16 @@ impl SyncPlan {
         if let Some(a) = s.link.active.take_if(|a| a.id == id) {
             let note = s.link.note(&id);
             // The peer applied the whole file, so it holds everything this side held when the export began.
-            if !a.heads.is_empty() {
-                note.peer_heads = Some(a.heads);
+            // It may have said it holds more since then, in a file of its own.
+            for (author, newest) in a.heads {
+                let known = note
+                    .peer_heads
+                    .get_or_insert_default()
+                    .entry(author)
+                    .or_default();
+                if newest > *known {
+                    *known = newest;
+                }
             }
             note.confirmed_seq = Some(a.seq);
             out.push(SyncAction::EndTransfer { xfer: a.xfer });

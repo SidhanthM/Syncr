@@ -14849,7 +14849,8 @@ public enum LinkMessage: Equatable, Hashable {
     case strokeAck(id: String, ok: Bool, why: String? = nil
     )
     /**
-     * Mac, Bluetooth only (no note sync there): strokes this phone wrote that are no longer in the note, undone or erased.
+     * Mac, Bluetooth only (no note sync there): the strokes of the shown note that are not where this phone last saw them (undone, erased or
+     * moved), all of them each time, so the pad can leave them out.
      */
     case strokesGone(ids: [String]
     )

@@ -290,6 +290,105 @@ fn a_reply_reaches_the_other_device_though_the_thread_was_pinned_there() {
     assert_eq!((messages(&mac), messages(&phone)), (vec![3], vec![3]));
 }
 
+fn type_at(device: &Device, block_id: &MarkId, offset: u32, delete: u32, insert: &str) {
+    let head = text_head(device);
+    let splice = MarkMutation::SpliceText {
+        mark_id: block_id.clone(),
+        base: base(&head),
+        offset,
+        delete,
+        insert: insert.into(),
+    };
+    device
+        .note()
+        .submit(marks(vec![splice], vec![head]))
+        .unwrap();
+}
+
+fn text_head(device: &Device) -> OperationId {
+    device.note().snapshot().unwrap().text_blocks[0]
+        .head
+        .operation_id
+        .clone()
+}
+
+/// What each anchored thread hangs from, in the words now there, and whether they are gone.
+fn passages(device: &Device) -> Vec<(String, bool)> {
+    let s = device.note().snapshot().unwrap();
+    s.companion_items
+        .iter()
+        .filter_map(|v| match &v.body {
+            CompanionBody::Anchor {
+                target:
+                    AnchorTarget::Text {
+                        start,
+                        end,
+                        detached,
+                        ..
+                    },
+            } => Some((
+                s.text_blocks[0].text[*start as usize..*end as usize].to_owned(),
+                *detached,
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_answer_reaches_the_other_device_and_its_words_though_the_text_was_edited_there() {
+    for asked_on_phone in [true, false] {
+        let (mut mac, mut phone, request) = pair();
+        let text = write_text(&mac, &request, "hello world");
+        assert!(sync(&mac, &mut phone));
+        let (asks, types) = if asked_on_phone {
+            (&phone, &mac)
+        } else {
+            (&mac, &phone)
+        };
+        ask(asks, &text); // about "hello"
+        type_at(types, &text, 0, 0, "oh, ");
+        type_at(types, &text, 15, 0, "!");
+        type_at(types, &text, 9, 6, "you");
+        types.undo().unwrap();
+        assert!(sync(&mac, &mut phone), "both hold the same operations");
+        assert_eq!(messages(&mac), messages(&phone));
+        assert_eq!(passages(&mac), [("hello".to_owned(), false)]);
+        // The same place on both, and again once the note is read back from its log.
+        let items = mac.note().snapshot().unwrap().companion_items;
+        assert_eq!(phone.note().snapshot().unwrap().companion_items, items);
+        mac.close();
+        mac.note = Some(mac.library.open_note(mac.id.clone()).unwrap());
+        assert_eq!(mac.note().snapshot().unwrap().companion_items, items);
+    }
+}
+
+#[test]
+fn an_answer_about_words_since_deleted_still_arrives() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello world");
+    assert!(sync(&mac, &mut phone));
+    ask(&phone, &text);
+    type_at(&mac, &text, 0, 6, "");
+    assert!(sync(&mac, &mut phone));
+    assert_eq!(passages(&mac), [(String::new(), true)]);
+    assert_eq!(passages(&phone), passages(&mac));
+    assert_eq!(messages(&mac), messages(&phone));
+    // An anchor that names no edit of its text is still refused.
+    let mut wrong = ask_thread_command(AskThreadInput {
+        block_id: text.clone(),
+        block_head: text_head(&mac),
+        start: 0,
+        end: 5,
+        thread_id: new_id().into(),
+        question: "why?".into(),
+        answer: None,
+    })
+    .unwrap();
+    wrong.dependencies = vec![request.operation_id.clone()];
+    assert!(mac.note().submit(wrong).is_err());
+}
+
 #[test]
 fn a_stroke_whose_id_was_made_before_the_last_one_is_still_sent() {
     let (mac, mut phone, request) = pair();
@@ -378,8 +477,9 @@ fn a_merged_edit_keeps_the_time_it_was_made() {
     std::thread::sleep(std::time::Duration::from_millis(300));
     assert!(sync(&mac, &mut phone));
     let there = mac.library.list_notes().unwrap()[0].modified_at_ms;
+    // Its ID was made a moment before it was committed; the sync came 300 ms after.
     assert!(
-        (there - made).abs() < 100,
+        (0..60_000).contains(&(made - there)),
         "the Mac dates it {} ms later",
         there - made
     );

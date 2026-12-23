@@ -47,7 +47,9 @@ pub(crate) enum TextChange {
     Transform(Affine),
     Style(TextStyle),
 }
-#[derive(Clone, Serialize)]
+/// Splices of one block's text, in order: where, how much went, how much came.
+pub(crate) type Splices = Vec<(u32, u32, u32)>;
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum TextEffect {
     Added { after: TextBlockView },
     Edited { before: TextEdit, after: TextEdit },
@@ -89,6 +91,25 @@ impl State {
         block.text.replace_range(start..end, insert);
         self.move_anchors(mark_id, offset, delete, insert.len() as u32);
         Ok(inverse)
+    }
+}
+
+impl TextEffect {
+    /// Whether this effect is on `block`, and the splice it made of its text, if it made one.
+    pub(crate) fn on(&self, block: &MarkId) -> Option<Option<(u32, u32, u32)>> {
+        match self {
+            TextEffect::Added { after } => (after.id == *block).then_some(None),
+            TextEffect::Edited { after, .. } => {
+                (after.mark_id == *block).then_some(match &after.change {
+                    TextChange::Splice {
+                        offset,
+                        delete,
+                        insert,
+                    } => Some((*offset, *delete, insert.len() as u32)),
+                    _ => None,
+                })
+            }
+        }
     }
 }
 
