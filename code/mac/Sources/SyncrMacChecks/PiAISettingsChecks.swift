@@ -6,21 +6,24 @@ import SyncrMacKit
 final class FakeAccounts: PiAIAccounts, @unchecked Sendable {
     var offered = [PiAIProviderInfo(id: "plan", name: "Plan", oauth: "Plan sign-in", subscription: true, apiKey: "Plan key"),
                    PiAIProviderInfo(id: "keyed", name: "Keyed", apiKey: "Keyed key")]
-    var signed: [String] = []
     var listing: Error?
-    var events: AsyncStream<PiAISignInEvent>.Continuation?
-    var cancelled = 0
-    var answers: [String] = []
+    /// The sign-in tasks write these off the main thread while a check reads them: every access takes the lock.
+    private let lock = NSLock()
+    private var _signed: [String] = [], _events: AsyncStream<PiAISignInEvent>.Continuation?, _cancelled = 0, _answers: [String] = []
+    var signed: [String] { get { lock.withLock { _signed } } set { lock.withLock { _signed = newValue } } }
+    var events: AsyncStream<PiAISignInEvent>.Continuation? { get { lock.withLock { _events } } set { lock.withLock { _events = newValue } } }
+    var cancelled: Int { lock.withLock { _cancelled } }
+    var answers: [String] { lock.withLock { _answers } }
     func providers() async throws -> [PiAIProviderInfo] { if let listing { throw listing }; return offered }
     func signedInProviders() throws -> [String] { signed }
     func signIn(provider: String, method: PiAISignInMethod) -> AsyncStream<PiAISignInEvent> {
         let (stream, continuation) = AsyncStream<PiAISignInEvent>.makeStream()
-        continuation.onTermination = { [weak self] in if case .cancelled = $0 { self?.cancelled += 1 } }
+        continuation.onTermination = { [weak self] in if case .cancelled = $0 { self?.lock.withLock { self?._cancelled += 1 } } }
         events = continuation
         return stream
     }
-    func answer(_ prompt: PiAIPrompt, with value: String) async { answers.append(value) }
-    func signOut(provider: String) async throws { signed.removeAll { $0 == provider } }
+    func answer(_ prompt: PiAIPrompt, with value: String) async { lock.withLock { _answers.append(value) } }
+    func signOut(provider: String) async throws { lock.withLock { _signed.removeAll { $0 == provider } } }
 }
 
 @MainActor private final class FakeSource: CompanionSettingsSource {

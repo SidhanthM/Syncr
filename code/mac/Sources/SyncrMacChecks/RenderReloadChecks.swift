@@ -101,6 +101,30 @@ import SyncrMacKit
     _ = try rig.frame(current, "all of them back")
 }
 
+/// A load or reload that a command cuts short starts again, and a drawing about to be replaced is never remembered as the note's.
+@MainActor func renderReloadInterruptChecks() throws {
+    let rig = try ReloadRig()
+    let ids = (0..<6).map { _ in newId() }
+    for (row, id) in ids.enumerated() { try rig.add(id, row: row) }
+    let model = rig.model, note = rig.noteId
+    func settled(_ what: String) throws {
+        try spinMainLoop("reload: " + what, timeout: 15) { !model.loading && model.drawing != nil }
+    }
+    // A rename while the note is still loading.
+    model.openAsync(id: note)
+    try model.renameNote(id: note, title: "Renamed")
+    try settled("load after a rename")
+    try check(model.drawing?.strokes.count == 6, "a rename during the load does not leave the note half drawn (\(model.drawing?.strokes.count ?? -1))")
+    // An undone stroke published, then the reload cut short by leaving the note: coming back shows the note as it is.
+    try settled("open")
+    try rig.edit(ids[0]) { .deleteStroke(markId: ids[0], base: $0) }
+    let snapshot = try storedSnapshot(model, note)
+    model.publishText(snapshot); model.reloadInPlace(id: note)
+    model.clearDrawing(); model.openAsync(id: note)
+    try settled("reopen")
+    try check(model.drawing?.strokes.count == 5, "a stroke taken back is not on screen when the note is opened again (\(model.drawing?.strokes.count ?? -1))")
+}
+
 /// A reload uploads only the meshes it made: one for one changed stroke, none for text or a deletion, and none again for a stroke that
 /// was added live.
 @MainActor func renderReloadUploadChecks() throws {

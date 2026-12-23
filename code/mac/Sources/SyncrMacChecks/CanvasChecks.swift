@@ -121,6 +121,16 @@ import SyncrCore
     print(String(format: "canvas culling, 5000 strokes, 200 views: linear bounds test %.3f ms/view, 512-unit grid %.3f ms/view", linear.ms / 200, grid.ms / 200))
 }
 
+/// A canvas opened for the first time fits its own content, not the one shown before it.
+@MainActor func canvasOpeningChecks() throws {
+    let session = CanvasSession(defaults: UserDefaults(suiteName: "canvas-opening-" + UUID().uuidString)!)
+    session.viewSize = CGSize(width: 1000, height: 700)
+    session.open(note: "a"); session.items = [CGRect(x: 90000, y: 90000, width: 500, height: 400)]
+    session.close()
+    session.open(note: "b")
+    try check(session.camera == CanvasCamera.fitAll(content: nil, in: session.viewSize), "a new canvas opens on the origin, not on the last canvas's ink")
+}
+
 import Metal
 import SyncrMacKit
 
