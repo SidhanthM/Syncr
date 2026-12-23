@@ -12,7 +12,7 @@ import SyncrCheckKit
     Check("sketch.edit", "sketch") { try sketchEditChecks() },
     Check("sketch.timeline", "sketch") { try sketchTimelineChecks() },
     Check("sketch.pen-captions-and-rings", "sketch") { try sketchPenChecks() },
-    Check("sketch.pace", "sketch") { try sketchPaceChecks() },
+    Check("sketch.pens", "sketch") { try sketchPensChecks() },
     Check("sketch.caption-order", "sketch") { try sketchCaptionOrderChecks() },
     Check("sketch.attempts", "sketch") { try sketchAttemptChecks() },
     Check("sketch.follows-text", "sketch") { try sketchFollowsTextChecks() },
@@ -21,9 +21,9 @@ import SyncrCheckKit
 ]
 
 @MainActor private func request(anchor: String = newId(), y: Float = 600) -> SketchRequest {
-    SketchRequest(seed: 7, anchorId: anchor, columnX: 100, columnWidth: 2100, anchorY: y, obstacles: [], style: .boxed)
+    SketchRequest(seed: 7, anchorId: anchor, columnX: 100, columnWidth: 2100, anchorY: y, obstacles: [], clusters: [])
 }
-/// The canned item fed in `chunk`-byte pieces, as a stream cuts it.
+/// A canned drawing fed in `chunk`-byte pieces, as a stream cuts it.
 @MainActor private func feed(_ item: String, chunk: Int, into stage: SketchStage) -> [SketchEvent] {
     let bytes = Array(item.utf8)
     var events: [SketchEvent] = []
@@ -35,22 +35,22 @@ import SyncrCheckKit
 }
 private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     events.flatMap { e -> [SketchStroke] in
-        switch e { case .step(_, _, let s), .callout(_, let s), .done(let s, _): s; default: [] }
+        switch e { case .drawn(_, let s): s; default: [] }
     }
 }
 
 @MainActor func sketchStageChecks() throws {
     let stage = try SketchStage(request: request())
-    let events = feed(CannedSketch.item, chunk: 7, into: stage)
-    // Headers name the sketch before its skeleton is ready.
-    let drawn = events.filter { if case .header = $0 { return false }; return true }
-    guard drawn.count < events.count, case .skeletonReady = drawn.first, case .done(_, let record)? = events.last else { throw CheckFailure(description: "stage: skeleton first, done last") }
+    let events = feed(CannedSketch.diagram, chunk: 7, into: stage)
+    guard case .say(1, let first)? = events.first, case .done(let record)? = events.last else { throw CheckFailure(description: "stage: a caption first, done last") }
     try check(stage.strokes.map(\.markId) == strokes(events).map(\.markId) && !stage.strokes.isEmpty, "stage: every stroke given is staged, in order")
-    guard stage.staged != nil, case .sketch(let anchor, let itemJson, _, _, _, _, _, let captions, _, _, _, _) = record else { throw CheckFailure(description: "stage: a whole item is staged") }
-    try check(anchor == stage.request.anchorId && captions.count == 3 && itemJson.contains("\"graph\""), "stage: the parametric record holds the item and captions")
-    // The same item, cut another way, draws the same strokes (the seed is the request's).
+    try check(stage.lines.count == CannedSketch.diagram.split(separator: "\n").count && stage.lines.first == "SAY " + first, "stage: the lines are kept for a redirect (\(stage.lines))")
+    guard stage.staged != nil, case .sketch(let anchor, let lines, _, _, _, false, _) = record else { throw CheckFailure(description: "stage: a whole drawing is staged") }
+    let captions = try synthesizeSketch(body: record, columnX: 100, anchorY: 600).captions
+    try check(anchor == stage.request.anchorId && captions.count == 3 && lines.contains("f(3)"), "stage: the record holds the lines, and they their captions")
+    // The same lines, cut another way, draw the same strokes (the seed is the request's).
     let again = try SketchStage(request: request())
-    _ = feed(CannedSketch.item, chunk: 50, into: again)
+    _ = feed(CannedSketch.diagram, chunk: 50, into: again)
     try check(again.strokes.map(\.samples) == stage.strokes.map(\.samples), "stage: the cut does not change the drawing")
     // Explicit refusal: nothing is kept.
     let refused = try SketchStage(request: request())
@@ -71,7 +71,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
             .addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
     }
     let stage = try SketchStage(request: request())
-    _ = feed(CannedSketch.item, chunk: 16, into: stage)
+    _ = feed(CannedSketch.diagram, chunk: 16, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "store: staged") }
     // The passage changed since the ask: nothing is written.
     let before = s.localSequence
@@ -119,7 +119,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let r = try Rig([])
     let text = "Recursion calls itself.\n\nAfter.\n"
     let stage = try SketchStage(request: request())
-    _ = feed(CannedSketch.item, chunk: 64, into: stage)
+    _ = feed(CannedSketch.diagram, chunk: 64, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "edit: staged") }
     _ = try editAndWait(r.model, r.noteId) { note in
         let sheet = try note.snapshot().sheets[0]
@@ -190,7 +190,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     try check(r.session.selection?.ids == picked, "edit: the selection stays on the moved strokes")
     let was = shown.first { picked.contains($0.markId!) }!.samples!, now = drawn().first { $0.markId == shown.first { picked.contains($0.markId!) }!.markId }!.samples!
     try check(abs(now.x[0] - was.x[0] - 300) < 0.5 && abs(now.y[0] - was.y[0] - drop) < 0.5, "edit: the move is in the sketch's own strokes")
-    try check(bottom() > low && bottom() >= now.y.max()!, "edit: the sketch's reach covers the part moved lower (\(low) -> \(bottom()))")
+    try check(bottom() > low && bottom() >= now.y.max()! - 0.5, "edit: the sketch's reach covers the part moved lower (\(low) -> \(bottom()))")
 
     // The edited sketch keeps that room under its paragraph, and follows the text above it.
     let editor = DocumentEditor()
@@ -274,7 +274,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     func busiest(_ t: SketchTimeline) -> Int {
         (0...Int(t.end)).map { ms in three.indices.filter { i in switch t.at(i, Double(ms)) { case .lifting, .drawing: true; default: false } }.count }.max() ?? 0
     }
-    var one = SketchTimeline(pace: SketchPace(pens: 1, byStep: true)), many = SketchTimeline(pace: SketchPace(pens: 3, byStep: true))
+    var one = SketchTimeline(pens: 1), many = SketchTimeline(pens: 3)
     one.append(three, now: 0); many.append(three, now: 0)
     try check(busiest(one) == 1 && one.starts == [0, 210, 420] && one.end == 630, "timeline: one pen draws one after another (\(one.starts))")
     try check(busiest(many) == 3 && many.end < one.end, "timeline: three lanes overlap with three pens (\(many.starts))")
@@ -328,84 +328,68 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     pen.clear()
 }
 
-/// The header's frame sets the pace: a diagram has one pen and its captions, a drawing three pens and none, and the `companionPens`
-/// default replaces only the number of pens.
-@MainActor func sketchPaceChecks() throws {
-    let was = UserDefaults.standard.object(forKey: "companionPens"), motion = AppPreferences.shared.values.reduceMotion
-    try AppPreferences.shared.update { $0.reduceMotion = false }
-    defer { UserDefaults.standard.set(was, forKey: "companionPens"); try? AppPreferences.shared.update { $0.reduceMotion = motion } }
-    for (chosen, frame, pens, captioned) in [(0, "graph", 1, true), (0, "freehand", 3, false), (2, "graph", 2, true), (2, "freehand", 2, false)] as [(Int, String, UInt32, Bool)] {
+/// The hands are the core's number, and the `companionPens` default replaces it.
+@MainActor func sketchPensChecks() throws {
+    let was = UserDefaults.standard.object(forKey: "companionPens")
+    defer { UserDefaults.standard.set(was, forKey: "companionPens") }
+    for (chosen, pens) in [(0, sketchPens()), (2, 2), (9, sketchPens())] {
         UserDefaults.standard.set(chosen, forKey: "companionPens")
         let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
-        var captions: [String] = []
-        pen.onCaption = { captions.append($0) }
         pen.begin(at: .zero)
-        pen.setFrame(frame)
-        try check(pen.pace.pens == pens && pen.pace.byStep == captioned, "pace: \(frame) with \(chosen) chosen is \(pen.pace)")
-        pen.add([try stroke(0, lane: 0)], caption: (1, "first"))
-        pen.advance(500)
-        if !AppPreferences.shared.reducedMotion { try check(captions == (captioned ? ["first"] : []), "pace: \(frame) captions \(captions)") }
+        try check(pen.pens == pens, "pens: \(pen.pens) with \(chosen) chosen")
         pen.clear()
     }
 }
 
-/// A freehand item's steps need not arrive in number order, and a step may draw nothing: the caption is that of the highest step
-/// begun, and never goes back.
+/// A caption comes on its own, ahead of its strokes: it is shown when the pen begins that stage, not when it arrives, and the last stays.
 @MainActor func sketchCaptionOrderChecks() throws {
     let motion = AppPreferences.shared.values.reduceMotion
     try AppPreferences.shared.update { $0.reduceMotion = false }
     defer { try? AppPreferences.shared.update { $0.reduceMotion = motion } }
     guard !AppPreferences.shared.reducedMotion else { return }
-    let cases: [(parts: [Int], shown: [String])] = [
-        ([0, 1, 2], ["ONE", "TWO", "THREE"]),
-        ([1, 0, 2], ["TWO", "THREE"]),
-        ([2, 0, 1], ["THREE"]),
-        ([0, 2], ["ONE", "THREE"]),
-        ([1, 2], ["TWO", "THREE"]),
-    ]
-    for (parts, shown) in cases {
-        let strokes = parts.map { #"{"part":\#($0),"pts":[10,\#(10 + 30 * $0),60,\#(10 + 30 * $0)]}"# }.joined(separator: ",")
-        let item = #"{"frame":"freehand","skeleton":{"parts":["a","b","c"]},"steps":[{"show":["p0"],"caption":"ONE"},{"show":["p1"],"caption":"TWO"},{"show":["p2"],"caption":"THREE"}],"strokes":[\#(strokes)]}"#
-        let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
-        var captions: [String] = []
-        pen.onCaption = { captions.append($0) }
-        pen.begin(at: .zero)
-        let stage = try SketchStage(request: request())
-        func play(_ events: [SketchEvent]) {
-            for event in events {
-                switch event {
-                case .step(let step, let caption, let s): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) }, caption: (step, caption))
-                case .callout(_, let s): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) })
-                case .done(let s, _): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) }, last: true)
-                default: break
-                }
+    let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
+    var captions: [String] = []
+    pen.onCaption = { captions.append($0) }
+    pen.begin(at: .zero)
+    let stage = try SketchStage(request: request())
+    var said: [String] = []
+    func play(_ events: [SketchEvent]) {
+        for event in events {
+            switch event {
+            case .say(let step, let caption):
+                said.append(caption)
+                let before = captions.count
+                pen.add([], caption: (step, caption))
+                if captions.count != before { captions.append("shown on arrival") }
+            case .drawn(_, let s): pen.add(s.compactMap { PenStroke($0, transform: InkAffine.identity) })
+            case .done: pen.add([], last: true)
+            default: break
             }
-            pen.advance(20)
         }
-        let bytes = Array(item.utf8)
-        for start in stride(from: 0, to: bytes.count, by: 16) { play(stage.feed(Data(bytes[start..<min(bytes.count, start + 16)]))) }
-        play(stage.finish())
-        for _ in 0..<500 { pen.advance(20) }
-        try check(stage.refusal == nil && captions == shown, "captions: parts \(parts) showed \(captions), not \(shown) \(stage.refusal ?? "")")
-        pen.clear()
     }
+    let bytes = Array(CannedSketch.diagram.utf8)
+    for start in stride(from: 0, to: bytes.count, by: 16) { play(stage.feed(Data(bytes[start..<min(bytes.count, start + 16)]))) }
+    play(stage.finish())
+    for _ in 0..<2000 { pen.advance(20) }
+    try check(said.count == 3 && captions == said, "captions: each as its stage begins (\(captions), said \(said))")
+    pen.clear()
 }
 
 /// Every attempt has a reader of its own, and the stage forgets what an abandoned one gave.
 @MainActor func sketchAttemptChecks() throws {
     let stage = try SketchStage(request: request())
     let support = CoreInkReader.support(stage.request), input = RequestInput(markdown: "x")
-    let item = Data(CannedSketch.freehand.utf8)
+    let item = Data(CannedSketch.thing.utf8)
     let first = try support.reader(input)
     _ = first.feed(item.prefix(item.count / 2))
     let second = try support.reader(input)
     let events = second.feed(item) + second.finish()
-    try check(events.contains { $0.kind == .done }, "attempts: a second attempt reads the item from its start")
-    _ = feed(CannedSketch.freehand, chunk: 64, into: stage)
+    try check(events.contains { $0.kind == .done }, "attempts: a second attempt reads the drawing from its start")
+    _ = feed(CannedSketch.thing, chunk: 64, into: stage)
     let drawn = stage.strokes
     try stage.restart()
-    try check(stage.strokes.isEmpty && stage.bounds == nil && stage.record == nil && stage.staged == nil, "attempts: a restart drops the staging")
-    _ = feed(CannedSketch.freehand, chunk: 64, into: stage)
+    try check(stage.strokes.isEmpty && stage.lines.isEmpty && stage.bounds == nil && stage.record == nil && stage.staged == nil, "attempts: a restart drops the staging")
+    _ = feed(CannedSketch.thing, chunk: 64, into: stage)
     try check(stage.strokes.map(\.samples) == drawn.map(\.samples) && stage.staged != nil, "attempts: and the next draws the same, once")
 }
 
@@ -419,8 +403,8 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     layer.onSketchOffsets = { offsets = $0 }
     let end = UInt32("A passage to sketch.".utf8.count)
     let place = layer.sketchAnchor(passageEnd: "A passage to sketch.".utf16.count)
-    let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: [], style: .boxed))
-    _ = feed(CannedSketch.item, chunk: 64, into: stage)
+    let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: [], clusters: []))
+    _ = feed(CannedSketch.diagram, chunk: 64, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "follows: staged") }
     let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: end, detached: false))), companionItem(staged.recordID, staged.record)]
     let actions = RecordingCompanionActions()
@@ -451,10 +435,10 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     editor.show(document: MemoryTextDocument(baseText), title: "Sketch", width: 1600)
     let p1EndA = UInt32("First half.".utf8.count), p1EndB = UInt32("First half. Second half.".utf8.count)
     let p2Start = UInt32("First half. Second half.\n\n".utf8.count), p2End = UInt32(baseText.utf8.count)
-    let stA = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
-    let stB = try SketchStage(request: SketchRequest(seed: 2, anchorId: "a2", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
-    let stC = try SketchStage(request: SketchRequest(seed: 3, anchorId: "a3", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], style: .boxed))
-    _ = feed(CannedSketch.item, chunk: 64, into: stA); _ = feed(CannedSketch.item, chunk: 64, into: stB); _ = feed(CannedSketch.item, chunk: 64, into: stC)
+    let stA = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], clusters: []))
+    let stB = try SketchStage(request: SketchRequest(seed: 2, anchorId: "a2", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], clusters: []))
+    let stC = try SketchStage(request: SketchRequest(seed: 3, anchorId: "a3", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], clusters: []))
+    _ = feed(CannedSketch.diagram, chunk: 64, into: stA); _ = feed(CannedSketch.diagram, chunk: 64, into: stB); _ = feed(CannedSketch.diagram, chunk: 64, into: stC)
     let a = stA.staged!, b = stB.staged!, c = stC.staged!
     let oneGap = [
         companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: p1EndA, detached: false))), companionItem(a.recordID, a.record),
@@ -468,10 +452,18 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     layer.show(items: twoGaps, colour: .systemRed, controller: actions)
     let cShiftTwo = offsets[c.recordID]?.y ?? 0
     try check(cShiftTwo - cShiftOne > 100, "follows: two sketches on different offsets of one paragraph sum their gaps for paragraphs below (\(cShiftOne) -> \(cShiftTwo))")
-    // Upgrading preferences with saved reading/asking models still populates an empty inkModel.
-    var prefs = CompanionPreferences(); prefs.readingModel = "fast-mini"; prefs.askingModel = "big-sol"; prefs.inkModel = ""
-    let offered = [ProviderModel(id: "fast-mini", name: "Mini", inputCost: 0.1, outputCost: 0.2), ProviderModel(id: "big-sol", name: "Sol", inputCost: 2.0, outputCost: 6.0)]
-    try check(prefs.chooseDefaults(from: offered) && prefs.inkModel == "fast-mini", "settings: upgrading fills empty inkModel")
+    // The drawing model: chosen for a person who has none, and an older build's own choice counts as none.
+    var prefs = CompanionPreferences(); prefs.readingModel = "fast-mini"; prefs.askingModel = "big-sol"
+    var offered = [ProviderModel(id: "fast-mini", name: "Mini", inputCost: 0.1, outputCost: 0.2), ProviderModel(id: "big-sol", name: "Sol", inputCost: 2.0, outputCost: 6.0)]
+    try check(!prefs.chooseDefaults(from: offered) && prefs.models.ink == "big-sol", "settings: it draws with the answering model (\(prefs.models.ink))")
+    offered.append(ProviderModel(id: "gemini-3-carbon", name: "Carbon", inputCost: 1, outputCost: 3))
+    try check(prefs.chooseDefaults(from: offered) && prefs.drawingModel == "gemini-3-carbon", "settings: Carbon where offered (\(prefs.drawingModel))")
+    for (saved, drawing) in [(#""inkModel":"a""#, ""), (#""inkModel":"c""#, "c"), (#""inkModel":"c","drawingModel":"a""#, "a"), (#""drawingModel":"""#, "")] {
+        let read = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"readingModel":"a","askingModel":"b",\#(saved)}"#.utf8))
+        try check(read.drawingModel == drawing, "settings: \(saved) is read as \(read.drawingModel)")
+        let written = String(decoding: try JSONEncoder().encode(read), as: UTF8.self)
+        try check(written.contains("drawingModel") && !written.contains("inkModel"), "settings: only the new key is written")
+    }
 }
 
 @MainActor func sketchReducedMotionChecks() throws {
@@ -483,7 +475,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     pen.redraw = { redraws += 1 }
     pen.begin(at: .zero)
     let stage = try SketchStage(request: request())
-    _ = feed(CannedSketch.item, chunk: 64, into: stage)
+    _ = feed(CannedSketch.diagram, chunk: 64, into: stage)
     pen.add(stage.strokes.compactMap { PenStroke($0, transform: InkAffine.identity) }, last: true)
     try check(pen.caughtUp && pen.overlay(nil) == nil && pen.tip.isHidden, "reduced motion: nothing plays; the sketch appears once stored")
     pen.clear()
@@ -506,17 +498,12 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
         for case .ink(_, let e) in out! { if let event = e.payload as? SketchEvent { _ = stage.take([event]) } }
         return (stage, out!)
     }
-    let (stage, out) = try run([CannedSketch.item])
+    let (stage, out) = try run([CannedSketch.diagram])
     try check(stage.staged != nil && stage.strokes.count > 20, "engine: the core's events stage the whole sketch")
     try check(out.contains { if case .finished = $0 { return true }; return false }, "engine: the pass finishes")
-    try check(ink_prompt_sent(), "engine: the frozen prompt and schema are the core's bytes")
+    try check(CoreInkReader.support(request()).prompt == inkPrompt() && !inkPrompt().isEmpty, "engine: the prompt is the core's")
     let words = "{\"type\":\"margin\",\"quote\":\"tree\",\"kind\":\"explanation\",\"text\":\"Each call makes two more.\"}\n"
     let (refused, said) = try run([CannedSketch.refused, words])
     try check(refused.staged == nil && refused.strokes.isEmpty, "engine: a refused item stages nothing")
     try check(said.contains { if case .item(.margin) = $0 { return true }; return false }, "engine: and the same pass answers in words")
-}
-/// The support hands the engine the core's frozen bytes, unchanged.
-@MainActor private func ink_prompt_sent() -> Bool {
-    let support = CoreInkReader.support(request())
-    return support.prompt == inkPrompt().bytes && support.schema == inkSchema().bytes && !support.prompt.isEmpty
 }

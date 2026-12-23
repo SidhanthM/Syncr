@@ -49,6 +49,8 @@ import SyncrCore
     package var pendingMarks: (record: String, box: CGRect, caption: String)? { didSet { refresh() } }
     /// The bottom of a stored pinned sketch (canvas units), by sketch item ID.
     var sketchBottom: (String) -> CGFloat? = { _ in nil }
+    /// The last caption of a stored sketch, by item ID.
+    var sketchCaption: (String) -> String = { _ in "" }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
     /// The room stored sketches take under each paragraph (by its start), as last laid out: a new sketch goes under them.
@@ -205,12 +207,12 @@ import SyncrCore
             sketchSpots.append((id, anchor, at, room[start] ?? 0, height, caption)); room[start, default: 0] += taken; gaps[at, default: 0] += taken
         }
         let sketches = items.compactMap { item -> (CompanionItemView, String, UInt32)? in
-            guard !item.tombstone, case .sketch(let a, _, _, _, _, _, _, _, _, _, _, _) = item.body, !sketchPinned(body: item.body), let end = anchorEnd[a] else { return nil }
+            guard !item.tombstone, case .sketch(let a, _, _, _, _, false, _) = item.body, let end = anchorEnd[a] else { return nil }
             return (item, a, end)
         }.sorted { $0.1 < $1.1 }
         for (item, a, end) in sketches {
-            guard case .sketch(_, _, _, _, _, let offsetY, _, let captions, _, _, _, _) = item.body else { continue }
-            addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.id) ?? sketchHeights[item.id] ?? CGFloat(offsetY + 240), captions.last ?? "")
+            guard case .sketch(_, _, _, _, let offsetY, _, _) = item.body else { continue }
+            addSketch(item.id, a, utf16(end > 0 ? end - 1 : 0), sketchExtent(item.id) ?? sketchHeights[item.id] ?? CGFloat(offsetY + 240), sketchCaption(item.id))
         }
         sketchRoom = room
         if let p = pendingSketch, !items.contains(where: { $0.id == p.record }) { addSketch(nil, "", p.at, p.height, p.caption) }
@@ -330,9 +332,9 @@ import SyncrCore
             companionCards.append((view, box.minX, max(box.maxY, bottom ?? box.maxY) + SketchCaption.gap, width, view.fittedHeight))
         }
         for item in items where !item.tombstone {
-            guard case .sketch(let a, _, _, _, _, _, _, let captions, _, _, _, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
+            guard case .sketch(let a, _, _, _, _, _, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
                   case .anchor(.canvas(_, let x, let y, let w, let h)) = anchor.body else { continue }
-            under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.id), caption: captions.last ?? "", id: item.id)
+            under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.id), caption: sketchCaption(item.id), id: item.id)
         }
         if let p = pendingMarks, !items.contains(where: { $0.id == p.record }) { under(p.box, bottom: nil, caption: p.caption, id: nil) }
         if let card = streamAnswer, let g = streamGap { card.frame.origin.y = paragraphBottom(g.offset, lines: lines, text: text) + underSketches(g.offset) + 16 }

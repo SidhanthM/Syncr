@@ -262,11 +262,11 @@ import SyncrCompanion
     private func buildModels() {
         reading.onChange = { [weak self] id in self?.save { $0.readingModel = id } }
         asking.onChange = { [weak self] id in self?.save { $0.askingModel = id } }
-        sketching.onChange = { [weak self] id in self?.save { $0.inkModel = id } }
+        sketching.onChange = { [weak self] id in self?.save { $0.drawingModel = id } }
         modelRows = [
             field("Reading along", detail: "Decides whether a passage needs a note.", control: reading, separator: true),
             field("Answering", detail: "Writes the replies.", control: asking, separator: true),
-            field("Drawing", detail: "Draws diagrams. A small, fast one is best.", control: sketching, separator: true)
+            field("Drawing", detail: "Draws your sketches. The model for answers works well.", control: sketching, separator: true)
         ]
         noModels.font = .systemFont(ofSize: 11.5); noModels.textColor = Theme.muted
         let refresh = SettingsButton("Refresh", quiet: true) { [weak self] in self?.refresh() }
@@ -355,7 +355,7 @@ import SyncrCompanion
     }
     private func populateModels() {
         guard let source else { return }
-        for (picker, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel), (sketching, source.preferences.inkModel)] {
+        for (picker, selected) in [(reading, source.preferences.readingModel), (asking, source.preferences.askingModel), (sketching, source.preferences.drawingModel.isEmpty ? source.preferences.askingModel : source.preferences.drawingModel)] {
             var items = models.map { SettingsPicker.Item(id: $0.id, title: $0.id) }
             if !selected.isEmpty, !models.contains(where: { $0.id == selected }) { items.append(.init(id: selected, title: "\(selected) · not offered now")) }
             picker.set(items, selected: selected.isEmpty ? nil : selected)

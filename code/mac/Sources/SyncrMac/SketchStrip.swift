@@ -5,9 +5,8 @@ import SyncrCore
 package struct SketchPlan: Equatable {
     /// What an Ask said it is about to draw.
     package var brief: String?
-    /// What the arriving item says it is, and the names in it so far.
-    package var label: String?
-    package var parts: [String] = []
+    /// The first caption or line has arrived.
+    package var drawing = false
     package var hedging = false, restarting = false
     /// Marks on handwriting: it is the writing that is read.
     package var handwriting = false
@@ -23,7 +22,7 @@ package struct SketchPlan: Equatable {
     /// Shared core projection so Mac and phone never drift on strip copy or button visibility.
     package var view: SketchWaitView {
         sketchWaitView(input: SketchWaitInput(
-            brief: brief, label: label, hedging: hedging, restarting: restarting,
+            brief: brief, drawing: drawing, hedging: hedging, restarting: restarting,
             handwriting: handwriting, inWords: inWords, held: held, queued: queued, stoppable: stoppable))
     }
     package var message: String { view.message }
@@ -39,7 +38,7 @@ package struct SketchWait: Equatable {
     package let plan: SketchPlan
 }
 
-/// The plan strip at the sketch's place: what is known so far, its names as chips, Stop, Change… and the redirect's one line.
+/// The plan strip at the sketch's place: what is known so far, Stop, Change… and the redirect's one line.
 @MainActor package final class SketchStrip: RaisedSurface, NSTextFieldDelegate {
     var stop: () -> Void = {}
     /// The redirect field opened or closed.
@@ -47,17 +46,13 @@ package struct SketchWait: Equatable {
     var redirect: (String) -> Void = { _ in }
     private let message = NSTextField(wrappingLabelWithString: "")
     private let note = NSTextField(wrappingLabelWithString: "")
-    private let chips = SketchChips()
     private var stopButton: SheetButton!
     private var changeButton: SheetButton!
     private let field = SheetField(placeholder: "Draw it another way…")
-    /// What the chips show: they stand still while the field is open, so it does not move under the owner's typing.
-    private var parts: [String] = []
     private var fitted: (plan: SketchPlan, width: CGFloat)?
 
     package var shownMessage: String { message.stringValue }
     package var shownNote: String? { note.isHidden ? nil : note.stringValue }
-    package var shownParts: [String] { chips.isHidden ? [] : chips.words }
     package var redirecting: Bool { !field.isHidden }
     package var redirectField: NSTextField { field.field }
     /// Stop and Change…, while they are offered.
@@ -77,7 +72,7 @@ package struct SketchWait: Equatable {
         field.field.delegate = self
         field.field.setAccessibilityLabel("Change the sketch")
         for button in [stopButton!, changeButton!] { button.translatesAutoresizingMaskIntoConstraints = true }
-        for view in [message, note, chips, stopButton!, changeButton!, field] as [NSView] { addSubview(view) }
+        for view in [message, note, stopButton!, changeButton!, field] as [NSView] { addSubview(view) }
         setAccessibilityLabel("Sketch plan")
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -95,14 +90,11 @@ package struct SketchWait: Equatable {
             y += height
         }
         func tall(_ label: NSTextField) -> CGFloat { ceil(label.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: inner, height: 10_000)).height) }
-        if !plan.held { parts = plan.parts }
         let view = plan.view
         message.stringValue = view.message
         put(message, tall(message))
         note.stringValue = view.note ?? ""
         if view.note == nil { note.isHidden = true } else { put(note, tall(note), after: 2) }
-        chips.words = parts
-        if parts.isEmpty { chips.isHidden = true } else { put(chips, chips.height(for: inner), after: 6) }
         let opening = plan.held && field.isHidden
         if plan.held { put(field, SheetKit.controlHeight, after: 8) } else { closeField() }
         stopButton.isHidden = !view.canStop; changeButton.isHidden = !view.canChange
@@ -133,37 +125,6 @@ package struct SketchWait: Equatable {
         default: return false
         }
         return true
-    }
-}
-
-/// The sketch's names, wrapped within the strip.
-@MainActor private final class SketchChips: NSView {
-    var words: [String] = [] {
-        didSet { if words != oldValue { needsDisplay = true; setAccessibilityLabel(words.joined(separator: ", ")) } }
-    }
-    private static let font = NSFont.systemFont(ofSize: 11.5)
-    private static let row: CGFloat = 20, gap: CGFloat = 5
-    override var isFlipped: Bool { true }
-
-    private func boxes(for width: CGFloat) -> [CGRect] {
-        var x: CGFloat = 0, y: CGFloat = 0
-        return words.map { word in
-            let w = min(width, ceil((word as NSString).size(withAttributes: [.font: Self.font]).width) + 14)
-            if x > 0, x + w > width { x = 0; y += Self.row + Self.gap }
-            defer { x += w + Self.gap }
-            return CGRect(x: x, y: y, width: w, height: Self.row)
-        }
-    }
-    func height(for width: CGFloat) -> CGFloat { boxes(for: width).last?.maxY ?? 0 }
-    override func draw(_ dirtyRect: NSRect) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        for (word, box) in zip(words, boxes(for: bounds.width)) {
-            let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-            Theme.raised.setFill(); shape.fill()
-            Theme.hairline.setStroke(); shape.stroke()
-            (word as NSString).draw(in: box.insetBy(dx: 7, dy: 3), withAttributes: [.font: Self.font, .foregroundColor: Theme.soft, .paragraphStyle: paragraph])
-        }
     }
 }
 

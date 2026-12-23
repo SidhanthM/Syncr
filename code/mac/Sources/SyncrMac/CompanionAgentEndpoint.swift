@@ -345,7 +345,6 @@ package final class AgentEndpoint: @unchecked Sendable {
     private static func present(_ request: AgentRequest) -> [String: Any] {
         var words = "Request \(request.id) (\(request.kind)). Answer it with the answer tool: the id, and the whole answer in exactly the form the instructions ask for."
             + "\n\nInstructions:\n\(request.instructions)"
-        if let schema = request.schema { words += "\n\nJSON Schema for the answer:\n\(schema)" }
         if let about = request.about { words += "\n\nThe person asked an agent for this: \(about)" }
         words += "\n\n" + fenced(request.content, mark: UUID().uuidString)
         var content: [[String: Any]] = [["type": "text", "text": words]]

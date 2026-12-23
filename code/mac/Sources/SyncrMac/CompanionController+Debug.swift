@@ -99,9 +99,9 @@ extension CompanionController {
         }.joined(separator: ",")
         let live = Set(snapshot?.strokes.filter { !$0.tombstone }.map(\.id) ?? [])
         let sketches = items.compactMap { v -> String? in
-            guard case .sketch(_, _, _, _, _, _, _, let captions, _, _, _, _) = v.body else { return nil }
-            let count = model.drawing?.sketches[v.id]?.strokes.count ?? 0
-            return "\(v.id):steps=\(captions.count):strokes=\(count)/\(count)"
+            guard case .sketch = v.body else { return nil }
+            let cached = model.drawing?.sketches[v.id], count = cached?.strokes.count ?? 0
+            return "\(v.id):steps=\(cached?.captions.count ?? 0):strokes=\(count)/\(count)"
         }.joined(separator: ",")
         let imageMarks = snapshot?.images.filter { !$0.tombstone }.map { "\($0.id):\($0.pixelWidth)x\($0.pixelHeight):seen=\($0.seenByCompanion)" }.joined(separator: ",") ?? ""
         return "mode=\(snapshot.map { String(describing:CompanionStore.settings($0).mode) } ?? "none") items=\(items.count) attempts=\(attempts) engines=\(engines.count) images=[\(imageMarks)] margins=\(margins) anchors=\(anchors) sketches=[\(sketches)] pen=\(detail.sketchPen.active ? "drawing" : "idle") strokes=\(live.count) timing=(\(lastTiming)) status=\(status)"

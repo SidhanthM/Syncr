@@ -177,6 +177,7 @@ import SyncrCore
             self.cards.stripSlot = (at: NSMaxRange(passage), room: (height + 16) / max(unit, 0.01))
         }
         cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
+        cards.sketchCaption = { [weak self] in self?.model.drawing?.sketches[$0]?.captions.last ?? "" }
         cards.onSketchOffsets = { [weak self] offsets in
             guard let self else { return }
             self.sketchOffsets = offsets
@@ -823,9 +824,9 @@ import SyncrCore
     /// keep it. Its labels keep off the owner's strokes below the passage.
     package func marksRequest(anchorID: String, seed: UInt32, crop: TaggedCrop) -> SketchRequest {
         let column = (x: documentEditor.columnLeft, width: documentEditor.textWidth)
-        // `anchorY` matters only if the model draws a diagram after all: it then goes below what was chosen.
+        // Marks stay on the handwriting, so `anchorY` is not used.
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(column.x), columnWidth: Float(column.width),
-                             anchorY: Float(crop.chosen.maxY + 40), obstacles: crop.obstacles, clusters: crop.clusters, style: .boxed)
+                             anchorY: 0, obstacles: crop.obstacles, clusters: crop.clusters)
     }
     package func sketchRequest(anchorID: String, passageEnd: Int, seed: UInt32) -> SketchRequest {
         let at = cards.sketchAnchor(passageEnd: passageEnd)
@@ -838,7 +839,7 @@ import SyncrCore
             return SketchRect(x: Float(r.minX), y: Float(r.minY), width: Float(r.width), height: Float(r.height))
         }
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x), columnWidth: Float(documentEditor.textWidth),
-                             anchorY: Float(at.y), obstacles: obstacles, style: .boxed)
+                             anchorY: Float(at.y), obstacles: obstacles, clusters: [])
     }
     /// The sketch being drawn, for the cards: its record, passage end, reach and caption. Nil drops it.
     package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {

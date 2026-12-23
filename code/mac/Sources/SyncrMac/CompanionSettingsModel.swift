@@ -6,20 +6,27 @@ package struct CompanionPreferences: Codable, Equatable {
     /// The gate model (reading along) and the answer model (asking, replying).
     package var readingModel = ""
     package var askingModel = ""
-    /// The model that writes sketches (ink items); empty: the reading model, as the engine finds it.
-    package var inkModel = ""
+    /// The model that draws; empty: the answering model, as the engine finds it.
+    package var drawingModel = ""
     package var tokenLimit = 100000
     package var requestLimit = 100
     enum CodingKeys: String, CodingKey {
-        case provider, readingModel, askingModel, inkModel, tokenLimit, requestLimit
+        case provider, readingModel, askingModel, drawingModel, tokenLimit, requestLimit
     }
+    private enum OldKeys: String, CodingKey { case inkModel }
     package init() {}
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
         askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
-        inkModel = try c.decodeIfPresent(String.self, forKey: .inkModel) ?? ""
+        if let chosen = try c.decodeIfPresent(String.self, forKey: .drawingModel) {
+            drawingModel = chosen
+        } else {
+            // Older builds chose the reading model by themselves, so that one counts as not chosen.
+            let old = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(String.self, forKey: .inkModel) ?? ""
+            drawingModel = old == readingModel ? "" : old
+        }
         // The Antigravity route is gone: a saved one opens on the default, and its model names mean nothing to it.
         if provider == "antigravity" { provider = CompanionPreferences().provider; forgetModels() }
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
@@ -28,7 +35,7 @@ package struct CompanionPreferences: Codable, Equatable {
 
     /// A model is chosen for reading along and for asking: without both, nothing is sent.
     package var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
-    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: inkModel.isEmpty ? nil : inkModel) }
+    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: drawingModel.isEmpty ? nil : drawingModel) }
     package func makeProvider() -> any CompanionProvider {
         switch provider {
         case "claude": return ClaudeProvider()
@@ -39,14 +46,16 @@ package struct CompanionPreferences: Codable, Equatable {
     }
 
     /// The model choices belong to the provider that offered them.
-    package mutating func forgetModels() { readingModel = ""; askingModel = ""; inkModel = "" }
+    package mutating func forgetModels() { readingModel = ""; askingModel = ""; drawingModel = "" }
     /// Fills a model that is not chosen from the provider's list. Whether anything changed.
     package mutating func chooseDefaults(from offered: [ProviderModel]) -> Bool {
-        guard !hasBothModels || inkModel.isEmpty, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
+        guard !hasBothModels || drawingModel.isEmpty, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
+        let before = self
         if readingModel.isEmpty { readingModel = defaults.gate }
         if askingModel.isEmpty { askingModel = defaults.answer }
-        if inkModel.isEmpty { inkModel = defaults.ink }
-        return true
+        // Carbon where offered; else left empty, so that it follows the answering model.
+        if drawingModel.isEmpty, defaults.ink.lowercased().contains("carbon") { drawingModel = defaults.ink }
+        return self != before
     }
 
     /// What a save changed, which decides how much of the running companion is thrown away.
@@ -54,7 +63,7 @@ package struct CompanionPreferences: Codable, Equatable {
         package let provider, models: Bool
         package init(from old: CompanionPreferences, to new: CompanionPreferences) {
             provider = new.provider != old.provider
-            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel || new.inkModel != old.inkModel
+            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel || new.drawingModel != old.drawingModel
         }
     }
 }

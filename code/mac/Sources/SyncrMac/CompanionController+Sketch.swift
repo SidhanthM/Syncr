@@ -8,12 +8,13 @@ import SyncrCompanion
     /// Marks on handwriting: the tagged crop, the typed passage caught with it, and what was asked.
     var crop: TaggedCrop?
     var passage: ByteSpan?
-    var instruction = ""
+    /// The words it was told, and the lines of the drawing it changes.
+    var instruction = "", earlier = ""
     var task: Task<Void, Never>?
-    /// The canned item in the engine's place, kept for a redirect.
+    /// The canned drawing in the engine's place, kept for a redirect.
     var source: (any SketchSource)?
-    /// A read-along's header, kept until there is something to show.
-    var header: SketchEvent?
+    /// What a read-along brought before there was a stroke to show.
+    var kept: [SketchEvent] = []
     /// Held behind the open redirect field: a refusal (and whether words follow it), and a pass over with nothing to keep.
     var refused: Bool?
     var over = false
@@ -24,7 +25,7 @@ import SyncrCompanion
     /// How far below its anchor the sketch reaches, once known.
     var height: CGFloat?
     var storing = false
-    /// When the engine was asked and when its item was whole, for the trace; nil for a canned item.
+    /// When the engine was asked and when its drawing was whole, for the trace; nil for a canned one.
     var asked: Double?, inkDone: Double?
     /// The pen has been sent to the anchor; and the pass (or the canned feed) is over, so the sketch may be kept.
     var begun = false, finished = false
@@ -38,7 +39,7 @@ import SyncrCompanion
 extension CompanionController {
     /// "Sketch This Selection" and `/sketch`: the companion draws under the passage with its pen, and the sketch is kept, as the
     /// companion's strokes, only once it is whole. It goes to the engine's ink pass (a refused drawing is answered in words);
-    /// `source` feeds a canned item instead (the debug control).
+    /// `source` feeds a canned drawing instead (the debug control).
     package func sketch(source: (any SketchSource)? = nil) { sketch("", typed: false, over: detail.companionPage.ink, source: source) }
     /// "Sketch with Instruction…": the same, told in the owner's words what to draw.
     package func sketchWithInstruction() {
@@ -95,7 +96,7 @@ extension CompanionController {
         startPass(.sketch, passage: run.crop == nil ? run.span : run.passage, sketch: run)
         if pass == nil, sketchRun === run { endSketch(run) }
     }
-    /// A canned item in the engine's place.
+    /// A canned drawing in the engine's place.
     private func feed(_ source: any SketchSource, into run: SketchRun) {
         setStatus("Sketching…")
         run.task = Task { [weak self] in
@@ -110,7 +111,7 @@ extension CompanionController {
         guard sketchRun === run, !run.storing else { return }
         do { try run.stage.restart() } catch { endSketch(run); return }
         run.inkDone = nil
-        if run.plan != nil { plan(run) { $0.label = nil; $0.parts = []; $0.hedging = false; $0.restarting = true } }
+        if run.plan != nil { plan(run) { $0.drawing = false; $0.hedging = false; $0.restarting = true } }
         guard run.begun else { return }
         detail.pendingSketch?.caption = ""
         beginSketchPen(run)
@@ -170,6 +171,8 @@ extension CompanionController {
         } else {
             guard let run = makeSketchRun(old.noteID, text: old.text, span: old.span) else { return }
             next = run
+            // What is drawn so far is what is changed; before that (a caption alone is no drawing), what was being changed.
+            next.earlier = old.stage.strokes.isEmpty ? old.earlier : old.stage.lines.joined(separator: "\n")
         }
         next.instruction = words; next.source = old.source
         next.underline = old.stage.recordID
@@ -235,7 +238,7 @@ extension CompanionController {
         return TaggedCrop(chosen: chosen, region: region, sheetID: hand.sheetID, clusters: clusters,
                           obstacles: hand.others + strokes.filter { !marked.contains($0.markId) }.map(\.bounds), heads: hand.heads, png: png)
     }
-    /// Sketch (or Ask) over handwriting: marks on the owner's strokes, from the tagged crop. `source` feeds a canned item instead.
+    /// Sketch (or Ask) over handwriting: marks on the owner's strokes, from the tagged crop. `source` feeds a canned drawing instead.
     func sketchMarks(_ choice: CompanionInkChoice, instruction: String, typed: Bool = false, source: (any SketchSource)? = nil) {
         guard let id = noteID, mayStart(id, typed: typed) else { return }
         if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Settings, under Companion"); showSettings(); return }
@@ -274,7 +277,12 @@ extension CompanionController {
         let end = CompanionRequestBuilder.passageEnd(span, in: text)
         let request = detail.sketchRequest(anchorID: newId(), passageEnd: end, seed: .random(in: 0 ... .max))
         guard let stage = try? SketchStage(request: request) else { return nil }
-        return SketchRun(noteID: id, text: text, span: span, passageEnd: end, stage: stage)
+        let run = SketchRun(noteID: id, text: text, span: span, passageEnd: end, stage: stage)
+        // The drawing above, which the words may ask to change.
+        if let s = snapshot, let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) {
+            run.earlier = earlierSketch(items: s.companionItems, blockId: block.id, at: UInt32(span.end))
+        }
+        return run
     }
     /// The pen arrives at the anchor: as soon as a Sketch is asked for, or when an ask's drawing starts.
     func beginSketchPen(_ run: SketchRun) {
@@ -303,24 +311,29 @@ extension CompanionController {
         func pen(_ strokes: [SketchStroke]) -> [PenStroke] { strokes.compactMap { PenStroke($0, transform: InkAffine.identity) } }
         for event in events {
             switch event {
-            case .header(let frame, let label, let parts):
-                detail.sketchPen.setFrame(frame)
-                plan(run) { $0.label = label; $0.parts = parts; $0.hedging = false; $0.restarting = false }
-            case .skeletonReady(let b):
-                if run.plan?.hedging == true || run.plan?.restarting == true { plan(run) { $0.hedging = false; $0.restarting = false } }
-                // From here the sketch's size is fixed: the text below makes room for it.
+            case .say(let step, let caption):
+                nowDrawing(run)
+                detail.sketchPen.add([], caption: (step, caption))
+            case .drawn(_, let strokes):
+                nowDrawing(run)
+                detail.sketchPen.add(pen(strokes))
+            case .room(let b):
+                // The text below makes room, again each time the drawing needs more.
                 run.height = CGFloat(b.y + b.height - run.stage.request.anchorY)
                 keepRoom(run)
-            case .step(let step, let caption, let strokes): detail.sketchPen.add(pen(strokes), caption: (step, caption))
-            case .callout(_, let strokes): detail.sketchPen.add(pen(strokes))
-            case .done(let strokes, _):
+            case .done:
                 run.inkDone = ProcessInfo.processInfo.systemUptime
-                detail.sketchPen.add(pen(strokes), last: true)
+                detail.sketchPen.add([], last: true)
                 notePenDone(run)
             case .refused:
                 if run.plan?.held == true { run.refused = wordsFollow } else { refuse(run, wordsFollow: wordsFollow) }
             }
         }
+    }
+    /// The first caption or line: what the strip was waiting for has come.
+    private func nowDrawing(_ run: SketchRun) {
+        if let p = run.plan, p.drawing, !p.hedging, !p.restarting { return }
+        plan(run) { $0.drawing = true; $0.hedging = false; $0.restarting = false }
     }
     /// The drawing is refused: nothing of it is left. A Sketch says it is being answered in words while that is so; an Ask's answer
     /// is already on the page, and its strip just goes.
@@ -334,13 +347,13 @@ extension CompanionController {
         state.inWords = SketchWait(id: wait.id, passage: wait.passage, box: wait.box, plan: plan)
         showPlan()
     }
-    /// One trace line when a live sketch's last stroke is down, in ms since the ask, beside when its item was whole. Only with tracing on.
+    /// One trace line when a live sketch's last stroke is down, in ms since the ask, beside when its drawing was whole. Only with tracing on.
     private func notePenDone(_ run: SketchRun) {
         guard let asked = run.asked, let inkDone = run.inkDone, detail.sketchPen.caughtUp, !AppPreferences.shared.reducedMotion else { return }
         run.asked = nil
         penTrace?.note(purpose: "pen", ms: ["pen_done": (ProcessInfo.processInfo.systemUptime - asked) * 1000, "ink_done": (inkDone - asked) * 1000])
     }
-    /// Stores the sketch once the item is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
+    /// Stores the sketch once the drawing is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
     func storeSketchIfWhole(_ run: SketchRun) {
         guard sketchRun === run, run.finished, !run.storing, run.plan?.held != true, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
         run.storing = true
@@ -389,10 +402,6 @@ extension CompanionController {
         replayHidden = (drawing, id)
         let pen = detail.sketchPen
         pen.begin(at: first.start)
-        if case .sketch(_, let itemJson, _, _, _, _, _, _, _, _, _, _) = item.body {
-            struct Item: Decodable { let frame: String }
-            pen.setFrame((try? JSONDecoder().decode(Item.self, from: Data(itemJson.utf8)))?.frame ?? "")
-        }
         pen.onCaption = { _ in }; pen.onHandedOver = {}
         pen.onCaughtUp = { [weak self] in self?.stopReplay() }
         pen.add(strokes, last: true)

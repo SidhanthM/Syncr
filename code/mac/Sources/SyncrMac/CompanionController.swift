@@ -446,6 +446,7 @@ import SyncrCompanion
             state.sketch = makeSketchRun(id, text: text, span: span)
         }
         if let run = state.sketch { sketchRun = run; if kind == .sketch, !run.begun { beginSketchPen(run) } }
+        input.earlier = state.sketch?.earlier ?? ""
         let ink = state.sketch.map { CoreInkReader.support($0.stage.request) }
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
         setStatus(reading ? "Deciding…" : "Thinking…"); state.step = reading ? "Deciding" : "Thinking"
@@ -538,7 +539,7 @@ import SyncrCompanion
             case .usage: name = "usage"; case .gate(let d, let s): name = "gate(\(d.decision) \(s))"
             case .finished: name = "finished"; case .cancelled: name = "cancelled"; case .failed(let m): name = "failed(\(m))"
             case .ink(_, let e): name = "ink(\(e.kind))"
-            case .sketchBrief(_, let frame): name = "sketchBrief(\(frame))"
+            case .sketchBrief: name = "sketchBrief"
             }
             trace(String(format: "t=%.2f %@", elapsed(state), name))
         }
@@ -555,7 +556,7 @@ import SyncrCompanion
             if case .quiet = item { break }
             state.staged.append(item); scheduleStreamRefresh(state)
             if state.firstText == nil, item.isMargin { state.firstText = elapsed(state) }
-        case .sketchBrief(let about, _):
+        case .sketchBrief(let about):
             guard let run = state.sketch, sketchRun === run else { break }
             plan(run) { if !about.isEmpty { $0.brief = about } }
         case .gate(let decision, _):
@@ -563,20 +564,23 @@ import SyncrCompanion
         case .usage: break
         case .ink(_, let event):
             guard let run = state.sketch, sketchRun === run else { break }
-            if event.kind == .restart { run.header = nil; restartSketch(run); break }
+            if event.kind == .restart { run.kept = []; restartSketch(run); break }
             // A pass not yet showing anything (a read-along) keeps quiet about it.
             if event.kind == .hedging { if run.plan != nil { plan(run) { $0.hedging = true } }; break }
             // The engine's own refusal (a drawing that stalled for good) carries nothing of the core's.
             var sketched = event.payload as? SketchEvent
             if sketched == nil, case .refused(let reason) = event.kind { sketched = .refused(reason: reason) }
             guard let e = sketched else { break }
-            // A read-along shows nothing until there is something to draw: its header waits, and a refusal before then stays unshown.
-            if !run.begun, state.reading {
-                if case .header = e { run.header = e; break }
-                if case .refused = e { sketchRun = nil; break }
-            }
             var events = run.stage.take([e])
-            if !run.begun { beginSketchPen(run); if let header = run.header { events.insert(header, at: 0) } }
+            if !run.begun {
+                // A read-along shows nothing until there is a stroke to draw: what came before it waits, and a refusal before
+                // then stays unshown.
+                if state.reading {
+                    if case .refused = e { sketchRun = nil; break }
+                    guard case .drawn = e else { run.kept += events; break }
+                }
+                beginSketchPen(run); events = run.kept + events
+            }
             // A refusal here is answered in words by the same pass, which says nothing about it.
             sketchEvents(events, run, wordsFollow: true)
         case .finished: end(state, commit: true)
@@ -623,7 +627,7 @@ import SyncrCompanion
         detail.clearStream(keepAnswer: commit)
         pass = nil
         if state.inWords != nil { showPlan() }
-        // The drawing is kept only when the pass ended well and actually staged a whole item; otherwise drop the pen cleanly.
+        // The drawing is kept only when the pass ended well and actually staged a whole drawing; otherwise drop the pen cleanly.
         // While the redirect field is open the run stays, and what would have ended it is applied when the field closes.
         if let run = state.sketch, sketchRun === run {
             if commit, run.begun, run.stage.staged != nil { run.finished = true; storeSketchIfWhole(run) }

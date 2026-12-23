@@ -270,12 +270,12 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try spinMainLoop("start returns the request", timeout: 30) { first.words(20) != nil }
     try check(view.documentEditor.textView.selectedRange() == caret, "the caret did not move")
     let drawing = first.words(20) ?? ""
-    try check(drawing.contains("(drawing)") && drawing.contains("JSON Schema"), "a drawing request carries the schema (\(drawing.prefix(120)))")
+    try check(drawing.contains("(drawing)") && drawing.contains("SAY"), "a drawing request carries the drawing language (\(drawing.prefix(120)))")
     let drawingID = try require(drawing.range(of: "Request [0-9a-f-]{36}", options: .regularExpression).map { String(drawing[$0].dropFirst(8)) }, "a drawing id")
-    first.call(21, "answer", ["id": drawingID, "text": "not json"])
+    first.call(21, "answer", ["id": drawingID, "text": "not a drawing"])
     try spinMainLoop("a bad drawing", timeout: 5) { first.words(21) != nil }
-    try check(first.words(21)?.hasPrefix("Syncr refused that answer") == true, "a drawing that is not JSON is sent back with why (\(first.words(21) ?? ""))")
-    first.call(22, "answer", ["id": drawingID, "text": CannedSketch.item])
+    try check(first.words(21)?.hasPrefix("Syncr refused that answer") == true, "a drawing with no lines is sent back with why (\(first.words(21) ?? ""))")
+    first.call(22, "answer", ["id": drawingID, "text": CannedSketch.diagram])
     try spinMainLoop("the drawing is taken", timeout: 5) { first.words(22) != nil }
     try check(first.words(22) == AgentLink.taken, "and the same request takes the right one")
     try spinMainLoop("the sketch is kept", timeout: 40) { (try? stored())?.contains { if case .sketch = $0.body { return true }; return false } == true }

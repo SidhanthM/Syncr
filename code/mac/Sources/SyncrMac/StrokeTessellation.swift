@@ -56,7 +56,7 @@ extension LibraryModel {
         let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
         var out: [String: CachedSketch] = [:]
         for item in snapshot.companionItems where !item.tombstone {
-            guard case .sketch = item.body else { continue }
+            guard case .sketch(_, _, _, _, _, let pinned, _) = item.body else { continue }
             if let old = kept[item.id], old.head == item.head.operationId { out[item.id] = old; continue }
             guard let synth = try? synthesizeSketch(body: item.body, columnX: 0, anchorY: 0) else { continue }
             let strokes: [DrawStroke] = synth.strokes.compactMap { s in
@@ -66,7 +66,7 @@ extension LibraryModel {
                 return DrawStroke(mesh: mesh, colour: s.brush.colour, highlighter: mesh.discardSelfOverlap, custom: s.brush.customInk,
                                   markId: SketchInk.id(item.id, s), head: item.head.operationId, sheetId: sheetId, samples: InkSamples(channels), brush: s.brush)
             }
-            out[item.id] = CachedSketch(id: item.id, head: item.head.operationId, bounds: synth.bounds, pinned: synth.pinned, strokes: strokes)
+            out[item.id] = CachedSketch(id: item.id, head: item.head.operationId, bounds: synth.bounds, pinned: pinned, captions: synth.captions, strokes: strokes)
         }
         return out
     }

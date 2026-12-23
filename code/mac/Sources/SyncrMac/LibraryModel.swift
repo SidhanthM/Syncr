@@ -41,9 +41,10 @@ package struct CachedSketch: Sendable {
     package let head: String
     package let bounds: SketchRect
     package let pinned: Bool
+    package let captions: [String]
     package let strokes: [DrawStroke]
-    package init(id: String, head: String, bounds: SketchRect, pinned: Bool, strokes: [DrawStroke]) {
-        self.id = id; self.head = head; self.bounds = bounds; self.pinned = pinned; self.strokes = strokes
+    package init(id: String, head: String, bounds: SketchRect, pinned: Bool, captions: [String], strokes: [DrawStroke]) {
+        self.id = id; self.head = head; self.bounds = bounds; self.pinned = pinned; self.captions = captions; self.strokes = strokes
     }
 }
 
