@@ -2,7 +2,7 @@
 use crate::{
     error::{collision, dependency, missing, stale},
     ids::TargetKey,
-    model::text::{Splices, TextEdit, TextEffect},
+    model::text::{MissedEdit, TextEdit, TextEffect},
     pages::{CanvasStyle, Headed, PageEdit, install_page_edit},
     *,
 };
@@ -150,6 +150,10 @@ pub(crate) struct History {
     pub undo: Vec<Arc<Action>>,
     pub redo: Vec<Arc<Action>>,
     pub expected: Arc<BTreeMap<TargetKey, OperationId>>,
+    /// The author's first step after another author last changed an entity. Their older steps there can never be taken back, not even once
+    /// this one is: they would take the other's change with them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub since: BTreeMap<TargetKey, OperationId>,
 }
 /// Undo and redo may replace entity `id` only while it still has the head its history last
 /// gave it (`History::expected`), and the command must depend on that head.
@@ -191,6 +195,9 @@ pub(crate) struct State {
     pub canvas_style: Option<Headed<CanvasStyle>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waypoint_list: Option<Headed<Vec<Waypoint>>>,
+    /// Whether [`History::since`] was kept from the first operation on: not in a projection from a build that did not know it.
+    #[serde(default)]
+    pub knows_since: bool,
     // The entity lists are shared between a state and its clone until one is written (`Arc::make_mut`).
     pub strokes: Arc<Vec<StrokeView>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -200,7 +207,7 @@ pub(crate) struct State {
     pub text_effects: Vec<TextEffect>,
     // For the command being applied: how the text its anchors name changed since they were made (`store::missed_text`).
     #[serde(skip)]
-    pub text_missed: Vec<(MarkId, Splices)>,
+    pub text_missed: Vec<(MarkId, Vec<MissedEdit>)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub companion_items: Arc<Vec<CompanionItemView>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -246,6 +253,7 @@ impl State {
             archived: false,
             creation: r.operation_id.clone(),
             metadata_head: head(&r.operation_id),
+            knows_since: true,
             sheets: vec![first],
             kind: r.kind,
             pages,
@@ -271,13 +279,8 @@ impl State {
         cursor: EventCursor,
         content_bottom: f32,
     ) -> NoteSnapshot {
-        let reach = |stack: fn(&History) -> &Vec<Arc<Action>>| {
-            let history = self.histories.get(author)?;
-            let (at, dependencies) = self.reachable(stack(history), &history.expected)?;
-            Some((stack(history)[at].operation.clone(), dependencies))
-        };
-        let (undo_target, undo_dependencies) = reach(|h| &h.undo).unzip();
-        let (redo_target, redo_dependencies) = reach(|h| &h.redo).unzip();
+        let (undo_target, undo_dependencies) = self.reachable(author, false).unzip();
+        let (redo_target, redo_dependencies) = self.reachable(author, true).unzip();
         NoteSnapshot {
             note_id: self.note_id.clone(),
             title: self.title.clone(),
@@ -312,11 +315,14 @@ impl State {
             })
             .collect()
     }
-    /// The current heads of the entities `action` changed (at most 1,024, tombstones included), by ID. A list each: a mark and a page may
-    /// be spelled alike.
-    fn heads_of(&self, action: &Action) -> BTreeMap<TargetKey, Vec<OperationId>> {
+    /// The current heads of the entities `keys` name (a step's: at most 1,024, tombstones included). A list each: a mark and a page may be
+    /// spelled alike.
+    fn heads_of(
+        &self,
+        keys: impl IntoIterator<Item = TargetKey>,
+    ) -> BTreeMap<TargetKey, Vec<OperationId>> {
         let mut heads: BTreeMap<TargetKey, Vec<OperationId>> =
-            action.after.keys().map(|key| (key, vec![])).collect();
+            keys.into_iter().map(|key| (key, vec![])).collect();
         let mut add = |id: &str, head: &EntityHead| {
             if let Some(found) = heads.get_mut(id) {
                 found.push(head.operation_id.clone());
@@ -329,23 +335,103 @@ impl State {
         (self.sheets.iter()).for_each(|s| add(s.id.as_str(), &s.page_head()));
         heads
     }
-    /// Where the newest step of `stack` is that can still be taken back, and what a command that does it depends on. Every entity the
-    /// step changed must have the head this history last gave it: a step another author has changed something of since can never be
-    /// taken back, so it is passed over instead of blocking the ones below it.
-    fn reachable(
-        &self,
-        stack: &[Arc<Action>],
-        expected: &BTreeMap<TargetKey, OperationId>,
-    ) -> Option<(usize, Vec<OperationId>)> {
-        stack.iter().enumerate().rev().find_map(|(at, action)| {
-            let heads = self.heads_of(action);
-            let ours = (heads.iter())
-                .all(|(key, now)| expected.get(key).is_some_and(|last| now.contains(last)));
-            ours.then(|| {
-                let dependencies: BTreeSet<_> = heads.into_values().flatten().collect();
-                (at, dependencies.into_iter().collect())
-            })
+    /// The newest step of the author's that undo (or redo) can still take back, and what a command that does it depends on. Every entity
+    /// the step changed must have the head this history last gave it, with no other author's change between: a step another author has
+    /// changed something of since can never be taken back, so it is passed over instead of blocking the ones below it. Only those that
+    /// share an entity with it are blocked: it was made on top of what they left.
+    fn reachable(&self, author: &AuthorId, redo: bool) -> Option<(OperationId, Vec<OperationId>)> {
+        let history = self.histories.get(author)?;
+        let stack = if redo { &history.redo } else { &history.undo };
+        let mut passed: BTreeSet<TargetKey> = BTreeSet::new();
+        stack.iter().rev().find_map(|action| {
+            let ours = |(key, now): (&TargetKey, &Vec<OperationId>)| {
+                (history.expected.get(key)).is_some_and(|last| now.contains(last))
+                    && (history.since.get(key)).is_none_or(|first| action.operation >= *first)
+            };
+            let free = !action.after.keys().any(|key| passed.contains(&key));
+            let heads = free.then(|| self.heads_of(action.after.keys()));
+            let Some(heads) = heads.filter(|heads| heads.iter().all(ours)) else {
+                passed.extend(action.after.keys());
+                return None;
+            };
+            let dependencies: BTreeSet<_> = heads.into_values().flatten().collect();
+            Some((action.operation.clone(), dependencies.into_iter().collect()))
         })
+    }
+    /// An undo or redo made here must take back the step this author is offered. One from another copy or the log was, where it was made.
+    pub(crate) fn check_offered(&self, body: &CommandBody, author: &AuthorId) -> CoreResult<()> {
+        let (target, redo) = match body {
+            CommandBody::Undo {
+                target_operation_id,
+            } => (target_operation_id, false),
+            CommandBody::Redo {
+                target_operation_id,
+            } => (target_operation_id, true),
+            _ => return Ok(()),
+        };
+        match self.reachable(author, redo) {
+            Some((offered, _)) if offered == *target => Ok(()),
+            _ => Err(stale()),
+        }
+    }
+    /// Before the author's `op` changes what another author has changed since the author's last step there ([`History::since`]).
+    fn part_from_older(&mut self, body: &CommandBody, op: &OperationId, author: &AuthorId) {
+        let Some(history) = self.histories.get(author) else {
+            return;
+        };
+        let mut parted = vec![];
+        for (key, base) in edited(body) {
+            // Almost every change is made on the author's own last one. The rest are looked up: a mark and a page may share a key.
+            if let (Base::Operation { operation_id }, Some(last)) =
+                (base, history.expected.get(&key))
+                && operation_id != last
+                && operation_id != op
+                && !self.heads_of([key.clone()])[&key].contains(last)
+            {
+                parted.push((key, op.clone()));
+            }
+        }
+        if let Some(history) = self.histories.get_mut(author) {
+            history.since.extend(parted);
+        }
+    }
+    /// A projection that does not know [`History::since`]: on an entity that another author changed too, that change may have come between any
+    /// two of an author's steps. So only the newest can still be undone, or the ones undone last be redone: those were undone in one go.
+    pub(crate) fn part_unknown_steps(&mut self) {
+        if std::mem::replace(&mut self.knows_since, true) {
+            return;
+        }
+        let changed: Vec<_> = (self.histories.iter())
+            .map(|(author, history)| (author.clone(), history.expected.clone()))
+            .collect();
+        for (author, history) in &mut self.histories {
+            let shared = |key: &TargetKey| {
+                (changed.iter()).any(|(other, keys)| other != author && keys.contains_key(key))
+            };
+            for step in history.redo.iter().rev().chain(history.undo.iter().rev()) {
+                for key in step.after.keys().filter(shared) {
+                    (history.since.entry(key)).or_insert_with(|| step.operation.clone());
+                }
+            }
+        }
+    }
+    /// Puts the author's new step on their undo stack: what it changed has its head, and there is nothing left to redo.
+    pub(crate) fn push_step(
+        &mut self,
+        op: &OperationId,
+        author: &AuthorId,
+        before: Side,
+        after: Side,
+    ) {
+        let history = self.histories.entry(author.clone()).or_default();
+        let expected = Arc::make_mut(&mut history.expected);
+        expected.extend(after.keys().map(|key| (key, op.clone())));
+        history.undo.push(Arc::new(Action {
+            operation: op.clone(),
+            before,
+            after,
+        }));
+        history.redo.clear();
     }
     /// The strokes that differ from `previous`, in this state's order, each with its state before (None for a new stroke) and after.
     /// The previous strokes are indexed by ID once, so the cost is linear in the note, not quadratic (the first match wins, as a search would).
@@ -414,6 +500,7 @@ impl State {
         self.text_effects.clear();
         let deps: HashSet<&OperationId> = c.dependencies.iter().collect();
         let op = &c.operation_id;
+        self.part_from_older(&c.body, op, author);
         match &c.body {
             CommandBody::ImageMarks { mutations } => {
                 self.apply_images(mutations, op, author, &deps)?;
@@ -566,26 +653,7 @@ impl State {
             after.strokes.push(new);
         }
         self.check_document_text()?;
-        let history = self.histories.entry(author.clone()).or_default();
-        let expected = Arc::make_mut(&mut history.expected);
-        for edit in &after.texts {
-            expected.insert((&edit.mark_id).into(), op.clone());
-        }
-        for s in &after.strokes {
-            expected.insert((&s.id).into(), op.clone());
-        }
-        for e in &after.pages {
-            expected.insert((&e.sheet_id).into(), op.clone());
-        }
-        for v in &after.companion {
-            expected.insert((&v.id).into(), op.clone());
-        }
-        history.undo.push(Arc::new(Action {
-            operation: op.clone(),
-            before,
-            after,
-        }));
-        history.redo.clear();
+        self.push_step(op, author, before, after);
         Ok(())
     }
 
@@ -669,8 +737,8 @@ impl State {
         Ok(ChangeKind::MetadataChanged)
     }
 
-    /// Undo or redo the author's top action, or the one below it that is [`Self::reachable`], which must be the target. Every
-    /// affected entity must still carry the head this history last gave it; the whole inverse is checked before any of it is installed.
+    /// Undo or redo one of the author's steps ([`Self::check_offered`] says which may be asked for here). Every affected entity must still
+    /// carry the head this history last gave it; the whole inverse is checked before any of it is installed.
     fn apply_history(
         &mut self,
         target: &OperationId,
@@ -681,15 +749,9 @@ impl State {
     ) -> CoreResult<ChangeKind> {
         let history = self.histories.get(author).ok_or_else(stale)?;
         let stack = if redo { &history.redo } else { &history.undo };
-        let top = stack.last().ok_or_else(stale)?;
-        let at = if top.operation == *target {
-            stack.len() - 1
-        } else {
-            self.reachable(stack, &history.expected)
-                .map(|(at, _)| at)
-                .filter(|&at| stack[at].operation == *target)
-                .ok_or_else(stale)?
-        };
+        let at = (stack.iter())
+            .rposition(|step| step.operation == *target)
+            .ok_or_else(stale)?;
         let action = &stack[at];
         let desired = if redo { &action.after } else { &action.before };
         self.check_companion_history(&desired.companion, author, deps)?;
@@ -773,6 +835,48 @@ impl State {
         }
         self.check_document_text()?;
         Ok(ChangeKind::HistoryChanged)
+    }
+}
+/// What `body` changes that was there before it, each with the head it is changed on.
+fn edited(body: &CommandBody) -> Vec<(TargetKey, &Base)> {
+    fn mark(mutation: &MarkMutation) -> Option<(TargetKey, &Base)> {
+        Some(match mutation {
+            MarkMutation::AddStroke { .. }
+            | MarkMutation::AddText { .. }
+            | MarkMutation::AddPage { .. } => return None,
+            MarkMutation::DeleteStroke { mark_id, base }
+            | MarkMutation::RestoreStroke { mark_id, base }
+            | MarkMutation::TransformStroke { mark_id, base, .. }
+            | MarkMutation::RestyleStroke { mark_id, base, .. }
+            | MarkMutation::SpliceText { mark_id, base, .. }
+            | MarkMutation::SetTextWidth { mark_id, base, .. }
+            | MarkMutation::DeleteText { mark_id, base }
+            | MarkMutation::RestoreText { mark_id, base }
+            | MarkMutation::TransformText { mark_id, base, .. }
+            | MarkMutation::RestyleText { mark_id, base, .. } => (mark_id.into(), base),
+            MarkMutation::ResizePage { sheet_id, base, .. }
+            | MarkMutation::MovePage { sheet_id, base, .. }
+            | MarkMutation::DeletePage { sheet_id, base }
+            | MarkMutation::RestorePage { sheet_id, base } => (sheet_id.into(), base),
+            MarkMutation::SetCompanionItem { mutation } => ((&mutation.id).into(), &mutation.base),
+        })
+    }
+    match body {
+        CommandBody::Marks { mutations } => mutations.iter().filter_map(mark).collect(),
+        CommandBody::CompanionMarks { mutations } => mutations
+            .iter()
+            .map(|m| ((&m.id).into(), &m.base))
+            .collect(),
+        CommandBody::ImageMarks { mutations } => mutations
+            .iter()
+            .filter_map(|m| match m {
+                ImageMutation::Delete { image_id, base }
+                | ImageMutation::Restore { image_id, base }
+                | ImageMutation::Move { image_id, base, .. } => Some((image_id.into(), base)),
+                ImageMutation::Add { .. } | ImageMutation::MarkSeen { .. } => None,
+            })
+            .collect(),
+        _ => vec![],
     }
 }
 pub(crate) fn require(deps: &HashSet<&OperationId>, operation: &OperationId) -> CoreResult<()> {

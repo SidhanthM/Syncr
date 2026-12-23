@@ -15,7 +15,8 @@ pub use threads::{
 
 use crate::{
     error::{collision, dependency, invalid, limit, missing, stale},
-    model::reducer::{Action, Side, State, check_base, check_history_head, head, require},
+    model::reducer::{Side, State, check_base, check_history_head, head, require},
+    model::text::TextChange,
     *,
 };
 use std::{collections::HashSet, sync::Arc};
@@ -314,23 +315,11 @@ impl State {
             before.push(old);
             after.push(new);
         }
-        let history = self.histories.entry(author.clone()).or_default();
-        let expected = Arc::make_mut(&mut history.expected);
-        for value in &after {
-            expected.insert((&value.id).into(), op.clone());
-        }
-        history.undo.push(Arc::new(Action {
-            operation: op.clone(),
-            before: Side {
-                companion: before,
-                ..Side::default()
-            },
-            after: Side {
-                companion: after,
-                ..Side::default()
-            },
-        }));
-        history.redo.clear();
+        let side = |companion| Side {
+            companion,
+            ..Side::default()
+        };
+        self.push_step(op, author, side(before), side(after));
         Ok(())
     }
     /// One item added or replaced; returns (before, after). The caller records the undo step.
@@ -342,7 +331,7 @@ impl State {
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<(CompanionItemView, CompanionItemView)> {
         let current = self.companion_items.iter().position(|v| v.id == m.id);
-        let old = if let Some(index) = current {
+        let mut old = if let Some(index) = current {
             let value = &self.companion_items[index];
             check_base(&m.base, &value.head, deps)?;
             if std::mem::discriminant(&value.body) != std::mem::discriminant(&m.body) {
@@ -364,12 +353,17 @@ impl State {
                 body: m.body.clone(),
             }
         };
+        let (body, places) = self.placed_body(&m.body, &m.id, deps)?;
+        self.remember_places(&m.id, places);
+        if current.is_none() {
+            old.body = body.clone();
+        }
         let value = CompanionItemView {
             id: m.id.clone(),
             author_id: old.author_id.clone(),
             head: head(op),
             tombstone: m.tombstone,
-            body: self.placed_body(&m.body, &m.id, deps)?,
+            body,
         };
         if let Some(index) = current {
             Arc::make_mut(&mut self.companion_items)[index] = value.clone();
@@ -407,14 +401,38 @@ impl State {
             .collect()
     }
     /// `body`, once what it hangs from is there. An anchor made on an older text is moved with the edits made since (`text_missed`), as it would
-    /// have been had it come first, so the order two devices met in does not matter.
+    /// have been had it come first, so the order two devices met in does not matter; with it, where it was before each of them.
     fn placed_body(
         &self,
         body: &CompanionBody,
         item_id: &MarkId,
         deps: &HashSet<&OperationId>,
-    ) -> CoreResult<CompanionBody> {
+    ) -> CoreResult<(CompanionBody, Vec<(OperationId, AnchorTarget)>)> {
         let mut body = body.clone();
+        let mut places = vec![];
+        if let CompanionBody::Anchor { target } = &mut body
+            && let AnchorTarget::Text { block_id, .. } = target
+            && let Some(block) = self.text_blocks.iter().find(|b| b.id == *block_id)
+            && !deps.contains(&block.head.operation_id)
+        {
+            let (_, edits) = self
+                .text_missed
+                .iter()
+                .find(|(id, _)| id == block_id)
+                .ok_or_else(dependency)?;
+            for edit in edits {
+                let before = target.clone();
+                follow(target, &edit.change);
+                // An undo puts back what stood before the edit it takes back.
+                if let Some((_, place)) = places
+                    .iter()
+                    .find(|(op, _)| Some(op) == edit.undid.as_ref())
+                {
+                    *target = AnchorTarget::clone(place);
+                }
+                places.push((edit.operation.clone(), before));
+            }
+        }
         match &mut body {
             CompanionBody::Anchor { target } => match target {
                 AnchorTarget::Text {
@@ -428,17 +446,6 @@ impl State {
                         .iter()
                         .find(|b| b.id == *block_id)
                         .ok_or_else(missing)?;
-                    if !deps.contains(&block.head.operation_id) {
-                        let (_, splices) = self
-                            .text_missed
-                            .iter()
-                            .find(|(id, _)| id == block_id)
-                            .ok_or_else(dependency)?;
-                        for &(offset, delete, insert) in splices {
-                            move_passage(start, end, detached, offset, delete, insert);
-                        }
-                        *detached |= block.tombstone;
-                    }
                     if *end as usize > block.text.len()
                         || !block.text.is_char_boundary(*start as usize)
                         || !block.text.is_char_boundary(*end as usize)
@@ -484,7 +491,30 @@ impl State {
                 if self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
             }
         }
-        Ok(body)
+        Ok((body, places))
+    }
+    /// An anchor that came after edits of its text was at `places` before them: undoing one puts it back there, as on the device that had it first.
+    fn remember_places(&mut self, id: &MarkId, places: Vec<(OperationId, AnchorTarget)>) {
+        for (operation, target) in places {
+            let AnchorTarget::Text { block_id, .. } = &target else {
+                continue;
+            };
+            for h in self.histories.values_mut() {
+                for action in h.undo.iter_mut().chain(h.redo.iter_mut()) {
+                    if action.operation != operation {
+                        continue;
+                    }
+                    let texts = &mut Arc::make_mut(action).before.texts;
+                    for edit in texts.iter_mut().filter(|e| e.mark_id == *block_id) {
+                        edit.anchor_restore.retain(|r| r.id != *id);
+                        edit.anchor_restore.push(AnchorRestore {
+                            id: id.clone(),
+                            target: target.clone(),
+                        });
+                    }
+                }
+            }
+        }
     }
     pub(crate) fn check_companion_history(
         &self,
@@ -535,6 +565,28 @@ impl State {
             },
             |v| move_item(v, block, offset, delete, insert),
         );
+    }
+}
+
+/// Moves an anchor's passage as one edit of its text does (`State::apply_text_edit`).
+fn follow(target: &mut AnchorTarget, change: &TextChange) {
+    let AnchorTarget::Text {
+        start,
+        end,
+        detached,
+        ..
+    } = target
+    else {
+        return;
+    };
+    match change {
+        TextChange::Splice {
+            offset,
+            delete,
+            insert,
+        } => move_passage(start, end, detached, *offset, *delete, insert.len() as u32),
+        TextChange::Tombstone(deleted) => *detached = *deleted || start == end,
+        _ => {}
     }
 }
 

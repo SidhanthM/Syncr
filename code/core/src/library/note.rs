@@ -518,6 +518,9 @@ fn submit_locked(
     // Apply to a copy; it replaces the live state only after the transaction commits.
     let mut candidate = r.state.clone();
     candidate.text_missed = store::missed_text(db, &r.state, &command)?;
+    if enforce_author_policy {
+        candidate.check_offered(&command.body, author)?;
+    }
     let kind = candidate.apply(&command, author)?;
     candidate.sequence = candidate
         .sequence
@@ -561,6 +564,9 @@ fn submit_locked(
     fault::crash_point("command_before_commit");
     tx.commit().map_err(storage)?;
     fault::crash_point("command_after_commit");
+    if enforce_author_policy {
+        ids_follow(&command.operation_id);
+    }
     match stored {
         Some(bytes) => r.stored(candidate.sequence, bytes),
         None => r.tail_bytes += payload,

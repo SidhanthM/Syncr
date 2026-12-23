@@ -116,7 +116,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
 - `CompanionMarks` (anchors, margin notes, thread messages) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. `SetCompanionSettings`: on its own head, outside undo.
-- `Undo`, `Redo`: on the author's own top action.
+- `Undo`, `Redo`: on the step the snapshot offers (`undo_target`, `redo_target`): the author's newest one whose entities no other author has changed since. A step from before another author's change is out of reach for good, also once the author's steps after that change are undone (`History::since`), and so is an older step on anything that a step out of reach changed. In a projection from a build that did not keep `since`, this counts from the newest step on each entity that another author changed too.
 - `CompanionBody::Picture` (SVG) was made by builds before ink. The core still reads, merges and syncs it and never looks at the source; no app shows it, and `submit_agent` adds or changes neither one nor its embed line.
 
 **Rules every caller relies on**

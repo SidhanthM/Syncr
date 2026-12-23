@@ -240,9 +240,10 @@ pub(super) fn delete_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult
         std::fs::create_dir_all(&trash).map_err(io)?;
         files::sync(&library.root)?;
     }
+    // A clock that is behind does not date the deletion before the note's last change: the 30 days would be over at once.
     let destination = trash.join(format!(
         "{note_id}.{}.{}",
-        store::now_ms(),
+        store::now_ms().max(published.note.modified_at_ms),
         files::extension_of(&published.path)
     ));
     crash_point("delete_before_rename");

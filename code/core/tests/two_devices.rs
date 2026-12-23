@@ -2,7 +2,7 @@
 //! deltas as the link joins them (improve v2, the core's bug hunt).
 mod common;
 use common::*;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 use syncr_core::*;
 
 struct Device {
@@ -390,6 +390,83 @@ fn an_answer_about_words_since_deleted_still_arrives() {
 }
 
 #[test]
+fn undoing_an_edit_that_met_an_answer_puts_the_answer_back_on_both() {
+    // The words asked about go, whole or in part, and come back; before the devices meet, or after.
+    for (offset, delete, met_first) in [(0, 6, true), (0, 6, false), (3, 4, true), (3, 4, false)] {
+        let (mut mac, mut phone, request) = pair();
+        let text = write_text(&mac, &request, "hello world");
+        assert!(sync(&mac, &mut phone));
+        ask(&phone, &text); // about "hello"
+        type_at(&mac, &text, offset, delete, "");
+        if met_first {
+            assert!(sync(&mac, &mut phone));
+        }
+        mac.undo().unwrap();
+        assert!(sync(&mac, &mut phone));
+        assert_eq!(passages(&phone), [("hello".to_owned(), false)]);
+        assert_eq!(passages(&mac), passages(&phone));
+        mac.close();
+        mac.note = Some(mac.library.open_note(mac.id.clone()).unwrap());
+        assert_eq!(passages(&mac), passages(&phone));
+    }
+}
+
+#[test]
+fn a_phone_that_takes_no_copies_can_be_told_which_strokes_changed() {
+    let (mac, mut phone, request) = pair();
+    let strokes: Vec<_> = (0..4).map(|_| stroke(&request)).collect();
+    for (_, add) in &strokes {
+        phone.note().submit(add.clone()).unwrap();
+    }
+    assert!(sync(&mac, &mut phone));
+    // The strokes that are not where a phone with `heads` still shows them, as the Mac app works it out.
+    let gone = |heads| {
+        let now = mac.note().snapshot().unwrap().strokes;
+        let places = mac.library.note_stroke_places(mac.id.clone(), heads);
+        let mut gone = places.unwrap();
+        gone.retain(|p| {
+            let there = now.iter().find(|s| s.id == p.mark_id && !s.tombstone);
+            there.is_none_or(|s| s.transform != p.transform)
+        });
+        gone.into_iter().map(|p| p.mark_id).collect::<BTreeSet<_>>()
+    };
+    let heads = phone.note().sync_heads().unwrap();
+    assert_eq!(gone(heads.clone()), [].into());
+    // On the Mac: one is erased, one moved, one erased and brought back, and one written and erased.
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    let [a, b, c, _] = &strokes[..] else {
+        unreachable!()
+    };
+    mac.note().submit(erase(&a.0, &a.1.operation_id)).unwrap();
+    let transform = Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: 5.0,
+        ty: 0.0,
+    };
+    let shift = MarkMutation::TransformStroke {
+        mark_id: b.0.clone(),
+        base: base(&b.1.operation_id),
+        transform,
+    };
+    mac.note()
+        .submit(marks(vec![shift], vec![b.1.operation_id.clone()]))
+        .unwrap();
+    mac.note().submit(erase(&c.0, &c.1.operation_id)).unwrap();
+    mac.undo().unwrap();
+    let (late, add) = stroke(&request);
+    mac.note().submit(add.clone()).unwrap();
+    assert_eq!(gone(heads.clone()), [a.0.clone(), b.0.clone()].into());
+    mac.note().submit(erase(&late, &add.operation_id)).unwrap();
+    let all: BTreeSet<_> = [a.0.clone(), b.0.clone(), late].into();
+    assert_eq!(gone(heads), all);
+    // A phone without the note shows only what it drew itself, and hears of the same strokes.
+    assert_eq!(gone(vec![]), all);
+}
+
+#[test]
 fn a_stroke_whose_id_was_made_before_the_last_one_is_still_sent() {
     let (mac, mut phone, request) = pair();
     let text = write_text(&mac, &request, "hello world");
@@ -483,4 +560,233 @@ fn a_merged_edit_keeps_the_time_it_was_made() {
         "the Mac dates it {} ms later",
         there - made
     );
+}
+
+fn text_of(device: &Device) -> String {
+    device.note().snapshot().unwrap().text_blocks[0]
+        .text
+        .clone()
+}
+
+#[test]
+fn undo_never_takes_the_other_devices_words() {
+    let (mut mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello world");
+    assert!(sync(&mac, &mut phone));
+    type_at(&phone, &text, 0, 0, "abc ");
+    assert!(sync(&mac, &mut phone));
+    type_at(&mac, &text, 0, 0, "Mac wrote this. ");
+    assert!(sync(&mac, &mut phone));
+    let written = text_of(&phone);
+    type_at(&phone, &text, written.len() as u32, 0, "!");
+    type_at(&phone, &text, written.len() as u32 + 1, 0, "?");
+    // What was typed since the Mac's words goes and comes back; what was typed before them stays, however often Undo is pressed.
+    phone.undo().unwrap();
+    phone.undo().unwrap();
+    assert_eq!(text_of(&phone), written);
+    let s = phone.note().snapshot().unwrap();
+    assert_eq!(s.undo_target, None);
+    phone
+        .note()
+        .submit(Command {
+            operation_id: new_id().into(),
+            dependencies: s.redo_dependencies,
+            body: CommandBody::Redo {
+                target_operation_id: s.redo_target.expect("a redo is offered"),
+            },
+        })
+        .unwrap();
+    assert_eq!(text_of(&phone), format!("{written}!"));
+    // The same once the note is read again, and on the Mac.
+    phone.close();
+    phone.note = Some(phone.library.open_note(phone.id.clone()).unwrap());
+    phone.undo().unwrap();
+    assert_eq!(phone.note().snapshot().unwrap().undo_target, None);
+    assert!(sync(&mac, &mut phone));
+    assert_eq!(text_of(&mac), written);
+    // The same rule for a stroke: moved here, moved there, moved here again.
+    let (id, add) = stroke(&request);
+    phone.note().submit(add.clone()).unwrap();
+    let shift = |device: &Device, base_id: &OperationId, tx: f64| {
+        let transform = Affine {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx,
+            ty: 0.0,
+        };
+        let moved = MarkMutation::TransformStroke {
+            mark_id: id.clone(),
+            base: base(base_id),
+            transform,
+        };
+        let command = marks(vec![moved], vec![base_id.clone()]);
+        device.note().submit(command.clone()).unwrap();
+        command.operation_id
+    };
+    assert!(sync(&mac, &mut phone));
+    let there = shift(&mac, &add.operation_id, 5.0);
+    assert!(sync(&mac, &mut phone));
+    shift(&phone, &there, 9.0);
+    phone.undo().unwrap();
+    let s = phone.note().snapshot().unwrap();
+    assert_eq!(s.strokes.last().unwrap().transform.tx, 5.0);
+    assert_eq!(s.undo_target, None);
+    mac.close();
+    mac.note = Some(mac.library.open_note(mac.id.clone()).unwrap());
+    assert!(sync(&mac, &mut phone));
+}
+
+/// The note's stored projection as a build before `since` left it: all of the log is in it, and what that build did not know is missing.
+fn as_an_older_build_left_it(device: &mut Device) {
+    let copy = rusqlite::Connection::open(device.copy()).unwrap();
+    let state: String = copy
+        .query_row("SELECT state FROM document", [], |r| r.get(0))
+        .unwrap();
+    let mut state: serde_json::Value = serde_json::from_str(&state).unwrap();
+    assert_eq!(
+        state.as_object_mut().unwrap().remove("knows_since"),
+        Some(true.into())
+    );
+    for history in state["histories"].as_object_mut().unwrap().values_mut() {
+        history.as_object_mut().unwrap().remove("since");
+    }
+    device.close();
+    let file = doc_file(device.root.path(), &device.id);
+    rusqlite::Connection::open(file)
+        .unwrap()
+        .execute("UPDATE document SET state=?1", [state.to_string()])
+        .unwrap();
+    device.note = Some(device.library.open_note(device.id.clone()).unwrap());
+}
+
+#[test]
+fn a_note_from_an_older_build_offers_no_undo_that_takes_the_others_words() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello world");
+    assert!(sync(&mac, &mut phone));
+    let (_, first) = stroke(&request);
+    let (_, second) = stroke(&request);
+    phone.note().submit(first.clone()).unwrap();
+    type_at(&phone, &text, 0, 0, "abc ");
+    assert!(sync(&mac, &mut phone));
+    type_at(&mac, &text, 0, 0, "Mac wrote this. ");
+    assert!(sync(&mac, &mut phone));
+    let written = text_of(&phone);
+    phone.note().submit(second.clone()).unwrap();
+    let CommandBody::Marks { mutations } = &second.body else {
+        unreachable!()
+    };
+    let MarkMutation::AddStroke { mark_id, .. } = &mutations[0] else {
+        unreachable!()
+    };
+    let gone = erase(mark_id, &second.operation_id);
+    phone.note().submit(gone).unwrap();
+    type_at(&phone, &text, written.len() as u32, 0, "!");
+    as_an_older_build_left_it(&mut phone);
+    // The last typing goes, and both steps on the stroke, which only the phone touched; the older typing stays, as the Mac's words stand on it.
+    phone.undo().unwrap();
+    assert_eq!(text_of(&phone), written);
+    assert_eq!(phone.live_strokes(), 1);
+    phone.undo().unwrap();
+    assert_eq!(phone.live_strokes(), 2);
+    phone.undo().unwrap();
+    let s = phone.note().snapshot().unwrap();
+    assert_eq!(s.undo_target, Some(first.operation_id));
+    phone.undo().unwrap();
+    assert_eq!(phone.live_strokes(), 0);
+    assert_eq!(phone.note().snapshot().unwrap().undo_target, None);
+    assert!(sync(&mac, &mut phone));
+    assert_eq!(text_of(&mac), written);
+}
+
+#[test]
+fn what_was_undone_in_an_older_build_is_redone_in_order() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello");
+    assert!(sync(&mac, &mut phone));
+    type_at(&phone, &text, 0, 0, "a");
+    assert!(sync(&mac, &mut phone));
+    type_at(&mac, &text, 0, 0, "Mac. ");
+    assert!(sync(&mac, &mut phone));
+    let end = text_of(&phone).len() as u32;
+    type_at(&phone, &text, end, 0, "b");
+    type_at(&phone, &text, end + 1, 0, "c");
+    phone.undo().unwrap();
+    phone.undo().unwrap();
+    as_an_older_build_left_it(&mut phone);
+    let s = phone.note().snapshot().unwrap();
+    assert_eq!(s.undo_target, None, "the Mac may have typed after it");
+    for expected in ["Mac. ahellob", "Mac. ahellobc"] {
+        let s = phone.note().snapshot().unwrap();
+        let redo = Command {
+            operation_id: new_id().into(),
+            dependencies: s.redo_dependencies,
+            body: CommandBody::Redo {
+                target_operation_id: s.redo_target.unwrap(),
+            },
+        };
+        phone.note().submit(redo).unwrap();
+        assert_eq!(text_of(&phone), expected);
+    }
+}
+
+#[test]
+fn a_step_under_one_that_is_out_of_reach_is_not_undone_without_it() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello");
+    assert!(sync(&mac, &mut phone));
+    let (untouched, alone) = stroke(&request);
+    phone.note().submit(alone).unwrap();
+    type_at(&phone, &text, 5, 0, " world");
+    // One step writes words before those and draws a stroke, and the Mac erases the stroke.
+    let (drawn, mut both) = stroke(&request);
+    let head = phone.note().snapshot().unwrap().text_blocks[0].head.clone();
+    let CommandBody::Marks { mutations } = &mut both.body else {
+        unreachable!()
+    };
+    mutations.push(MarkMutation::SpliceText {
+        mark_id: text.clone(),
+        base: base(&head.operation_id),
+        offset: 0,
+        delete: 0,
+        insert: "Oh, ".into(),
+    });
+    both.dependencies.push(head.operation_id);
+    phone.note().submit(both.clone()).unwrap();
+    assert!(sync(&mac, &mut phone));
+    mac.note()
+        .submit(erase(&drawn, &both.operation_id))
+        .unwrap();
+    assert!(sync(&mac, &mut phone));
+    // " world" is not where it was typed any more; the stroke from before is the phone's alone.
+    phone.undo().unwrap();
+    assert_eq!(text_of(&phone), "Oh, hello world");
+    let s = phone.note().snapshot().unwrap();
+    assert!((s.strokes.iter()).any(|v| v.id == untouched && v.tombstone));
+    assert_eq!(s.undo_target, None);
+}
+
+#[test]
+fn a_change_after_a_pad_stroke_from_a_faster_clock_counts_as_known() {
+    if !alone("a_change_after_a_pad_stroke_from_a_faster_clock_counts_as_known") {
+        return;
+    }
+    let (mac, mut phone, request) = pair();
+    let (a, add) = stroke(&request);
+    mac.note().submit(add.clone()).unwrap();
+    // The Mac stores a pad stroke under the phone's ID, a few seconds ahead; then a stroke is erased here, and the phone gets it all by Wi-Fi.
+    let (_, mut pad) = stroke(&request);
+    let ahead = ulid::Ulid::from_parts(
+        ulid::Ulid::generate().timestamp_ms() + 5_000,
+        ulid::Ulid::generate().random(),
+    );
+    pad.operation_id = ahead.to_string().into();
+    mac.note().submit(pad).unwrap();
+    mac.note().submit(erase(&a, &add.operation_id)).unwrap();
+    assert!(sync(&mac, &mut phone));
+    let heads = phone.note().sync_heads().unwrap();
+    let places = mac.library.note_stroke_places(mac.id.clone(), heads);
+    assert!(places.unwrap().iter().all(|p| p.mark_id != a));
 }

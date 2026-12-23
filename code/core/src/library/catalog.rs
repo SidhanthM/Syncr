@@ -405,6 +405,11 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreRes
         Some((at, state, lag)) if at == path => (state, lag),
         _ => store::load_counting(&db)?,
     };
+    // What is made here from now on comes after all this author has in the note, also what came under an ID from a faster clock.
+    let mine = state.histories.get(&library.author);
+    if let Some(newest) = mine.and_then(|h| h.expected.values().max()) {
+        crate::ids_follow(newest);
+    }
     let note = Note::new(library.clone(), path, db, state, lag);
     catalog
         .notes

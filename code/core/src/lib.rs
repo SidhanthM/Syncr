@@ -119,17 +119,35 @@ pub(crate) fn shown_u32(n: usize) -> u32 {
 /// within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
 #[uniffi::export]
 pub fn new_id() -> String {
-    static GENERATOR: std::sync::Mutex<ulid::Generator> =
-        std::sync::Mutex::new(ulid::Generator::new());
-    let mut generator = GENERATOR
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut generator = generator();
     match generator.generate() {
         Ok(id) => id,
         // 2^80 IDs in one millisecond: carry into the next one.
         Err(overflow) => overflow.commit_overflow_increment(),
     }
     .to_string()
+}
+fn generator() -> std::sync::MutexGuard<'static, ulid::Generator> {
+    static GENERATOR: std::sync::Mutex<ulid::Generator> =
+        std::sync::Mutex::new(ulid::Generator::new());
+    GENERATOR
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+/// IDs made from now on are greater than `id`, which this author has just stored: the Mac stores a pad stroke under the ID the phone made for
+/// it, and the phone's clock may run ahead. By more than an hour it is wrong, and must not date what is made here.
+pub(crate) fn ids_follow(id: &OperationId) {
+    const HOUR_MS: u64 = 3_600_000;
+    let Ok(id) = id.as_str().parse::<ulid::Ulid>() else {
+        return;
+    };
+    let ahead = id
+        .timestamp_ms()
+        .saturating_sub(ulid::Ulid::generate().timestamp_ms());
+    if (1..HOUR_MS).contains(&ahead) {
+        let after = id.datetime() + std::time::Duration::from_millis(1);
+        let _ = generator().generate_from_datetime(after);
+    }
 }
 
 /// The file extension (no dot) a new document of `kind` is stored under.

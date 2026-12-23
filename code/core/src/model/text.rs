@@ -47,8 +47,14 @@ pub(crate) enum TextChange {
     Transform(Affine),
     Style(TextStyle),
 }
-/// Splices of one block's text, in order: where, how much went, how much came.
-pub(crate) type Splices = Vec<(u32, u32, u32)>;
+/// What one operation did to a text that an anchor being placed was made before: the operation, the one it took back when it is an undo, and
+/// its edit (a gesture edits one text once).
+#[derive(Clone)]
+pub(crate) struct MissedEdit {
+    pub operation: OperationId,
+    pub undid: Option<OperationId>,
+    pub change: TextChange,
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum TextEffect {
     Added { after: TextBlockView },
@@ -95,20 +101,13 @@ impl State {
 }
 
 impl TextEffect {
-    /// Whether this effect is on `block`, and the splice it made of its text, if it made one.
-    pub(crate) fn on(&self, block: &MarkId) -> Option<Option<(u32, u32, u32)>> {
+    /// What it did to `block`, when it is on it.
+    pub(crate) fn on(self, block: &MarkId) -> Option<TextChange> {
         match self {
-            TextEffect::Added { after } => (after.id == *block).then_some(None),
-            TextEffect::Edited { after, .. } => {
-                (after.mark_id == *block).then_some(match &after.change {
-                    TextChange::Splice {
-                        offset,
-                        delete,
-                        insert,
-                    } => Some((*offset, *delete, insert.len() as u32)),
-                    _ => None,
-                })
+            TextEffect::Added { after } => {
+                (after.id == *block).then_some(TextChange::Tombstone(false))
             }
+            TextEffect::Edited { after, .. } => (after.mark_id == *block).then_some(after.change),
         }
     }
 }

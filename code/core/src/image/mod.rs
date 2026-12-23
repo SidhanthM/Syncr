@@ -4,7 +4,7 @@ mod tests;
 
 use crate::{
     error::{collision, invalid, limit, missing, stale},
-    model::reducer::{Action, Side, State, check_base, check_history_head, head, require},
+    model::reducer::{Side, State, check_base, check_history_head, head, require},
     *,
 };
 use std::{collections::HashSet, sync::Arc};
@@ -309,23 +309,11 @@ impl State {
             }
         }
         if !after.is_empty() {
-            let h = self.histories.entry(author.clone()).or_default();
-            let expected = Arc::make_mut(&mut h.expected);
-            for v in &after {
-                expected.insert((&v.id).into(), op.clone());
-            }
-            h.undo.push(Arc::new(Action {
-                operation: op.clone(),
-                before: Side {
-                    images: before,
-                    ..Side::default()
-                },
-                after: Side {
-                    images: after,
-                    ..Side::default()
-                },
-            }));
-            h.redo.clear();
+            let side = |images| Side {
+                images,
+                ..Side::default()
+            };
+            self.push_step(op, author, side(before), side(after));
         }
         Ok(())
     }

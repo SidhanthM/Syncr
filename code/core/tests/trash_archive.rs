@@ -1,6 +1,6 @@
 //! Archive (note metadata) and Recently deleted (`<root>/.trash/`): delete, restore, purge.
 mod common;
-use common::{base, blob, brush, path, request};
+use common::{base, blob, brush, new_note, path, request};
 use std::path::Path;
 use syncr_core::*;
 
@@ -403,6 +403,27 @@ fn purge_removes_the_file_and_its_sidecars_and_purge_older_than_respects_the_cut
             );
         }
     }
+}
+
+#[test]
+fn a_deletion_is_not_dated_before_the_last_change() {
+    let (root, lib, request, note) = new_note("a");
+    note.close_note().unwrap();
+    drop((note, lib));
+    // The note was last changed when the clock was forty days ahead of now.
+    let forty_days = std::time::Duration::from_secs(40 * 86_400);
+    let later = (std::time::SystemTime::now() + forty_days)
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let file = common::doc_file(root.path(), &request.note_id);
+    let db = rusqlite::Connection::open(file).unwrap();
+    db.execute("UPDATE operations SET committed_at_ms=?1", [later])
+        .unwrap();
+    drop(db);
+    let lib = open_library(path(root.path())).unwrap();
+    lib.delete_note(request.note_id).unwrap();
+    assert_eq!(lib.list_deleted_notes().unwrap()[0].deleted_at_ms, later);
 }
 
 #[test]

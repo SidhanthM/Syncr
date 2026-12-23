@@ -69,3 +69,21 @@ pub fn doc_file(root: &Path, id: &NoteId) -> std::path::PathBuf {
         .find(|p| p.is_file())
         .unwrap_or_else(|| root.join(format!("{id}.snote")))
 }
+
+/// Runs `test` of this file in a process of its own, where this says true. The ID generator is the process's: a test that puts it ahead would
+/// change what its neighbours see.
+pub fn alone(test: &str) -> bool {
+    const ALONE: &str = "SYNCR_ALONE";
+    if std::env::var_os(ALONE).is_some() {
+        return true;
+    }
+    let mut run = std::process::Command::new(std::env::current_exe().unwrap());
+    let done = run
+        .args([test, "--exact"])
+        .env(ALONE, "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&done.stdout);
+    assert!(said.contains("1 passed"), "{said}");
+    false
+}

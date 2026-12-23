@@ -5,7 +5,7 @@ use crate::{
     fault::crash_point,
     files,
     model::reducer::State,
-    model::text::{Splices, TextEffect},
+    model::text::{MissedEdit, TextEffect},
     model::validation,
     *,
 };
@@ -122,36 +122,47 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
     Ok(state)
 }
 /// How each text that `command` anchors something to changed after the operation the anchor was made on, when it did: read from the log's
-/// own record of every text edit, undo and redo included. The reducer moves the anchor with it. A text whose edit the command does not name is
-/// left out, and the reducer refuses the anchor as it always has.
+/// own record of every text edit, undo and redo included, in order. The reducer moves the anchor with it. A text whose edit the command does not
+/// name is left out, and the reducer refuses the anchor as it always has.
 pub(crate) fn missed_text(
     db: &Connection,
     state: &State,
     command: &Command,
-) -> CoreResult<Vec<(MarkId, Splices)>> {
+) -> CoreResult<Vec<(MarkId, Vec<MissedEdit>)>> {
     let mut missed = vec![];
     for block in state.outdated_anchors(command) {
         let mut statement = db
             .prepare(
-                "SELECT t.operation_id, t.effects FROM text_effects t JOIN operations o ON o.id=t.operation_id WHERE o.local_sequence<=?1 ORDER BY o.local_sequence DESC",
+                "SELECT t.operation_id, t.effects, o.payload FROM text_effects t JOIN operations o ON o.id=t.operation_id WHERE o.local_sequence<=?1 ORDER BY o.local_sequence DESC",
             )
             .map_err(storage)?;
         let mut rows = statement
             .query([state.sequence.to_be_bytes().as_slice()])
             .map_err(storage)?;
-        let mut splices = Splices::new();
+        let mut edits = vec![];
         while let Some(row) = rows.next().map_err(storage)? {
             let effects: Vec<TextEffect> = parse(&row.get::<_, String>(1).map_err(storage)?)?;
-            let on_block: Vec<_> = effects.iter().filter_map(|e| e.on(block)).collect();
-            if on_block.is_empty() {
+            let Some(change) = effects.into_iter().find_map(|e| e.on(block)) else {
                 continue;
-            }
-            if command.dependencies.contains(&row.get(0).map_err(storage)?) {
-                splices.reverse();
-                missed.push((block.clone(), splices));
+            };
+            let operation = row.get(0).map_err(storage)?;
+            if command.dependencies.contains(&operation) {
+                edits.reverse();
+                missed.push((block.clone(), edits));
                 break;
             }
-            splices.extend(on_block.into_iter().rev().flatten());
+            let body = parse::<Command>(&row.get::<_, String>(2).map_err(storage)?)?.body;
+            let undid = match body {
+                CommandBody::Undo {
+                    target_operation_id,
+                } => Some(target_operation_id),
+                _ => None,
+            };
+            edits.push(MissedEdit {
+                operation,
+                undid,
+                change,
+            });
         }
     }
     Ok(missed)
@@ -205,6 +216,7 @@ pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, Lag)> {
         .map_err(storage)?;
     let mut state: State = parse(&value)?;
     validation::id(state.note_id.as_str())?;
+    state.part_unknown_steps();
     let (operations, payload_bytes) = catch_up(db, &mut state)?;
     Ok((
         state,
