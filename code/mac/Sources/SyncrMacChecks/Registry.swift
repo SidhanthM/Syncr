@@ -68,6 +68,7 @@ import SyncrCheckKit
     commandRouterSuite,
     fixedPagesSuite,
     companionRequestSuite,
+    companionAgentSuite,
     [
         Check("art.pen-glyphs") { try penGlyphChecks() },
         Check("art.sticky-title") { try stickyTitleChecks() },

@@ -26,6 +26,8 @@ import SyncrCompanion
     private var models: [ProviderModel] = []
     private let pi: PiAISignInModel
     private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = SettingsPicker(label: "pi-ai sign-in to add")
+    private let agentControls = NSStackView(), agentCommands = NSStackView()
+    private var visibleSections = Set<SettingItem.ID>()
     private let piNote = SettingsUI.label("", size: 11.5, colour: Theme.muted)
     private var piChoices: [PiAISignInModel.Choice] = []
     private var piAdd = NSStackView()
@@ -51,8 +53,13 @@ import SyncrCompanion
     package required init?(coder: NSCoder) { fatalError("not used") }
 
     package func present(sections visible: Set<SettingItem.ID>) {
-        for (id, section) in sections { section.isHidden = !visible.contains(id) }
+        visibleSections = visible
+        applyVisibility()
         if !didRefresh { didRefresh = true; refresh() }
+    }
+    /// A search shows some sections; your own agent has no models to choose.
+    private func applyVisibility() {
+        for (id, section) in sections { section.isHidden = !visibleSections.contains(id) || (id == .models && selectedProvider == "agent") }
     }
     /// Library changes reset this form; ordinary async catalog updates do not discard drafts.
     package func reloadFromSource() {
@@ -88,13 +95,14 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today · \(meter.tokens.formatted()) tokens · \(meter.requests.formatted()) requests · \(meter.unmeteredRequests.formatted()) without reported usage"
     }
-    private static let providers = [("codex", "Codex subscription"), ("claude", "Claude API"), ("openai", "OpenAI API"), ("pi-ai", "pi-ai sign-in")]
+    private static let providers = [("codex", "Codex subscription"), ("claude", "Claude API"), ("openai", "OpenAI API"), ("pi-ai", "pi-ai sign-in"), ("agent", "Your own agent")]
         .map { SettingsPicker.Item(id: $0.0, title: $0.1) }
     private var selectedProvider: String { provider.selectedID ?? "codex" }
     /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
     private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
 
     private var usesPi: Bool { selectedProvider == "pi-ai" }
+    private var usesAgent: Bool { selectedProvider == "agent" }
 
     private func refresh() {
         source?.refreshModels()
@@ -102,8 +110,11 @@ import SyncrCompanion
     }
     private func showProviderControls() {
         keyControls.isHidden = !usesKey
-        accountActions.isHidden = usesKey || usesPi
+        accountActions.isHidden = usesKey || usesPi || usesAgent
         piControls.isHidden = !usesPi
+        agentControls.isHidden = !usesAgent
+        if usesAgent { renderAgentCommands() }
+        applyVisibility()
         signInButton.title = "Sign in with Codex…"
         let hint = selectedProvider == "openai" ? "OpenAI API key" : "Claude API key"
         key.placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: Theme.font, .foregroundColor: Theme.muted])
@@ -132,7 +143,40 @@ import SyncrCompanion
         buttons.widthAnchor.constraint(equalTo: keyControls.widthAnchor).isActive = true
         keyControls.addArrangedSubview(SettingsUI.label("Stored in macOS Keychain. Your saved key is never displayed here.", size: 11, colour: Theme.muted))
         buildPi()
-        addSection(.provider, title: "Connection", symbol: "network", rows: [padded([header, accountState, accountActions, keyControls, piControls])])
+        buildAgent()
+        addSection(.provider, title: "Connection", symbol: "network", rows: [padded([header, accountState, accountActions, keyControls, piControls, agentControls])])
+    }
+    private func buildAgent() {
+        agentControls.orientation = .vertical; agentControls.alignment = .leading; agentControls.spacing = 8
+        agentCommands.orientation = .vertical; agentCommands.alignment = .leading; agentCommands.spacing = 6
+        agentControls.addArrangedSubview(SettingsUI.label("Claude Code, Codex or any MCP agent on this Mac answers in your notes. No sign-in here.", size: 11.5, colour: Theme.muted))
+        agentControls.addArrangedSubview(agentCommands)
+        agentCommands.widthAnchor.constraint(equalTo: agentControls.widthAnchor).isActive = true
+    }
+    /// The setup as lines to copy: Claude Code's plugin, then the one command any other program needs.
+    private func renderAgentCommands() {
+        for view in agentCommands.arrangedSubviews { agentCommands.removeArrangedSubview(view); view.removeFromSuperview() }
+        let socket = source?.settingsAgentSocket ?? ""
+        func row(_ command: String) -> NSView {
+            let words = SettingsUI.label(command, size: 11.5)
+            words.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular); words.isSelectable = true
+            words.lineBreakMode = .byTruncatingMiddle
+            words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let copy = SettingsButton("Copy") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string) }
+            copy.setAccessibilityLabel("Copy \(command)")
+            let line = horizontal([words, NSView(), copy])
+            return line
+        }
+        let lines: [(String, [String])] = [("In Claude Code", ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr"]),
+                                           ("In any other MCP agent, the server is", ["/usr/bin/nc -U \"\(socket)\""])]
+        for (title, commands) in lines {
+            agentCommands.addArrangedSubview(SettingsUI.label(title, size: 11.5, weight: .medium))
+            for command in commands {
+                let line = row(command)
+                agentCommands.addArrangedSubview(line)
+                line.widthAnchor.constraint(equalTo: agentCommands.widthAnchor).isActive = true
+            }
+        }
     }
     private func buildPi() {
         for stack in [piControls, piAccounts] { stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8 }

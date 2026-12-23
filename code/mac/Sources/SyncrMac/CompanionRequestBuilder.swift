@@ -93,9 +93,11 @@ package enum CompanionRequestBuilder {
     }
 
     /// A note with ink and no text: nothing to quote, so only the page picture is read.
-    package static func handwriting(settings: SyncrCore.CompanionSettings, reader: Reader) -> RequestInput {
-        RequestInput(tell: settings.tell, reader: reader, markdown: "", changed: nil, selection: nil, threads: [],
-                     instruction: "Respond to the handwriting with one margin note.", web: settings.web, pagePNG: nil)
+    /// A reply in one of its margin notes is answered in that thread, which the request then carries.
+    package static func handwriting(settings: SyncrCore.CompanionSettings, reader: Reader, threads: [Conversation] = [], replyThread: String? = nil) -> RequestInput {
+        RequestInput(tell: settings.tell, reader: reader, markdown: "", changed: nil, selection: nil, threads: threads,
+                     instruction: replyThread.map { instruction(.reply(thread: $0)) } ?? "Respond to the handwriting with one margin note.",
+                     web: settings.web, pagePNG: nil, askThreadID: replyThread)
     }
 
     /// A Sketch over handwriting: the tagged crop and its cluster numbers. Typed text caught in the loop goes with its note; without

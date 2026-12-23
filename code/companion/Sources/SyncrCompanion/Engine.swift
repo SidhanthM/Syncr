@@ -36,7 +36,7 @@ public actor CompanionEngine {
     public private(set) var lastRequest: String?
     private let traceSink: TraceSink?; private var pass: PassTrace?
     public init(provider: CompanionProvider, models: ModelSettings, stateFolder: URL? = nil, budget: BudgetMeter = BudgetMeter(day: BudgetMeter.dayKey()), trace: TraceSink? = TraceSink.fromEnvironment()) {
-        traceSink = trace; self.provider = provider; self.models = models; self.budget = budget
+        traceSink = trace; self.provider = provider; self.models = models; self.budget = budget; inkDeadlines = provider.inkDeadlines ?? InkDeadlines()
         log = stateFolder.map { LocalDecisionLog(stateFolder: $0) }
     }
     public func configure(mode: CompanionMode, unpinnedNotes: Int) async {
@@ -51,6 +51,8 @@ public actor CompanionEngine {
     public func prepareSketch() { if trigger.mode != .off { provider.warmUp(model: models.ink) } }
     public func idleActivity(at time: TimeInterval) { trigger.idleActivity(at: time) }
     public func meter() -> BudgetMeter { budget.rollover(day: BudgetMeter.dayKey()); return budget }
+    /// The budget a new engine starts from, once the engine it follows has saved what it spent.
+    public func setMeter(_ value: BudgetMeter) { budget = value }
     public func setLimits(tokens: Int, requests: Int) { budget.tokenLimit = max(1, tokens); budget.requestLimit = max(1, requests) }
     public func setInkDeadlines(_ value: InkDeadlines) { inkDeadlines = value }
     public func setModels(_ value: ModelSettings) async { await cancel(); models = value }

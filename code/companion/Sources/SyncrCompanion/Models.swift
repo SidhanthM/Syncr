@@ -55,14 +55,25 @@ public struct CanvasRegion: Codable, Equatable, Sendable {
     public init(x:Double,y:Double,width:Double,height:Double) { self.x = x; self.y = y; self.width = width; self.height = height }
 }
 public enum PassageFinder {
-    public static func find(_ quote: String, in text: String) -> ByteSpan? {
+    /// Where `quote` stands in `text`. A quote that stands more than once is the copy inside `near` (the passage asked about), else the
+    /// copy nearest to it, else the first.
+    public static func find(_ quote: String, in text: String, near: ByteSpan? = nil) -> ByteSpan? {
         guard !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, quote.utf8.count <= 16384 else { return nil }
-        if let range = text.range(of: quote) { return span(range, text) }
-        let parts = quote.split(whereSeparator: { $0.isWhitespace }).map { NSRegularExpression.escapedPattern(for: String($0)) }
-        guard !parts.isEmpty, let regex = try? NSRegularExpression(pattern: parts.joined(separator: "\\s+")),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range, in: text) else { return nil }
-        return span(range, text)
+        var found: [ByteSpan] = []
+        var from = text.startIndex
+        while let range = text.range(of: quote, range: from..<text.endIndex) {
+            found.append(span(range, text)); from = range.upperBound
+            if near == nil { break }
+        }
+        if found.isEmpty {
+            let parts = quote.split(whereSeparator: { $0.isWhitespace }).map { NSRegularExpression.escapedPattern(for: String($0)) }
+            guard !parts.isEmpty, let regex = try? NSRegularExpression(pattern: parts.joined(separator: "\\s+")) else { return nil }
+            let all = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            found = (near == nil ? Array(all.prefix(1)) : all).compactMap { Range($0.range, in: text).map { span($0, text) } }
+        }
+        guard let near else { return found.first }
+        func gap(_ s: ByteSpan) -> Int { max(0, max(s.start - near.end, near.start - s.end)) }
+        return found.first { $0.start >= near.start && $0.end <= near.end } ?? found.min { gap($0) < gap($1) }
     }
     private static func span(_ range: Range<String.Index>, _ text: String) -> ByteSpan {
         ByteSpan(start: text[..<range.lowerBound].utf8.count, end: text[..<range.upperBound].utf8.count)
@@ -157,4 +168,6 @@ public protocol CompanionProvider: Sendable {
     func carriesInk(_ request: StreamRequest) -> Bool
     /// Whether this route can stream a follow-up sketch concurrently with an active answer stream.
     var supportsConcurrentStreams: Bool { get }
+    /// How long a sketch waits on this route, when it is not the usual: an agent answers whole, not in tokens.
+    var inkDeadlines: InkDeadlines? { get }
 }

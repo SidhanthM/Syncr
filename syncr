@@ -189,6 +189,9 @@ check_step() {
         grep -q '^ *- \[ \]' "$(dirname "$ticket")/checks.md" 2>/dev/null && hits+="$ticket"$'\n'
       done
       [[ -z "$hits" ]] || { printf '%s' "$hits"; printf 'Only the owner sets Accepted, after ticking every box in the round'"'"'s checks.md on a real device. Set state: Built and report what is ready for acceptance.\n'; return 1; }
+      # The Claude Code plugin carries the version too.
+      [[ "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/plugin/.claude-plugin/plugin.json")" == "$(tr -d '[:space:]' < "$ROOT/VERSION")" ]] \
+        || { printf 'plugin/.claude-plugin/plugin.json must carry the version in VERSION; change both together.\n'; return 1; }
       check_link_dispatch || return 1
       local generator
       for generator in generate-colours.py brand/generate-brand.py brand/generate-pens.py brand/generate-empty-art.py colour/generate-oklch-vectors.py; do

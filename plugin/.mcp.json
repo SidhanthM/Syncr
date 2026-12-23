@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "syncr": {
+      "command": "/usr/bin/nc",
+      "args": ["-U", "${HOME}/Library/Application Support/Syncr/agent.sock"]
+    }
+  }
+}

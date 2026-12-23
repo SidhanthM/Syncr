@@ -187,3 +187,13 @@ Internal only: pi's, pi-ai's and the Codex CLI's effort rules moved into `Effort
 ## One pause rule (cleanup-v3)
 
 Added: `TriggerMachine.pauseDue(now:lastActivity:lastPause:changed:mode:)`, the 3 s quiet and 20 s spacing rule on its own. `ready(at:)` calls it, and the Mac's read-along tick calls it instead of repeating the numbers.
+
+## Companion bugs, Mac half (improve-v2)
+
+Added: `CompanionEngine.setMeter(_:)`, the budget a new engine starts from once the engine before it has saved what it spent. `PassageFinder.find(_:in:near:)` and `ResponsePlan.additions(…, selection:)`: a quote that stands twice resolves to the copy inside the passage asked about, else the nearest, else the first (with no passage, the first as before).
+
+Changed: the handwriting-only prompt (`inkInstructions`) now offers `reply` on a thread the request names, and a reply there is parsed as on a typed note.
+
+## Your own agent as the companion (improve-v2)
+
+Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`, `wait(connection:seconds:)`, `answer(connection:id:text:)`, `linkedName`, `changed`), `AgentRequest`, `AgentWait`, and `LinkedAgentProvider(link:)`, a `CompanionProvider` whose one model is "agent". `CompanionProvider.inkDeadlines` (default nil): the deadlines a route needs for a sketch; the engine starts from them, and `setInkDeadlines` still replaces them.

@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCompanion
 
-package struct CompanionPreferences: Codable {
+package struct CompanionPreferences: Codable, Equatable {
     package var provider = "codex"
     /// The gate model (reading along) and the answer model (asking, replying).
     package var readingModel = ""
@@ -137,9 +137,13 @@ package struct CompanionPreferences: Codable {
     var voicePreferences: VoicePreferences { get }
     var settingsModels: [ProviderModel] { get }
     var settingsProviderState: String { get }
+    /// Where the linked agent's socket is, for the setup lines.
+    var settingsAgentSocket: String { get }
     var settingsMeter: BudgetMeter { get }
     func refreshModels()
     func savePreferences(_ value: CompanionPreferences)
     func saveReaders(_ value: [Reader]) throws
     func saveVoice(_ value: VoicePreferences)
 }
+
+package extension CompanionSettingsSource { var settingsAgentSocket: String { "" } }

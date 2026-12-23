@@ -49,12 +49,12 @@ package enum CompanionStore {
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: .setCompanionSettings(settings: settings, base: .operation(operationId: head.operationId))))
     }
     /// What a finished pass staged, written as one companion command.
-    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil) throws {
+    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil) throws {
         let s = try note.snapshot()
         let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone })
         guard settings(s).mode != .off, (block?.text ?? "") == expectedText else { return }
         let threadIDs = Set(s.companionItems.compactMap { v -> String? in if case .marginNote = v.body, !v.tombstone { return v.id }; return nil })
-        let plan = ResponsePlan.additions(items, markdown: block?.text ?? "", threadIDs: threadIDs, readingAlong: readingAlong, unpinnedNotes: unpinned(s), pageRegion: pageRegion)
+        let plan = ResponsePlan.additions(items, markdown: block?.text ?? "", threadIDs: threadIDs, readingAlong: readingAlong, unpinnedNotes: unpinned(s), pageRegion: pageRegion, selection: selection)
         var mutations: [CompanionMutation] = [], deps = Set(block.map { [$0.head.operationId] } ?? [])
         var nextOrders: [String: UInt32] = [:]
         func anchor(_ span: ByteSpan) -> String {
@@ -72,13 +72,28 @@ package enum CompanionStore {
                 mutations.append(CompanionMutation(id:newId(),base:.absent,tombstone:false,body:.marginNote(anchorId:anchorID,kind:kind == "flag" ? .flag : kind == "question" ? .question : .explanation,text:text,reader:reader,state:.open,sources:urls(sources))))
             case .reply(let id, let text, let sources):
                 guard let margin = s.companionItems.first(where: { $0.id == id }) else { continue }; deps.insert(margin.head.operationId)
-                let order = nextOrders[id] ?? s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let parent, let order, _, _, _) = v.body, parent == id { return order }; return nil }.max().map { $0 + 1 } ?? 0
-                nextOrders[id] = order + 1
-                mutations.append(CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .companion, text: text, sources: urls(sources))))
+                var order = nextOrders[id] ?? s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let parent, let order, _, _, _) = v.body, parent == id { return order }; return nil }.max().map { $0 + 1 } ?? 0
+                // The core stores at most 8,192 bytes a message and the parser allows an answer twice that: a long one is several messages.
+                for (index, piece) in pieces(text).enumerated() {
+                    mutations.append(CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .companion, text: piece, sources: index == 0 ? urls(sources) : [])))
+                    order += 1
+                }
+                nextOrders[id] = order
             }
         }
         guard !mutations.isEmpty else { return }
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: deps.sorted(), body: .companionMarks(mutations: mutations)))
+    }
+    /// `text` in parts of at most `limit` bytes, cut after a line break where there is one, never inside a character.
+    package static func pieces(_ text: String, limit: Int = 8192) -> [String] {
+        var parts: [String] = [], rest = text
+        while rest.utf8.count > limit {
+            var cut = rest.utf8.index(rest.utf8.startIndex, offsetBy: limit)
+            while cut.samePosition(in: rest) == nil { cut = rest.utf8.index(before: cut) }
+            if let line = rest[..<cut].lastIndex(of: "\n"), rest.utf8.distance(from: rest.startIndex, to: line) > limit / 2 { cut = rest.index(after: line) }
+            parts.append(String(rest[..<cut])); rest = String(rest[cut...])
+        }
+        return parts + [String(rest)]
     }
     static func urls(_ sources: [Source]) -> [CompanionSource] { sources.map { CompanionSource(title: $0.title, url: $0.url) } }
     package static func setState(_ id: String, _ state: MarginState, note: Note) throws {
@@ -105,6 +120,7 @@ package enum CompanionStore {
     }
     package static func userReply(_ id: String, text: String, note: Note) throws {
         let s = try note.snapshot(); guard let margin = s.companionItems.first(where: { $0.id == id && !$0.tombstone }) else { return }
+        let text = pieces(text)[0]  // the core refuses more than 8,192 bytes
         let order = s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let p, let n, _, _, _) = v.body, p == id { return n }; return nil }.max().map { $0 + 1 } ?? 0
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [margin.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .you, text: text, sources: []))])))
     }

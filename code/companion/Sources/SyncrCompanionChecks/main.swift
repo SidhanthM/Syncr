@@ -55,6 +55,13 @@ private func inkRegionChecks() async throws {
     try await expectError("region accepted beside typed text") { _ = try items(line(whole), RequestInput(markdown: "cache", pagePNG: Data([1]))) }
     try await expectError("quote and region together accepted") { _ = try items(line(whole, extra: "\"quote\":\"cache\","), ink) }
     try await expectError("boolean coordinate accepted") { _ = try items(line("{\"x\":true,\"y\":0,\"width\":1,\"height\":1}"), ink) }
+    // A reply to a margin note on handwriting is answered in its thread: the prompt offers the item, and the thread's ID is enough.
+    var replying = ink; replying.threads = [Conversation(id: "t1", quote: "", kind: "question", text: "Why?", reader: "Editor", state: "open", messages: [])]
+    replying.askThreadID = "t1"; replying.instruction = "Reply to thread_id t1, using reply."
+    try check(try StreamRequest(model: "m", input: replying).system.contains("\"type\":\"reply\""), "ink-only prompt offers a reply")
+    let answered = try items("{\"type\":\"reply\",\"threadID\":\"t1\",\"text\":\"Because.\"}\n", replying)
+    try check(answered == [.reply(threadID: "t1", text: "Because.")], "a reply on a handwriting note is taken")
+    try await expectError("reply to an unknown thread accepted beside handwriting") { _ = try items("{\"type\":\"reply\",\"threadID\":\"t9\",\"text\":\"No.\"}\n", replying) }
     try check(ResponsePlan.additions(found, markdown: "", threadIDs: []).isEmpty, "no page picture region means no canvas anchor")
     let plan = ResponsePlan.additions(found, markdown: "", threadIDs: [], pageRegion: CanvasRegion(x: 0, y: 100, width: 3200, height: 1800))
     guard case .canvasMargin(let placed, _, _, _) = plan.first else { throw CheckFailure("canvas margin dropped") }
@@ -63,6 +70,20 @@ private func inkRegionChecks() async throws {
     var stored = 0
     for await output in try await engine.events(for: .ask(ink), at: 0) { if case .item(.canvasMargin) = output { stored += 1 } }
     try check(stored == 1, "an ink ask runs through the engine")
+}
+
+/// A quote that stands twice hangs from the copy asked about, not the first.
+private func repeatedQuoteChecks() async throws {
+    let text = "Total cost is n log n.\nOther words.\nTotal cost is n log n.\n"
+    let first = ByteSpan(start: 0, end: 22), second = ByteSpan(start: 36, end: 58)
+    try check(PassageFinder.find("Total cost is n log n.", in: text) == first, "with no passage, the first copy")
+    try check(PassageFinder.find("Total cost is n log n.", in: text, near: second) == second, "the copy inside the passage asked about")
+    try check(PassageFinder.find("Total cost is n log n.", in: text, near: ByteSpan(start: 30, end: 35)) == second, "else the nearest copy")
+    try check(PassageFinder.find("Total  cost\nis n log n.", in: text, near: second) == second, "also when the spacing differs")
+    try check(PassageFinder.find("absent", in: text, near: second) == nil, "a quote that is not there is still none")
+    let plan = ResponsePlan.additions([.margin(quote: "Total cost is n log n.", kind: "flag", text: "Why?")], markdown: text, threadIDs: [], selection: second)
+    guard case .margin(let span, _, _, _) = plan.first else { throw CheckFailure("margin planned") }
+    try check(span == second, "the plan places the note at the copy that was asked about")
 }
 
 private func responsePlanChecks() async throws {
@@ -205,6 +226,8 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.passage-anchors") { try await passageAnchorChecks() },
     AsyncCheck("companion.ink-regions") { try await inkRegionChecks() },
     AsyncCheck("companion.response-plan") { try await responsePlanChecks() },
+    AsyncCheck("companion.repeated-quote") { try await repeatedQuoteChecks() },
+    AsyncCheck("agent.provider") { try await agentProviderChecks() },
     AsyncCheck("companion.readers") { try await withTempFolder { try await readerChecks(tmp: $0) } },
     AsyncCheck("companion.triggers") { try await triggerChecks() },
     AsyncCheck("companion.budget-meter") { try await budgetMeterChecks() },

@@ -118,8 +118,9 @@ public struct StreamRequest: Sendable {
     Output only this streaming protocol, no fences. Each JSON header is a single line ending LF; keys are exact. Available items:
     {"type":"quiet"}
     {"type":"margin","region":{"x":0.1,"y":0.2,"width":0.3,"height":0.1},"kind":"question or explanation or flag","text":"short text"}
+    {"type":"reply","threadID":"existing thread ID","text":"reply"}
     {"type":"sources","sources":[{"title":"source title","url":"https://real-source"}]}
-    region is the rectangle of ink the note is about, in normalized 0–1 coordinates of ink-page. There is no quote or reply item. quiet must be alone. Sources only when Web is enabled, never invent URLs.
+    region is the rectangle of ink the note is about, in normalized 0–1 coordinates of ink-page. There is no quote item. A request that names a thread is answered with reply items on exactly that threadID, at most 150 words each, and no margin item. quiet must be alone. Sources only when Web is enabled, never invent URLs.
     """
 }
 public enum ProviderStreamEvent: Sendable { case text(String), usage(Usage) }
@@ -286,4 +287,5 @@ public extension CompanionProvider {
     func carriesInk(_ request: StreamRequest) -> Bool { true }
     /// Whether this provider can stream a parallel follow-up sketch while an answer stream is still in flight.
     var supportsConcurrentStreams: Bool { false }
+    var inkDeadlines: InkDeadlines? { nil }
 }

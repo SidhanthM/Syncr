@@ -7,12 +7,19 @@ import SyncrCompanion
 /// Bounded context for this note only. TextKit is main-confined; triangle rasterization/PNG encoding
 /// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
 package enum CompanionPage {
-    @MainActor static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = []) -> CanvasRegion {
+    /// With no typed text there is no line to follow: the picture is centred on the part of the page on screen, or on the newest
+    /// writing when none of it is on screen.
+    @MainActor package static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = [],visible:CGRect? = nil) -> CanvasRegion {
         let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth() + 100
         let page = DocumentLayout.page(note:snapshot)
         let utf16 = selection.map { String(decoding:Array((page?.text ?? "").utf8).prefix($0.start),as:UTF8.self).utf16.count } ?? 0
         let y = page.flatMap { page in DocumentLayout.lines(note:page,width:page.width).first { NSLocationInRange(utf16,$0.range) || $0.range.location == utf16 }?.rect.minY } ?? 260
-        let top = max(0,y-500)
+        var top = max(0,y-500)
+        if page?.text.isEmpty != false, let newest = strokes.last {
+            func rows(_ s: DrawStroke) -> ClosedRange<CGFloat> { CGFloat(s.originY+s.mesh.minY)...CGFloat(s.originY+s.mesh.maxY) }
+            let shown = visible.flatMap { v in strokes.contains { rows($0).overlaps(v.minY...v.maxY) } ? v.midY : nil }
+            top = max(0,(shown ?? rows(newest).lowerBound + (rows(newest).upperBound - rows(newest).lowerBound) / 2) - 900)
+        }
         // Ink in the margin left of x = 0 beside this part of the page belongs in the picture.
         let beside = strokes.filter { CGFloat($0.originY+$0.mesh.maxY) >= top && CGFloat($0.originY+$0.mesh.minY) <= top+1800 }
         let left = min(0, beside.map { CGFloat($0.originX+$0.mesh.minX) }.min() ?? 0)

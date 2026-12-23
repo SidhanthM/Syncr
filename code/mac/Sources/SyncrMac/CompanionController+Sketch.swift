@@ -184,14 +184,14 @@ extension CompanionController {
         sketchRun = next
         plan(next) { $0.queued = true }
         let done = state.done
-        state.done = { [weak self] in
+        state.done = { [weak self] confirmed in
             if let self, self.sketchRun === next {
                 // A read-along may have begun while the answer was being stored.
                 self.redraw(next)
                 // Whatever was waiting on the answer waits on its drawing too.
                 if let redraw = self.pass, redraw.sketch === next { redraw.done = done; return }
             }
-            done?()
+            done?(confirmed)
         }
     }
     /// The run goes. A pass that only draws is cancelled with it; an ask's words are not the drawing's to lose, so its pass runs to

@@ -8,8 +8,9 @@ public enum PlannedAddition: Sendable, Equatable {
 /// Pure final boundary before core mutations: never turn a failed quote into a guessed offset, and never let a reply create a thread.
 public enum ResponsePlan {
     /// The additions a finished pass's staged items make. A `sources` item belongs to the margin note or reply before it.
-    /// A region note is placed within `pageRegion`, the part of the canvas the page picture showed.
-    public static func additions(_ items: [StreamItem], markdown: String, threadIDs: Set<String>, readingAlong: Bool = false, unpinnedNotes: Int = 0, pageRegion: CanvasRegion? = nil) -> [PlannedAddition] {
+    /// A region note is placed within `pageRegion`, the part of the canvas the page picture showed. A quote that stands twice hangs from the
+    /// copy in `selection`, the passage asked about, or the one nearest it.
+    public static func additions(_ items: [StreamItem], markdown: String, threadIDs: Set<String>, readingAlong: Bool = false, unpinnedNotes: Int = 0, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil) -> [PlannedAddition] {
         var sources: [Int: [Source]] = [:]; var cited: Int?
         for (index, item) in items.enumerated() {
             switch item {
@@ -24,7 +25,7 @@ public enum ResponsePlan {
             switch item {
             case .quiet, .sources: break
             case .margin(let quote, let kind, let text):
-                guard room, let span = PassageFinder.find(quote, in: markdown) else { continue }
+                guard room, let span = PassageFinder.find(quote, in: markdown, near: selection) else { continue }
                 result.append(.margin(span: span, kind: kind, text: text, sources: sources[index] ?? [])); margins += 1
             case .canvasMargin(let region, let kind, let text):
                 guard room, let crop = pageRegion else { continue }

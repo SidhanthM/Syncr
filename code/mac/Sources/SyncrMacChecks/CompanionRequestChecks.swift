@@ -9,6 +9,10 @@ import SyncrMacKit
     Check("companion-request.inputs", "companion-request") { try companionRequestInputChecks() },
     Check("companion-request.threads", "companion-request") { try companionRequestThreadChecks() },
     Check("companion-request.ink-ask", "companion-request") { try companionInkAskChecks() },
+    Check("companion-request.long-reply", "companion-request") { try companionLongReplyChecks() },
+    Check("companion-request.page-region", "companion-request") { try companionPageRegionChecks() },
+    Check("companion-request.limits", "companion-request") { try companionLimitChecks() },
+    Check("companion-request.note-switch-meter", "companion-request") { try companionSwitchMeterChecks() },
 ]
 
 private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.start == start && span?.end == end }
@@ -58,6 +62,9 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     let ink = CompanionRequestBuilder.handwriting(settings: settings, reader: readers[0])
     try check(ink.tell == "Be brutal" && ink.web && ink.markdown.isEmpty && ink.selection == nil && ink.threads.isEmpty && ink.askThreadID == nil
               && ink.instruction == "Respond to the handwriting with one margin note.", "handwriting asks about the page alone")
+    let replied = CompanionRequestBuilder.handwriting(settings: settings, reader: readers[0], threads: [thread], replyThread: "t")
+    try check(replied.instruction == "Reply to thread_id t, using reply." && replied.askThreadID == "t" && replied.threads.map(\.id) == ["t"] && replied.markdown.isEmpty,
+              "a reply on handwriting carries its thread and is told to answer in it")
     var pictured = ink; pictured.pagePNG = Data([1])
     try check(!CompanionRequestBuilder.hasSubject(ink), "handwriting with no page picture has nothing to ask about, so nothing is sent")
     try check(CompanionRequestBuilder.hasSubject(pictured) && CompanionRequestBuilder.hasSubject(input), "a page picture or typed text does")
@@ -98,7 +105,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     let notebook = NotebookController(model: rig.model, workspace: rig.workspace)
     let companion = CompanionController(model: rig.model, workspace: rig.workspace, notebook: notebook, detail: view)
     let line = "{\"type\":\"margin\",\"region\":{\"x\":0.25,\"y\":0.25,\"width\":0.5,\"height\":0.5},\"kind\":\"question\",\"text\":\"What joins these?\"}\n"
-    let provider = RecordedStreamProvider(passes: [RecordedStreamPass(text: line)])
+    let provider = RecordedStreamProvider(passes: [RecordedStreamPass(text: line), RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
     companion.debugProvider = provider
     let id = try rig.workspace.newNote()
     try rig.model.open(id: id)
@@ -118,5 +125,140 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
     let stored = try editAndWait(rig.model, id) { _ in }
     try check(stored.companionItems.contains { if case .anchor(let target) = $0.body, case .canvas = target { return true }; return false }, "the answer is anchored on the canvas")
-    try check(stored.companionItems.contains { if case .marginNote(_, _, "What joins these?", _, _, _) = $0.body { return true }; return false }, "with its margin note")
+    let margin = stored.companionItems.first { if case .marginNote(_, _, "What joins these?", _, _, _) = $0.body { return true }; return false }
+    try check(margin != nil, "with its margin note")
+    // A reply in that note's card is answered in its thread, though the page has no text: the request names the thread and carries the reply.
+    try check(companion.reply(margin!.id, text: "The arrow."), "the reply is sent")
+    try spinMainLoop("the reply reaches the provider", timeout: 15) { provider.attempts == 2 }
+    let wire = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    var sent = ""
+    Task { await companion.debugRecord(at: wire); sent = (try? String(contentsOf: wire, encoding: .utf8)) ?? "-" }
+    try spinMainLoop("the request", timeout: 10) { !sent.isEmpty }
+    try check(sent.contains("Reply to thread_id \(margin!.id)") && sent.contains("The arrow."), "the model is asked to answer the reply in its thread")
+    try spinMainLoop("the reply pass ends", timeout: 10) { !companion.passInFlight }
+}
+
+/// A long answer is kept whole, as several messages; a long reply of the owner's is clipped to what the core stores.
+@MainActor private func companionLongReplyChecks() throws {
+    let hindi = String(repeating: "नमस्ते दुनिया\n", count: 400)  // 3 bytes a letter: well over 8,192 bytes
+    let parts = CompanionStore.pieces(hindi)
+    try check(parts.count > 1 && parts.allSatisfy { $0.utf8.count <= 8192 } && parts.joined() == hindi, "pieces: none over the core's limit, none lost")
+    try check(parts.dropLast().allSatisfy { $0.hasSuffix("\n") }, "pieces: cut after a line, not inside one")
+    try check(CompanionStore.pieces("short") == ["short"], "pieces: a short text is one")
+    let flat = String(repeating: "é", count: 9000)  // no break to cut at, two bytes a letter
+    try check(CompanionStore.pieces(flat).allSatisfy { $0.utf8.count <= 8192 } && CompanionStore.pieces(flat).joined() == flat, "pieces: never inside a character")
+
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-long-reply-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let text = "Explain this."
+    let model = LibraryModel(folder: dir)
+    let id = try model.createNote(notebook: nil), thread = newId()
+    var snapshot = try editAndWait(model, id) { note in
+        let sheet = try note.snapshot().sheets[0]
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [.addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
+        try CompanionStore.addAsk(threadID: thread, span: ByteSpan(start: 0, end: 13), ask: "Explain this.", note: note)
+        try CompanionStore.apply([.reply(threadID: thread, text: hindi)], note: note, reader: "Editor", expectedText: text)
+    }
+    func messages(_ who: MessageWho) -> [String] {
+        var found: [(UInt32, String)] = []
+        for v in snapshot.companionItems where !v.tombstone {
+            if case .threadMessage(let parent, let order, let author, let words, _) = v.body, parent == thread, author == who { found.append((order, words)) }
+        }
+        return found.sorted { $0.0 < $1.0 }.map { $0.1 }
+    }
+    try check(messages(.companion).joined() == hindi && messages(.companion).count == parts.count, "a long answer is stored whole, in order")
+    snapshot = try editAndWait(model, id) { try CompanionStore.userReply(thread, text: hindi, note: $0) }
+    try check(messages(.you).last.map { $0.utf8.count <= 8192 && !$0.isEmpty } == true, "a long reply of the owner's is clipped, not refused")
+}
+
+/// With no typed text the picture shows what the owner looks at, not the top of the page.
+@MainActor private func companionPageRegionChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-region-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = LibraryModel(folder: dir), id = try model.createNote(notebook: nil)
+    let snapshot = try editAndWait(model, id) { _ in }
+    let channels = SampleChannels(x: [200, 400], y: [350, 350], pressure: [0.5, 0.8], elapsedMs: [0, 8], tilt: nil, orientation: nil)
+    let mesh = try tessellateStroke(samples: encodeSamples(channels: channels), style: defaultStrokeStyle(brush: Brush(family: .pen, size: .medium, colour: .red)), transform: Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0))
+    func stroke(at y: Float) -> DrawStroke { DrawStroke(mesh: mesh, originX: 0, originY: y, colour: .red, highlighter: false) }
+    func shows(_ region: CanvasRegion, _ y: Double) -> Bool { region.y <= y && y <= region.y + region.height }
+    let top = stroke(at: 0), low = stroke(at: 6000)
+    try check(shows(CompanionPage.region(snapshot: snapshot, selection: nil, strokes: [low]), 6350), "writing far down the page is in the picture")
+    try check(shows(CompanionPage.region(snapshot: snapshot, selection: nil, strokes: [top, low]), 6350), "with none on screen, the newest writing is")
+    let looking = CGRect(x: 0, y: 0, width: 3000, height: 1200)
+    let seen = CompanionPage.region(snapshot: snapshot, selection: nil, strokes: [top, low], visible: looking)
+    try check(shows(seen, 350) && !shows(seen, 6350), "what is on screen is in the picture, though newer writing is further down")
+    try check(shows(CompanionPage.region(snapshot: snapshot, selection: nil, strokes: [top, low], visible: CGRect(x: 0, y: 20000, width: 3000, height: 1200)), 6350),
+              "a screen with no writing falls back to the newest")
+}
+
+/// A limit changed in Settings is kept for the next engine, and does not drop the answer being written.
+@MainActor private func companionLimitChecks() throws {
+    let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
+    let view = NoteDetailView(model: rig.model)
+    let notebook = NotebookController(model: rig.model, workspace: rig.workspace)
+    let companion = CompanionController(model: rig.model, workspace: rig.workspace, notebook: notebook, detail: view)
+    var limits = companion.preferences; limits.tokenLimit = 4321; limits.requestLimit = 7
+    companion.savePreferences(limits)
+    try check(companion.settingsMeter.tokenLimit == 4321 && companion.settingsMeter.requestLimit == 7, "no note open: a new limit still reaches the meter every engine starts from")
+
+    let answer = "{\"type\":\"margin\",\"quote\":\"A passage to ask about\",\"kind\":\"question\",\"text\":\"Which?\"}\n"
+    let provider = RecordedStreamProvider(passes: [RecordedStreamPass(frames: [RecordedStreamFrame(.text(answer), afterNanoseconds: 1_500_000_000), RecordedStreamFrame(.usage(Usage(input: 10, output: 5)))])])
+    companion.debugProvider = provider
+    try companion.saveReaders([Reader.starters[0]])
+    let text = "A passage to ask about."
+    let id = try rig.workspace.newNote()
+    _ = try editAndWait(rig.model, id) { note in
+        let sheet = try note.snapshot().sheets[0]
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
+            .addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
+    }
+    try rig.model.open(id: id)
+    view.showDocument(MemoryTextDocument(text), title: "Limits", opening: true)
+    companion.observe()
+    try spinMainLoop("the companion is on", timeout: 10) { companion.engineCount == 1 }
+    settle()
+    companion.ask(all: true)
+    try spinMainLoop("the request is out", timeout: 15) { provider.attempts == 1 }
+    try check(companion.passInFlight, "the pass is in flight")
+    var changed = companion.preferences; changed.tokenLimit = 9999
+    companion.savePreferences(changed)
+    companion.savePreferences(changed)
+    try check(companion.passInFlight && companion.settingsMeter.tokenLimit == 9999, "a limit saved meanwhile leaves the pass running")
+    try spinMainLoop("the answer is stored", timeout: 15) { (try? editAndWait(rig.model, id) { _ in }.companionItems.contains { if case .marginNote = $0.body { return !$0.tombstone }; return false }) == true }
+}
+
+/// What an ask spent is kept when the owner moves to another note while it runs, and the next note's engine starts from it.
+@MainActor private func companionSwitchMeterChecks() throws {
+    let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
+    let view = NoteDetailView(model: rig.model)
+    let notebook = NotebookController(model: rig.model, workspace: rig.workspace)
+    let companion = CompanionController(model: rig.model, workspace: rig.workspace, notebook: notebook, detail: view)
+    let slow = RecordedStreamPass(frames: [RecordedStreamFrame(.text("{\"type\":\"quiet\"}\n"), afterNanoseconds: 20_000_000_000)])
+    let provider = RecordedStreamProvider(passes: [slow])
+    companion.debugProvider = provider
+    try companion.saveReaders([Reader.starters[0]])
+    func note(_ text: String) throws -> String {
+        let id = try rig.workspace.newNote()
+        _ = try editAndWait(rig.model, id) { note in
+            let sheet = try note.snapshot().sheets[0]
+            _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
+                .addText(markId: newId(), sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: 1600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
+        }
+        return id
+    }
+    let first = try note("A passage to ask about.")
+    try rig.model.open(id: first)
+    view.showDocument(MemoryTextDocument("A passage to ask about."), title: "First", opening: true)
+    companion.observe()
+    try spinMainLoop("the companion is on", timeout: 10) { companion.engineCount == 1 }
+    settle()
+    companion.ask(all: true)
+    try spinMainLoop("the request is out", timeout: 15) { provider.attempts == 1 }
+    let second = try note("Another note.")
+    try rig.model.open(id: second)
+    companion.observe(); settle(); companion.observe()
+    try spinMainLoop("the first note's engine is closed", timeout: 10) { companion.engineCount == 1 }
+    try spinMainLoop("what the stopped ask spent is counted", timeout: 10) { companion.settingsMeter.requests == 1 }
+    settle()
+    try check(companion.settingsMeter.requests == 1, "the second note's engine did not start the count over (\(companion.settingsMeter.requests))")
 }

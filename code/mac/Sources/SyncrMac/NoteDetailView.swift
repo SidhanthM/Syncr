@@ -12,6 +12,11 @@ import SyncrCore
     // Input may advance while a Metal frame is in flight. AppKit must stay at the
     // viewport of the presented frame, not run ahead of the ink on each event.
     private var displayedViewport = Viewport()
+    /// The part of the page on screen, in canvas units.
+    package var visibleCanvas: CGRect {
+        let v = displayedViewport, size = v.visibleSize(textLayer.bounds.size)
+        return CGRect(x: CGFloat(v.left), y: CGFloat(v.top), width: CGFloat(size.x), height: CGFloat(size.y))
+    }
     /// Something other than the viewport may have moved the text or the cards since they were last placed: every redraw but a
     /// pen frame's, and an editor that laid its text out again. A frame at the same viewport places nothing unless this is set.
     private var textPositionsDirty = true

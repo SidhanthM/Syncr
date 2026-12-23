@@ -9,6 +9,7 @@ import SyncrMacKit
     var voicePreferences = VoicePreferences()
     var settingsModels: [ProviderModel] = []
     var settingsProviderState = "Recorded account · no network"
+    var settingsAgentSocket = "/tmp/syncr-check/agent.sock"
     var settingsMeter = BudgetMeter(day: BudgetMeter.dayKey())
     var refreshes = 0, preferenceSaves = 0, readerSaves = 0, voiceSaves = 0
     var failReaders = false
@@ -96,8 +97,14 @@ import SyncrMacKit
     let old = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"provider":"antigravity","readingModel":"a","askingModel":"b","tokenLimit":5}"#.utf8))
     try check(old.provider == "codex" && old.makeProvider() is CodexProvider && old.readingModel.isEmpty && old.askingModel.isEmpty && old.tokenLimit == 5,
               "a saved Antigravity route opens on the default, forgets its models and keeps the other settings")
+    // Your own agent: no key, no sign-in and no models to choose, only the line, the state and the setup to copy.
+    try choose(provider, "agent")
+    try check(source.preferences.provider == "agent" && key.isHiddenOrHasHiddenAncestor && reading.isHiddenOrHasHiddenAncestor, "your own agent has no key and no models")
+    for command in ["/plugin marketplace add SidhanthM/Syncr", "/plugin install syncr@syncr", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
+        try check(!(try find(NSButton.self, "Copy \(command)", in: view)).isHiddenOrHasHiddenAncestor, "the setup line \(command) can be copied")
+    }
     try choose(provider, "codex")
-    try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
+    try check(key.isHiddenOrHasHiddenAncestor && !reading.isHiddenOrHasHiddenAncestor, "Codex hides API key fields, and brings the models back")
 
     let tokens = try find(NSTextField.self, "Daily token limit", in: view)
     let requests = try find(NSTextField.self, "Unmetered request limit", in: view)
@@ -162,7 +169,7 @@ import SyncrMacKit
     try check(!provider.isHiddenOrHasHiddenAncestor && voice.isHiddenOrHasHiddenAncestor, "provider search exposes the same inline form")
     settings.show(page: .general); settings.show(page: .companion)
     try check(created == 1 && name.stringValue == "Unsaved draft", "navigation reuses the form without resetting drafts")
-    try check(source.refreshes == 4, "search and navigation do not repeatedly refresh provider catalogs")
+    try check(source.refreshes == 5, "search and navigation do not repeatedly refresh provider catalogs")
     try check(SettingsCatalog.results("voice speed").map(\.id) == [.voice], "voice controls are searchable without credential values")
 
     // The keyboard: a picker opens with Space, arrows and typing move in its list, Return picks, Escape closes only the list.

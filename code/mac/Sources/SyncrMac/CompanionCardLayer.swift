@@ -5,7 +5,7 @@ import SyncrCore
 @MainActor package protocol CompanionCardActions: AnyObject {
     func setState(_ id: String, _ state: MarginState)
     /// A reply typed in a thread; false when it could not be sent, so the words stay in its field.
-    func reply(_ id: String, text: String) -> Bool
+    func reply(_ id: String, text: String, restore: @escaping (String) -> Void) -> Bool
     /// Stops the answer being written.
     func stopWriting()
     func addToNote(_ text: String)
@@ -429,7 +429,8 @@ import SyncrCore
         let id = content.id, said = content.words, kept = content.note ?? content.words, pinned = content.pinned
         let field = replies[id] ?? ReplyField(width: width, size: 42)
         replies[id] = field
-        field.send = { [weak controller] in controller?.reply(id, text: $0) ?? false }
+        // A refused write gives the words back, unless something new has been typed since.
+        field.send = { [weak controller, weak field] in controller?.reply(id, text: $0, restore: { if field?.stringValue.isEmpty == true { field?.stringValue = $0 } }) ?? false }
         var controls = ThreadCard.Controls()
         controls.pin = { [weak controller] in controller?.setState(id, pinned ? .open : .pinned) }
         controls.fold = { [weak self] in

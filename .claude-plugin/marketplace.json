@@ -1,0 +1,11 @@
+{
+  "name": "syncr",
+  "owner": { "name": "Syncr" },
+  "plugins": [
+    {
+      "name": "syncr",
+      "source": "./plugin",
+      "description": "Claude Code answers in your Syncr notes."
+    }
+  ]
+}
