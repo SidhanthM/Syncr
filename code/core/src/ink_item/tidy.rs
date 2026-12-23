@@ -14,6 +14,8 @@ const AIR: f64 = 0.08;
 /// capitals: a bond that ends a little inside its letter leaves the letter where it is.
 const TOUCH: f64 = 0.2;
 const POKE: f64 = 0.12;
+/// How much more it counts to run into other writing than into a line: letters that touch read as one word.
+const LETTERS: f64 = 3.0;
 /// The search: rings of 16 places, each this much further out, in capitals, at each of a few smaller sizes.
 const STEP: f64 = 0.22;
 const RINGS: u32 = 24;
@@ -154,7 +156,7 @@ pub(crate) fn clear(at: P, size: f64, text: &str, around: &Around) -> (P, f64) {
             let far = [0, 1].map(|k| ((at[k] - centre[k]).abs() + half[k]) / radii[k]);
             (far[0].hypot(far[1]) - 1.0).max(0.0) * (radii[0] + radii[1])
         };
-        let mut bad = covered / size + rings.iter().map(burst).sum::<f64>() + 5.0 * out;
+        let mut bad = LETTERS * covered / size + rings.iter().map(burst).sum::<f64>() + 5.0 * out;
         for (a, b) in &lines {
             if bad >= limit {
                 break;
@@ -259,6 +261,20 @@ mod tests {
         assert!(clear_of(&["T 500 310 28 ACK"], &[]).overlap(&other) < 28.0);
         let ink = Rect::centred([500.0, 330.0], 200.0, 60.0);
         assert!(clear_of(&[], &[ink]).overlap(&ink) < 28.0);
+    }
+
+    #[test]
+    fn a_sign_and_what_follows_it_do_not_touch() {
+        // Placed for narrower letters than the pen's.
+        let sign = drawn(&["T 60 380 30 ="]);
+        let around = Around {
+            drawn: [&sign, &[]],
+            ink: &[],
+            sides: (0.0, 1000.0),
+        };
+        let (at, size) = clear([170.0, 380.0], 34.0, "e^3 - e^0", &around);
+        let gap = writing_box(at, size, "e^3 - e^0").x0 - writing_box([60.0, 380.0], 30.0, "=").x1;
+        assert!(size == 34.0 && (-1.5..12.0).contains(&gap), "{at:?} {gap}");
     }
 
     #[test]
