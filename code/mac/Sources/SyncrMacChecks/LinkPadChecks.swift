@@ -66,6 +66,12 @@ func padChecks() throws {
     let farRect = onCanvas.rect(in: farView)
     try check(farView.contains(farRect), "canvas frame sits inside a view far off the old page (\(farRect))")
     try check(PadFrame.scroll(toShow: farRect, view: farView, unbounded: true) == .zero, "no scroll for a canvas frame in view")
+    // A frame larger than the view cannot be inside it: the view goes inside the frame, and then stays (no back and forth).
+    let big = CGRect(x: 1500, y: 1000, width: 5000, height: 4000), small = CGRect(x: 1000, y: 800, width: 2000, height: 1200)
+    let toBig = PadFrame.scroll(toShow: big, view: small, unbounded: true)
+    try check(toBig == CGVector(dx: 500, dy: 200), "a frame larger than the view moves it to the frame's edge (\(toBig))")
+    try check(PadFrame.scroll(toShow: big, view: small.offsetBy(dx: toBig.dx, dy: toBig.dy), unbounded: true) == .zero, "and then nothing moves")
+    try check(PadFrame.scroll(toShow: big, view: small.offsetBy(dx: 1000, dy: 300), unbounded: true) == .zero, "a view already inside the frame stays")
     try check(PadFrame.scroll(toShow: CGRect(x: -9000, y: -3300, width: 400, height: 200), view: farView, unbounded: true) == CGVector(dx: 0, dy: 300), "canvas scroll toward a frame below the view")
 
     // Two paths, one ordered run: the ordering is the core's (`InkIn`); its Rust tests run the shared race vectors
@@ -145,11 +151,8 @@ func padChecks() throws {
     try check(engine.currentFrame.hover == shown && shown?.x == 3 && engine.bluetoothFrames() == 0 && engine.stats.malformed == 0,
               "late and missing Bluetooth payloads change nothing on screen (\(String(describing: engine.currentFrame.hover)))")
     // The pad's messages reach the host.
-    rig.feed(.padMode(local: true, aspect: 2.05, read: false)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
+    rig.feed(.padMode(local: true, aspect: 2.05)); rig.feed(.frame(CGRect(x: 1, y: 2, width: 300, height: 150)))
     try check(rig.padModes.count == 1 && rig.padModes[0].aspect == 2.05 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)], "padmode and frame reach the host")
-    // Read on the pad: the mode and the scroll message reach the host.
-    rig.feed(.padMode(local: false, aspect: 2, read: true)); rig.feed(.scroll(dx: 0, dy: 300, zoom: 1.5))
-    try check(rig.padModes.last?.read == true && rig.scrolls.count == 1 && rig.scrolls[0].dy == 300 && rig.scrolls[0].zoom == 1.5, "padmode read and scroll reach the host")
 
     // Pointer controls cannot reach a host before pairing.
     let pointerRig = SessionRig()
@@ -160,6 +163,11 @@ func padChecks() throws {
     try check(pointerRig.controls.contains(.pointerState(v: 1, ready: false, message: "Choose Trackpad on the phone to request Mac control.")), "pointer capability is advertised only after welcome")
     pointerRig.feed(.pointerMode(v: 1, on: true)); pointerRig.feed(.pointer(pointerPacket))
     try check(pointerRig.pointerModes.count == 1 && pointerRig.pointerPackets.map({ var p = $0; p.readNs = 0; return p }) == [pointerPacket], "authenticated pointer request reaches the consent-gated host")
+    // A pen packet keeps its place on the screen through the wire and the session; the message goes out as it came in.
+    let pen = PointerPacket(seq: 2, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 1, click: 0, ax: 0.25, ay: 0.75)
+    pointerRig.feed(.pointer(pen))
+    try check(pointerRig.pointerPackets.last.map { $0.ax == 0.25 && $0.ay == 0.75 && $0.buttons == 1 } == true, "a pen packet reaches the host with its place")
+    try check(LinkMessage.pointer(pen) == .pointer(seq: 2, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 1, click: 0, scrollEnd: false, ts: nil, ax: 0.25, ay: 0.75), "and goes out with ax and ay")
 }
 
 // MARK: - Tablet tools (tablet-tools-v1 W, B.6)
@@ -167,7 +175,7 @@ func padChecks() throws {
 @MainActor func toolsChecks() throws {
     // The three messages reach the host.
     let rig = SessionRig(); try rig.welcome()
-    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", space: .canvas, pts: [1, 2, 3.5, 4], phase: .begin)
+    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", pts: [1, 2, 3.5, 4], phase: .begin)
     let tool = PadToolMessage(tool: .eraser, pen: .fineliner, sizes: [.fountain: .small], inks: [.highlighter: "oklch:0.85,0.12,95.25"], lassoBox: true, n: 3)
     rig.feed(.path(path)); rig.feed(.tool(tool)); rig.feed(.history(redo: true)); rig.feed(.history(redo: false))
     try check(rig.paths == [path] && rig.toolMessages == [tool] && rig.histories == [true, false], "they reach the host, in order")

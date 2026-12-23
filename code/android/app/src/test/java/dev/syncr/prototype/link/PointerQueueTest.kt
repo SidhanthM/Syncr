@@ -2,6 +2,7 @@ package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,6 +138,36 @@ class PointerQueueTest {
         assertNull(SendScheduler.merge(PointerInput(sy = 1.0), PointerInput(dx = 1.0)))
         assertEquals(PointerInput(dx = 2.0, dy = 1.0, buttons = 1), SendScheduler.merge(PointerInput(dx = 1.0, buttons = 1), PointerInput(dx = 1.0, dy = 1.0, buttons = 1)))
         assertEquals(PointerInput(sx = 1.0, sy = 3.0), SendScheduler.merge(PointerInput(sy = 1.0), PointerInput(sx = 1.0, sy = 2.0)))
+    }
+
+    @Test fun penPacketsMergeToTheLaterOneAndNeverWithAFingers() {
+        val hover1 = PointerInput(ax = 0.1, ay = 0.2); val hover2 = PointerInput(ax = 0.3, ay = 0.4)
+        val touch = PointerInput(buttons = 1, ax = 0.5, ay = 0.6)
+        assertEquals(hover2, SendScheduler.merge(hover1, hover2))
+        assertEquals(touch, SendScheduler.merge(PointerInput(buttons = 1, ax = 0.4, ay = 0.4), touch))
+        assertNull(SendScheduler.merge(hover1, touch)) // the press and the lift stay where they were
+        assertNull(SendScheduler.merge(touch, hover1))
+        assertNull(SendScheduler.merge(hover1, PointerInput(dx = 1.0))) // a pen's place is not a finger's motion
+        assertNull(SendScheduler.merge(PointerInput(dx = 1.0), hover1))
+        assertNull(SendScheduler.merge(PointerInput(sy = 1.0), hover1))
+    }
+
+    @Test fun waitingPenMovesGoAsOnePacketWithTheLaterPlace() {
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.1, ay = 0.1))
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.2, ay = 0.3))
+        scheduler.queuePointer(PointerInput(buttons = 1, ax = 0.4, ay = 0.5))
+        scheduler.queuePointer(PointerInput(buttons = 0, ax = 0.4, ay = 0.5))
+        val got = pointers(sent())
+        assertEquals(listOf(0.4 to 0.5, 0.4 to 0.5), got.map { it.ax to it.ay })
+        assertEquals(listOf(1, 0), got.map { it.buttons })
+        assertTrue(got.all { it.dx == 0.0 && it.dy == 0.0 })
+    }
+
+    @Test fun aPenPacketNeedsBothPlacesWithinTheScreen() {
+        assertTrue(PointerInput(ax = 0.0, ay = 1.0).valid())
+        assertFalse(PointerInput(ax = 0.5).valid())
+        assertFalse(PointerInput(ax = 1.1, ay = 0.5).valid())
+        assertFalse(PointerInput(ax = Double.NaN, ay = 0.5).valid())
     }
 
     @Test fun aClosedGateDropsThePacketAndWritesNothing() {

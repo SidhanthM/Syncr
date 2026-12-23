@@ -13,18 +13,6 @@ package struct TextSplice: Equatable {
         return TextSplice(offset: UInt64(String(a[..<p]).utf8.count),
                           delete: UInt64(String(a[p..<(a.count - s)]).utf8.count), insert: String(b[p..<(b.count - s)]))
     }
-    /// The edit `base -> edited` as a splice of `stored`, which another writer changed from `base` meanwhile. An edit clear of the
-    /// other writer's moves with it; one that overlaps it only inserts, after the other's text, so neither side's words are lost.
-    package static func rebased(base: String, edited: String, onto stored: String) -> TextSplice? {
-        guard var mine = between(base, edited) else { return nil }
-        guard let other = between(base, stored) else { return mine }
-        if mine.offset + mine.delete <= other.offset { return mine }
-        if mine.offset >= other.offset + other.delete {
-            mine.offset = UInt64(Int64(mine.offset) + Int64(other.insert.utf8.count) - Int64(other.delete)); return mine
-        }
-        guard !mine.insert.isEmpty else { return nil }
-        return TextSplice(offset: other.offset + UInt64(other.insert.utf8.count), delete: 0, insert: mine.insert)
-    }
 }
 
 package struct MarkdownSpan: Equatable {

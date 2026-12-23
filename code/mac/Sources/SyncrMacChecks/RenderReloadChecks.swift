@@ -101,30 +101,6 @@ import SyncrMacKit
     _ = try rig.frame(current, "all of them back")
 }
 
-/// A load or reload that a command cuts short starts again, and a drawing about to be replaced is never remembered as the note's.
-@MainActor func renderReloadInterruptChecks() throws {
-    let rig = try ReloadRig()
-    let ids = (0..<6).map { _ in newId() }
-    for (row, id) in ids.enumerated() { try rig.add(id, row: row) }
-    let model = rig.model, note = rig.noteId
-    func settled(_ what: String) throws {
-        try spinMainLoop("reload: " + what, timeout: 15) { !model.loading && model.drawing != nil }
-    }
-    // A rename while the note is still loading.
-    model.openAsync(id: note)
-    try model.renameNote(id: note, title: "Renamed")
-    try settled("load after a rename")
-    try check(model.drawing?.strokes.count == 6, "a rename during the load does not leave the note half drawn (\(model.drawing?.strokes.count ?? -1))")
-    // An undone stroke published, then the reload cut short by leaving the note: coming back shows the note as it is.
-    try settled("open")
-    try rig.edit(ids[0]) { .deleteStroke(markId: ids[0], base: $0) }
-    let snapshot = try storedSnapshot(model, note)
-    model.publishText(snapshot); model.reloadInPlace(id: note)
-    model.clearDrawing(); model.openAsync(id: note)
-    try settled("reopen")
-    try check(model.drawing?.strokes.count == 5, "a stroke taken back is not on screen when the note is opened again (\(model.drawing?.strokes.count ?? -1))")
-}
-
 /// A reload uploads only the meshes it made: one for one changed stroke, none for text or a deletion, and none again for a stroke that
 /// was added live.
 @MainActor func renderReloadUploadChecks() throws {
@@ -169,11 +145,11 @@ import SyncrMacKit
     // mesh and its samples describe is the one a fresh open reads.
     let channels = try ReplayGenerator.channels(kind: .pen, origin: (500, 2300), scale: 0.3, samples: 80)
     let brush = Brush(family: .pen, size: .medium, colour: .ink, customInk: Oklch(l: 0.6123, c: 0.14237, h: 211.37))
-    let commit = StrokeCommit(noteId: rig.noteId, sheetId: rig.model.drawing!.sheetId!, strokeId: newId(), brush: brush, space: .canvas,
+    let commit = StrokeCommit(noteId: rig.noteId, sheetId: rig.model.drawing!.sheetId!, strokeId: newId(), brush: brush,
                               samples: try encodeSamples(channels: channels))
     var written: LiveWrite?
     let generation = rig.model.generation
-    rig.model.appendLiveStroke(commit, view: rig.viewport) { written = try? $0.get() }
+    rig.model.appendLiveStroke(commit) { written = try? $0.get() }
     try spinMainLoop("live stroke stored", timeout: 15) { written != nil }
     guard case .saved(let made?, _) = written else { throw CheckFailure(description: "uploads: the live stroke was not saved with a mesh") }
     try check(rig.model.install(noteId: rig.noteId, markId: commit.strokeId, made, writtenAt: generation) == .inserted, "uploads: the live stroke is drawn")

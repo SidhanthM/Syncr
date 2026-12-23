@@ -57,11 +57,7 @@ fn begin_carries_the_look_custom_ink_and_feel_after_the_original_three_bytes() {
     let extended = enc(&frame(
         Some(id.clone()),
         0,
-        PreviewBody::Begin {
-            brush: b.clone(),
-            viewport_revision: 3,
-            space: CoordinateSpace::Canvas,
-        },
+        PreviewBody::Begin { brush: b.clone() },
     ));
     assert_eq!(extended.len(), plain.len() + 15);
     let mut expected = vec![0x12, 1, 5];
@@ -92,8 +88,6 @@ fn every_body_round_trips() {
                     BrushSize::Large,
                     InkColour::Orange,
                 ),
-                viewport_revision: u32::MAX,
-                space: CoordinateSpace::ViewRelative,
             },
         ),
         samples_frame(&id, 2, 0, 5),
@@ -132,8 +126,6 @@ fn golden_vectors_do_not_drift() {
                         BrushSize::Large,
                         InkColour::Orange,
                     ),
-                    viewport_revision: 258,
-                    space: CoordinateSpace::ViewRelative,
                 },
             ),
         ),
@@ -163,7 +155,6 @@ fn golden_vectors_do_not_drift() {
         sheet_id: SHEET.into(),
         stroke_id: id.clone(),
         brush: blue_brush(),
-        space: CoordinateSpace::Canvas,
         samples: crate::ink::samples::encode_samples_v1(&chans(0, 1, false)).unwrap(),
     };
     let chunks = encode_stroke_commit(commit).unwrap();
@@ -177,7 +168,7 @@ fn golden_vectors_do_not_drift() {
     let golden = std::fs::read_to_string(&path).expect("fixtures/preview-v1/golden.txt");
     assert_eq!(
         text, golden,
-        "wire encoding changed; bump the version instead"
+        "wire encoding changed: bump LINK_VERSION (link/wire.rs), then update these"
     );
     // The checked-in bytes decode back to the same frames.
     for (line, (_, f)) in golden.lines().zip(&named) {
@@ -191,7 +182,7 @@ fn header_layout_is_as_documented() {
     let b = enc(&begin(&MarkId::from(S1), 0));
     assert_eq!(&b[..4], &[0x50, 1, 1, 0]);
     assert_eq!(&b[4..8], &7u32.to_le_bytes());
-    assert_eq!(b.len(), 68 + 8);
+    assert_eq!(b.len(), 68 + 3);
     let h = enc(&hover(1, 0.0));
     assert_eq!(&h[52..68], &[0u8; 16]);
 }
@@ -279,9 +270,9 @@ fn malformed_input_is_rejected_with_typed_errors() {
     let mut v = h.clone();
     v[60] = 1;
     assert!(is_invalid(&decode_preview_frame(v).unwrap_err()));
-    // Unknown brush and space values.
+    // Unknown brush values.
     let b = enc(&begin(&id, 0));
-    for (at, val) in [(68, 4u8), (69, 3), (70, 6), (71, 2)] {
+    for (at, val) in [(68, 4u8), (69, 3), (70, 6)] {
         let mut v = b.clone();
         v[at] = val;
         assert!(
@@ -345,7 +336,6 @@ fn sixty_four_kib_boundary_is_exact() {
         sheet_id: SHEET.into(),
         stroke_id: id,
         brush: blue_brush(),
-        space: CoordinateSpace::Canvas,
         samples: blob,
     })
     .unwrap();
@@ -377,7 +367,6 @@ fn hostile_bytes_never_panic() {
             sheet_id: SHEET.into(),
             stroke_id: id.clone(),
             brush: blue_brush(),
-            space: CoordinateSpace::Canvas,
             samples: encode_samples(chans(0, 3, false)).unwrap(),
         })
         .unwrap()
@@ -414,9 +403,7 @@ fn receiver_happy_path_and_hover() {
     let mut r = RecvState::new(7);
     let id: MarkId = S1.into();
     let ev = feed(&mut r, &begin(&id, 0), 10);
-    assert!(
-        matches!(&ev[..], [PreviewEvent::StrokeStarted { stroke_id, viewport_revision: 3, space: CoordinateSpace::Canvas, .. }] if *stroke_id == id)
-    );
+    assert!(matches!(&ev[..], [PreviewEvent::StrokeStarted { stroke_id, .. }] if *stroke_id == id));
     let ev = feed(&mut r, &samples_frame(&id, 1, 0, 3), 20);
     assert!(
         matches!(&ev[..], [PreviewEvent::SamplesAppended { first_index: 0, sent_ms: 1001, channels, .. }] if channels.x.len() == 3)

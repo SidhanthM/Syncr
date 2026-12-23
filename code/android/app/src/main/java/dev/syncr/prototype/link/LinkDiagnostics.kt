@@ -9,5 +9,5 @@ fun linkStatusLine(status: SessionStatus): String = when (status.phase) {
 }
 
 fun targetLine(target: StreamTarget): String =
-    "target present=${target.noteId != null && target.sheetId != null} writable=${target.writable} rev=${target.rev} " +
+    "target present=${target.noteId != null && target.sheetId != null} writable=${target.writable} " +
         "note=${target.noteId?.take(8) ?: "none"} sheet=${target.sheetId?.take(8) ?: "none"}"

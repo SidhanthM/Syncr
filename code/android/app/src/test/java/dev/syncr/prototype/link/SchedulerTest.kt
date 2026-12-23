@@ -4,7 +4,6 @@ import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
@@ -29,7 +28,7 @@ class SchedulerTest {
 
     @Test fun controlBeatsPreviewBeatsFileChunks() {
         scheduler.file = fileOf(3)
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 10); feed.flush()
         scheduler.sendControl(LinkMessage.Ping(1, 1))
         assertEquals(Wire.KIND_CONTROL, kind(scheduler.next()))
@@ -62,7 +61,7 @@ class SchedulerTest {
     }
 
     @Test fun aSmallFileGoesWhileThePenIsWritingALargeOneWaits() {
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 10); feed.flush()
         scheduler.file = fileOf(1)
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next())) // the live frames always go first
@@ -75,7 +74,7 @@ class SchedulerTest {
 
     @Test fun aPenHeldStillDoesNotHoldChunksBackForEver() {
         scheduler.file = fileOf(2)
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next()))
         clock.now += 2_999
         assertNull(scheduler.next())
@@ -86,7 +85,7 @@ class SchedulerTest {
     @Test fun aPreviewArrivingMidTransferWaitsForAtMostOneChunk() {
         scheduler.file = fileOf(5)
         assertEquals(Wire.KIND_FILE, kind(scheduler.next())) // chunk 0 is on the wire
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 10); feed.flush()
         // The very next message is the preview, not chunk 1, and chunk 1 waits for the pen to go quiet.
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next()))
@@ -103,7 +102,7 @@ class SchedulerTest {
         val order = ArrayList<Int>()
         order += kind(scheduler.next())!!
         for (batch in 0 until 6) {
-            feed.begin("n", "s", "id$batch", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+            feed.begin("n", "s", "id$batch", brush, false, false, false)
             feed.sample(1f, 2f, .5f, 0f, 0f, 10L); feed.flush(); feed.end()
             order += kind(scheduler.next())!!
             while (true) {
@@ -119,8 +118,8 @@ class SchedulerTest {
 
     @Test fun durableCommitsGoAfterPreviewAndBeforeFileChunks() {
         scheduler.file = fileOf(2)
-        out.commit(dev.syncr.core.StrokeCommit("n", "s", "i", brush, CoordinateSpace.VIEW_RELATIVE, ByteArray(1)))
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        out.commit(dev.syncr.core.StrokeCommit("n", "s", "i", brush, ByteArray(1)))
+        feed.begin("n", "s", "id", brush, false, false, false)
         assertEquals(Wire.KIND_PREVIEW, kind(scheduler.next()))
         assertEquals(Wire.KIND_STROKE, kind(scheduler.next()))
         feed.cancel()

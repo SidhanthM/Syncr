@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.InkOut
 import dev.syncr.core.InkStroke
@@ -137,7 +136,7 @@ class CarrierIndependenceTest {
 
     /** A stroke of [samples] samples, collected and finished by the core: the commit that follows a long Stream stroke. */
     private fun bigCommit(samples: Int): dev.syncr.core.StrokeCommit {
-        val s = InkStroke(note, sheet, newId(), brush, CoordinateSpace.CANVAS, 0u, 0u, false, false)
+        val s = InkStroke(note, sheet, newId(), brush, 0u, false, false)
         val packer = BatchPacker()
         var at = 0
         while (at < samples) {

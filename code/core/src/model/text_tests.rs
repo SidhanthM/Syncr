@@ -906,13 +906,13 @@ fn another_authors_text_edit_makes_the_inverse_stale() {
         stream_id: new_id().into(),
         sequence: 0,
     };
-    let s = state.snapshot(&author, cursor, 0.0);
-    assert_eq!(s.undo_dependencies, vec![c.operation_id]);
+    // Not offered, and refused when asked for all the same.
+    assert_eq!(state.snapshot(&author, cursor, 0.0).undo_target, None);
     assert!(matches!(
         state.apply(
             &Command {
                 operation_id: new_id().into(),
-                dependencies: s.undo_dependencies,
+                dependencies: vec![c.operation_id],
                 body: CommandBody::Undo {
                     target_operation_id: add.operation_id
                 }

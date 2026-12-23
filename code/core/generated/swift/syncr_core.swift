@@ -724,9 +724,9 @@ public protocol InkInProtocol: AnyObject, Sendable {
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
      * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted.
+     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
      */
-    func reset(epoch: UInt32, key: UInt64)  -> [InkEvent]
+    func reset(epoch: UInt32, key: UInt64, bluetoothOnly: Bool)  -> [InkEvent]
     
     /**
      * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
@@ -734,10 +734,9 @@ public protocol InkInProtocol: AnyObject, Sendable {
     func tick(nowMs: UInt64)  -> [InkEvent]
     
     /**
-     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
-     * Samples that came before are kept and drawn with it.
+     * The Mac draws this stroke (told once, at its start). Samples that came before are kept and drawn with it.
      */
-    func wetBegin(strokeId: MarkId, view: WetView?) 
+    func wetBegin(strokeId: MarkId) 
     
     /**
      * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
@@ -750,7 +749,7 @@ public protocol InkInProtocol: AnyObject, Sendable {
     func wetDrop(strokeId: MarkId) 
     
     /**
-     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * The samples kept for this live stroke, None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
     func wetSamples(strokeId: MarkId)  -> SampleChannels?
@@ -921,15 +920,16 @@ open func epoch() -> UInt32  {
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
      * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted.
+     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
      */
-open func reset(epoch: UInt32, key: UInt64) -> [InkEvent]  {
+open func reset(epoch: UInt32, key: UInt64, bluetoothOnly: Bool) -> [InkEvent]  {
     return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_reset(
             self.uniffiCloneHandle(),
         FfiConverterUInt32.lower(epoch),
-        FfiConverterUInt64.lower(key),uniffiCallStatus
+        FfiConverterUInt64.lower(key),
+        FfiConverterBool.lower(bluetoothOnly),uniffiCallStatus
     )
 })
 }
@@ -948,15 +948,13 @@ open func tick(nowMs: UInt64) -> [InkEvent]  {
 }
     
     /**
-     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
-     * Samples that came before are kept and drawn with it.
+     * The Mac draws this stroke (told once, at its start). Samples that came before are kept and drawn with it.
      */
-open func wetBegin(strokeId: MarkId, view: WetView?)  {try! rustCall() {
+open func wetBegin(strokeId: MarkId)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkin_wet_begin(
             self.uniffiCloneHandle(),
-        FfiConverterTypeMarkId_lower(strokeId),
-        FfiConverterOptionTypeWetView.lower(view),uniffiCallStatus
+        FfiConverterTypeMarkId_lower(strokeId),uniffiCallStatus
     )
 }
 }
@@ -985,7 +983,7 @@ open func wetDrop(strokeId: MarkId)  {try! rustCall() {
 }
     
     /**
-     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * The samples kept for this live stroke, None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
 open func wetSamples(strokeId: MarkId) -> SampleChannels?  {
@@ -1639,11 +1637,7 @@ public protocol InkStrokeProtocol: AnyObject, Sendable {
     
     func noteId()  -> NoteId
     
-    func revision()  -> UInt32
-    
     func sheetId()  -> SheetId
-    
-    func space()  -> CoordinateSpace
     
     func strokeId()  -> MarkId
     
@@ -1691,7 +1685,7 @@ open class InkStroke: InkStrokeProtocol, @unchecked Sendable {
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_syncr_core_fn_clone_inkstroke(self.handle, $0) }
     }
-public convenience init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, space: CoordinateSpace, revision: UInt32, epoch: UInt32, hasTilt: Bool, hasOrientation: Bool) {
+public convenience init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, epoch: UInt32, hasTilt: Bool, hasOrientation: Bool) {
     let handle =
         try! rustCall() {
         uniffiCallStatus in
@@ -1700,8 +1694,6 @@ public convenience init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brus
         FfiConverterTypeSheetId_lower(sheetId),
         FfiConverterTypeMarkId_lower(strokeId),
         FfiConverterTypeBrush_lower(brush),
-        FfiConverterTypeCoordinateSpace_lower(space),
-        FfiConverterUInt32.lower(revision),
         FfiConverterUInt32.lower(epoch),
         FfiConverterBool.lower(hasTilt),
         FfiConverterBool.lower(hasOrientation),uniffiCallStatus
@@ -1788,28 +1780,10 @@ open func noteId() -> NoteId  {
 })
 }
     
-open func revision() -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_inkstroke_revision(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
 open func sheetId() -> SheetId  {
     return try!  FfiConverterTypeSheetId_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_inkstroke_sheet_id(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func space() -> CoordinateSpace  {
-    return try!  FfiConverterTypeCoordinateSpace_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_inkstroke_space(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -2631,12 +2605,12 @@ public protocol StrokeOutboxProtocol: AnyObject, Sendable {
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
      * whose time has come, and those with no verdict 30 s after they were handed out.
      */
-    func due(nowMs: UInt64)  -> [KeptStroke]
+    func due(nowMs: UInt64)  -> [StrokeCommit]
     
     /**
      * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
      */
-    func keep(stroke: KeptStroke) throws  -> Bool
+    func keep(stroke: StrokeCommit) throws  -> Bool
     
     /**
      * What `open` found.
@@ -2760,8 +2734,8 @@ open func disconnected()  {try! rustCall() {
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
      * whose time has come, and those with no verdict 30 s after they were handed out.
      */
-open func due(nowMs: UInt64) -> [KeptStroke]  {
-    return try!  FfiConverterSequenceTypeKeptStroke.lift(try! rustCall() {
+open func due(nowMs: UInt64) -> [StrokeCommit]  {
+    return try!  FfiConverterSequenceTypeStrokeCommit.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_strokeoutbox_due(
             self.uniffiCloneHandle(),
@@ -2773,12 +2747,12 @@ open func due(nowMs: UInt64) -> [KeptStroke]  {
     /**
      * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
      */
-open func keep(stroke: KeptStroke)throws  -> Bool  {
+open func keep(stroke: StrokeCommit)throws  -> Bool  {
     return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
     uniffi_syncr_core_fn_method_strokeoutbox_keep(
             self.uniffiCloneHandle(),
-        FfiConverterTypeKeptStroke_lower(stroke),uniffiCallStatus
+        FfiConverterTypeStrokeCommit_lower(stroke),uniffiCallStatus
     )
 })
 }
@@ -3705,6 +3679,11 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func deleteNotebook(name: String) throws 
     
     /**
+     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     */
+    func goneNotes() throws  -> [NoteId]
+    
+    /**
      * Places a validated copy of a note this library does not have, never overwriting.
      * `IdCollision` when the note is published, in Recently deleted or purged;
      * `UnsupportedVersion` for a copy of another note schema version.
@@ -3894,6 +3873,18 @@ open func deleteNotebook(name: String)throws   {try rustCallWithError(FfiConvert
         FfiConverterString.lower(name),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     */
+open func goneNotes()throws  -> [NoteId]  {
+    return try  FfiConverterSequenceTypeNoteId.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -4429,6 +4420,11 @@ public struct BluetoothInkLayout: Equatable, Hashable {
      * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
      */
     public var head: UInt32
+    /**
+     * Bluetooth only: the service to look for, and the characteristic in it that says which channel carries the link.
+     */
+    public var linkService: String
+    public var linkChannel: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -4441,11 +4437,16 @@ public struct BluetoothInkLayout: Equatable, Hashable {
          */shared: UInt32, 
         /**
          * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
-         */head: UInt32) {
+         */head: UInt32, 
+        /**
+         * Bluetooth only: the service to look for, and the characteristic in it that says which channel carries the link.
+         */linkService: String, linkChannel: String) {
         self.characteristic = characteristic
         self.header = header
         self.shared = shared
         self.head = head
+        self.linkService = linkService
+        self.linkChannel = linkChannel
     }
 
     
@@ -4467,7 +4468,9 @@ public struct FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer {
                 characteristic: FfiConverterString.read(from: &buf), 
                 header: FfiConverterUInt32.read(from: &buf), 
                 shared: FfiConverterUInt32.read(from: &buf), 
-                head: FfiConverterUInt32.read(from: &buf)
+                head: FfiConverterUInt32.read(from: &buf), 
+                linkService: FfiConverterString.read(from: &buf), 
+                linkChannel: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -4476,6 +4479,8 @@ public struct FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.header, into: &buf)
         FfiConverterUInt32.write(value.shared, into: &buf)
         FfiConverterUInt32.write(value.head, into: &buf)
+        FfiConverterString.write(value.linkService, into: &buf)
+        FfiConverterString.write(value.linkChannel, into: &buf)
     }
 }
 
@@ -6440,79 +6445,6 @@ public func FfiConverterTypeInkSend_lower(_ value: InkSend) -> RustBuffer {
 
 
 /**
- * A finished stroke and what the Mac needs to place it.
- */
-public struct KeptStroke: Equatable, Hashable {
-    public var commit: StrokeCommit
-    /**
-     * The target revision the stroke began at (view-relative strokes are placed by it).
-     */
-    public var rev: UInt64
-    /**
-     * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
-     */
-    public var vp: [Double]?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(commit: StrokeCommit, 
-        /**
-         * The target revision the stroke began at (view-relative strokes are placed by it).
-         */rev: UInt64, 
-        /**
-         * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
-         */vp: [Double]?) {
-        self.commit = commit
-        self.rev = rev
-        self.vp = vp
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension KeptStroke: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeKeptStroke: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeptStroke {
-        return
-            try KeptStroke(
-                commit: FfiConverterTypeStrokeCommit.read(from: &buf), 
-                rev: FfiConverterUInt64.read(from: &buf), 
-                vp: FfiConverterOptionSequenceDouble.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: KeptStroke, into buf: inout [UInt8]) {
-        FfiConverterTypeStrokeCommit.write(value.commit, into: &buf)
-        FfiConverterUInt64.write(value.rev, into: &buf)
-        FfiConverterOptionSequenceDouble.write(value.vp, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeKeptStroke_lift(_ buf: RustBuffer) throws -> KeptStroke {
-    return try FfiConverterTypeKeptStroke.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeKeptStroke_lower(_ value: KeptStroke) -> RustBuffer {
-    return FfiConverterTypeKeptStroke.lower(value)
-}
-
-
-/**
  * One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
  * the block's text when it was laid out, so the phone can tell whether its own copy of the text is the one these lines describe.
  * `starts` are UTF-16 offsets into the block's text, strictly increasing; line `i` runs to `starts[i + 1]` (the last, to the end).
@@ -8003,28 +7935,23 @@ public func FfiConverterTypeOwnDigest_lower(_ value: OwnDigest) -> RustBuffer {
 
 
 /**
- * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
- * taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `pts` is x0, y0, x1, y1, ... in canvas units.
  */
 public struct PadPath: Equatable, Hashable {
     public var kind: PadPathKind
     public var id: String
     public var note: String
     public var sheet: String
-    public var space: PadPathSpace
-    public var rev: Int64?
     public var pts: [Double]
     public var phase: PadPathPhase
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, rev: Int64?, pts: [Double], phase: PadPathPhase) {
+    public init(kind: PadPathKind, id: String, note: String, sheet: String, pts: [Double], phase: PadPathPhase) {
         self.kind = kind
         self.id = id
         self.note = note
         self.sheet = sheet
-        self.space = space
-        self.rev = rev
         self.pts = pts
         self.phase = phase
     }
@@ -8049,8 +7976,6 @@ public struct FfiConverterTypePadPath: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 note: FfiConverterString.read(from: &buf), 
                 sheet: FfiConverterString.read(from: &buf), 
-                space: FfiConverterTypePadPathSpace.read(from: &buf), 
-                rev: FfiConverterOptionInt64.read(from: &buf), 
                 pts: FfiConverterSequenceDouble.read(from: &buf), 
                 phase: FfiConverterTypePadPathPhase.read(from: &buf)
         )
@@ -8061,8 +7986,6 @@ public struct FfiConverterTypePadPath: FfiConverterRustBuffer {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.note, into: &buf)
         FfiConverterString.write(value.sheet, into: &buf)
-        FfiConverterTypePadPathSpace.write(value.space, into: &buf)
-        FfiConverterOptionInt64.write(value.rev, into: &buf)
         FfiConverterSequenceDouble.write(value.pts, into: &buf)
         FfiConverterTypePadPathPhase.write(value.phase, into: &buf)
     }
@@ -10431,17 +10354,15 @@ public struct StrokeCommit: Equatable, Hashable {
     public var sheetId: SheetId
     public var strokeId: MarkId
     public var brush: Brush
-    public var space: CoordinateSpace
     public var samples: Data
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, space: CoordinateSpace, samples: Data) {
+    public init(noteId: NoteId, sheetId: SheetId, strokeId: MarkId, brush: Brush, samples: Data) {
         self.noteId = noteId
         self.sheetId = sheetId
         self.strokeId = strokeId
         self.brush = brush
-        self.space = space
         self.samples = samples
     }
 
@@ -10465,7 +10386,6 @@ public struct FfiConverterTypeStrokeCommit: FfiConverterRustBuffer {
                 sheetId: FfiConverterTypeSheetId.read(from: &buf), 
                 strokeId: FfiConverterTypeMarkId.read(from: &buf), 
                 brush: FfiConverterTypeBrush.read(from: &buf), 
-                space: FfiConverterTypeCoordinateSpace.read(from: &buf), 
                 samples: FfiConverterData.read(from: &buf)
         )
     }
@@ -10475,7 +10395,6 @@ public struct FfiConverterTypeStrokeCommit: FfiConverterRustBuffer {
         FfiConverterTypeSheetId.write(value.sheetId, into: &buf)
         FfiConverterTypeMarkId.write(value.strokeId, into: &buf)
         FfiConverterTypeBrush.write(value.brush, into: &buf)
-        FfiConverterTypeCoordinateSpace.write(value.space, into: &buf)
         FfiConverterData.write(value.samples, into: &buf)
     }
 }
@@ -11036,32 +10955,27 @@ public func FfiConverterTypeSynthesizedSketch_lower(_ value: SynthesizedSketch) 
 
 
 /**
- * The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
- * canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
- * unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ * The Mac's active note. The rest are the pad additions, in canvas units: `view` is what the Mac's window shows, `frame` the pen
+ * frame in Local mode, and `paper` the note's pages' bounds, which the pen frame stays inside (none for a canvas).
  */
 public struct TargetInfo: Equatable, Hashable {
     public var note: String
     public var sheet: String
     public var writable: Bool
-    public var rev: Int64
     public var frame: WireRect?
     public var view: WireRect?
     public var pageHeight: Double?
-    public var vp: [Double]?
     public var paper: WireRect?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(note: String, sheet: String, writable: Bool, rev: Int64, frame: WireRect? = nil, view: WireRect? = nil, pageHeight: Double? = nil, vp: [Double]? = nil, paper: WireRect? = nil) {
+    public init(note: String, sheet: String, writable: Bool, frame: WireRect? = nil, view: WireRect? = nil, pageHeight: Double? = nil, paper: WireRect? = nil) {
         self.note = note
         self.sheet = sheet
         self.writable = writable
-        self.rev = rev
         self.frame = frame
         self.view = view
         self.pageHeight = pageHeight
-        self.vp = vp
         self.paper = paper
     }
 
@@ -11084,11 +10998,9 @@ public struct FfiConverterTypeTargetInfo: FfiConverterRustBuffer {
                 note: FfiConverterString.read(from: &buf), 
                 sheet: FfiConverterString.read(from: &buf), 
                 writable: FfiConverterBool.read(from: &buf), 
-                rev: FfiConverterInt64.read(from: &buf), 
                 frame: FfiConverterOptionTypeWireRect.read(from: &buf), 
                 view: FfiConverterOptionTypeWireRect.read(from: &buf), 
                 pageHeight: FfiConverterOptionDouble.read(from: &buf), 
-                vp: FfiConverterOptionSequenceDouble.read(from: &buf), 
                 paper: FfiConverterOptionTypeWireRect.read(from: &buf)
         )
     }
@@ -11097,11 +11009,9 @@ public struct FfiConverterTypeTargetInfo: FfiConverterRustBuffer {
         FfiConverterString.write(value.note, into: &buf)
         FfiConverterString.write(value.sheet, into: &buf)
         FfiConverterBool.write(value.writable, into: &buf)
-        FfiConverterInt64.write(value.rev, into: &buf)
         FfiConverterOptionTypeWireRect.write(value.frame, into: &buf)
         FfiConverterOptionTypeWireRect.write(value.view, into: &buf)
         FfiConverterOptionDouble.write(value.pageHeight, into: &buf)
-        FfiConverterOptionSequenceDouble.write(value.vp, into: &buf)
         FfiConverterOptionTypeWireRect.write(value.paper, into: &buf)
     }
 }
@@ -12275,75 +12185,13 @@ public func FfiConverterTypeWetUpdate_lower(_ value: WetUpdate) -> RustBuffer {
 
 
 /**
- * The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
- * (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
- */
-public struct WetView: Equatable, Hashable {
-    public var left: Float
-    public var top: Float
-    public var zoom: Float
-    public var unbounded: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(left: Float, top: Float, zoom: Float, unbounded: Bool) {
-        self.left = left
-        self.top = top
-        self.zoom = zoom
-        self.unbounded = unbounded
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension WetView: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeWetView: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WetView {
-        return
-            try WetView(
-                left: FfiConverterFloat.read(from: &buf), 
-                top: FfiConverterFloat.read(from: &buf), 
-                zoom: FfiConverterFloat.read(from: &buf), 
-                unbounded: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: WetView, into buf: inout [UInt8]) {
-        FfiConverterFloat.write(value.left, into: &buf)
-        FfiConverterFloat.write(value.top, into: &buf)
-        FfiConverterFloat.write(value.zoom, into: &buf)
-        FfiConverterBool.write(value.unbounded, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWetView_lift(_ buf: RustBuffer) throws -> WetView {
-    return try FfiConverterTypeWetView.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeWetView_lower(_ value: WetView) -> RustBuffer {
-    return FfiConverterTypeWetView.lower(value)
-}
-
-
-/**
  * Every limit both sides use. Each platform reads it once and keeps it.
  */
 public struct WireLimits: Equatable, Hashable {
+    /**
+     * The link version in `hello` and `welcome`.
+     */
+    public var version: Int32
     /**
      * Largest message after its 4-byte length prefix.
      */
@@ -12407,14 +12255,16 @@ public struct WireLimits: Equatable, Hashable {
      */
     public var pointerBound: Double
     /**
-     * The Stream reference: view-relative units across and down, and the canvas width.
+     * The canvas width of a page.
      */
     public var referenceWidth: Double
-    public var referenceHeight: Double
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
+        /**
+         * The link version in `hello` and `welcome`.
+         */version: Int32, 
         /**
          * Largest message after its 4-byte length prefix.
          */maxMessage: UInt32, 
@@ -12455,8 +12305,9 @@ public struct WireLimits: Equatable, Hashable {
          * Pointer dx, dy, sx, sy stay within plus or minus this.
          */pointerBound: Double, 
         /**
-         * The Stream reference: view-relative units across and down, and the canvas width.
-         */referenceWidth: Double, referenceHeight: Double) {
+         * The canvas width of a page.
+         */referenceWidth: Double) {
+        self.version = version
         self.maxMessage = maxMessage
         self.fileChunkData = fileChunkData
         self.fileHeader = fileHeader
@@ -12481,7 +12332,6 @@ public struct WireLimits: Equatable, Hashable {
         self.maxLayoutCards = maxLayoutCards
         self.pointerBound = pointerBound
         self.referenceWidth = referenceWidth
-        self.referenceHeight = referenceHeight
     }
 
     
@@ -12500,6 +12350,7 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WireLimits {
         return
             try WireLimits(
+                version: FfiConverterInt32.read(from: &buf), 
                 maxMessage: FfiConverterUInt32.read(from: &buf), 
                 fileChunkData: FfiConverterUInt32.read(from: &buf), 
                 fileHeader: FfiConverterUInt32.read(from: &buf), 
@@ -12523,12 +12374,12 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
                 maxLayoutLines: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutCards: FfiConverterUInt32.read(from: &buf), 
                 pointerBound: FfiConverterDouble.read(from: &buf), 
-                referenceWidth: FfiConverterDouble.read(from: &buf), 
-                referenceHeight: FfiConverterDouble.read(from: &buf)
+                referenceWidth: FfiConverterDouble.read(from: &buf)
         )
     }
 
     public static func write(_ value: WireLimits, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.version, into: &buf)
         FfiConverterUInt32.write(value.maxMessage, into: &buf)
         FfiConverterUInt32.write(value.fileChunkData, into: &buf)
         FfiConverterUInt32.write(value.fileHeader, into: &buf)
@@ -12553,7 +12404,6 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.maxLayoutCards, into: &buf)
         FfiConverterDouble.write(value.pointerBound, into: &buf)
         FfiConverterDouble.write(value.referenceWidth, into: &buf)
-        FfiConverterDouble.write(value.referenceHeight, into: &buf)
     }
 }
 
@@ -13755,76 +13605,6 @@ public func FfiConverterTypeCompanionMode_lower(_ value: CompanionMode) -> RustB
 
 
 
-/**
- * Coordinates of a stroke's samples: note canvas units, or units of the Mac's 4800 x 3000
- * window (view-relative, before the viewport is applied).
- */
-
-public enum CoordinateSpace: Equatable, Hashable {
-    
-    case canvas
-    case viewRelative
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension CoordinateSpace: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeCoordinateSpace: FfiConverterRustBuffer {
-    typealias SwiftType = CoordinateSpace
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CoordinateSpace {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .canvas
-        
-        case 2: return .viewRelative
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: CoordinateSpace, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .canvas:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .viewRelative:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoordinateSpace_lift(_ buf: RustBuffer) throws -> CoordinateSpace {
-    return try FfiConverterTypeCoordinateSpace.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeCoordinateSpace_lower(_ value: CoordinateSpace) -> RustBuffer {
-    return FfiConverterTypeCoordinateSpace.lower(value)
-}
-
-
-
 public 
 enum CoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -14633,7 +14413,7 @@ public func FfiConverterTypeInkColour_lower(_ value: InkColour) -> RustBuffer {
 
 public enum InkEvent: Equatable, Hashable {
     
-    case strokeStarted(strokeId: MarkId, noteId: NoteId, sheetId: SheetId, brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
+    case strokeStarted(strokeId: MarkId, noteId: NoteId, sheetId: SheetId, brush: Brush
     )
     /**
      * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
@@ -14687,7 +14467,7 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .strokeStarted(strokeId: try FfiConverterTypeMarkId.read(from: &buf), noteId: try FfiConverterTypeNoteId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
+        case 1: return .strokeStarted(strokeId: try FfiConverterTypeMarkId.read(from: &buf), noteId: try FfiConverterTypeNoteId.read(from: &buf), sheetId: try FfiConverterTypeSheetId.read(from: &buf), brush: try FfiConverterTypeBrush.read(from: &buf)
         )
         
         case 2: return .samplesAppended(strokeId: try FfiConverterTypeMarkId.read(from: &buf), firstIndex: try FfiConverterUInt32.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf), sentMs: try FfiConverterUInt64.read(from: &buf), frame: try FfiConverterOptionUInt32.read(from: &buf), path: try FfiConverterTypeInkPath.read(from: &buf)
@@ -14718,14 +14498,12 @@ public struct FfiConverterTypeInkEvent: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .strokeStarted(strokeId,noteId,sheetId,brush,viewportRevision,space):
+        case let .strokeStarted(strokeId,noteId,sheetId,brush):
             writeInt(&buf, Int32(1))
             FfiConverterTypeMarkId.write(strokeId, into: &buf)
             FfiConverterTypeNoteId.write(noteId, into: &buf)
             FfiConverterTypeSheetId.write(sheetId, into: &buf)
             FfiConverterTypeBrush.write(brush, into: &buf)
-            FfiConverterUInt32.write(viewportRevision, into: &buf)
-            FfiConverterTypeCoordinateSpace.write(space, into: &buf)
             
         
         case let .samplesAppended(strokeId,firstIndex,count,sentMs,frame,path):
@@ -15025,14 +14803,9 @@ public enum LinkMessage: Equatable, Hashable {
     case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
     )
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
+     * Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
      */
-    case padMode(local: Bool, aspect: Double, read: Bool = false
-    )
-    /**
-     * Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
-     */
-    case scroll(dx: Double, dy: Double, zoom: Double
+    case padMode(local: Bool, aspect: Double
     )
     /**
      * Phone: asks for this pen frame. The Mac clamps it and answers with `target`.
@@ -15059,12 +14832,16 @@ public enum LinkMessage: Equatable, Hashable {
     )
     case pointerMode(v: Int32, on: Bool
     )
-    case pointerState(v: Int32, ready: Bool, message: String
+    /**
+     * `aspect`: the shape (width over height) of the Mac's screen the pen acts on, once the phone may control it.
+     */
+    case pointerState(v: Int32, ready: Bool, message: String, aspect: Double? = nil
     )
     /**
-     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made. `ax`, `ay` (both or neither): the
+     * pen, at that part of the Mac's screen across and down (0 to 1); `dx` and `dy` are then 0.
      */
-    case pointer(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool = false, ts: Int64? = nil
+    case pointer(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool = false, ts: Int64? = nil, ax: Double? = nil, ay: Double? = nil
     )
     /**
      * Mac: the stroke `id` is in the note (`ok`), or it is not and `why` says what the phone should do.
@@ -15072,9 +14849,9 @@ public enum LinkMessage: Equatable, Hashable {
     case strokeAck(id: String, ok: Bool, why: String? = nil
     )
     /**
-     * Phone: the stroke about to be sent again was begun at target revision `rev`; `vp` is the placement the Mac echoed.
+     * Mac, Bluetooth only (no note sync there): strokes this phone wrote that are no longer in the note, undone or erased.
      */
-    case strokeRev(id: String, rev: Int64, vp: [Double]? = nil
+    case strokesGone(ids: [String]
     )
     case tool(tool: PadToolMessage
     )
@@ -15159,46 +14936,43 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 19: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf)
         )
         
-        case 20: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf), read: try FfiConverterBool.read(from: &buf)
+        case 20: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf)
         )
         
-        case 21: return .scroll(dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), zoom: try FfiConverterDouble.read(from: &buf)
+        case 21: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
         )
         
-        case 22: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
+        case 22: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 23: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 23: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 24: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 24: return .paper(dark: try FfiConverterBool.read(from: &buf)
         )
         
-        case 25: return .paper(dark: try FfiConverterBool.read(from: &buf)
+        case 25: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 26: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
+        case 26: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf), aspect: try FfiConverterOptionDouble.read(from: &buf)
         )
         
-        case 27: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf)
+        case 27: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf), ax: try FfiConverterOptionDouble.read(from: &buf), ay: try FfiConverterOptionDouble.read(from: &buf)
         )
         
-        case 28: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf)
+        case 28: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 29: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
+        case 29: return .strokesGone(ids: try FfiConverterSequenceString.read(from: &buf)
         )
         
-        case 30: return .strokeRev(id: try FfiConverterString.read(from: &buf), rev: try FfiConverterInt64.read(from: &buf), vp: try FfiConverterOptionSequenceDouble.read(from: &buf)
+        case 30: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
         )
         
-        case 31: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
+        case 31: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
         )
         
-        case 32: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
-        )
-        
-        case 33: return .history(redo: try FfiConverterBool.read(from: &buf)
+        case 32: return .history(redo: try FfiConverterBool.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -15325,57 +15099,50 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterSequenceTypeLayoutCard.write(cards, into: &buf)
             
         
-        case let .padMode(local,aspect,read):
+        case let .padMode(local,aspect):
             writeInt(&buf, Int32(20))
             FfiConverterBool.write(local, into: &buf)
             FfiConverterDouble.write(aspect, into: &buf)
-            FfiConverterBool.write(read, into: &buf)
-            
-        
-        case let .scroll(dx,dy,zoom):
-            writeInt(&buf, Int32(21))
-            FfiConverterDouble.write(dx, into: &buf)
-            FfiConverterDouble.write(dy, into: &buf)
-            FfiConverterDouble.write(zoom, into: &buf)
             
         
         case let .frame(rect):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(21))
             FfiConverterTypeWireRect.write(rect, into: &buf)
             
         
         case let .udp(port,key):
-            writeInt(&buf, Int32(23))
+            writeInt(&buf, Int32(22))
             FfiConverterInt32.write(port, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .bluetooth(service,key):
-            writeInt(&buf, Int32(24))
+            writeInt(&buf, Int32(23))
             FfiConverterString.write(service, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .paper(dark):
-            writeInt(&buf, Int32(25))
+            writeInt(&buf, Int32(24))
             FfiConverterBool.write(dark, into: &buf)
             
         
         case let .pointerMode(v,on):
-            writeInt(&buf, Int32(26))
+            writeInt(&buf, Int32(25))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(on, into: &buf)
             
         
-        case let .pointerState(v,ready,message):
-            writeInt(&buf, Int32(27))
+        case let .pointerState(v,ready,message,aspect):
+            writeInt(&buf, Int32(26))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(ready, into: &buf)
             FfiConverterString.write(message, into: &buf)
+            FfiConverterOptionDouble.write(aspect, into: &buf)
             
         
-        case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts):
-            writeInt(&buf, Int32(28))
+        case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts,ax,ay):
+            writeInt(&buf, Int32(27))
             FfiConverterInt64.write(seq, into: &buf)
             FfiConverterDouble.write(dx, into: &buf)
             FfiConverterDouble.write(dy, into: &buf)
@@ -15385,34 +15152,34 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterInt32.write(click, into: &buf)
             FfiConverterBool.write(scrollEnd, into: &buf)
             FfiConverterOptionInt64.write(ts, into: &buf)
+            FfiConverterOptionDouble.write(ax, into: &buf)
+            FfiConverterOptionDouble.write(ay, into: &buf)
             
         
         case let .strokeAck(id,ok,why):
-            writeInt(&buf, Int32(29))
+            writeInt(&buf, Int32(28))
             FfiConverterString.write(id, into: &buf)
             FfiConverterBool.write(ok, into: &buf)
             FfiConverterOptionString.write(why, into: &buf)
             
         
-        case let .strokeRev(id,rev,vp):
-            writeInt(&buf, Int32(30))
-            FfiConverterString.write(id, into: &buf)
-            FfiConverterInt64.write(rev, into: &buf)
-            FfiConverterOptionSequenceDouble.write(vp, into: &buf)
+        case let .strokesGone(ids):
+            writeInt(&buf, Int32(29))
+            FfiConverterSequenceString.write(ids, into: &buf)
             
         
         case let .tool(tool):
-            writeInt(&buf, Int32(31))
+            writeInt(&buf, Int32(30))
             FfiConverterTypePadToolMessage.write(tool, into: &buf)
             
         
         case let .path(path):
-            writeInt(&buf, Int32(32))
+            writeInt(&buf, Int32(31))
             FfiConverterTypePadPath.write(path, into: &buf)
             
         
         case let .history(redo):
-            writeInt(&buf, Int32(33))
+            writeInt(&buf, Int32(32))
             FfiConverterBool.write(redo, into: &buf)
             
         }
@@ -16517,75 +16284,6 @@ public func FfiConverterTypePadPathPhase_lower(_ value: PadPathPhase) -> RustBuf
 
 
 /**
- * The space a pad `path`'s points are in.
- */
-
-public enum PadPathSpace: Equatable, Hashable {
-    
-    case canvas
-    case view
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension PadPathSpace: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypePadPathSpace: FfiConverterRustBuffer {
-    typealias SwiftType = PadPathSpace
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PadPathSpace {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .canvas
-        
-        case 2: return .view
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: PadPathSpace, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .canvas:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .view:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePadPathSpace_lift(_ buf: RustBuffer) throws -> PadPathSpace {
-    return try FfiConverterTypePadPathSpace.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypePadPathSpace_lower(_ value: PadPathSpace) -> RustBuffer {
-    return FfiConverterTypePadPathSpace.lower(value)
-}
-
-
-
-/**
  * A tool the pad can hold, as the `tool` message names it.
  */
 
@@ -16835,7 +16533,7 @@ public func FfiConverterTypePenLook_lower(_ value: PenLook) -> RustBuffer {
 
 public enum PreviewBody: Equatable, Hashable {
     
-    case begin(brush: Brush, viewportRevision: UInt32, space: CoordinateSpace
+    case begin(brush: Brush
     )
     /**
      * `first_index` is the index of the first sample of `channels` within the stroke.
@@ -16868,7 +16566,7 @@ public struct FfiConverterTypePreviewBody: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .begin(brush: try FfiConverterTypeBrush.read(from: &buf), viewportRevision: try FfiConverterUInt32.read(from: &buf), space: try FfiConverterTypeCoordinateSpace.read(from: &buf)
+        case 1: return .begin(brush: try FfiConverterTypeBrush.read(from: &buf)
         )
         
         case 2: return .samples(firstIndex: try FfiConverterUInt32.read(from: &buf), channels: try FfiConverterTypeSampleChannels.read(from: &buf)
@@ -16890,11 +16588,9 @@ public struct FfiConverterTypePreviewBody: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .begin(brush,viewportRevision,space):
+        case let .begin(brush):
             writeInt(&buf, Int32(1))
             FfiConverterTypeBrush.write(brush, into: &buf)
-            FfiConverterUInt32.write(viewportRevision, into: &buf)
-            FfiConverterTypeCoordinateSpace.write(space, into: &buf)
             
         
         case let .samples(firstIndex,channels):
@@ -18623,30 +18319,6 @@ fileprivate struct FfiConverterOptionTypeWaypointsView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeWetView: FfiConverterRustBuffer {
-    typealias SwiftType = WetView?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeWetView.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeWetView.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeWireRect: FfiConverterRustBuffer {
     typealias SwiftType = WireRect?
 
@@ -18735,30 +18407,6 @@ fileprivate struct FfiConverterOptionSequenceFloat: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterSequenceFloat.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionSequenceDouble: FfiConverterRustBuffer {
-    typealias SwiftType = [Double]?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterSequenceDouble.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterSequenceDouble.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -19336,31 +18984,6 @@ fileprivate struct FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer {
-    typealias SwiftType = [KeptStroke]
-
-    public static func write(_ value: [KeptStroke], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeKeptStroke.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [KeptStroke] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [KeptStroke]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeKeptStroke.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeLayoutBlock: FfiConverterRustBuffer {
     typealias SwiftType = [LayoutBlock]
 
@@ -19836,6 +19459,31 @@ fileprivate struct FfiConverterSequenceTypeStrokeCluster: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStrokeCommit: FfiConverterRustBuffer {
+    typealias SwiftType = [StrokeCommit]
+
+    public static func write(_ value: [StrokeCommit], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStrokeCommit.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StrokeCommit] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StrokeCommit]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStrokeCommit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer {
     typealias SwiftType = [StrokeMesh]
 
@@ -20253,6 +19901,31 @@ fileprivate struct FfiConverterSequenceTypeMarkId: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMarkId.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeNoteId: FfiConverterRustBuffer {
+    typealias SwiftType = [NoteId]
+
+    public static func write(_ value: [NoteId], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeNoteId.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [NoteId] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [NoteId]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeNoteId.read(from: &buf))
         }
         return seq
     }
@@ -21642,13 +21315,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_epoch() != 53296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_reset() != 4400) {
+    if (uniffi_syncr_core_checksum_method_inkin_reset() != 42661) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_tick() != 19507) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 44692) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_begin() != 22872) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_clear() != 60486) {
@@ -21657,7 +21330,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 38787) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 33856) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 16751) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 6009) {
@@ -21726,13 +21399,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkstroke_note_id() != 50695) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkstroke_revision() != 44143) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_inkstroke_sheet_id() != 46756) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_method_inkstroke_space() != 41935) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkstroke_stroke_id() != 946) {
@@ -21808,6 +21475,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() != 146) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() != 50960) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() != 45648) {
@@ -21900,10 +21570,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 14284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 34785) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 19397) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 50717) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 28580) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_open_report() != 49285) {
@@ -22008,7 +21678,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_constructor_inkout_new() != 49780) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 34344) {
+    if (uniffi_syncr_core_checksum_constructor_inkstroke_new() != 15774) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_constructor_inksketcher_new() != 45534) {

@@ -46,9 +46,7 @@ import AppKit
     private var pending: DispatchWorkItem?
     /// When the oldest keystroke not yet committed arrived, and when the text was last committed (seconds, `uptime`); 0 for none.
     private var dirtySince = 0.0, lastCommit = 0.0
-    package var onRename: ((String) -> Void)?
-    /// What the title field was filled with; ending an edit that left it so renames nothing.
-    private var filledTitle = ""
+    var onRename: ((String) -> Void)?
     var onLink: ((String) -> Void)?
     var onReveal: ((Int) -> Void)?
     var onFind: (() -> Void)?
@@ -151,7 +149,7 @@ import AppKit
         if changedDocument { flush() }
         let oldWidth = textWidth
         self.document = document; blockWidth = width; loadColumn()
-        if title.currentEditor() == nil { title.stringValue = name; filledTitle = name }
+        if title.currentEditor() == nil { title.stringValue = name }
         let permissionChanged = textView.isEditable != canEdit
         title.isEditable = canEdit && !isFree
         textView.isEditable = canEdit
@@ -294,10 +292,7 @@ import AppKit
         if textView.selectedRange().length > 0 { onSelected?() }
         onSelectionChanged?()
     }
-    package func controlTextDidEndEditing(_ obj: Notification) {
-        guard canEdit, title.stringValue != filledTitle else { return }
-        filledTitle = title.stringValue; onRename?(filledTitle)
-    }
+    package func controlTextDidEndEditing(_ obj: Notification) { if canEdit { onRename?(title.stringValue) } }
     package func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         followLink(link)
     }
@@ -312,7 +307,6 @@ import AppKit
         guard canEdit else { return }
         if edit.text == textView.string { textView.setSelectedRange(edit.selection); return }
         quiet = true; textView.string = edit.text; textView.setSelectedRange(edit.selection); quiet = false; changed()
-        onReveal?(edit.selection.location)
     }
     /// A click on a rendered task box: the box flips, the caret stays where it was, no keyboard or focus change.
     private func flipBox(at offset: Int) {

@@ -141,10 +141,9 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .replayTestStroke: host.live?.replay(.pen)
         case .replayHighlighter: host.live?.replay(.highlighter)
         case .replayCancelled: host.live?.replay(.cancelled)
-        case .replayViewRelative: host.live?.replay(.viewRelative)
         case .simulateDisconnect: host.live?.disconnect()
         #else
-        case .replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect: break  // never listed here
+        case .replayTestStroke, .replayHighlighter, .replayCancelled, .simulateDisconnect: break  // never listed here
         #endif
         }
     }
@@ -155,7 +154,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         if let field = host.fieldEditor {
             if redo { field.undoManager?.redo() } else { field.undoManager?.undo() }
         } else if let id = workspace.active {
-            host.noteView.flushText(); notebook.undoStep(note: id, redo: redo)
+            host.noteView.flushText(); notebook.document(note: id).history(redo: redo)
         }
     }
 

@@ -74,8 +74,6 @@ fn refused_frames_queue_nothing() {
         SHEET.into(),
         S1.into(),
         blue_brush(),
-        CoordinateSpace::Canvas,
-        0,
         7,
         false,
         false,
@@ -359,7 +357,6 @@ fn the_collected_commit_is_encode_samples_of_the_same_samples() {
             ),
             (NOTE, SHEET, id.as_str())
         );
-        assert_eq!(commit.space, CoordinateSpace::Canvas);
         assert_eq!(commit.brush, blue_brush());
         // Handed over: a second finish has nothing.
         assert_eq!(s.finish().unwrap().total, 0);

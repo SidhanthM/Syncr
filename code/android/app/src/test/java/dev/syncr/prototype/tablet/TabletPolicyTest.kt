@@ -40,5 +40,5 @@ class TabletPolicyTest {
         assertEquals("M2mac · Stream · Wi-Fi", LinkStatus.padCaption("M2mac", state.problem))
     }
 
-    private val ready = StreamTarget("note", "sheet", true, 7)
+    private val ready = StreamTarget("note", "sheet", true)
 }

@@ -364,7 +364,7 @@ impl State {
                 body: m.body.clone(),
             }
         };
-        self.check_companion_reference(&m.body, &m.id, &old.author_id, op, deps)?;
+        self.check_companion_reference(&m.body, &m.id, deps)?;
         let value = CompanionItemView {
             id: m.id.clone(),
             author_id: old.author_id.clone(),
@@ -383,8 +383,6 @@ impl State {
         &self,
         body: &CompanionBody,
         item_id: &MarkId,
-        _owner: &AuthorId,
-        op: &OperationId,
         deps: &HashSet<&OperationId>,
     ) -> CoreResult<()> {
         match body {
@@ -421,8 +419,9 @@ impl State {
             CompanionBody::MarginNote { anchor_id, .. }
             | CompanionBody::Picture { anchor_id, .. }
             | CompanionBody::Sketch { anchor_id, .. } => {
-                let anchor = self
-                    .companion_items
+                // Live is enough here and below: a pin or a move made on the other device since changes nothing this hangs from, and asking
+                // for the head would have one device refuse what the other keeps.
+                self.companion_items
                     .iter()
                     .find(|v| {
                         v.id == *anchor_id
@@ -430,15 +429,11 @@ impl State {
                             && matches!(v.body, CompanionBody::Anchor { .. })
                     })
                     .ok_or_else(missing)?;
-                if anchor.head.operation_id != *op {
-                    require(deps, &anchor.head.operation_id)?;
-                }
             }
             CompanionBody::ThreadMessage {
                 margin_id, order, ..
             } => {
-                let margin = self
-                    .companion_items
+                self.companion_items
                     .iter()
                     .find(|v| {
                         v.id == *margin_id
@@ -446,9 +441,6 @@ impl State {
                             && matches!(v.body, CompanionBody::MarginNote { .. })
                     })
                     .ok_or_else(missing)?;
-                if margin.head.operation_id != *op {
-                    require(deps, &margin.head.operation_id)?;
-                }
                 if self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
             }
         }

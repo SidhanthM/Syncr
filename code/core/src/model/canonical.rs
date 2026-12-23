@@ -3,8 +3,11 @@
 //! byte grammar is in README.md; any change here breaks every stored operation.
 use crate::{error::limit, ink::samples::MAX_SAMPLE_BYTES, *};
 
-/// Budget for everything except sample bytes: prefix, tags, counts, strings, lengths.
-const MAX_METADATA_BYTES: usize = 64 * 1024;
+/// Budget for everything except sample bytes: prefix, tags, counts, strings, lengths. Room for the most marks one command may change
+/// (1,024), each an operation of its own to depend on.
+const MAX_METADATA_BYTES: usize = 256 * 1024;
+/// One name, title or label.
+const MAX_STRING_BYTES: usize = 64 * 1024 - 1;
 const PREFIX: &[u8] = b"SYNO\x01\x00";
 
 struct Encoder {
@@ -35,10 +38,10 @@ impl Encoder {
         Ok(())
     }
     fn string(&mut self, value: &str) -> CoreResult<()> {
-        if value.len() > MAX_METADATA_BYTES
+        if value.len() > MAX_STRING_BYTES
             || self.metadata.saturating_add(4).saturating_add(value.len()) > MAX_METADATA_BYTES
         {
-            return Err(limit("Operation metadata exceeds 64 KiB"));
+            return Err(limit("Operation metadata exceeds its size limit"));
         }
         self.length(value.len())?;
         self.raw(value.as_bytes());
@@ -393,7 +396,7 @@ impl Encoder {
     }
     fn finish(self) -> CoreResult<Vec<u8>> {
         if self.metadata > MAX_METADATA_BYTES {
-            return Err(limit("Operation metadata exceeds 64 KiB"));
+            return Err(limit("Operation metadata exceeds its size limit"));
         }
         Ok(self.bytes)
     }

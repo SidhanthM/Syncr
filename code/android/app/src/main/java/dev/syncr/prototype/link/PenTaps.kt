@@ -1,7 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.Brush
-import dev.syncr.core.CoordinateSpace
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
@@ -40,7 +39,7 @@ interface InkMirror {
 }
 
 /**
- * Live mirror for the note canvas: preview frames in Canvas space, with the stroke ID the stroke will be saved under.
+ * Live mirror for the note canvas: preview frames in canvas units, with the stroke ID the stroke will be saved under.
  * The frozen canvas mapping of the pen-down turns screen pixels into canvas units, exactly as the saved samples are.
  * No stroke-commit: the note's next synced copy is the durable result.
  */
@@ -55,7 +54,7 @@ class CanvasMirror(private val feed: PenFeed, private val ids: IdPool) : InkMirr
         if (!feed.enabled) return null
         val id = ids.poll() ?: return null
         this.scale = scale; this.tx = tx; this.ty = ty
-        if (!feed.begin(noteId, sheetId, id, brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt, hasOrientation)) return null
+        if (!feed.begin(noteId, sheetId, id, brush, commit = false, hasTilt, hasOrientation)) return null
         return id
     }
 
@@ -69,7 +68,7 @@ class CanvasMirror(private val feed: PenFeed, private val ids: IdPool) : InkMirr
 }
 
 /**
- * The Tablet Stream pen (wifi-link-v0 §3.5): pad samples, already in view-relative units, become Begin, Samples, End
+ * The Tablet Stream pen (wifi-link-v0 §3.5): pad samples, already in the note's canvas units, become Begin, Samples, End
  * (and a durable commit) for the note open on the Mac. With no writable target, or no connection, it sends nothing and
  * [problem] says why.
  */
@@ -100,12 +99,12 @@ class StreamPen(
     }
 
     /**
-     * Pen-down. False when nothing will be sent for this stroke. [space] is what [x] and [y] are in: view-relative units
-     * (the pad is the whole view) or canvas units (Local mode: the pad mapped the point through the pen frame itself).
+     * Pen-down. False when nothing will be sent for this stroke. [x] and [y] are canvas units: the pad mapped the point
+     * through its rectangle itself.
      */
     fun down(
         x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, hasTilt: Boolean, hasOrientation: Boolean,
-        space: CoordinateSpace = CoordinateSpace.VIEW_RELATIVE, timeNs: Long = timeMs * 1_000_000L,
+        timeNs: Long = timeMs * 1_000_000L,
     ): Boolean {
         if (downTarget != null) cancel()
         val t = target()
@@ -117,7 +116,7 @@ class StreamPen(
         }
         if (reason != null) { skipped(reason); return false }
         val id = ids.poll() ?: run { skipped("no stroke ID available"); return false }
-        if (!feed.begin(t.noteId!!, t.sheetId!!, id, brush(), space, t.rev, commit = true, hasTilt, hasOrientation)) {
+        if (!feed.begin(t.noteId!!, t.sheetId!!, id, brush(), commit = true, hasTilt, hasOrientation)) {
             skipped("link disconnected or pen queue full"); return false
         }
         downTarget = t
@@ -144,7 +143,7 @@ class StreamPen(
 
     /**
      * A lost connection, another note or a note gone read-only ends the gesture unsaved. A scroll or zoom on the Mac
-     * does not: the stroke keeps the mapping of its Begin (the Mac places it with that `rev`, or in canvas units).
+     * does not: the points are canvas units already.
      */
     private fun stillWritable(): Boolean {
         val frozen = downTarget ?: return false

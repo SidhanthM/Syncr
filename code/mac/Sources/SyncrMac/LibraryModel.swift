@@ -169,8 +169,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
     package private(set) var shownSnapshot: NoteSnapshot?
     package private(set) var loading = false
-    /// A reload in place is reading the shown note: its drawing is not the note's yet and must not be remembered.
-    private var reloading = false
     /// Bumped whenever the shown note is (re)opened or cleared; a live commit written under an older
     /// generation is already part of whatever reload followed it.
     package private(set) var generation = 0
@@ -341,7 +339,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Metadata command on a note: base and dependency are the note's current metadata head.
     private func submitMetadata(_ id: String, _ body: (Base) -> CommandBody) throws {
         let library = try requireLibrary()
-        let resume = pauseLoad(); defer { resume?() }
+        cancelLoad(); worker.sync {}
         let note = try library.openNote(noteId: id)
         defer { try? note.closeNote() }
         let head = try note.snapshot().metadataHead
@@ -364,7 +362,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Imported copies may be deleted from this Mac; the phone's original is not touched.
     package func deleteNote(id: String) throws {
         let library = try requireLibrary()
-        let resume = pauseLoad(); defer { resume?() }
+        cancelLoad(); worker.sync {}
         try library.deleteNote(noteId: id)
         try refresh()
     }
@@ -395,7 +393,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !new.isEmpty else { throw ViewerError.badName }
         let affected = members(of: old).map(\.id)
-        let resume = pauseLoad(); defer { resume?() }
+        cancelLoad(); worker.sync {}
         try requireLibrary().renameNotebook(oldName: old, newName: new)
         try refresh()
         affected.forEach { onCommit?($0) }
@@ -412,19 +410,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Stop showing the current note.
     package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
 
-    func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false; reloading = false }
-
-    /// Stops reads of the notes so a command can run alone. The returned call starts again whatever was cut short for the shown note
-    /// (a load or a reload), if the note is still there.
-    private func pauseLoad() -> (() -> Void)? {
-        let id = shownNote, wasLoading = loading, wasReloading = reloading
-        cancelLoad(); worker.sync {}
-        guard let id, wasLoading || wasReloading else { return nil }
-        return { [self] in
-            guard shownNote == id, notes.contains(where: { $0.id == id }) else { return }
-            if wasLoading { openAsync(id: id) } else { reloadInPlace(id: id) }
-        }
-    }
+    func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
 
     /// The shown note has fixed pages: nothing is drawn and the note view says so. Open, `openAsync` and a reload all end here.
     private func refuse(_ id: String) { refusedNote = id; drawing = nil; shownSnapshot = nil; error = nil; loading = false }
@@ -528,8 +514,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
         guard let library, shownNote == id, refusedNote != id else { return }
         cancelLoad()
-        // The drawing about to be replaced may already be cached under the newer sequence number (the edit was published first).
-        invalidateDrawingCache(id); reloading = true
         let started = generation
         let token = LoadToken(); loadToken = token
         // A merge of text (or anything but ink) leaves the strokes as they were: their meshes are kept, not rebuilt from samples.
@@ -549,7 +533,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self, !token.cancelled, self.generation == started, self.shownNote == id else { return }
-                self.reloading = false
                 switch built {
                 case .success(let b):
                     // A page restored by an undo or a merge makes the note a fixed-pages one again: refused, as on open.
@@ -628,14 +611,14 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         readNote(id: id, work: { try $0.snapshot() }, completion: completion)
     }
 
-    package func publishText(_ snapshot: NoteSnapshot) {
+    func publishText(_ snapshot: NoteSnapshot) {
         if shownNote == snapshot.noteId {
             drawing?.textBlocks = snapshot.textBlocks
             drawing?.canvas = CanvasState(snapshot: snapshot)
             shownSnapshot = snapshot
         }
         if let i = notes.firstIndex(where: { $0.id == snapshot.noteId }) { notes[i].localSequence = snapshot.localSequence }
-        if shownNote == snapshot.noteId, let drawing, !loading, !reloading {
+        if shownNote == snapshot.noteId, let drawing, !loading {
             rememberDrawing(id: snapshot.noteId, snapshot: snapshot, drawing: drawing)
         } else {
             invalidateDrawingCache(snapshot.noteId)
@@ -654,18 +637,18 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// It fails only when nothing was written: the note is then unchanged, and a retry is judged afresh.
     /// Once the stroke is stored the result is a success, whatever happens to its mesh: durable and ready to draw
     /// are separate (`LiveWrite`), so a stroke the note holds is never reported as failed.
-    package func appendLiveStroke(_ commit: StrokeCommit, view: Viewport, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
+    package func appendLiveStroke(_ commit: StrokeCommit, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
         let prepare = prepareStroke
         worker.async {
-            let result = Result { try Self.write(commit, view: view, library: library, prepare: prepare) }
+            let result = Result { try Self.write(commit, library: library, prepare: prepare) }
             DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.invalidateDrawingCache(commit.noteId); self.onCommit?(commit.noteId) }; completion(result) } }
         }
     }
 
-    nonisolated private static func write(_ commit: StrokeCommit, view: Viewport, library: SyncrLibrary, prepare: PrepareStroke) throws -> LiveWrite {
+    nonisolated private static func write(_ commit: StrokeCommit, library: SyncrLibrary, prepare: PrepareStroke) throws -> LiveWrite {
         let note = try library.openNote(noteId: commit.noteId)
         defer { try? note.closeNote() }
         // Not a snapshot, which lifts every stroke across the binding.
@@ -673,18 +656,12 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         // The same stroke ID again (the phone sends a stroke again when a drop cost it the confirmation, even across a Mac restart):
         // it is in the note once, or it was deleted there on purpose and stays deleted.
         if stored.known { return .alreadyInNote }
-        // Stored samples are local to the sheet: canvas coordinates, less its page's corner.
-        var channels = try decodeSamples(blob: commit.samples)
-        var canvas = channels
-        for i in 0..<channels.x.count where commit.space == .viewRelative {
-            (canvas.x[i], canvas.y[i]) = view.canvasPoint(channels.x[i], channels.y[i])
-        }
+        let channels = try decodeSamples(blob: commit.samples)
         // The page's corner is the origin: the ink lands on the sheet it was sent to, as it is.
         guard let sheet = stored.sheets.first(where: { $0.id == commit.sheetId }) else { throw ViewerError.unknownSheet }
-        let blob = commit.space == .canvas ? commit.samples : try encodeSamples(channels: canvas)
         let operation = newId()
         _ = try note.submit(command: Command(operationId: operation, dependencies: [sheet.creationOperationId],
-            body: .marks(mutations: [.addStroke(markId: commit.strokeId, sheetId: sheet.id, samples: blob, brush: commit.brush)])))
+            body: .marks(mutations: [.addStroke(markId: commit.strokeId, sheetId: sheet.id, samples: commit.samples, brush: commit.brush)])))
         // From here the stroke is in the note. Making its mesh can still fail; that is reported beside the stroke, never instead of it.
         do {
             var made = try prepare(note, commit, sheet, channels)

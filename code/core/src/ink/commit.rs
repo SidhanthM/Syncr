@@ -4,7 +4,7 @@
 //! queue. It carries the stroke; the sequencer's operation is what makes it durable.
 //!
 //! Payload (what is chunked): note id [16], sheet id [16], brush (`brush.rs`: 3 bytes, up to 18 with a custom ink and feel),
-//! coordinate space u8, sample blob length u32, then the SYNS sample blob (at most 16 MiB).
+//! sample blob length u32, then the SYNS sample blob (at most 16 MiB), its points in the note's canvas units.
 //!
 //! Chunk frame (little-endian), 36-byte header then data:
 //!
@@ -35,9 +35,9 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SheetId,
+    Brush, CoreError, CoreResult, MarkId, NoteId, SheetId,
     error::{invalid, limit, unsupported},
-    ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
+    ink::preview::{Reader, brush_bytes, bytes_id, id_bytes},
     ink::samples,
     serialised_u32,
 };
@@ -46,7 +46,7 @@ pub(crate) const KIND_CHUNK: u8 = 0x43;
 const VERSION: u8 = 1;
 const MSG_STROKE_CHUNK: u8 = 1;
 const HEADER: usize = 36;
-const PAYLOAD_META: usize = 40;
+const PAYLOAD_META: usize = 39;
 pub(crate) const CHUNK_DATA: usize = 64 * 1024 - HEADER;
 pub(crate) const MAX_PAYLOAD: usize =
     samples::MAX_SAMPLE_BYTES + PAYLOAD_META + crate::ink::brush::MAX_BRUSH_BYTES - 3;
@@ -59,7 +59,6 @@ pub struct StrokeCommit {
     pub sheet_id: SheetId,
     pub stroke_id: MarkId,
     pub brush: Brush,
-    pub space: CoordinateSpace,
     pub samples: Vec<u8>,
 }
 
@@ -125,7 +124,6 @@ fn chunks(commit: &StrokeCommit, framed: bool) -> CoreResult<Vec<Vec<u8>>> {
     payload.extend_from_slice(&note);
     payload.extend_from_slice(&sheet);
     payload.extend_from_slice(&brush_bytes(&commit.brush));
-    payload.push(space_byte(commit.space));
     payload.extend_from_slice(&samples_len.to_le_bytes());
     payload.extend_from_slice(&commit.samples);
     let crc = crc32(&payload);
@@ -222,7 +220,6 @@ fn parse_payload(stroke_id: MarkId, payload: &[u8]) -> CoreResult<StrokeCommit> 
     let note_id = NoteId::from(bytes_id(r.take(16)?));
     let sheet_id = SheetId::from(bytes_id(r.take(16)?));
     let brush = crate::ink::brush::decode(&mut r)?;
-    let space = read_space(&mut r)?;
     let len = r.u32()? as usize;
     if len != r.remaining() {
         return Err(invalid("Stroke payload length mismatch"));
@@ -234,7 +231,6 @@ fn parse_payload(stroke_id: MarkId, payload: &[u8]) -> CoreResult<StrokeCommit> 
         sheet_id,
         stroke_id,
         brush,
-        space,
         samples: blob,
     })
 }

@@ -89,8 +89,8 @@ class WireTest {
         assertEquals(l.fileChunkData.toInt(), Wire.FILE_CHUNK_DATA)
         assertEquals(l.fileHeader.toInt(), Wire.FILE_HEADER)
         assertEquals(l.maxFileBytes.toLong(), Wire.MAX_FILE_BYTES)
-        assertEquals(l.referenceWidth, StreamMapping.WIDTH, 0.0)
-        assertEquals(l.referenceHeight, StreamMapping.HEIGHT, 0.0)
+        assertEquals(2, l.version) // both apps speak the version the core publishes
+        assertEquals(4800.0, l.referenceWidth, 0.0)
         assertEquals(l.pointerBound, POINTER_BOUND, 0.0)
         // The contract's datagram size, which the core's tests only bound.
         assertEquals(1400, l.maxDatagram.toInt())
@@ -117,7 +117,7 @@ class WireTest {
     @Test fun theSharedVectorsReadAndWriteBackByteForByte() {
         val v1 = sharedVectors("vectors-v1.json")
         assertTrue(vectors.size >= 20)
-        assertTrue(v1.size >= 50)
+        assertTrue(v1.size >= 45)
         for (v in vectors + v1) {
             val name = v["name"] as String
             val framed = hex(v["framed_hex"] as String)
@@ -140,8 +140,9 @@ class WireTest {
 
     // ---- the phone's own writer for `pointer` (PointerWire) ----
 
-    private fun assertPointerSame(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, se: Boolean, ts: Long?) {
-        val core = LinkMessage.Pointer(seq, dx, dy, sx, sy, buttons, click, se, ts)
+    private fun assertPointerSame(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, se: Boolean, ts: Long?,
+        ax: Double? = null, ay: Double? = null) {
+        val core = LinkMessage.Pointer(seq, dx, dy, sx, sy, buttons, click, se, ts, ax, ay)
         val mine = PointerWire.encode(core)
         assertArrayEquals("$core", core.encode(), mine)
         // The decoder refuses a packet outside the bound (the Mac does too); the bytes still have to match the encoder's.
@@ -158,6 +159,10 @@ class WireTest {
         for (buttons in 0..1) for (click in 0..3) for (se in listOf(false, true)) for (ts in listOf(null, 0L, 123456L, 1_700_000_000_123L)) {
             assertPointerSame(7, -1.25, 9.0, 0.0, 2.5, buttons, click, se, ts)
         }
+        // The pen: a place across and down the screen, five decimals at most, with no motion.
+        for (a in listOf(0.0, 1.0, 0.25, 0.98765, 0.00001, 1.0 / 3, 0.5)) for (b in listOf(0.0, 1.0, 0.98765, 0.1)) for (buttons in 0..1) {
+            assertPointerSame(5, 0.0, 0.0, 0.0, 0.0, buttons, 0, false, 123457L, a, b)
+        }
         for (seq2 in listOf(1L, 9L, 10L, 4294967295L, 4294967296L, Long.MAX_VALUE)) assertPointerSame(seq2, 1.0, 2.0, 3.0, 4.0, 1, 3, true, 99L)
         val rng = java.util.Random(11)
         repeat(3000) {
@@ -170,11 +175,12 @@ class WireTest {
     @Test fun pointerWriterMatchesTheSharedVectors() {
         val pointers = (vectors + sharedVectors("vectors-v1.json")).filter { (it["json"] as? Map<*, *>)?.get("t") == "pointer" }
         assertTrue(pointers.size >= 5)
+        assertTrue("the pen's packet is among them", pointers.any { (it["json"] as Map<*, *>).containsKey("ax") })
         for (v in pointers) {
             val json = v["json"] as Map<*, *>
             fun d(k: String) = (json[k] as Number).toDouble()
             val mine = PointerWire.encode((json["seq"] as Number).toLong(), d("dx"), d("dy"), d("sx"), d("sy"), (json["buttons"] as Number).toLong(),
-                (json["click"] as Number).toLong(), json["se"] == true, (json["ts"] as? Number)?.toLong())
+                (json["click"] as Number).toLong(), json["se"] == true, (json["ts"] as? Number)?.toLong(), (json["ax"] as? Number)?.toDouble(), (json["ay"] as? Number)?.toDouble())
             val framed = hex(v["framed_hex"] as String)
             assertArrayEquals(v["name"] as String, framed.copyOfRange(4, framed.size), mine)
         }

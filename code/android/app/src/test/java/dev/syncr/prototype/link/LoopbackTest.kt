@@ -97,7 +97,7 @@ class LoopbackTest {
         // 5. Stream: the Mac names a target, the pad writes, the stroke arrives as frames and a durable commit.
         client.wishes.pad(true)
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
-        mac.send(testTarget("mac-note", "mac-sheet", true, 3))
+        mac.send(testTarget("mac-note", "mac-sheet", true))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         val pen = StreamPen(feed, pool, { targets.last() }, { brush })
         assertNull(pen.problem())
@@ -107,7 +107,7 @@ class LoopbackTest {
         assertTrue("stream frames", mac.await { mac.previews.size == 8 })
         assertTrue("stream commit", mac.await { mac.strokeChunks.size == 1 })
         assertTrue(logs.any { it == "state connected mac=Fake Mac" })
-        assertTrue(logs.any { it == "target present=true writable=true rev=3 note=mac-note sheet=mac-shee" })
+        assertTrue(logs.any { it == "target present=true writable=true note=mac-note sheet=mac-shee" })
         assertTrue(logs.any { it.startsWith("stream stroke begin id=") })
         assertTrue(logs.any { it.startsWith("stream stroke end id=") && it.endsWith("samples=2") })
         assertTrue(logs.any { it.startsWith("stream stroke commit queued id=") })

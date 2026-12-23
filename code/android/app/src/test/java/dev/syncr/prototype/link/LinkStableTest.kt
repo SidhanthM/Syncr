@@ -4,7 +4,6 @@ import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import java.io.File
 import java.nio.file.Files
@@ -257,37 +256,33 @@ class LinkStableTest {
         val c = client()
         pair(c)
         c.wishes.pad(true)
-        mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 5))
+        mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true))
         assertTrue(mac.await { targets.lastOrNull()?.usable == true })
         // The link goes; strokes drawn meanwhile are not refused.
         mac.path.down = true
         mac.drop()
         assertTrue(mac.await(3_000) { logs.any { it.startsWith("disconnect cause=") } })
         val pen = StreamPen(feed, pool, { targets.last() }, { brush })
-        assertTrue("the pad still takes a stroke with no connection", pen.down(100f, 100f, .5f, 0f, 0f, 1000, false, false, CoordinateSpace.VIEW_RELATIVE))
+        assertTrue("the pad still takes a stroke with no connection", pen.down(100f, 100f, .5f, 0f, 0f, 1000, false, false))
         pen.flush(); pen.move(200f, 200f, .6f, 0f, 0f, 1008); pen.flush(); pen.up()
+        val id = pen.lastStrokeId!!
         assertTrue("kept for later", mac.await { logs.any { it.startsWith("stream stroke kept id=") } })
         assertEquals(1, c.keptStrokes)
         mac.path.down = false
         c.networkChanged()
-        assertTrue("sent again with its revision after the link is back", mac.await(4_000) { mac.controls.any { it is LinkMessage.StrokeRev && (it as LinkMessage.StrokeRev).rev == 5L } })
-        assertTrue(mac.await(4_000) { mac.strokeChunks.isNotEmpty() })
+        assertTrue("sent again after the link is back", mac.await(4_000) { mac.strokeChunks.isNotEmpty() })
         // The Mac confirms: the phone lets go, and nothing is sent again on the next reconnect.
-        val id = (mac.controls.first { it is LinkMessage.StrokeRev } as LinkMessage.StrokeRev).id
         mac.send(LinkMessage.StrokeAck(id, true))
         assertTrue(mac.await { c.keptStrokes == 0 })
         val chunks = mac.strokeChunks.size
         val n = mac.connections.get()
         mac.drop()
         assertTrue(mac.await(3_000) { mac.connections.get() > n && connects.size >= 3 })
-        mac.send(testTarget(dev.syncr.core.newId(), dev.syncr.core.newId(), true, 6))
-        assertTrue(mac.await { targets.lastOrNull()?.rev == 6L && targets.last().usable })
         // A new stroke goes behind anything kept, so once it is in, a resend of the confirmed one would be in too.
-        assertTrue(pen.down(100f, 100f, .5f, 0f, 0f, 2000, false, false, CoordinateSpace.VIEW_RELATIVE))
+        assertTrue(pen.down(100f, 100f, .5f, 0f, 0f, 2000, false, false))
         pen.flush(); pen.up()
-        assertTrue(mac.await { mac.controls.any { it is LinkMessage.StrokeRev && it.rev == 6L } && mac.strokeChunks.size > chunks })
+        assertTrue(mac.await { mac.strokeChunks.size > chunks })
         assertEquals("a confirmed stroke is not sent again", chunks + 1, mac.strokeChunks.size)
-        assertEquals(1, mac.controls.count { it is LinkMessage.StrokeRev && it.id == id })
     }
 
     @Test fun thePadFrameComesBackWithTheConnection() {
@@ -295,7 +290,7 @@ class LinkStableTest {
         pair(c)
         c.wishes.pad(true)
         c.wishes.padWish(PadWish(local = true, aspect = 1.6))
-        mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
+        mac.send(testTarget("mac-note", "mac-sheet", true, frame = CanvasRect(900.0, 700.0, 1600.0, 1000.0)))
         assertTrue(mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()
         mac.drop()

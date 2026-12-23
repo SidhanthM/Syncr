@@ -310,13 +310,10 @@ class HostCoreIntegrationTest {
             assertNull(ThumbnailCache.read(thumbs, keep.noteId, before.localSequence + 1u))
             assertFalse(File(root, ".trash").listFiles()!!.any { it.name.startsWith(keep.noteId) })
             assertFalse(File(root, "${keep.noteId}.snote").exists())
-            // 30 days later one library load only notes it; the load on the next day purges the rest.
+            // 30 days later the library load purges the rest.
             repo.releaseLibrary()
             clock = System.currentTimeMillis() + DELETED_RETENTION_MS + 1
             repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs, now = { clock })
-            repo.loadLibrary(); assertHealthy()
-            assertEquals(listOf(other), repo.state.value.deleted.map { it.id })
-            clock += 24L * 60 * 60 * 1000
             repo.loadLibrary(); assertHealthy()
             assertTrue(repo.state.value.deleted.isEmpty()); assertTrue(repo.state.value.notes.isEmpty())
             assertTrue(File(root, ".trash").listFiles()!!.isEmpty())

@@ -9,15 +9,14 @@ import dev.syncr.core.TargetInfo
 internal fun testOffer(xfer: Long, id: String, seq: Long, size: Long, sha256: String, chunks: Long, delta: Boolean = false, heads: Map<String, String>? = null) =
     FileOffer(xfer, id, seq, size, sha256, chunks, delta, heads)
 
-internal fun testHello(device: String, phoneId: String, token: String?, v: Int = Messages.VERSION) = LinkMessage.Hello(device, phoneId, token, v)
+internal fun testHello(device: String, phoneId: String, token: String?, v: Int = Messages.limits.version) = LinkMessage.Hello(device, phoneId, token, v)
 
 internal fun testFile(xfer: Long, id: String, seq: Long, size: Long, sha256: String, chunks: Long, delta: Boolean = false, heads: Map<String, String>? = null) =
     LinkMessage.File(FileOffer(xfer, id, seq, size, sha256, chunks, delta, heads))
 
 internal fun testTarget(
-    note: String?, sheet: String?, writable: Boolean, rev: Long, frame: CanvasRect? = null, view: CanvasRect? = null, pageHeight: Double? = null,
-    vp: List<Double>? = null,
-) = LinkMessage.Target(if (note == null) null else TargetInfo(note, sheet ?: "S", writable, rev, frame?.toWire(), view?.toWire(), pageHeight, vp))
+    note: String?, sheet: String?, writable: Boolean, frame: CanvasRect? = null, view: CanvasRect? = null, pageHeight: Double? = null,
+) = LinkMessage.Target(if (note == null) null else TargetInfo(note, sheet ?: "S", writable, frame?.toWire(), view?.toWire(), pageHeight))
 
 internal fun testPointer(seq: Long, input: PointerInput, ts: Long? = null) =
     LinkMessage.Pointer(seq, input.dx, input.dy, input.sx, input.sy, input.buttons, input.click, input.scrollEnd, ts)

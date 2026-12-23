@@ -2,9 +2,9 @@
 //!
 //! `keep` is memory only and O(1), so the link thread may call it. `persist` writes the files and is called off the link
 //! thread; the disk work happens outside the state lock. One file per stroke in `<dir>/<stroke id>.stroke`, written to a
-//! temporary name, synced, renamed without replacing anything, and the folder synced. File layout (little-endian): version u8 (1), then a body, then the
-//! CRC-32 of version and body. Body: sequence u64, note id [16], sheet id [16], stroke id [16], brush (`ink/brush.rs`), space u8,
-//! rev u64, placement flag u8 (0 or 1) and, when 1, four f64 (left, top, zoom, unbounded), sample length u32, SYNS blob.
+//! temporary name, synced, renamed without replacing anything, and the folder synced. File layout (little-endian): version u8 (2), then a body, then the
+//! CRC-32 of version and body. Body: sequence u64, note id [16], sheet id [16], stroke id [16], brush (`ink/brush.rs`), sample
+//! length u32, SYNS blob. Version 1 also had a space, a revision and a placement after the brush, and is still read.
 //!
 //! Nothing is evicted. A file that cannot be read goes to `<dir>/damaged/`; a refused stroke goes to `<dir>/refused/`
 //! with a `<id>.why` note. Neither folder is ever read back by `open`.
@@ -18,7 +18,7 @@ use crate::{
     error::{invalid, io},
     files,
     ink::commit::crc32,
-    ink::preview::{Reader, brush_bytes, bytes_id, id_bytes, read_space, space_byte},
+    ink::preview::{Reader, brush_bytes, bytes_id, id_bytes},
     lock, serialised_u32, shown_u32,
 };
 use std::{
@@ -28,22 +28,12 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const FILE_VERSION: u8 = 1;
+const FILE_VERSION: u8 = 2;
 const EXT: &str = "stroke";
 const TMP_EXT: &str = "tmp";
 const LATER_FIRST_MS: u64 = 2_000;
 const LATER_MAX_MS: u64 = 30_000;
 const SAFETY_NET_MS: u64 = 30_000;
-
-/// A finished stroke and what the Mac needs to place it.
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct KeptStroke {
-    pub commit: StrokeCommit,
-    /// The target revision the stroke began at (view-relative strokes are placed by it).
-    pub rev: u64,
-    /// The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
-    pub vp: Option<Vec<f64>>,
-}
 
 /// The Mac's answer to a stroke.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
@@ -84,7 +74,7 @@ pub struct PersistReport {
 }
 
 struct Entry {
-    stroke: Arc<KeptStroke>,
+    stroke: Arc<StrokeCommit>,
     seq: u64,
     on_disk: bool,
     /// The connection this stroke was last handed out on; 0 when never.
@@ -97,7 +87,7 @@ struct Entry {
 
 struct Parked {
     id: MarkId,
-    stroke: Arc<KeptStroke>,
+    stroke: Arc<StrokeCommit>,
     seq: u64,
     reason: String,
 }
@@ -125,8 +115,7 @@ fn file_name(id: &MarkId) -> String {
     format!("{id}.{EXT}")
 }
 
-fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
-    let c = &stroke.commit;
+fn encode_file(c: &StrokeCommit, seq: u64) -> CoreResult<Vec<u8>> {
     // Refused before the file is built: `keep` checks only the IDs.
     let samples_len = serialised_u32(c.samples.len(), "Stroke is too large to keep")?;
     let mut out = Vec::with_capacity(128 + c.samples.len());
@@ -136,17 +125,6 @@ fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
     out.extend_from_slice(&id_bytes(c.sheet_id.as_str())?);
     out.extend_from_slice(&id_bytes(c.stroke_id.as_str())?);
     out.extend_from_slice(&brush_bytes(&c.brush));
-    out.push(space_byte(c.space));
-    out.extend_from_slice(&stroke.rev.to_le_bytes());
-    match &stroke.vp {
-        Some(vp) if vp.len() == 4 => {
-            out.push(1);
-            for v in vp {
-                out.extend_from_slice(&v.to_bits().to_le_bytes());
-            }
-        }
-        _ => out.push(0),
-    }
     out.extend_from_slice(&samples_len.to_le_bytes());
     out.extend_from_slice(&c.samples);
     let crc = crc32(&out);
@@ -154,7 +132,7 @@ fn encode_file(stroke: &KeptStroke, seq: u64) -> CoreResult<Vec<u8>> {
     Ok(out)
 }
 
-fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
+fn decode_file(bytes: &[u8]) -> CoreResult<(StrokeCommit, u64)> {
     if bytes.len() < 5 {
         return Err(invalid("Stroke file is truncated"));
     }
@@ -164,7 +142,8 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
         return Err(invalid("Stroke file failed its checksum"));
     }
     let mut r = Reader::new(body);
-    if r.u8()? != FILE_VERSION {
+    let version = r.u8()?;
+    if !(1..=FILE_VERSION).contains(&version) {
         return Err(invalid("Unknown stroke file version"));
     }
     let seq = r.u64()?;
@@ -172,40 +151,28 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(KeptStroke, u64)> {
     let sheet_id = SheetId::from(bytes_id(r.take(16)?));
     let stroke_id = MarkId::from(bytes_id(r.take(16)?));
     let brush = crate::ink::brush::decode(&mut r)?;
-    let space = read_space(&mut r)?;
-    let rev = r.u64()?;
-    let vp = match r.u8()? {
-        0 => None,
-        1 => {
-            let mut v = Vec::with_capacity(4);
-            for _ in 0..4 {
-                let f = f64::from_bits(r.u64()?);
-                if !f.is_finite() {
-                    return Err(invalid("Stroke file has a bad placement"));
-                }
-                v.push(f);
-            }
-            Some(v)
+    if version == 1 {
+        // Points in the Mac's view units (a build before 2026-12-22) cannot be placed any more: the file is kept in `damaged/`.
+        if r.u8()? != 0 {
+            return Err(invalid("Stroke is not in canvas units"));
         }
-        _ => return Err(invalid("Stroke file has a bad placement flag")),
-    };
+        r.u64()?;
+        if r.u8()? != 0 {
+            r.take(32)?;
+        }
+    }
     let len = r.u32()? as usize;
     if len != r.remaining() {
         return Err(invalid("Stroke file length mismatch"));
     }
     let samples = r.take(len)?.to_vec();
     Ok((
-        KeptStroke {
-            commit: StrokeCommit {
-                note_id,
-                sheet_id,
-                stroke_id,
-                brush,
-                space,
-                samples,
-            },
-            rev,
-            vp,
+        StrokeCommit {
+            note_id,
+            sheet_id,
+            stroke_id,
+            brush,
+            samples,
         },
         seq,
     ))
@@ -264,7 +231,7 @@ impl StrokeOutbox {
     pub fn open(dir: String) -> CoreResult<Arc<Self>> {
         let dir = PathBuf::from(dir);
         fs::create_dir_all(&dir).map_err(io)?;
-        let mut loaded: Vec<(u64, KeptStroke)> = Vec::new();
+        let mut loaded: Vec<(u64, StrokeCommit)> = Vec::new();
         let mut damaged = Vec::new();
         let mut names: Vec<PathBuf> = fs::read_dir(&dir)
             .map_err(io)?
@@ -311,7 +278,7 @@ impl StrokeOutbox {
         for (seq, stroke) in loaded {
             // `seq` is whatever a file holds: at the top of u64 the order stops rising instead of overflowing.
             state.next_seq = state.next_seq.max(seq.saturating_add(1));
-            if !state.known.insert(stroke.commit.stroke_id.clone()) {
+            if !state.known.insert(stroke.stroke_id.clone()) {
                 continue;
             }
             state.entries.push_back(Entry {
@@ -346,20 +313,12 @@ impl StrokeOutbox {
     }
 
     /// Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
-    pub fn keep(&self, stroke: KeptStroke) -> CoreResult<bool> {
-        id_bytes(stroke.commit.note_id.as_str())?;
-        id_bytes(stroke.commit.sheet_id.as_str())?;
-        id_bytes(stroke.commit.stroke_id.as_str())?;
-        let mut stroke = stroke;
-        if stroke
-            .vp
-            .as_ref()
-            .is_some_and(|v| v.len() != 4 || v.iter().any(|f| !f.is_finite()))
-        {
-            stroke.vp = None;
-        }
+    pub fn keep(&self, stroke: StrokeCommit) -> CoreResult<bool> {
+        id_bytes(stroke.note_id.as_str())?;
+        id_bytes(stroke.sheet_id.as_str())?;
+        id_bytes(stroke.stroke_id.as_str())?;
         let mut s = lock(&self.state);
-        if !s.known.insert(stroke.commit.stroke_id.clone()) {
+        if !s.known.insert(stroke.stroke_id.clone()) {
             return Ok(false);
         }
         let seq = s.next_seq;
@@ -382,11 +341,11 @@ impl StrokeOutbox {
         let _gate = lock(&self.persist_gate);
         let (writes, removes, parks) = {
             let mut s = lock(&self.state);
-            let writes: Vec<(MarkId, Arc<KeptStroke>, u64)> = s
+            let writes: Vec<(MarkId, Arc<StrokeCommit>, u64)> = s
                 .entries
                 .iter()
                 .filter(|e| !e.on_disk)
-                .map(|e| (e.stroke.commit.stroke_id.clone(), e.stroke.clone(), e.seq))
+                .map(|e| (e.stroke.stroke_id.clone(), e.stroke.clone(), e.seq))
                 .collect();
             (
                 writes,
@@ -462,7 +421,7 @@ impl StrokeOutbox {
         }
         let mut s = lock(&self.state);
         for e in s.entries.iter_mut() {
-            if written_ids.contains(&e.stroke.commit.stroke_id) {
+            if written_ids.contains(&e.stroke.stroke_id) {
                 e.on_disk = true;
             }
         }
@@ -496,7 +455,7 @@ impl StrokeOutbox {
 
     /// Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
     /// whose time has come, and those with no verdict 30 s after they were handed out.
-    pub fn due(&self, now_ms: u64) -> Vec<KeptStroke> {
+    pub fn due(&self, now_ms: u64) -> Vec<StrokeCommit> {
         let mut s = lock(&self.state);
         if !s.connected {
             return Vec::new();
@@ -529,7 +488,7 @@ impl StrokeOutbox {
         let Some(pos) = s
             .entries
             .iter()
-            .position(|e| e.stroke.commit.stroke_id == stroke_id)
+            .position(|e| e.stroke.stroke_id == stroke_id)
         else {
             return false;
         };
@@ -568,7 +527,7 @@ impl StrokeOutbox {
             bytes_waiting: s
                 .entries
                 .iter()
-                .map(|e| e.stroke.commit.samples.len() as u64)
+                .map(|e| e.stroke.samples.len() as u64)
                 .sum(),
         }
     }

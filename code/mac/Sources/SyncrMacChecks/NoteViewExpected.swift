@@ -12,9 +12,7 @@ zoom in again: 480.0,6010.9 x1.562
 zoom out: 480.0,6010.9 x1.250
 fit: 0.0,0.0 x1.000
 pad scroll: 40.0,90.0 x1.000
-pad zoom: 40.0,90.0 x1.500
-pad zoom of nothing: 40.0,90.0 x1.500
-visible: 40.0,90.0 3200.0x2048.0
+visible: 40.0,90.0 4800.0x3072.0
 reset: 0.0,0.0 x1.000
 set exactly: 321.0,654.0 x2.250
 document opened: -450.0,0.0 x1.500
@@ -33,8 +31,7 @@ canvas scrolled: -516.1,-301.9 x3.100 unbounded
 canvas zoom in: -361.2,-202.8 x3.875 unbounded
 canvas zoom out: -709.6,-425.8 x2.480 unbounded
 canvas pad scroll: -609.6,-485.8 x2.480 unbounded
-canvas pad zoom: -125.8,-176.1 x4.961 unbounded
-canvas has no end: -125.8,80458.8 x4.961 unbounded
+canvas has no end: -609.6,160784.2 x2.480 unbounded
 canvas fit: -774.1,-495.4 x3.100 unbounded
 back to the note: 0.0,0.0 x1.000
 """

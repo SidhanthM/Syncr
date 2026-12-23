@@ -6,6 +6,8 @@
 //! connection stalls on a lost packet, but possibly lost, repeated or out of order. Both sides number the preview frames of a
 //! connection from zero at `welcome`; each frame is handed on once, in order, from whichever path brings it first. Nothing is
 //! dropped by this: the connection delivers every frame eventually. Durable stroke chunks come on the connection only.
+//! With Bluetooth only, no frame comes on the connection: the payloads are the one path, in the order they were sent, so a
+//! number they skip is a frame that will not come and nothing waits for it.
 //!
 //! One call per frame, datagram or payload ([`InkIn::accept_stream`], [`InkIn::accept_datagram`],
 //! [`InkIn::accept_bluetooth`]) returns what happened as
@@ -23,8 +25,7 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    Brush, CoordinateSpace, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId, StrokeMesh,
-    StrokeStyle,
+    Brush, MarkId, NoteId, PreviewDropReason, SampleChannels, SheetId, StrokeMesh, StrokeStyle,
     ink::commit::{KIND_CHUNK, Reassembly, StrokeCommit, chunk_stroke_id},
     ink::mesh::{CurveMemo, default_stroke_style, tessellate_channels_with},
     ink::preview::{
@@ -67,8 +68,6 @@ pub enum InkEvent {
         note_id: NoteId,
         sheet_id: SheetId,
         brush: Brush,
-        viewport_revision: u32,
-        space: CoordinateSpace,
     },
     /// `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
     /// monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
@@ -111,27 +110,6 @@ pub(crate) const WET_TAIL: usize = 64;
 /// How far back, at most, a new tail starts behind a frozen piece.
 pub(crate) const WET_OVERLAP: usize = 32;
 
-/// The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
-/// (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
-pub struct WetView {
-    pub left: f32,
-    pub top: f32,
-    pub zoom: f32,
-    pub unbounded: bool,
-}
-
-impl WetView {
-    /// The same arithmetic as the Mac's `Viewport.canvasPoint`, in f32, so the points are the same bits.
-    fn canvas(&self, x: f32, y: f32) -> (f32, f32) {
-        let cx = self.left + x / self.zoom;
-        (
-            if self.unbounded || cx >= 0.0 { cx } else { 0.0 },
-            self.top + y / self.zoom,
-        )
-    }
-}
-
 /// What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
 /// now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -155,23 +133,12 @@ struct Run {
 /// At most this many samples of a stroke are drawn ahead of a gap: the race's window.
 pub(crate) const WET_AHEAD: usize = RACE_WINDOW as usize;
 
-/// Whether the Mac draws a live stroke, and how its samples are placed.
-#[derive(Clone, Copy)]
-enum Drawn {
-    /// Not (yet): samples are kept as they came.
-    No,
-    /// Its samples are canvas units already.
-    Canvas,
-    /// View-relative, placed with this view.
-    View(WetView),
-}
-
-/// One live stroke's samples, in canvas units once it is drawn (until then as they came).
+/// One live stroke's samples, in canvas units.
 struct Wet {
     style: StrokeStyle,
     overlap: f32,
-    /// [`Drawn::No`] until the Mac says the stroke is drawn ([`InkIn::wet_begin`]).
-    drawn: Drawn,
+    /// The Mac draws this stroke ([`InkIn::wet_begin`]).
+    drawn: bool,
     x: Vec<f32>,
     y: Vec<f32>,
     pressure: Vec<f32>,
@@ -193,7 +160,7 @@ impl Wet {
         Wet {
             style,
             overlap,
-            drawn: Drawn::No,
+            drawn: false,
             x: vec![],
             y: vec![],
             pressure: vec![],
@@ -203,17 +170,6 @@ impl Wet {
             memo: CurveMemo::new(),
             ahead: BTreeMap::new(),
             ahead_samples: 0,
-        }
-    }
-
-    fn is_drawn(&self) -> bool {
-        !matches!(self.drawn, Drawn::No)
-    }
-
-    fn place(&self, x: f32, y: f32) -> (f32, f32) {
-        match self.drawn {
-            Drawn::View(v) => v.canvas(x, y),
-            Drawn::No | Drawn::Canvas => (x, y),
         }
     }
 
@@ -245,17 +201,15 @@ impl Wet {
         if before.is_none() && self.elapsed.last().is_some_and(|&t| t > c.elapsed_ms[0]) {
             return false;
         }
-        let mut run = Run::default();
-        for i in 0..n {
-            let (x, y) = self.place(c.x[i], c.y[i]);
-            run.x.push(x);
-            run.y.push(y);
-        }
-        run.pressure.extend_from_slice(&c.pressure[..n]);
-        run.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
+        let run = Run {
+            x: c.x[..n].to_vec(),
+            y: c.y[..n].to_vec(),
+            pressure: c.pressure[..n].to_vec(),
+            elapsed: c.elapsed_ms[..n].to_vec(),
+        };
         self.ahead.insert(first, run);
         self.ahead_samples += n;
-        self.dirty |= self.is_drawn();
+        self.dirty |= self.drawn;
         true
     }
 
@@ -291,35 +245,21 @@ impl Wet {
                 .min(c.y.len())
                 .min(c.pressure.len())
                 .min(c.elapsed_ms.len());
-        for i in 0..n {
-            let (x, y) = self.place(c.x[i], c.y[i]);
-            self.x.push(x);
-            self.y.push(y);
-        }
+        self.x.extend_from_slice(&c.x[..n]);
+        self.y.extend_from_slice(&c.y[..n]);
         self.pressure.extend_from_slice(&c.pressure[..n]);
         self.elapsed.extend_from_slice(&c.elapsed_ms[..n]);
-        self.dirty |= n > 0 && self.is_drawn();
+        self.dirty |= n > 0 && self.drawn;
         if !self.ahead.is_empty() {
             self.settle();
         }
     }
 
-    fn begin(&mut self, view: Option<WetView>) {
-        if self.is_drawn() {
-            return;
+    fn begin(&mut self) {
+        if !self.drawn {
+            self.drawn = true;
+            self.dirty = !self.x.is_empty() || !self.ahead.is_empty();
         }
-        if let Some(v) = view {
-            for i in 0..self.x.len() {
-                (self.x[i], self.y[i]) = v.canvas(self.x[i], self.y[i]);
-            }
-            for r in self.ahead.values_mut() {
-                for i in 0..r.x.len() {
-                    (r.x[i], r.y[i]) = v.canvas(r.x[i], r.y[i]);
-                }
-            }
-        }
-        self.drawn = view.map_or(Drawn::Canvas, Drawn::View);
-        self.dirty = !self.x.is_empty() || !self.ahead.is_empty();
     }
 
     /// The mesh of samples `from..to`, and with `ahead` every run past a gap after them, joined by straight segments (K).
@@ -459,6 +399,8 @@ struct InState {
     epoch: u32,
     /// The connection's key for datagrams and Bluetooth payloads; 0 takes none.
     key: u64,
+    /// Bluetooth only: its payloads are the one path of the live frames.
+    one_path: bool,
     /// The number of the frame being handed to the receiver and the path that brought it; None outside the race.
     current: Option<(u32, InkPath)>,
 }
@@ -489,8 +431,6 @@ impl InState {
                     note_id,
                     sheet_id,
                     brush,
-                    viewport_revision,
-                    space,
                 } => {
                     self.wet.insert(stroke_id.clone(), Wet::new(&brush));
                     InkEvent::StrokeStarted {
@@ -498,8 +438,6 @@ impl InState {
                         note_id,
                         sheet_id,
                         brush,
-                        viewport_revision,
-                        space,
                     }
                 }
                 PreviewEvent::SamplesAppended {
@@ -651,6 +589,9 @@ impl InState {
         if before(seq, self.race.next) {
             return;
         }
+        if self.one_path {
+            self.race.next = seq;
+        }
         if seq == self.race.next {
             self.race.next = seq.wrapping_add(1);
             if !self.race.shown.contains(&seq) {
@@ -764,6 +705,7 @@ impl InkIn {
                 race: Race::default(),
                 epoch,
                 key: 0,
+                one_path: false,
                 current: None,
             }),
         })
@@ -809,13 +751,14 @@ impl InkIn {
 
     /// A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
     /// abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-    /// (0: none) are adopted.
-    pub fn reset(&self, epoch: u32, key: u64) -> Vec<InkEvent> {
+    /// (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
+    pub fn reset(&self, epoch: u32, key: u64, bluetooth_only: bool) -> Vec<InkEvent> {
         let mut s = lock(&self.state);
         s.reassembly.reset();
         s.race = Race::default();
         s.epoch = epoch;
         s.key = key;
+        s.one_path = bluetooth_only;
         s.wet.clear();
         let events = s.recv.clear(epoch);
         let mut out = vec![];
@@ -837,11 +780,10 @@ impl InkIn {
         lock(&self.state).race.from_bluetooth
     }
 
-    /// The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
-    /// Samples that came before are kept and drawn with it.
-    pub fn wet_begin(&self, stroke_id: MarkId, view: Option<WetView>) {
+    /// The Mac draws this stroke (told once, at its start). Samples that came before are kept and drawn with it.
+    pub fn wet_begin(&self, stroke_id: MarkId) {
         if let Some(w) = lock(&self.state).wet.get_mut(&stroke_id) {
-            w.begin(view);
+            w.begin();
         }
     }
 
@@ -850,7 +792,7 @@ impl InkIn {
         lock(&self.state).wet.remove(&stroke_id);
     }
 
-    /// The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+    /// The samples kept for this live stroke, None when none are. For development builds' hitch
     /// recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
     pub fn wet_samples(&self, stroke_id: MarkId) -> Option<SampleChannels> {
         let s = lock(&self.state);
@@ -876,7 +818,7 @@ impl InkIn {
         let mut s = lock(&self.state);
         let mut out = vec![];
         let mut failed = vec![];
-        for (id, w) in s.wet.iter_mut().filter(|(_, w)| w.dirty && w.is_drawn()) {
+        for (id, w) in s.wet.iter_mut().filter(|(_, w)| w.dirty && w.drawn) {
             let mut frozen = vec![];
             match w.rebuild(&mut frozen) {
                 Ok((tail, work)) => out.push(WetUpdate {

@@ -80,7 +80,7 @@ class WishReplayTest {
 
     @Test fun everyCombinationAtWelcome() {
         val lines = ArrayList<String>()
-        val wishes = listOf<PadWish?>(null, PadWish(true, 1.6), PadWish(false, 1.6), PadWish(false, 2.0, read = true))
+        val wishes = listOf<PadWish?>(null, PadWish(true, 1.6), PadWish(false, 1.6), PadWish(false, 2.0))
         for (viewing in listOf(null, "n1")) for (pad in listOf(false, true))
             for (wish in wishes) for (frame in listOf(null, rect)) for (t in listOf(null, tool())) for (pointer in listOf(false, true)) {
                 val h = SessionHarness()
@@ -116,13 +116,13 @@ class WishReplayTest {
             step("eraser") { h.tool(tool(PadTool.ERASER)) }
             step("pad wish whole") { h.padWish(PadWish(false, 1.6)) }
             step("pad wish local") { h.padWish(PadWish(true, 1.6)) }
-            step("the Mac reports a frame") { h.mac(testTarget("mac-note", "mac-sheet", true, 3, frame = rect)) }
+            step("the Mac reports a frame") { h.mac(testTarget("mac-note", "mac-sheet", true, frame = rect)) }
             step("viewing none") { h.viewing(null) }
             step("the Mac sends lasso") { h.mac(LinkMessage.Tool(tool(PadTool.LASSO, n = 5))) }
             step("the app takes lasso") { h.tool(tool(PadTool.LASSO)) }
             step("typing") { h.tool(tool(PadTool.TYPING)) }
             step("pad wish none") { h.padWish(null) }
-            step("pad wish read") { h.padWish(PadWish(false, 2.0, read = true)) }
+            step("pad wish whole view") { h.padWish(PadWish(false, 2.0)) }
             step("pad off") { h.pad(false) }
             step("tool while closed again") { h.tool(tool(PadTool.PEN)) }
             step("pad wish local while closed") { h.padWish(PadWish(true, 1.6)) }
@@ -132,7 +132,7 @@ class WishReplayTest {
             step("pointer off") { h.pointer(false) }
             step("pointer on") { h.pointer(true) }
             step("pointer off before the reconnect") { h.pointer(false) }
-            step("the Mac reports a frame again") { h.mac(testTarget("mac-note", "mac-sheet", true, 4, frame = CanvasRect(10.0, 20.0, 300.0, 200.0))) }
+            step("the Mac reports a frame again") { h.mac(testTarget("mac-note", "mac-sheet", true, frame = CanvasRect(10.0, 20.0, 300.0, 200.0))) }
             step("a reconnect") { h.welcome() }
             step("eraser after the reconnect") { h.tool(tool(PadTool.ERASER)) }
             step("viewing n2") { h.viewing("n2") }
@@ -199,7 +199,7 @@ class WishReplayTest {
         val mac = FakeMac().also { macs += it }
         val c = client(mac)
         c.viewing("n1"); c.pad(true); c.padWish(PadWish(true, 1.6)); c.tool(tool(PadTool.ERASER))
-        mac.send(testTarget("mac-note", "mac-sheet", true, 1, frame = rect))
+        mac.send(testTarget("mac-note", "mac-sheet", true, frame = rect))
         assertTrue("the first connection was told the pad and its tool", mac.await { mac.byConnection().last().any { it is LinkMessage.Tool } })
         assertTrue("the phone has the Mac's pen frame", mac.await { targets.lastOrNull()?.frame != null })
         val n = mac.connections.get()
@@ -213,7 +213,7 @@ class WishReplayTest {
         )
         assertEquals(LinkMessage.Viewing("n1"), again[0])
         assertEquals(LinkMessage.Pad(true), again[1])
-        assertEquals(LinkMessage.PadMode(true, 1.6, false), again[2])
+        assertEquals(LinkMessage.PadMode(true, 1.6), again[2])
         assertEquals(PadTool.ERASER, (again[3] as LinkMessage.Tool).tool.tool)
         assertEquals(LinkMessage.Frame(rect.toWire()), again[4])
     }

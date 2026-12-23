@@ -8,10 +8,10 @@ import SyncrCore
     let controls = CanvasControlsView()
     let minimap = CanvasMinimapView()
     /// The view's size in points. Set by the host on layout.
-    package var viewSize: CGSize = .zero { didSet { if viewSize != oldValue { viewResized(from: oldValue) } } }
-    package private(set) var camera = CanvasCamera.home { didSet { if camera != oldValue { cameraChanged() } } }
+    var viewSize: CGSize = .zero { didSet { if viewSize != oldValue { viewResized(from: oldValue) } } }
+    private(set) var camera = CanvasCamera.home { didSet { if camera != oldValue { cameraChanged() } } }
     /// Each item's box in note units (strokes, text, pictures, cards), for the minimap and Fit all.
-    package var items: [CGRect] = [] { didSet { content = Self.union(items); minimap.items = items; minimap.content = content; refreshMinimap() } }
+    var items: [CGRect] = [] { didSet { content = Self.union(items); minimap.items = items; minimap.content = content; refreshMinimap() } }
     private(set) var content: CGRect?
     var waypoints: [Waypoint] = []
     var showsMinimap = true { didSet { minimap.isHidden = !showsMinimap || !active; controls.show(zoom: camera.zoom, minimap: showsMinimap); defaults.set(showsMinimap, forKey: Self.minimapKey) } }
@@ -30,6 +30,8 @@ import SyncrCore
     private var pinchAnchor = CGPoint.zero
     private var saveTimer: Timer?
     private var restored = false
+    /// The opening camera has been chosen for the open canvas.
+    var openingViewApplied: Bool { restored }
     private var popover: NSPopover?
     var panelOpen: Bool { popover?.isShown == true }
     private let defaults: UserDefaults
@@ -56,16 +58,15 @@ import SyncrCore
     // MARK: Opening and closing
 
     /// A canvas was opened: the view opens at its last view, otherwise Fit all, otherwise the origin (an empty canvas).
-    package func open(note: String) {
+    func open(note: String) {
         flushViews()
         noteId = note; active = true; restored = false
-        items = []   // the last canvas's boxes are not this one's
         views = CanvasLastViews.load(loadViews?())
         controls.isHidden = false; minimap.isHidden = !showsMinimap
         applyOpeningView()
     }
 
-    package func close() {
+    func close() {
         flushViews()
         noteId = nil; active = false; restored = false
         controls.isHidden = true; minimap.isHidden = true

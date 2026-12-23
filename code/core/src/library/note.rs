@@ -196,6 +196,7 @@ fn write_commit(
     receipt: &Receipt,
     mark_effects: &[MarkEffect],
     author: &AuthorId,
+    committed_at_ms: i64,
     save_projection: bool,
 ) -> CoreResult<(u64, Option<u64>)> {
     if !candidate.text_effects.is_empty() {
@@ -252,7 +253,7 @@ fn write_commit(
         canonical,
         command,
         receipt,
-        store::now_ms(),
+        committed_at_ms,
     )?;
     Ok((payload, stored))
 }
@@ -443,8 +444,7 @@ pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt>
         held.iter().any(|v| {
             v.id == m.id
                 && v.tombstone
-                && history.and_then(|h| h.expected.get(&(&v.id).into()))
-                    != Some(&v.head.operation_id)
+                && history.and_then(|h| h.expected.get(v.id.as_str())) != Some(&v.head.operation_id)
         })
     }) {
         return Err(invalid("Agent cannot bring back what the owner removed"));
@@ -533,6 +533,12 @@ fn submit_locked(
         duplicate: false,
     };
     let mark_effects = candidate.mark_effects_since(&r.state);
+    // An operation merged from another copy was made when its ID says, not now, so both copies date the note alike.
+    let committed_at_ms = match command.operation_id.as_str().parse::<ulid::Ulid>() {
+        Ok(id) if !enforce_author_policy => i64::try_from(id.timestamp_ms())
+            .map_or(store::now_ms(), |made| made.min(store::now_ms())),
+        _ => store::now_ms(),
+    };
     let save_projection = candidate.sequence - r.saved.min(candidate.sequence) >= SAVE_EVERY
         || r.saved_at.elapsed() >= SAVE_AFTER;
     let tx =
@@ -548,6 +554,7 @@ fn submit_locked(
         &receipt,
         &mark_effects,
         author,
+        committed_at_ms,
         save_projection,
     )?;
     fault::crash_point("command_before_commit");

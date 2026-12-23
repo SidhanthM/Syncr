@@ -130,7 +130,7 @@ class FakeOut : PreviewOut {
         record(stroke.epoch().toLong(), stroke.noteId(), stroke.sheetId(), stroke.strokeId(), sequence, sentMs, body)
 
     override fun begin(stroke: InkStroke, sequence: Long, sentMs: Long) =
-        record(stroke, sequence, sentMs, PreviewBody.Begin(stroke.brush(), stroke.revision(), stroke.space()))
+        record(stroke, sequence, sentMs, PreviewBody.Begin(stroke.brush()))
 
     override fun samples(stroke: InkStroke, batch: ByteArray, sequence: Long, sentMs: Long, preview: Boolean, collect: Boolean): Boolean {
         if (collect) stroke.collect(batch)
@@ -331,7 +331,7 @@ class SessionHarness(
 
     fun mac(c: LinkMessage) = session.onControl(c)
 
-    fun welcome(epoch: Long = 7) = mac(LinkMessage.Welcome(Messages.VERSION, "Test Mac", MAC_ID, epoch))
+    fun welcome(epoch: Long = 7) = mac(LinkMessage.Welcome(Messages.limits.version, "Test Mac", MAC_ID, epoch))
 
     fun cleanup() { temp.deleteRecursively() }
 }

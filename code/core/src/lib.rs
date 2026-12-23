@@ -42,7 +42,7 @@ pub use ink::ink_compact::{
     BluetoothInkFrames, BluetoothInkLayout, bluetooth_ink_layout, decode_bluetooth_ink,
     encode_bluetooth_ink,
 };
-pub use ink::ink_in::{InkEvent, InkIn, InkPath, WetUpdate, WetView};
+pub use ink::ink_in::{InkEvent, InkIn, InkPath, WetUpdate};
 pub use ink::ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
 pub use ink::mesh::{
     InkNumbers, MAX_MESH_VERTICES, MESH_RENDERER_VERSION, StrokeMesh, StrokeStyle,
@@ -54,8 +54,7 @@ pub use ink::oklch::{
     resolve_custom_ink,
 };
 pub use ink::preview::{
-    CoordinateSpace, PreviewBody, PreviewDropReason, PreviewFrame, decode_preview_frame,
-    encode_preview_frame,
+    PreviewBody, PreviewDropReason, PreviewFrame, decode_preview_frame, encode_preview_frame,
 };
 pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
@@ -71,9 +70,7 @@ pub use library::{Note, SyncrLibrary, open_library};
 pub use link::link_policy::{
     LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings,
 };
-pub use link::outbox::{
-    KeptStroke, OutboxCounts, OutboxReport, PersistReport, StrokeOutbox, StrokeVerdict,
-};
+pub use link::outbox::{OutboxCounts, OutboxReport, PersistReport, StrokeOutbox, StrokeVerdict};
 pub use link::pair_link::{PairingCode, pair_host_allowed, pair_link_url, parse_pair_link};
 pub use link::sync_plan::{
     ApplyResult, ExportResult, IncomingStep, OwnDigest, PushOutcome, SyncAction, SyncMemory,
@@ -82,7 +79,7 @@ pub use link::sync_plan::{
 pub use link::types::*;
 pub use link::wire::{
     DecodedMessage, FileOffer, InkTool, LinkMessage, NoteEntry, PadPath, PadPathKind, PadPathPhase,
-    PadPathSpace, PadTool, PadToolMessage, TargetInfo, WireLimits, WireRect, decode_link_message,
+    PadTool, PadToolMessage, TargetInfo, WireLimits, WireRect, decode_link_message,
     encode_link_message, encode_link_message_framed, wire_limits,
 };
 pub use pages::{

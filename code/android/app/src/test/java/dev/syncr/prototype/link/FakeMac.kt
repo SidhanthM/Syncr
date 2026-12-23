@@ -112,7 +112,7 @@ class FakeMac(
 
     private fun welcome() {
         epoch++
-        send(LinkMessage.Welcome(Messages.VERSION, macName, macId, epoch))
+        send(LinkMessage.Welcome(Messages.limits.version, macName, macId, epoch))
     }
 
     private fun onControl(c: LinkMessage) {

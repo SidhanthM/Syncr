@@ -912,15 +912,15 @@ fn a_delta_without_heads_is_not_written_and_a_stranger_gets_everything() {
 fn a_delta_missing_an_earlier_operation_reports_it_and_the_copy_fallback_converges() {
     let (a, b, r) = pair();
     let s1 = stroke(&a, &r, 1.0);
+    let made = a.note.sync_heads().unwrap().remove(0).newest_id;
     std::thread::sleep(std::time::Duration::from_millis(5));
-    // B never got s1; A's move of it depends on it. B claims it has A's work up to just after s1.
+    // B never got s1; A's move of it depends on it. B claims it has A's work up to s1.
     a.note.submit(transform(&a, &s1, 5.0)).unwrap();
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("d");
-    let ms = s1.as_str().parse::<ulid::Ulid>().unwrap().timestamp_ms();
     let claim = AuthorHead {
         author_id: a.lib.author_id(),
-        newest_id: ulid::Ulid::from_parts(ms + 1, 0).to_string().into(),
+        newest_id: made,
     };
     let receipt = a.note.export_delta(vec![claim], path(&file)).unwrap();
     assert_eq!(receipt.operations, 1);

@@ -19,8 +19,6 @@ import SyncrMacKit
             try check(defaults.insert(binding).inserted, "unique defaults")
         }
     }
-    let field = NSTextView(), locked = NSTextView(); locked.isEditable = false
-    try check(AppCommand.deleteNote.yieldsToText(field) && !AppCommand.deleteNote.yieldsToText(locked) && !AppCommand.deleteNote.yieldsToText(nil) && !AppCommand.newNote.yieldsToText(field), "Cmd-Delete belongs to text being edited")
     let custom = KeyBinding("m", [.control, .shift])
     try check(custom.keycaps == ["Ctrl", "Shift", "M"], "individual modifier and key keycaps")
     var changes = 0

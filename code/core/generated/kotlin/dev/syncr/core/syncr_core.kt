@@ -883,11 +883,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkstroke_note_id(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_inkstroke_revision(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_inkstroke_sheet_id(
-    ): Int
-    external fun uniffi_syncr_core_checksum_method_inkstroke_space(
     ): Int
     external fun uniffi_syncr_core_checksum_method_inkstroke_stroke_id(
     ): Int
@@ -938,6 +934,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_delete_note(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_install_copy(
     ): Int
@@ -1127,11 +1125,11 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_method_inkin_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
-    external fun uniffi_syncr_core_fn_method_inkin_reset(`ptr`: Long,`epoch`: Int,`key`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_inkin_reset(`ptr`: Long,`epoch`: Int,`key`: Long,`bluetoothOnly`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkin_tick(`ptr`: Long,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_inkin_wet_begin(`ptr`: Long,`strokeId`: RustBuffer.ByValue,`view`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_inkin_wet_begin(`ptr`: Long,`strokeId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_inkin_wet_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1181,7 +1179,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_free_inkstroke(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_constructor_inkstroke_new(`noteId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,`strokeId`: RustBuffer.ByValue,`brush`: RustBuffer.ByValue,`space`: RustBuffer.ByValue,`revision`: Int,`epoch`: Int,`hasTilt`: Byte,`hasOrientation`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_constructor_inkstroke_new(`noteId`: RustBuffer.ByValue,`sheetId`: RustBuffer.ByValue,`strokeId`: RustBuffer.ByValue,`brush`: RustBuffer.ByValue,`epoch`: Int,`hasTilt`: Byte,`hasOrientation`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_method_inkstroke_brush(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1195,11 +1193,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkstroke_note_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_inkstroke_revision(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
     external fun uniffi_syncr_core_fn_method_inkstroke_sheet_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_inkstroke_space(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_inkstroke_stroke_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1265,6 +1259,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_delete_notebook(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_install_copy(`ptr`: Long,`copyPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_list_deleted_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1906,13 +1902,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkin_epoch() and 0xFFFF) != 53296) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 4400) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_reset() and 0xFFFF) != 42661) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_tick() and 0xFFFF) != 19507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 44692) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_begin() and 0xFFFF) != 22872) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_clear() and 0xFFFF) != 60486) {
@@ -1921,7 +1917,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_drop() and 0xFFFF) != 38787) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 33856) {
+    if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_samples() and 0xFFFF) != 16751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkin_wet_take() and 0xFFFF) != 6009) {
@@ -1990,13 +1986,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_note_id() and 0xFFFF) != 50695) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_revision() and 0xFFFF) != 44143) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_sheet_id() and 0xFFFF) != 46756) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_method_inkstroke_space() and 0xFFFF) != 41935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_inkstroke_stroke_id() and 0xFFFF) != 946) {
@@ -2072,6 +2062,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() and 0xFFFF) != 146) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() and 0xFFFF) != 50960) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() and 0xFFFF) != 45648) {
@@ -2164,10 +2157,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() and 0xFFFF) != 14284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 34785) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_due() and 0xFFFF) != 19397) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 50717) {
+    if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_keep() and 0xFFFF) != 28580) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_strokeoutbox_open_report() and 0xFFFF) != 49285) {
@@ -2272,7 +2265,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_constructor_inkout_new() and 0xFFFF) != 49780) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 34344) {
+    if ((lib.uniffi_syncr_core_checksum_constructor_inkstroke_new() and 0xFFFF) != 15774) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_constructor_inksketcher_new() and 0xFFFF) != 45534) {
@@ -2883,9 +2876,9 @@ public interface InkInInterface {
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
      * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted.
+     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
      */
-    fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent>
+    fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong, `bluetoothOnly`: kotlin.Boolean): List<InkEvent>
     
     /**
      * Expires live previews with no frame for 5 s, and ended previews 10 s after End.
@@ -2893,10 +2886,9 @@ public interface InkInInterface {
     fun `tick`(`nowMs`: kotlin.ULong): List<InkEvent>
     
     /**
-     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
-     * Samples that came before are kept and drawn with it.
+     * The Mac draws this stroke (told once, at its start). Samples that came before are kept and drawn with it.
      */
-    fun `wetBegin`(`strokeId`: MarkId, `view`: WetView?)
+    fun `wetBegin`(`strokeId`: MarkId)
     
     /**
      * No stroke is drawn any more (the shown note changed); later samples of these strokes are not kept.
@@ -2909,7 +2901,7 @@ public interface InkInInterface {
     fun `wetDrop`(`strokeId`: MarkId)
     
     /**
-     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * The samples kept for this live stroke, None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */
     fun `wetSamples`(`strokeId`: MarkId): SampleChannels?
@@ -3159,8 +3151,8 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
     /**
      * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
      * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted.
-     */override fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong): List<InkEvent> {
+     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
+     */override fun `reset`(`epoch`: kotlin.UInt, `key`: kotlin.ULong, `bluetoothOnly`: kotlin.Boolean): List<InkEvent> {
             return FfiConverterSequenceTypeInkEvent.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
@@ -3168,7 +3160,8 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
         it,
         
         FfiConverterUInt.lower(`epoch`),
-        FfiConverterULong.lower(`key`),_status)
+        FfiConverterULong.lower(`key`),
+        FfiConverterBoolean.lower(`bluetoothOnly`),_status)
 }
     }
     )
@@ -3194,17 +3187,15 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
 
     
     /**
-     * The Mac draws this stroke (told once, at its start): `view` places a view-relative stroke, None for canvas units.
-     * Samples that came before are kept and drawn with it.
-     */override fun `wetBegin`(`strokeId`: MarkId, `view`: WetView?)
+     * The Mac draws this stroke (told once, at its start). Samples that came before are kept and drawn with it.
+     */override fun `wetBegin`(`strokeId`: MarkId)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkin_wet_begin(
         it,
         
-        FfiConverterTypeMarkId.lower(`strokeId`),
-        FfiConverterOptionalTypeWetView.lower(`view`),_status)
+        FfiConverterTypeMarkId.lower(`strokeId`),_status)
 }
     }
     
@@ -3243,7 +3234,7 @@ open class InkIn: Disposable, AutoCloseable, InkInInterface
 
     
     /**
-     * The samples kept for this live stroke (canvas units once it is drawn), None when none are. For development builds' hitch
+     * The samples kept for this live stroke, None when none are. For development builds' hitch
      * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
      */override fun `wetSamples`(`strokeId`: MarkId): SampleChannels? {
             return FfiConverterOptionalTypeSampleChannels.lift(
@@ -4325,11 +4316,7 @@ public interface InkStrokeInterface {
     
     fun `noteId`(): NoteId
     
-    fun `revision`(): kotlin.UInt
-    
     fun `sheetId`(): SheetId
-    
-    fun `space`(): CoordinateSpace
     
     fun `strokeId`(): MarkId
     
@@ -4364,7 +4351,7 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
         this.handle = 0
         this.cleanable = null
     }
-    constructor(`noteId`: NoteId, `sheetId`: SheetId, `strokeId`: MarkId, `brush`: Brush, `space`: CoordinateSpace, `revision`: kotlin.UInt, `epoch`: kotlin.UInt, `hasTilt`: kotlin.Boolean, `hasOrientation`: kotlin.Boolean) :
+    constructor(`noteId`: NoteId, `sheetId`: SheetId, `strokeId`: MarkId, `brush`: Brush, `epoch`: kotlin.UInt, `hasTilt`: kotlin.Boolean, `hasOrientation`: kotlin.Boolean) :
         this(UniffiWithHandle, 
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_constructor_inkstroke_new(
@@ -4374,8 +4361,6 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
         FfiConverterTypeSheetId.lower(`sheetId`),
         FfiConverterTypeMarkId.lower(`strokeId`),
         FfiConverterTypeBrush.lower(`brush`),
-        FfiConverterTypeCoordinateSpace.lower(`space`),
-        FfiConverterUInt.lower(`revision`),
         FfiConverterUInt.lower(`epoch`),
         FfiConverterBoolean.lower(`hasTilt`),
         FfiConverterBoolean.lower(`hasOrientation`),_status)
@@ -4549,37 +4534,11 @@ open class InkStroke: Disposable, AutoCloseable, InkStrokeInterface
     }
     
 
-    override fun `revision`(): kotlin.UInt {
-            return FfiConverterUInt.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_revision(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
     override fun `sheetId`(): SheetId {
             return FfiConverterTypeSheetId.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_inkstroke_sheet_id(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    override fun `space`(): CoordinateSpace {
-            return FfiConverterTypeCoordinateSpace.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_inkstroke_space(
         it,
         _status)
 }
@@ -5897,12 +5856,12 @@ public interface StrokeOutboxInterface {
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
      * whose time has come, and those with no verdict 30 s after they were handed out.
      */
-    fun `due`(`nowMs`: kotlin.ULong): List<KeptStroke>
+    fun `due`(`nowMs`: kotlin.ULong): List<StrokeCommit>
     
     /**
      * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
      */
-    fun `keep`(`stroke`: KeptStroke): kotlin.Boolean
+    fun `keep`(`stroke`: StrokeCommit): kotlin.Boolean
     
     /**
      * What `open` found.
@@ -6076,8 +6035,8 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
     /**
      * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
      * whose time has come, and those with no verdict 30 s after they were handed out.
-     */override fun `due`(`nowMs`: kotlin.ULong): List<KeptStroke> {
-            return FfiConverterSequenceTypeKeptStroke.lift(
+     */override fun `due`(`nowMs`: kotlin.ULong): List<StrokeCommit> {
+            return FfiConverterSequenceTypeStrokeCommit.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_due(
@@ -6094,14 +6053,14 @@ open class StrokeOutbox: Disposable, AutoCloseable, StrokeOutboxInterface
     /**
      * Memory only. `false` when this stroke ID is already kept (a no-op); an error for an ID that is not one.
      */
-    @Throws(CoreException::class)override fun `keep`(`stroke`: KeptStroke): kotlin.Boolean {
+    @Throws(CoreException::class)override fun `keep`(`stroke`: StrokeCommit): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
     UniffiLib.uniffi_syncr_core_fn_method_strokeoutbox_keep(
         it,
         
-        FfiConverterTypeKeptStroke.lower(`stroke`),_status)
+        FfiConverterTypeStrokeCommit.lower(`stroke`),_status)
 }
     }
     )
@@ -7526,6 +7485,11 @@ public interface SyncrLibraryInterface {
     fun `deleteNotebook`(`name`: kotlin.String)
     
     /**
+     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     */
+    fun `goneNotes`(): List<NoteId>
+    
+    /**
      * Places a validated copy of a note this library does not have, never overwriting.
      * `IdCollision` when the note is published, in Recently deleted or purged;
      * `UnsupportedVersion` for a copy of another note schema version.
@@ -7789,6 +7753,23 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 }
     }
     
+    
+
+    
+    /**
+     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     */
+    @Throws(CoreException::class)override fun `goneNotes`(): List<NoteId> {
+            return FfiConverterSequenceTypeNoteId.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -8329,6 +8310,13 @@ data class BluetoothInkLayout (
      * Bytes in front of a payload's first frame item: the header, the shared part and the running values.
      */
     var `head`: kotlin.UInt
+    , 
+    /**
+     * Bluetooth only: the service to look for, and the characteristic in it that says which channel carries the link.
+     */
+    var `linkService`: kotlin.String
+    , 
+    var `linkChannel`: kotlin.String
     
 ){
     
@@ -8349,6 +8337,8 @@ public object FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer<Bluetoo
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -8356,7 +8346,9 @@ public object FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer<Bluetoo
             FfiConverterString.allocationSize(value.`characteristic`) +
             FfiConverterUInt.allocationSize(value.`header`) +
             FfiConverterUInt.allocationSize(value.`shared`) +
-            FfiConverterUInt.allocationSize(value.`head`)
+            FfiConverterUInt.allocationSize(value.`head`) +
+            FfiConverterString.allocationSize(value.`linkService`) +
+            FfiConverterString.allocationSize(value.`linkChannel`)
     )
 
     override fun write(value: BluetoothInkLayout, buf: ByteBuffer) {
@@ -8364,6 +8356,8 @@ public object FfiConverterTypeBluetoothInkLayout: FfiConverterRustBuffer<Bluetoo
             FfiConverterUInt.write(value.`header`, buf)
             FfiConverterUInt.write(value.`shared`, buf)
             FfiConverterUInt.write(value.`head`, buf)
+            FfiConverterString.write(value.`linkService`, buf)
+            FfiConverterString.write(value.`linkChannel`, buf)
     }
 }
 
@@ -9874,58 +9868,6 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
 
 
 /**
- * A finished stroke and what the Mac needs to place it.
- */
-data class KeptStroke (
-    var `commit`: StrokeCommit
-    , 
-    /**
-     * The target revision the stroke began at (view-relative strokes are placed by it).
-     */
-    var `rev`: kotlin.ULong
-    , 
-    /**
-     * The Mac's viewport for that revision as it echoed it: left, top, zoom, unbounded (0 or 1). Opaque to the phone.
-     */
-    var `vp`: List<kotlin.Double>?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeKeptStroke: FfiConverterRustBuffer<KeptStroke> {
-    override fun read(buf: ByteBuffer): KeptStroke {
-        return KeptStroke(
-            FfiConverterTypeStrokeCommit.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterOptionalSequenceDouble.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: KeptStroke) = (
-            FfiConverterTypeStrokeCommit.allocationSize(value.`commit`) +
-            FfiConverterULong.allocationSize(value.`rev`) +
-            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
-    )
-
-    override fun write(value: KeptStroke, buf: ByteBuffer) {
-            FfiConverterTypeStrokeCommit.write(value.`commit`, buf)
-            FfiConverterULong.write(value.`rev`, buf)
-            FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
-    }
-}
-
-
-
-/**
  * One text block as the Mac laid it out (`layout`): where each visual line starts and where it sits. `stamp` is [`layout_text_stamp`] of
  * the block's text when it was laid out, so the phone can tell whether its own copy of the text is the one these lines describe.
  * `starts` are UTF-16 offsets into the block's text, strictly increasing; line `i` runs to `starts[i + 1]` (the last, to the end).
@@ -11103,8 +11045,7 @@ public object FfiConverterTypeOwnDigest: FfiConverterRustBuffer<OwnDigest> {
 
 
 /**
- * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
- * taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
+ * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `pts` is x0, y0, x1, y1, ... in canvas units.
  */
 data class PadPath (
     var `kind`: PadPathKind
@@ -11114,10 +11055,6 @@ data class PadPath (
     var `note`: kotlin.String
     , 
     var `sheet`: kotlin.String
-    , 
-    var `space`: PadPathSpace
-    , 
-    var `rev`: kotlin.Long?
     , 
     var `pts`: List<kotlin.Double>
     , 
@@ -11142,8 +11079,6 @@ public object FfiConverterTypePadPath: FfiConverterRustBuffer<PadPath> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterTypePadPathSpace.read(buf),
-            FfiConverterOptionalLong.read(buf),
             FfiConverterSequenceDouble.read(buf),
             FfiConverterTypePadPathPhase.read(buf),
         )
@@ -11154,8 +11089,6 @@ public object FfiConverterTypePadPath: FfiConverterRustBuffer<PadPath> {
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`note`) +
             FfiConverterString.allocationSize(value.`sheet`) +
-            FfiConverterTypePadPathSpace.allocationSize(value.`space`) +
-            FfiConverterOptionalLong.allocationSize(value.`rev`) +
             FfiConverterSequenceDouble.allocationSize(value.`pts`) +
             FfiConverterTypePadPathPhase.allocationSize(value.`phase`)
     )
@@ -11165,8 +11098,6 @@ public object FfiConverterTypePadPath: FfiConverterRustBuffer<PadPath> {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`note`, buf)
             FfiConverterString.write(value.`sheet`, buf)
-            FfiConverterTypePadPathSpace.write(value.`space`, buf)
-            FfiConverterOptionalLong.write(value.`rev`, buf)
             FfiConverterSequenceDouble.write(value.`pts`, buf)
             FfiConverterTypePadPathPhase.write(value.`phase`, buf)
     }
@@ -12963,8 +12894,6 @@ data class StrokeCommit (
     , 
     var `brush`: Brush
     , 
-    var `space`: CoordinateSpace
-    , 
     var `samples`: kotlin.ByteArray
     
 ){
@@ -12986,7 +12915,6 @@ public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit>
             FfiConverterTypeSheetId.read(buf),
             FfiConverterTypeMarkId.read(buf),
             FfiConverterTypeBrush.read(buf),
-            FfiConverterTypeCoordinateSpace.read(buf),
             FfiConverterByteArray.read(buf),
         )
     }
@@ -12996,7 +12924,6 @@ public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit>
             FfiConverterTypeSheetId.allocationSize(value.`sheetId`) +
             FfiConverterTypeMarkId.allocationSize(value.`strokeId`) +
             FfiConverterTypeBrush.allocationSize(value.`brush`) +
-            FfiConverterTypeCoordinateSpace.allocationSize(value.`space`) +
             FfiConverterByteArray.allocationSize(value.`samples`)
     )
 
@@ -13005,7 +12932,6 @@ public object FfiConverterTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit>
             FfiConverterTypeSheetId.write(value.`sheetId`, buf)
             FfiConverterTypeMarkId.write(value.`strokeId`, buf)
             FfiConverterTypeBrush.write(value.`brush`, buf)
-            FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
             FfiConverterByteArray.write(value.`samples`, buf)
     }
 }
@@ -13466,9 +13392,8 @@ public object FfiConverterTypeSynthesizedSketch: FfiConverterRustBuffer<Synthesi
 
 
 /**
- * The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
- * canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
- * unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+ * The Mac's active note. The rest are the pad additions, in canvas units: `view` is what the Mac's window shows, `frame` the pen
+ * frame in Local mode, and `paper` the note's pages' bounds, which the pen frame stays inside (none for a canvas).
  */
 data class TargetInfo (
     var `note`: kotlin.String
@@ -13477,15 +13402,11 @@ data class TargetInfo (
     , 
     var `writable`: kotlin.Boolean
     , 
-    var `rev`: kotlin.Long
-    , 
     var `frame`: WireRect? = null 
     , 
     var `view`: WireRect? = null 
     , 
     var `pageHeight`: kotlin.Double? = null 
-    , 
-    var `vp`: List<kotlin.Double>? = null 
     , 
     var `paper`: WireRect? = null 
     
@@ -13507,11 +13428,9 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterLong.read(buf),
             FfiConverterOptionalTypeWireRect.read(buf),
             FfiConverterOptionalTypeWireRect.read(buf),
             FfiConverterOptionalDouble.read(buf),
-            FfiConverterOptionalSequenceDouble.read(buf),
             FfiConverterOptionalTypeWireRect.read(buf),
         )
     }
@@ -13520,11 +13439,9 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterString.allocationSize(value.`note`) +
             FfiConverterString.allocationSize(value.`sheet`) +
             FfiConverterBoolean.allocationSize(value.`writable`) +
-            FfiConverterLong.allocationSize(value.`rev`) +
             FfiConverterOptionalTypeWireRect.allocationSize(value.`frame`) +
             FfiConverterOptionalTypeWireRect.allocationSize(value.`view`) +
             FfiConverterOptionalDouble.allocationSize(value.`pageHeight`) +
-            FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`) +
             FfiConverterOptionalTypeWireRect.allocationSize(value.`paper`)
     )
 
@@ -13532,11 +13449,9 @@ public object FfiConverterTypeTargetInfo: FfiConverterRustBuffer<TargetInfo> {
             FfiConverterString.write(value.`note`, buf)
             FfiConverterString.write(value.`sheet`, buf)
             FfiConverterBoolean.write(value.`writable`, buf)
-            FfiConverterLong.write(value.`rev`, buf)
             FfiConverterOptionalTypeWireRect.write(value.`frame`, buf)
             FfiConverterOptionalTypeWireRect.write(value.`view`, buf)
             FfiConverterOptionalDouble.write(value.`pageHeight`, buf)
-            FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
             FfiConverterOptionalTypeWireRect.write(value.`paper`, buf)
     }
 }
@@ -14467,61 +14382,14 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
 
 
 /**
- * The Mac's viewport a view-relative stroke is placed with: view units are the 4800 x 3000 reference window at `zoom`, from
- * (`left`, `top`). On a page (`unbounded` false) a point left of the paper lands on its left edge.
- */
-data class WetView (
-    var `left`: kotlin.Float
-    , 
-    var `top`: kotlin.Float
-    , 
-    var `zoom`: kotlin.Float
-    , 
-    var `unbounded`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeWetView: FfiConverterRustBuffer<WetView> {
-    override fun read(buf: ByteBuffer): WetView {
-        return WetView(
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterFloat.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: WetView) = (
-            FfiConverterFloat.allocationSize(value.`left`) +
-            FfiConverterFloat.allocationSize(value.`top`) +
-            FfiConverterFloat.allocationSize(value.`zoom`) +
-            FfiConverterBoolean.allocationSize(value.`unbounded`)
-    )
-
-    override fun write(value: WetView, buf: ByteBuffer) {
-            FfiConverterFloat.write(value.`left`, buf)
-            FfiConverterFloat.write(value.`top`, buf)
-            FfiConverterFloat.write(value.`zoom`, buf)
-            FfiConverterBoolean.write(value.`unbounded`, buf)
-    }
-}
-
-
-
-/**
  * Every limit both sides use. Each platform reads it once and keeps it.
  */
 data class WireLimits (
+    /**
+     * The link version in `hello` and `welcome`.
+     */
+    var `version`: kotlin.Int
+    , 
     /**
      * Largest message after its 4-byte length prefix.
      */
@@ -14608,11 +14476,9 @@ data class WireLimits (
     var `pointerBound`: kotlin.Double
     , 
     /**
-     * The Stream reference: view-relative units across and down, and the canvas width.
+     * The canvas width of a page.
      */
     var `referenceWidth`: kotlin.Double
-    , 
-    var `referenceHeight`: kotlin.Double
     
 ){
     
@@ -14629,6 +14495,7 @@ data class WireLimits (
 public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
     override fun read(buf: ByteBuffer): WireLimits {
         return WireLimits(
+            FfiConverterInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
@@ -14653,11 +14520,11 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
-            FfiConverterDouble.read(buf),
         )
     }
 
     override fun allocationSize(value: WireLimits) = (
+            FfiConverterInt.allocationSize(value.`version`) +
             FfiConverterUInt.allocationSize(value.`maxMessage`) +
             FfiConverterUInt.allocationSize(value.`fileChunkData`) +
             FfiConverterUInt.allocationSize(value.`fileHeader`) +
@@ -14681,11 +14548,11 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.allocationSize(value.`maxLayoutLines`) +
             FfiConverterUInt.allocationSize(value.`maxLayoutCards`) +
             FfiConverterDouble.allocationSize(value.`pointerBound`) +
-            FfiConverterDouble.allocationSize(value.`referenceWidth`) +
-            FfiConverterDouble.allocationSize(value.`referenceHeight`)
+            FfiConverterDouble.allocationSize(value.`referenceWidth`)
     )
 
     override fun write(value: WireLimits, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`version`, buf)
             FfiConverterUInt.write(value.`maxMessage`, buf)
             FfiConverterUInt.write(value.`fileChunkData`, buf)
             FfiConverterUInt.write(value.`fileHeader`, buf)
@@ -14710,7 +14577,6 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.write(value.`maxLayoutCards`, buf)
             FfiConverterDouble.write(value.`pointerBound`, buf)
             FfiConverterDouble.write(value.`referenceWidth`, buf)
-            FfiConverterDouble.write(value.`referenceHeight`, buf)
     }
 }
 
@@ -16055,44 +15921,6 @@ public object FfiConverterTypeCompanionMode: FfiConverterRustBuffer<CompanionMod
 
 
 
-/**
- * Coordinates of a stroke's samples: note canvas units, or units of the Mac's 4800 x 3000
- * window (view-relative, before the viewport is applied).
- */
-
-enum class CoordinateSpace {
-    
-    CANVAS,
-    VIEW_RELATIVE;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCoordinateSpace: FfiConverterRustBuffer<CoordinateSpace> {
-    override fun read(buf: ByteBuffer) = try {
-        CoordinateSpace.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: CoordinateSpace) = 4UL
-
-    override fun write(value: CoordinateSpace, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
 
 
 sealed class CoreException: kotlin.Exception() {
@@ -17195,9 +17023,7 @@ sealed class InkEvent {
         val `strokeId`: dev.syncr.core.MarkId, 
         val `noteId`: dev.syncr.core.NoteId, 
         val `sheetId`: dev.syncr.core.SheetId, 
-        val `brush`: dev.syncr.core.Brush, 
-        val `viewportRevision`: kotlin.UInt, 
-        val `space`: dev.syncr.core.CoordinateSpace) : InkEvent()
+        val `brush`: dev.syncr.core.Brush) : InkEvent()
         
     {
         
@@ -17312,8 +17138,6 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterTypeNoteId.read(buf),
                 FfiConverterTypeSheetId.read(buf),
                 FfiConverterTypeBrush.read(buf),
-                FfiConverterUInt.read(buf),
-                FfiConverterTypeCoordinateSpace.read(buf),
                 )
             2 -> InkEvent.SamplesAppended(
                 FfiConverterTypeMarkId.read(buf),
@@ -17358,8 +17182,6 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 + FfiConverterTypeNoteId.allocationSize(value.`noteId`)
                 + FfiConverterTypeSheetId.allocationSize(value.`sheetId`)
                 + FfiConverterTypeBrush.allocationSize(value.`brush`)
-                + FfiConverterUInt.allocationSize(value.`viewportRevision`)
-                + FfiConverterTypeCoordinateSpace.allocationSize(value.`space`)
             )
         }
         is InkEvent.SamplesAppended -> {
@@ -17431,8 +17253,6 @@ public object FfiConverterTypeInkEvent : FfiConverterRustBuffer<InkEvent>{
                 FfiConverterTypeNoteId.write(value.`noteId`, buf)
                 FfiConverterTypeSheetId.write(value.`sheetId`, buf)
                 FfiConverterTypeBrush.write(value.`brush`, buf)
-                FfiConverterUInt.write(value.`viewportRevision`, buf)
-                FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
                 Unit
             }
             is InkEvent.SamplesAppended -> {
@@ -17787,26 +17607,11 @@ sealed class LinkMessage {
     }
     
     /**
-     * Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
+     * Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
      */
     data class PadMode(
         val `local`: kotlin.Boolean, 
-        val `aspect`: kotlin.Double, 
-        val `read`: kotlin.Boolean = false ) : LinkMessage()
-        
-    {
-        
-
-        companion object
-    }
-    
-    /**
-     * Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
-     */
-    data class Scroll(
-        val `dx`: kotlin.Double, 
-        val `dy`: kotlin.Double, 
-        val `zoom`: kotlin.Double) : LinkMessage()
+        val `aspect`: kotlin.Double) : LinkMessage()
         
     {
         
@@ -17877,10 +17682,14 @@ sealed class LinkMessage {
         companion object
     }
     
+    /**
+     * `aspect`: the shape (width over height) of the Mac's screen the pen acts on, once the phone may control it.
+     */
     data class PointerState(
         val `v`: kotlin.Int, 
         val `ready`: kotlin.Boolean, 
-        val `message`: kotlin.String) : LinkMessage()
+        val `message`: kotlin.String, 
+        val `aspect`: kotlin.Double? = null ) : LinkMessage()
         
     {
         
@@ -17889,7 +17698,8 @@ sealed class LinkMessage {
     }
     
     /**
-     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
+     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made. `ax`, `ay` (both or neither): the
+     * pen, at that part of the Mac's screen across and down (0 to 1); `dx` and `dy` are then 0.
      */
     data class Pointer(
         val `seq`: kotlin.Long, 
@@ -17900,7 +17710,9 @@ sealed class LinkMessage {
         val `buttons`: kotlin.Int, 
         val `click`: kotlin.Int, 
         val `scrollEnd`: kotlin.Boolean = false , 
-        val `ts`: kotlin.Long? = null ) : LinkMessage()
+        val `ts`: kotlin.Long? = null , 
+        val `ax`: kotlin.Double? = null , 
+        val `ay`: kotlin.Double? = null ) : LinkMessage()
         
     {
         
@@ -17923,12 +17735,10 @@ sealed class LinkMessage {
     }
     
     /**
-     * Phone: the stroke about to be sent again was begun at target revision `rev`; `vp` is the placement the Mac echoed.
+     * Mac, Bluetooth only (no note sync there): strokes this phone wrote that are no longer in the note, undone or erased.
      */
-    data class StrokeRev(
-        val `id`: kotlin.String, 
-        val `rev`: kotlin.Long, 
-        val `vp`: List<kotlin.Double>? = null ) : LinkMessage()
+    data class StrokesGone(
+        val `ids`: List<kotlin.String>) : LinkMessage()
         
     {
         
@@ -18059,37 +17869,32 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             20 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
                 FfiConverterDouble.read(buf),
-                FfiConverterBoolean.read(buf),
                 )
-            21 -> LinkMessage.Scroll(
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                FfiConverterDouble.read(buf),
-                )
-            22 -> LinkMessage.Frame(
+            21 -> LinkMessage.Frame(
                 FfiConverterTypeWireRect.read(buf),
                 )
-            23 -> LinkMessage.Udp(
+            22 -> LinkMessage.Udp(
                 FfiConverterInt.read(buf),
                 FfiConverterString.read(buf),
                 )
-            24 -> LinkMessage.Bluetooth(
+            23 -> LinkMessage.Bluetooth(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            25 -> LinkMessage.Paper(
+            24 -> LinkMessage.Paper(
                 FfiConverterBoolean.read(buf),
                 )
-            26 -> LinkMessage.PointerMode(
+            25 -> LinkMessage.PointerMode(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            27 -> LinkMessage.PointerState(
+            26 -> LinkMessage.PointerState(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterString.read(buf),
+                FfiConverterOptionalDouble.read(buf),
                 )
-            28 -> LinkMessage.Pointer(
+            27 -> LinkMessage.Pointer(
                 FfiConverterLong.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -18099,24 +17904,24 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalLong.read(buf),
+                FfiConverterOptionalDouble.read(buf),
+                FfiConverterOptionalDouble.read(buf),
                 )
-            29 -> LinkMessage.StrokeAck(
+            28 -> LinkMessage.StrokeAck(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            30 -> LinkMessage.StrokeRev(
-                FfiConverterString.read(buf),
-                FfiConverterLong.read(buf),
-                FfiConverterOptionalSequenceDouble.read(buf),
+            29 -> LinkMessage.StrokesGone(
+                FfiConverterSequenceString.read(buf),
                 )
-            31 -> LinkMessage.Tool(
+            30 -> LinkMessage.Tool(
                 FfiConverterTypePadToolMessage.read(buf),
                 )
-            32 -> LinkMessage.Path(
+            31 -> LinkMessage.Path(
                 FfiConverterTypePadPath.read(buf),
                 )
-            33 -> LinkMessage.History(
+            32 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
@@ -18284,16 +18089,6 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 4UL
                 + FfiConverterBoolean.allocationSize(value.`local`)
                 + FfiConverterDouble.allocationSize(value.`aspect`)
-                + FfiConverterBoolean.allocationSize(value.`read`)
-            )
-        }
-        is LinkMessage.Scroll -> {
-            // Add the size for the Int that specifies the variant plus the size needed for all fields
-            (
-                4UL
-                + FfiConverterDouble.allocationSize(value.`dx`)
-                + FfiConverterDouble.allocationSize(value.`dy`)
-                + FfiConverterDouble.allocationSize(value.`zoom`)
             )
         }
         is LinkMessage.Frame -> {
@@ -18341,6 +18136,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterInt.allocationSize(value.`v`)
                 + FfiConverterBoolean.allocationSize(value.`ready`)
                 + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterOptionalDouble.allocationSize(value.`aspect`)
             )
         }
         is LinkMessage.Pointer -> {
@@ -18356,6 +18152,8 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterInt.allocationSize(value.`click`)
                 + FfiConverterBoolean.allocationSize(value.`scrollEnd`)
                 + FfiConverterOptionalLong.allocationSize(value.`ts`)
+                + FfiConverterOptionalDouble.allocationSize(value.`ax`)
+                + FfiConverterOptionalDouble.allocationSize(value.`ay`)
             )
         }
         is LinkMessage.StrokeAck -> {
@@ -18367,13 +18165,11 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterOptionalString.allocationSize(value.`why`)
             )
         }
-        is LinkMessage.StrokeRev -> {
+        is LinkMessage.StrokesGone -> {
             // Add the size for the Int that specifies the variant plus the size needed for all fields
             (
                 4UL
-                + FfiConverterString.allocationSize(value.`id`)
-                + FfiConverterLong.allocationSize(value.`rev`)
-                + FfiConverterOptionalSequenceDouble.allocationSize(value.`vp`)
+                + FfiConverterSequenceString.allocationSize(value.`ids`)
             )
         }
         is LinkMessage.Tool -> {
@@ -18521,53 +18317,46 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 buf.putInt(20)
                 FfiConverterBoolean.write(value.`local`, buf)
                 FfiConverterDouble.write(value.`aspect`, buf)
-                FfiConverterBoolean.write(value.`read`, buf)
-                Unit
-            }
-            is LinkMessage.Scroll -> {
-                buf.putInt(21)
-                FfiConverterDouble.write(value.`dx`, buf)
-                FfiConverterDouble.write(value.`dy`, buf)
-                FfiConverterDouble.write(value.`zoom`, buf)
                 Unit
             }
             is LinkMessage.Frame -> {
-                buf.putInt(22)
+                buf.putInt(21)
                 FfiConverterTypeWireRect.write(value.`rect`, buf)
                 Unit
             }
             is LinkMessage.Udp -> {
-                buf.putInt(23)
+                buf.putInt(22)
                 FfiConverterInt.write(value.`port`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.Bluetooth -> {
-                buf.putInt(24)
+                buf.putInt(23)
                 FfiConverterString.write(value.`service`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.Paper -> {
-                buf.putInt(25)
+                buf.putInt(24)
                 FfiConverterBoolean.write(value.`dark`, buf)
                 Unit
             }
             is LinkMessage.PointerMode -> {
-                buf.putInt(26)
+                buf.putInt(25)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.PointerState -> {
-                buf.putInt(27)
+                buf.putInt(26)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`ready`, buf)
                 FfiConverterString.write(value.`message`, buf)
+                FfiConverterOptionalDouble.write(value.`aspect`, buf)
                 Unit
             }
             is LinkMessage.Pointer -> {
-                buf.putInt(28)
+                buf.putInt(27)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
@@ -18577,34 +18366,34 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterInt.write(value.`click`, buf)
                 FfiConverterBoolean.write(value.`scrollEnd`, buf)
                 FfiConverterOptionalLong.write(value.`ts`, buf)
+                FfiConverterOptionalDouble.write(value.`ax`, buf)
+                FfiConverterOptionalDouble.write(value.`ay`, buf)
                 Unit
             }
             is LinkMessage.StrokeAck -> {
-                buf.putInt(29)
+                buf.putInt(28)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterBoolean.write(value.`ok`, buf)
                 FfiConverterOptionalString.write(value.`why`, buf)
                 Unit
             }
-            is LinkMessage.StrokeRev -> {
-                buf.putInt(30)
-                FfiConverterString.write(value.`id`, buf)
-                FfiConverterLong.write(value.`rev`, buf)
-                FfiConverterOptionalSequenceDouble.write(value.`vp`, buf)
+            is LinkMessage.StrokesGone -> {
+                buf.putInt(29)
+                FfiConverterSequenceString.write(value.`ids`, buf)
                 Unit
             }
             is LinkMessage.Tool -> {
-                buf.putInt(31)
+                buf.putInt(30)
                 FfiConverterTypePadToolMessage.write(value.`tool`, buf)
                 Unit
             }
             is LinkMessage.Path -> {
-                buf.putInt(32)
+                buf.putInt(31)
                 FfiConverterTypePadPath.write(value.`path`, buf)
                 Unit
             }
             is LinkMessage.History -> {
-                buf.putInt(33)
+                buf.putInt(32)
                 FfiConverterBoolean.write(value.`redo`, buf)
                 Unit
             }
@@ -19750,43 +19539,6 @@ public object FfiConverterTypePadPathPhase: FfiConverterRustBuffer<PadPathPhase>
 
 
 /**
- * The space a pad `path`'s points are in.
- */
-
-enum class PadPathSpace {
-    
-    CANVAS,
-    VIEW;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypePadPathSpace: FfiConverterRustBuffer<PadPathSpace> {
-    override fun read(buf: ByteBuffer) = try {
-        PadPathSpace.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: PadPathSpace) = 4UL
-
-    override fun write(value: PadPathSpace, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
  * A tool the pad can hold, as the `tool` message names it.
  */
 
@@ -19904,9 +19656,7 @@ public object FfiConverterTypePenLook: FfiConverterRustBuffer<PenLook> {
 sealed class PreviewBody {
     
     data class Begin(
-        val `brush`: dev.syncr.core.Brush, 
-        val `viewportRevision`: kotlin.UInt, 
-        val `space`: dev.syncr.core.CoordinateSpace) : PreviewBody()
+        val `brush`: dev.syncr.core.Brush) : PreviewBody()
         
     {
         
@@ -19967,8 +19717,6 @@ public object FfiConverterTypePreviewBody : FfiConverterRustBuffer<PreviewBody>{
         return when(buf.getInt()) {
             1 -> PreviewBody.Begin(
                 FfiConverterTypeBrush.read(buf),
-                FfiConverterUInt.read(buf),
-                FfiConverterTypeCoordinateSpace.read(buf),
                 )
             2 -> PreviewBody.Samples(
                 FfiConverterUInt.read(buf),
@@ -19992,8 +19740,6 @@ public object FfiConverterTypePreviewBody : FfiConverterRustBuffer<PreviewBody>{
             (
                 4UL
                 + FfiConverterTypeBrush.allocationSize(value.`brush`)
-                + FfiConverterUInt.allocationSize(value.`viewportRevision`)
-                + FfiConverterTypeCoordinateSpace.allocationSize(value.`space`)
             )
         }
         is PreviewBody.Samples -> {
@@ -20032,8 +19778,6 @@ public object FfiConverterTypePreviewBody : FfiConverterRustBuffer<PreviewBody>{
             is PreviewBody.Begin -> {
                 buf.putInt(1)
                 FfiConverterTypeBrush.write(value.`brush`, buf)
-                FfiConverterUInt.write(value.`viewportRevision`, buf)
-                FfiConverterTypeCoordinateSpace.write(value.`space`, buf)
                 Unit
             }
             is PreviewBody.Samples -> {
@@ -22038,38 +21782,6 @@ public object FfiConverterOptionalTypeWaypointsView: FfiConverterRustBuffer<Wayp
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeWetView: FfiConverterRustBuffer<WetView?> {
-    override fun read(buf: ByteBuffer): WetView? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeWetView.read(buf)
-    }
-
-    override fun allocationSize(value: WetView?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeWetView.allocationSize(value)
-        }
-    }
-
-    override fun write(value: WetView?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeWetView.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeWireRect: FfiConverterRustBuffer<WireRect?> {
     override fun read(buf: ByteBuffer): WireRect? {
         if (buf.get().toInt() == 0) {
@@ -22188,38 +21900,6 @@ public object FfiConverterOptionalSequenceFloat: FfiConverterRustBuffer<List<kot
         } else {
             buf.put(1)
             FfiConverterSequenceFloat.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalSequenceDouble: FfiConverterRustBuffer<List<kotlin.Double>?> {
-    override fun read(buf: ByteBuffer): List<kotlin.Double>? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterSequenceDouble.read(buf)
-    }
-
-    override fun allocationSize(value: List<kotlin.Double>?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterSequenceDouble.allocationSize(value)
-        }
-    }
-
-    override fun write(value: List<kotlin.Double>?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterSequenceDouble.write(value, buf)
         }
     }
 }
@@ -22898,34 +22578,6 @@ public object FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeKeptStroke: FfiConverterRustBuffer<List<KeptStroke>> {
-    override fun read(buf: ByteBuffer): List<KeptStroke> {
-        val len = buf.getInt()
-        return List<KeptStroke>(len) {
-            FfiConverterTypeKeptStroke.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<KeptStroke>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeKeptStroke.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<KeptStroke>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeKeptStroke.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeLayoutBlock: FfiConverterRustBuffer<List<LayoutBlock>> {
     override fun read(buf: ByteBuffer): List<LayoutBlock> {
         val len = buf.getInt()
@@ -23458,6 +23110,34 @@ public object FfiConverterSequenceTypeStrokeCluster: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeStrokeCommit: FfiConverterRustBuffer<List<StrokeCommit>> {
+    override fun read(buf: ByteBuffer): List<StrokeCommit> {
+        val len = buf.getInt()
+        return List<StrokeCommit>(len) {
+            FfiConverterTypeStrokeCommit.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StrokeCommit>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStrokeCommit.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StrokeCommit>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStrokeCommit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer<List<StrokeMesh>> {
     override fun read(buf: ByteBuffer): List<StrokeMesh> {
         val len = buf.getInt()
@@ -23924,6 +23604,34 @@ public object FfiConverterSequenceTypeMarkId: FfiConverterRustBuffer<List<MarkId
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeMarkId.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNoteId: FfiConverterRustBuffer<List<NoteId>> {
+    override fun read(buf: ByteBuffer): List<NoteId> {
+        val len = buf.getInt()
+        return List<NoteId>(len) {
+            FfiConverterTypeNoteId.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NoteId>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNoteId.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NoteId>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNoteId.write(it, buf)
         }
     }
 }

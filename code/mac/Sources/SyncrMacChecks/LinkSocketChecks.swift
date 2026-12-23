@@ -159,70 +159,41 @@ import SyncrMacKit
     try check(sent.count == count + 2, "layout: a change after a quiet spell goes at once")
 }
 
-// MARK: - Stream target and viewport revisions
+// MARK: - Stream target
 
 @MainActor func targetChecks() throws {
-    var sent: [LinkControl] = [], recorded: [(UInt32, Viewport)] = [], clock = 0.0
+    var sent: [LinkControl] = [], clock = 0.0
     var scheduled: [(due: Double, block: @MainActor () -> Void)] = []
     var state = TargetSnapshot(note: "N", sheet: "S", writable: true, view: Viewport())
     let p = TargetPublisher()
-    p.current = { state }; p.send = { sent.append($0) }; p.recordView = { recorded.append(($0, $1)) }
+    p.current = { state }; p.send = { sent.append($0) }
     p.now = { clock }; p.timer.schedule = { ms, block in scheduled.append((clock + ms, block)) }
     func advance(_ ms: Double) { clock += ms; let due = scheduled.filter { $0.due <= clock }; scheduled.removeAll { $0.due <= clock }; due.forEach { $0.block() } }
 
     p.changed()
-    try check(sent == [.target(TargetInfo(note: "N", sheet: "S", writable: true, rev: 1))] && recorded.count == 1 && recorded[0].0 == 1, "first state goes out at once as rev 1")
+    try check(sent == [.target(TargetInfo(note: "N", sheet: "S", writable: true))], "first state goes out at once")
     p.changed(); try check(sent.count == 1, "no change, no message")
     // A scroll burst: many changes in a few ms produce one more message, with the final viewport.
     for i in 1...40 { clock += 0.2; state.view = Viewport(left: Float(i) * 10, top: Float(i) * 5, zoom: 1); p.changed() }
     try check(sent.count == 1 && scheduled.count == 1, "a burst is held back, one wake-up scheduled (\(sent.count) sent)")
     advance(60)
-    try check(sent.count == 2 && recorded.count == 2, "the trailing state is sent")
-    try check(sent[1] == .target(TargetInfo(note: "N", sheet: "S", writable: true, rev: 2)) && recorded[1].0 == 2 && recorded[1].1 == state.view, "it carries the final viewport as rev 2")
-    // Idle then one change: immediate. Writability alone does not bump rev.
+    try check(sent.count == 2 && p.sent == state, "the trailing state is sent, with the final viewport")
+    // Idle then one change: immediate.
     advance(500)
     state.writable = false; p.changed()
-    try check(sent.last == .target(TargetInfo(note: "N", sheet: "S", writable: false, rev: 2)), "writability change: sent, same rev")
-    advance(500)
-    state.view.left = 99; p.changed()
-    try check(p.rev == 3 && recorded.last?.0 == 3, "a viewport change bumps rev")
+    try check(sent.last == .target(TargetInfo(note: "N", sheet: "S", writable: false)), "writability change: sent")
     // No note, then a note again.
     advance(500); state = TargetSnapshot(); p.changed()
     try check(sent.last == .target(nil), "no active note: note null")
     advance(500); state = TargetSnapshot(note: "M", sheet: "T", writable: true, view: Viewport()); p.changed()
-    try check(sent.last == .target(TargetInfo(note: "M", sheet: "T", writable: true, rev: 4)), "new note: new rev")
+    try check(sent.last == .target(TargetInfo(note: "M", sheet: "T", writable: true)), "new note: sent")
     // A new connection hears the state again.
     advance(500); let count = sent.count; p.reset(); p.changed()
     try check(sent.count == count + 1, "after reset the state is sent again")
     // The final state is always sent even if the last change lands inside the window.
     advance(500); state.view.top = 1; p.changed(); advance(10); state.view.top = 2; p.changed(); advance(10); state.view.top = 3; p.changed()
     advance(100)
-    try check({ if case .target(let t?)? = sent.last { return t.rev == p.rev } else { return false } }() && p.sent == state, "the last state of a burst is what the phone ends up with")
-
-    // The viewport named by a Begin's rev is used when still known, else the viewport at Begin.
-    let rig = try MirrorRig()
-    let id = try rig.workspace.newNote()
-    try rig.openAndWait(id)
-    let sheet = rig.model.drawing!.sheetId!
-    let known = Viewport(left: 300, top: 500, zoom: 1), current = Viewport(left: 900, top: 100, zoom: 1)
-    rig.engine.recordView(known, rev: 5)
-    rig.viewport = current
-    rig.engine.waitIdle()
-    func minX(_ rev: UInt32) throws -> Float {
-        rig.engine.reset(); rig.engine.waitIdle()
-        var plan = try ReplayGenerator.plan(kind: .viewRelative, noteId: id, sheetId: sheet, epoch: rig.engine.epoch, view: current)
-        plan = ReplayPlan(kind: plan.kind, strokeId: plan.strokeId, steps: plan.steps.map { step in
-            guard var f = step.preview, case .begin(let brush, _, let space) = f.body else { return step }
-            f.body = .begin(brush: brush, viewportRevision: rev, space: space)
-            return ReplayStep(atMs: step.atMs, preview: f, commit: nil)
-        }, channels: plan.channels)
-        try rig.feed(previewSteps(plan))
-        return rig.engine.currentFrame.strokes.flatMap(\.pieces).map(\.minX).min() ?? .nan
-    }
-    let atKnown = try minX(5), atBegin = try minX(99)
-    try check(abs((atKnown - atBegin) - (known.left - current.left)) < 0.5, "rev 5 uses the viewport recorded for it, an unknown rev the one at Begin (\(atKnown - atBegin))")
-    rig.engine.clearRecordedViews(); rig.engine.reset(); rig.engine.waitIdle()
-    try check(abs((try minX(5)) - atBegin) < 0.5, "after clearing, rev 5 falls back to the viewport at Begin")
+    try check(p.sent == state, "the last state of a burst is what the phone ends up with")
 }
 
 // MARK: - Fake phone over a real socket
@@ -326,7 +297,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     // Pair: wrong code, then the one on the screen.
     let phone = FakePhone(port: port)
     let phoneId = "aabbccddeeff00112233445566778899"
-    phone.send(.hello(device: "Test Phone", phoneId: phoneId, token: nil, v: 1))
+    phone.send(.hello(device: "Test Phone", phoneId: phoneId, token: nil, v: wireLimits().version))
     var gotPair = false
     try linkPump("pair request") { if phone.take({ $0 == .pairRequest }) != nil { gotPair = true }; return gotPair && shownCode != nil }
     try check(shownCode?.phone == "Test Phone" && link.status == .pairing(phone: "Test Phone"), "the Mac shows the code with the phone's name")
@@ -433,11 +404,9 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     }
     guard let target else { return }
     try check(workspace.active == target.note && model.isWritable(target.note), "pad on: a Mac-created note is open and writable")
-    let known = rig.viewport
-    let relative = try ReplayGenerator.plan(kind: .viewRelative, noteId: target.note, sheetId: target.sheet, epoch: epoch, view: known)
+    let relative = try ReplayGenerator.plan(kind: .pen, noteId: target.note, sheetId: target.sheet, epoch: epoch, view: rig.viewport)
     for step in relative.steps {
         if var frame = step.preview {
-            if case .begin(let brush, _, let space) = frame.body { frame.body = .begin(brush: brush, viewportRevision: UInt32(target.rev), space: space) }
             frame.sentMs = UInt64(phone.phoneNowMs)
             phone.sendCore(try encodePreviewFrame(frame: frame))
         }
@@ -453,7 +422,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
 
     // A second connection from the same phone replaces the first.
     let phone2 = FakePhone(port: port)
-    phone2.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
+    phone2.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: wireLimits().version))
     try linkPump("replacement welcome") { phone2.take({ if case .welcome = $0 { true } else { false } }) != nil }
     try linkPump("old connection closed") { phone.closed }
     try check(link.status == .connected(phone: "Test Phone"), "still one connected phone")
@@ -463,7 +432,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     rig.engine.waitIdle()
     try check(rig.engine.currentFrame.isEmpty, "disconnect clears the live layer")
     let phone3 = FakePhone(port: port)
-    phone3.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
+    phone3.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: wireLimits().version))
     try linkPump("reconnect") { phone3.take({ if case .welcome = $0 { true } else { false } }) != nil }
     // A hostile peer: bad length closes it, the others are unaffected.
     let hostile = FakePhone(port: port)
@@ -476,7 +445,7 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     try linkPump("closed after forget") { phone3.closed }
     try check(!link.hasPairedPhones, "forgotten")
     let phone4 = FakePhone(port: port)
-    phone4.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: 1))
+    phone4.send(.hello(device: "Test Phone", phoneId: phoneId, token: token, v: wireLimits().version))
     try linkPump("pair again") { phone4.take { $0 == .pairRequest } != nil }
     // Link off: the phone is told and the listener goes away.
     link.setEnabled(false)

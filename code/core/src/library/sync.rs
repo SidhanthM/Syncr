@@ -413,7 +413,8 @@ pub(super) fn rebase_onto_copy(
         files::sync(&library.root)?;
     }
     let backup = backups.join(format!(
-        "{note_id}.rebase.{}.{}",
+        "{}{}.{}",
+        store::rebase_backup(&note_id),
         store::now_ms(),
         files::extension_of(&published.path)
     ));
@@ -458,5 +459,24 @@ pub(super) fn rebase_onto_copy(
     files::discard_temporary(&stage);
     files::discard_temporary(&final_file);
     let _ = library.scan(&mut cat);
+    if result.is_ok() {
+        prune_backups(&backups, &note_id);
+    }
     result
+}
+
+/// Leaves the newest copies of a note among its backups. Only tidying: one that cannot be removed stays.
+fn prune_backups(backups: &Path, note_id: &NoteId) {
+    let prefix = store::rebase_backup(note_id);
+    let mut names: Vec<_> = std::fs::read_dir(backups)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.starts_with(&prefix))
+        .collect();
+    // The time in the name has a fixed number of digits, so names sort by age.
+    names.sort();
+    for old in names.iter().rev().skip(store::REBASE_BACKUPS) {
+        let _ = std::fs::remove_file(backups.join(old));
+    }
 }

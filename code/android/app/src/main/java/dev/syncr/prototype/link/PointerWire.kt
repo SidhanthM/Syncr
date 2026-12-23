@@ -5,7 +5,7 @@ import dev.syncr.core.LinkMessage
 /**
  * Writes one message, `pointer`, without calling the core: trackpad packets are a live path and a JNA crossing per packet
  * adds work there. The bytes are what the core's encoder writes (`link/wire.rs`, `M::Pointer`): key order `t v seq dx dy sx sy buttons
- * click`, then `se` only when true, then `ts` only when present; numbers as serde_json writes them (`9.0`, `-1.25`, `1e-7`, `1e+16`).
+ * click`, then `se` only when true, then `ts`, `ax` and `ay` only when present; numbers as serde_json writes them (`9.0`, `-1.25`, `1e-7`, `1e+16`).
  * WireTest compares the two on a spread of packets. Every other message goes through the core.
  */
 object PointerWire {
@@ -19,12 +19,15 @@ object PointerWire {
     private val clickKey = ",\"click\":".toByteArray(Charsets.US_ASCII)
     private val seKey = ",\"se\":true".toByteArray(Charsets.US_ASCII)
     private val tsKey = ",\"ts\":".toByteArray(Charsets.US_ASCII)
+    private val axKey = ",\"ax\":".toByteArray(Charsets.US_ASCII)
+    private val ayKey = ",\"ay\":".toByteArray(Charsets.US_ASCII)
 
-    fun encode(m: LinkMessage.Pointer): ByteArray = encode(m.seq.toLong(), m.dx, m.dy, m.sx, m.sy, m.buttons.toLong(), m.click.toLong(), m.scrollEnd, m.ts?.toLong())
+    fun encode(m: LinkMessage.Pointer): ByteArray = encode(m.seq.toLong(), m.dx, m.dy, m.sx, m.sy, m.buttons.toLong(), m.click.toLong(), m.scrollEnd, m.ts?.toLong(), m.ax, m.ay)
 
     /** Throws [IllegalArgumentException] for a number that is not finite, as the core's encoder refuses it. */
-    fun encode(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Long, click: Long, scrollEnd: Boolean, ts: Long?): ByteArray {
-        require(dx.isFinite() && dy.isFinite() && sx.isFinite() && sy.isFinite()) { "cannot encode Pointer: a number is not finite" }
+    fun encode(seq: Long, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Long, click: Long, scrollEnd: Boolean, ts: Long?,
+        ax: Double? = null, ay: Double? = null): ByteArray {
+        require(dx.isFinite() && dy.isFinite() && sx.isFinite() && sy.isFinite() && ax?.isFinite() != false && ay?.isFinite() != false) { "cannot encode Pointer: a number is not finite" }
         val b = ByteArray(512) // a packet is under 300 bytes
         System.arraycopy(head, 0, b, 0, head.size)
         var n = long(b, head.size, seq)
@@ -36,6 +39,8 @@ object PointerWire {
         n = put(b, n, clickKey); n = long(b, n, click)
         if (scrollEnd) n = put(b, n, seKey)
         if (ts != null) { n = put(b, n, tsKey); n = long(b, n, ts) }
+        if (ax != null) n = number(b, n, axKey, ax)
+        if (ay != null) n = number(b, n, ayKey, ay)
         b[n++] = '}'.code.toByte()
         return b.copyOf(n)
     }

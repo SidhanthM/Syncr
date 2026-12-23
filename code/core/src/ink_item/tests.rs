@@ -1707,7 +1707,7 @@ fn the_owners_edits_stay_in_the_one_record_and_the_companion_cannot_change_them(
     for (body, tombstone) in [(original.clone(), false), (edited.clone(), true)] {
         assert!(note.submit_agent(set(&note, body, tombstone)).is_err());
     }
-    assert!(history(&note, false).is_err());
+    assert_eq!(note.agent_snapshot().unwrap().undo_target, None);
     assert_eq!(held(&note).body, edited);
 
     // The record with its edits survives reopening, and one undo takes the whole gesture back.

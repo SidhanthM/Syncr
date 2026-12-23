@@ -1,7 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.Brush
-import dev.syncr.core.CoordinateSpace
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -11,7 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Real samples only, in order: once a stroke spills it keeps spilling to its end.
  */
 class Spill internal constructor(
-    val noteId: String, val sheetId: String, val strokeId: String, val brush: Brush, val space: CoordinateSpace, val revision: Long,
+    val noteId: String, val sheetId: String, val strokeId: String, val brush: Brush,
     val hasTilt: Boolean, val hasOrientation: Boolean,
     /** False when no slot was free for the stroke's Begin either: the whole stroke is here. */
     val beganInRing: Boolean,
@@ -65,8 +64,6 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         var sheetId = ""
         var strokeId = ""
         var brush: Brush? = null
-        var space = CoordinateSpace.CANVAS
-        var revision = 0L
         var commit = false
         var hasTilt = false
         var hasOrientation = false
@@ -113,8 +110,6 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     private var bSheet = ""
     private var bId = ""
     private var bBrush: Brush? = null
-    private var bSpace = CoordinateSpace.CANVAS
-    private var bRev = 0L
 
     /** Strokes whose end could not be put in the ring: they finish here, with their spill. */
     private val orphans = ConcurrentLinkedQueue<Spill>()
@@ -135,7 +130,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
 
     /** Pen-down. False when the link is not up or no slot was free: this stroke is then not mirrored. */
     fun begin(
-        noteId: String, sheetId: String, strokeId: String, brush: Brush, space: CoordinateSpace, revision: Long,
+        noteId: String, sheetId: String, strokeId: String, brush: Brush,
         commit: Boolean, hasTilt: Boolean, hasOrientation: Boolean,
     ): Boolean {
         if (!enabled) return false
@@ -145,7 +140,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         if (s == null) {
             // No slot even for Begin. A stroke that will be committed still has to be kept: it lives in the spill alone.
             if (!commit) return false
-            spill = Spill(noteId, sheetId, strokeId, brush, space, revision, hasTilt, hasOrientation, beganInRing = false, firstIndex = 0)
+            spill = Spill(noteId, sheetId, strokeId, brush, hasTilt, hasOrientation, beganInRing = false, firstIndex = 0)
             open = true
             commitStroke = true
             this.hasTilt = hasTilt; this.hasOrientation = hasOrientation
@@ -155,11 +150,11 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         }
         s.kind = Kind.BEGIN
         s.noteId = noteId; s.sheetId = sheetId; s.strokeId = strokeId
-        s.brush = brush; s.space = space; s.revision = revision
+        s.brush = brush
         s.commit = commit; s.hasTilt = hasTilt; s.hasOrientation = hasOrientation
         open = true
         commitStroke = commit
-        bNote = noteId; bSheet = sheetId; bId = strokeId; bBrush = brush; bSpace = space; bRev = revision
+        bNote = noteId; bSheet = sheetId; bId = strokeId; bBrush = brush
         this.hasTilt = hasTilt; this.hasOrientation = hasOrientation
         sampleIndex = 0
         startMs = Long.MIN_VALUE
@@ -169,7 +164,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
 
     /**
      * Adds one measured sample ([timeMs] is the event time, monotonic ms; [timeNs] the same instant in ns, which the latency log
-     * reads: a caller without a finer stamp leaves it). Units are the stroke's coordinate space.
+     * reads: a caller without a finer stamp leaves it). Units are canvas units.
      */
     fun sample(x: Float, y: Float, pressure: Float, tilt: Float, orientation: Float, timeMs: Long, timeNs: Long = timeMs * 1_000_000L) {
         if (!open) return
@@ -192,7 +187,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
                 sampleIndex++
                 if (commitStroke) {
                     // The only path that allocates: a stroke to be committed never loses a sample to a full ring.
-                    val fresh = Spill(bNote, bSheet, bId, bBrush!!, bSpace, bRev, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex - 1)
+                    val fresh = Spill(bNote, bSheet, bId, bBrush!!, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex - 1)
                     fresh.add(x, y, pressure, tilt, orientation, elapsedSince(timeMs))
                     spill = fresh
                 } else {
@@ -247,7 +242,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         if (s == null) {
             // No slot for End. A stroke to be committed still ends: the link thread finishes it from here.
             if (commitStroke) {
-                if (sp == null) sp = Spill(bNote, bSheet, bId, bBrush!!, bSpace, bRev, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex)
+                if (sp == null) sp = Spill(bNote, bSheet, bId, bBrush!!, hasTilt, hasOrientation, beganInRing = true, firstIndex = sampleIndex)
                 sp.total = sampleIndex
                 orphans.add(sp)
                 wake?.run()

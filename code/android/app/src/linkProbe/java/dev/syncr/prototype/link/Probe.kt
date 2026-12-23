@@ -272,7 +272,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                     if (now != said) line("status phase=${now.phase} mac=${now.macName ?: "-"} tries=${now.triesLeft ?: "-"} message=${now.message ?: "-"}")
                     said = now
                 }
-                is LinkEvent.Target -> event.target.let { line("target note=${it.noteId} sheet=${it.sheetId} writable=${it.writable} rev=${it.rev}") }
+                is LinkEvent.Target -> event.target.let { line("target note=${it.noteId} sheet=${it.sheetId} writable=${it.writable}") }
                 is LinkEvent.Wanted -> line("sync want ids=${event.ids.joinToString(",")}")
                 is LinkEvent.Delivered -> line("sync have id=${event.id} seq=${event.seq}")
                 else -> Unit
@@ -347,11 +347,11 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 }
                 mirror.end()
                 Thread.sleep(300)
-                line("mirror stroke=$id note=$noteId sheet=$sheetId samples=240 frames=${c.framesQueued - before} space=canvas")
+                line("mirror stroke=$id note=$noteId sheet=$sheetId samples=240 frames=${c.framesQueued - before}")
                 c.wishes.viewing(null)
             }
 
-            // 4. Tablet Stream: the pad opens, the Mac names its note, a scripted pad stroke goes in view-relative units.
+            // 4. Tablet Stream: the pad opens, the Mac names its note, a scripted pad stroke goes in canvas units.
             if (o.stream) {
                 c.wishes.pad(true)
                 while (!me.target.usable && System.nanoTime() < deadline) Thread.sleep(50)
@@ -373,7 +373,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
                 if (!started) return fail("stream", "the pad could not start a stroke: ${pen.problem()}")
                 pen.up()
                 Thread.sleep(500)
-                line("stream note=${me.target.noteId} sheet=${me.target.sheetId} rev=${me.target.rev} samples=240 frames=${c.framesQueued - before} commit=queued space=view-relative took=${System.nanoTime() / 1_000_000 - t0}ms")
+                line("stream note=${me.target.noteId} sheet=${me.target.sheetId} samples=240 frames=${c.framesQueued - before} commit=queued took=${System.nanoTime() / 1_000_000 - t0}ms")
                 c.wishes.pad(false)
             }
 

@@ -65,8 +65,8 @@ package struct NoteGeometry: Equatable, Sendable {
 
     // MARK: Zoom
 
-    /// The reference the view's `zoom` is relative to: zoom 1 fits the 4800 by 3000 window in the view (what the link and
-    /// the pen's view-relative units are defined against, so it does not change with the kind).
+    /// The reference the view's `zoom` is relative to: zoom 1 fits the 4800 by 3000 window in the view (it does not
+    /// change with the kind).
     static func fit(_ view: CGSize) -> Float {
         let reference = referenceCanvas
         return min(Float(view.width) / reference.width, Float(view.height) / reference.viewHeight)

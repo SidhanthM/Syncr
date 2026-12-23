@@ -279,7 +279,6 @@ fn a_phone_ballpoint_stroke_tessellates_the_same_on_the_mac() {
         sheet_id: new_id().into(),
         stroke_id: new_id().into(),
         brush: b.clone(),
-        space: CoordinateSpace::Canvas,
         samples: curve(),
     };
     let frames = encode_stroke_commit(commit.clone()).unwrap();

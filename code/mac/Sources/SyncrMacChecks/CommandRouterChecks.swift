@@ -81,7 +81,7 @@ import SyncrMacKit
         .pairPhone: ["open pairPhone"], .phoneLink: [], .followPhone: [], .forgetPhone: ["open forgetPhone"],
         .toolPen: [], .toolHighlighter: [], .toolEraser: [], .toolLasso: [], .toolTyping: [],
         .importExport: ["open importCopy"], .exportCopy: ["open exportCopy"], .chooseFolder: ["open chooseFolder"],
-        .replayTestStroke: [], .replayHighlighter: [], .replayCancelled: [], .replayViewRelative: [], .simulateDisconnect: [],
+        .replayTestStroke: [], .replayHighlighter: [], .replayCancelled: [], .simulateDisconnect: [],
     ]
     // These keep state from one run to the next, or write to the library: checked on their own.
     let apart: Set<AppCommand> = [.toggleSidebar, .newNote]

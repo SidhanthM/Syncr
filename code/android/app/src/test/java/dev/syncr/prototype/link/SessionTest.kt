@@ -16,7 +16,7 @@ class SessionTest {
         val hello = h.controls().single() as LinkMessage.Hello
         assertEquals("0123456789abcdef0123456789abcdef", hello.phoneId)
         assertNull(hello.token)
-        assertEquals(1, hello.v)
+        assertEquals(Messages.limits.version, hello.v)
 
         h.mac(LinkMessage.PairRequest)
         assertEquals(Phase.NEEDS_CODE, h.session.phase)
@@ -105,7 +105,7 @@ class SessionTest {
     @Test fun welcomeWithAnotherVersionIsRefused() {
         val h = SessionHarness()
         h.session.start(); h.drain()
-        h.mac(LinkMessage.Welcome(2, "Mac", MAC_ID, 1))
+        h.mac(LinkMessage.Welcome(Messages.limits.version + 1, "Mac", MAC_ID, 1))
         assertEquals(true, h.closed?.second)
         assertFalse(h.feed.enabled)
         h.cleanup()
@@ -176,12 +176,12 @@ class SessionTest {
     @Test fun targetIsForwardedOnlyAfterWelcome() {
         val h = SessionHarness()
         h.session.start(); h.drain()
-        h.mac(testTarget("n", "s", true, 1))
+        h.mac(testTarget("n", "s", true))
         assertTrue(h.targets.isEmpty())
         h.welcome()
-        h.mac(testTarget("n", "s", true, 2))
-        h.mac(testTarget(null, null, false, 0))
-        assertEquals(listOf(StreamTarget("n", "s", true, 2), StreamTarget()), h.targets)
+        h.mac(testTarget("n", "s", true))
+        h.mac(testTarget(null, null, false))
+        assertEquals(listOf(StreamTarget("n", "s", true), StreamTarget()), h.targets)
         h.cleanup()
     }
 
@@ -213,7 +213,7 @@ class SessionTest {
         val h = SessionHarness()
         h.session.start(); h.drain(); h.welcome(); h.drain()
         val wrongWay = listOf(testHello("x", "y", null), LinkMessage.Code("1234"), LinkMessage.Viewing("a"), LinkMessage.Pad(true),
-            LinkMessage.Scroll(1.0, 2.0, 1.0), LinkMessage.PointerMode(1, true), LinkMessage.StrokeRev("A", 1))
+            LinkMessage.PointerMode(1, true), LinkMessage.StrokesGone(listOf("A")))
         for (c in wrongWay + wrongWay) h.mac(c)
         val lines = h.logs.filter { it.startsWith("not-expected-from-mac") }
         assertEquals(wrongWay.size, lines.size)

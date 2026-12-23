@@ -22,9 +22,9 @@ class LinkDiagnosticsTest {
         assertEquals("state connected mac=M2mac", linkStatusLine(SessionStatus(Phase.CONNECTED, "M2mac")))
         assertEquals("state disconnected reason=The Mac stopped answering.",
             linkStatusLine(SessionStatus(message = "The Mac stopped answering.")))
-        assertEquals("target present=true writable=true rev=7 note=12345678 sheet=abcdefgh",
-            targetLine(StreamTarget("1234567890123456", "abcdefghijklmnop", true, 7)))
-        assertEquals("target present=false writable=false rev=0 note=none sheet=none", targetLine(StreamTarget()))
+        assertEquals("target present=true writable=true note=12345678 sheet=abcdefgh",
+            targetLine(StreamTarget("1234567890123456", "abcdefghijklmnop", true)))
+        assertEquals("target present=false writable=false note=none sheet=none", targetLine(StreamTarget()))
     }
 
     @Test fun radioContextDoesNotClaimDriverEffectOrRequireLocation() {

@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadPathKind
 import dev.syncr.core.PadPathPhase
-import dev.syncr.core.PadPathSpace
 
 /**
  * The pad's pen under Eraser, Lasso or Typing, as `path` messages (tablet-tools-v1 W.2). Main thread only (the pad view's touch
@@ -18,7 +17,7 @@ class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long,
     private var counter = 0L
 
     private class Gesture(
-        val kind: PadPathKind, val id: String, val note: String, val sheet: String, val space: PadPathSpace, val rev: Long?,
+        val kind: PadPathKind, val id: String, val note: String, val sheet: String,
         val x0: Float, val y0: Float, val holdUntilSlop: Boolean,
     ) {
         var begun = false
@@ -33,12 +32,12 @@ class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long,
     val active get() = g != null
 
     /**
-     * Pen down at ([x], [y]) in the units [space] names. A [PadPathKind.TAP] is sent
+     * Pen down at ([x], [y]) in canvas units. A [PadPathKind.TAP] is sent
      * when the pen comes up, a `select` that never leaves the slop is sent as one too.
      */
-    fun begin(kind: PadPathKind, note: String, sheet: String, space: PadPathSpace, rev: Long?, x: Float, y: Float) {
+    fun begin(kind: PadPathKind, note: String, sheet: String, x: Float, y: Float) {
         if (g != null) cancel()
-        val gesture = Gesture(kind, "p$session${++counter}", note, sheet, space, rev, x, y, holdUntilSlop = kind != PadPathKind.ERASE)
+        val gesture = Gesture(kind, "p$session${++counter}", note, sheet, x, y, holdUntilSlop = kind != PadPathKind.ERASE)
         g = gesture
         gesture.pts += round(x); gesture.pts += round(y)
         if (!gesture.holdUntilSlop) { emit(gesture, PadPathPhase.BEGIN); gesture.begun = true }
@@ -71,7 +70,7 @@ class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long,
         if (gesture.kind == PadPathKind.TAP && gesture.moved) return // Typing wants a tap, not a drag.
         if (!gesture.begun && !gesture.moved) {
             // A tap: one message, one point, phase end. (Typing's and the Lasso's.)
-            send(PadPath(PadPathKind.TAP, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, listOf(gesture.pts[0], gesture.pts[1]), PadPathPhase.END))
+            send(PadPath(PadPathKind.TAP, gesture.id, gesture.note, gesture.sheet, listOf(gesture.pts[0], gesture.pts[1]), PadPathPhase.END))
             return
         }
         if (!gesture.begun) { emit(gesture, PadPathPhase.BEGIN); gesture.begun = true }
@@ -83,7 +82,7 @@ class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long,
         val gesture = g ?: return
         g = null
         // A gesture the Mac never heard of needs no cancel.
-        if (gesture.begun) send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, emptyList(), PadPathPhase.CANCEL))
+        if (gesture.begun) send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, emptyList(), PadPathPhase.CANCEL))
     }
 
     private fun emit(gesture: Gesture, phase: PadPathPhase) {
@@ -91,7 +90,7 @@ class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long,
         val take = gesture.pts.size.coerceAtMost(MAX_NUMBERS)
         val chunk = ArrayList(gesture.pts.subList(0, take))
         gesture.pts.subList(0, take).clear()
-        send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, gesture.space, gesture.rev, chunk, phase))
+        send(PadPath(gesture.kind, gesture.id, gesture.note, gesture.sheet, chunk, phase))
     }
 
     /** `end` may carry the last points, but a long wait could hold more than a message may: the rest go as `move` first. */

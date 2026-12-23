@@ -1,7 +1,6 @@
 package dev.syncr.prototype.link
 
 import dev.syncr.core.LinkMessage
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkEvent
 import dev.syncr.core.InkIn
 import dev.syncr.core.StrokeCommit
@@ -34,7 +33,7 @@ class LoopbackHostTest {
             }
             mac.acceptPreviewFrame = ::take
             mac.acceptStrokeChunk = ::take
-            mac.hook = { c -> if (c is LinkMessage.Pad && c.on) mac.send(testTarget(noteId, sheetId, true, 5)) }
+            mac.hook = { c -> if (c is LinkMessage.Pad && c.on) mac.send(testTarget(noteId, sheetId, true)) }
 
             val lines = CopyOnWriteArrayList<String>()
             val ok = Probe(Probe.Options(mac.endpoint, "4242", library = null, timeoutMs = 30_000)) { lines += it }.run()
@@ -49,25 +48,23 @@ class LoopbackHostTest {
             for (bytes in mac.files.values) assertTrue(bytes.size > 100)
             assertEquals("SQLite format 3\u0000", String(mac.files.values.first().copyOf(16))) // a copy is a note file
 
-            // Mirror: Canvas space, the fixture note, 240 samples, preview only.
+            // Mirror: the fixture note, 240 samples, preview only.
             val started = events.filterIsInstance<InkEvent.StrokeStarted>()
-            val mirror = started.first { it.space == CoordinateSpace.CANVAS }
+            val mirror = started.first { it.noteId != noteId }
             assertTrue(mac.files.keys.contains(mirror.noteId))
             val mirrored = events.filterIsInstance<InkEvent.SamplesAppended>().filter { it.strokeId == mirror.strokeId }
             assertEquals(240, mirrored.sumOf { it.count.toInt() })
             assertEquals(mirrored.map { it.firstIndex }.sorted(), mirrored.map { it.firstIndex }) // in order
             assertTrue(events.any { it is InkEvent.StrokeEnded && it.strokeId == mirror.strokeId && it.totalSamples == 240u })
 
-            // Stream: view-relative, the Mac's target, live preview and a durable commit with the same stroke ID.
-            val stream = started.first { it.space == CoordinateSpace.VIEW_RELATIVE }
+            // Stream: the Mac's target, live preview and a durable commit with the same stroke ID.
+            val stream = started.first { it.noteId == noteId }
             assertEquals(noteId, stream.noteId)
             assertEquals(sheetId, stream.sheetId)
-            assertEquals(5u, stream.viewportRevision)
             assertTrue(events.any { it is InkEvent.StrokeEnded && it.strokeId == stream.strokeId && it.totalSamples == 240u })
             assertTrue(mac.await { commits.isNotEmpty() })
             val commit = commits.single()
             assertEquals(stream.strokeId, commit.strokeId)
-            assertEquals(CoordinateSpace.VIEW_RELATIVE, commit.space)
             val whole = decodeSamples(commit.samples)
             assertEquals(240, whole.x.size)
             assertTrue(whole.x.all { it in 0f..4800f } && whole.y.all { it in 0f..3000f })

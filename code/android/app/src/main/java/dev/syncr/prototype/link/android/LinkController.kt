@@ -319,9 +319,6 @@ class LinkController private constructor(private val app: Application) {
     /** A finger gesture on the pad moved or resized the pen frame. */
     fun requestFrame(rect: CanvasRect) { client?.requestFrame(rect) }
 
-    /** Read on the pad: a finger or the pen moved or pinched the Mac's view. */
-    fun requestScroll(dx: Double, dy: Double, zoom: Double) { client?.requestScroll(dx, dy, zoom) }
-
     /** Remember the pen the notes are using, for Stream. */
     fun usePen(brush: Brush) {
         if (brush == chosenBrush) return

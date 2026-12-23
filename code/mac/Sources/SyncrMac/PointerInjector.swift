@@ -24,6 +24,20 @@ package final class PointerInjector: @unchecked Sendable {
     private var sequence: UInt64 = 0
     private var leftDown = false
     private var dragClickCount = 1
+    // The pen (packets with `ax`, `ay`): the screen it acts on, when it was last seen, where it pressed, whether the press has become a drag,
+    // the last place posted, and the last press (for double and triple clicks).
+    private var penScreen: CGRect?
+    private var penSeen = 0.0
+    private var penDown: CGPoint?
+    private var penDragging = false
+    private var penLast: CGPoint?
+    private var lastPress: (point: CGPoint, at: Double, count: Int)?
+    /// The pen keeps the screen it began on until it has been away this long (seconds).
+    static let penAway = 0.5
+    /// A press that has not moved this far (points) is a tap, however it wobbles.
+    static let penWobble = 2.0
+    /// Presses this close (points) and this soon count as a double click.
+    static let doubleClickDistance = 6.0
     private var lastInput = 0.0
     private var source: CGEventSource?
     private var displays: [CGRect]?
@@ -50,6 +64,8 @@ package final class PointerInjector: @unchecked Sendable {
     package var nowNs: () -> UInt64 = monotonicNs
     /// The lease clock, seconds. Checks replace it.
     package var nowSeconds: () -> Double = CACurrentMediaTime
+    /// How soon a second press counts as a double click (seconds). Checks replace it.
+    package var doubleClickInterval: () -> Double = { NSEvent.doubleClickInterval }
 
     package init() {}
     deinit {
@@ -78,6 +94,7 @@ package final class PointerInjector: @unchecked Sendable {
         }
         releaseLocked()
         armed = session; sequence = 0; lastInput = nowSeconds(); trusted = true
+        penScreen = nil; penLast = nil; lastPress = nil
         #if SYNCR_DEBUG_CONTROL
         recording = false
         #endif
@@ -133,29 +150,33 @@ package final class PointerInjector: @unchecked Sendable {
         let packet = marked.droppingLateMotion(buttonDown: leftDown)
         sequence = packet.seq; lastInput = nowSeconds()
         // Moving, pressing or clicking is never part of a scroll: close it first so the page settles before the cursor acts.
-        if packet.dx != 0 || packet.dy != 0 || packet.buttons != 0 || packet.click != 0 { scroll.end() }
-        let current = cursor()
-        let point = nearestScreenPoint(CGPoint(x: current.x + packet.dx, y: current.y + packet.dy))
-        if packet.dx != 0 || packet.dy != 0 {
-            mouse(leftDown ? .leftMouseDragged : .mouseMoved, point, .left, dx: packet.dx, dy: packet.dy)
-        }
-        let pressed = packet.buttons == 1
-        let wasDown = leftDown
-        if pressed != leftDown {
-            if pressed { dragClickCount = packet.click == 3 ? 2 : 1 }
-            mouse(pressed ? .leftMouseDown : .leftMouseUp, point, .left, count: dragClickCount)
-            leftDown = pressed
-        }
-        if !leftDown && !wasDown && packet.click != 0 {
-            let button: CGMouseButton = packet.click == 2 ? .right : .left
-            let count = packet.click == 3 ? 2 : 1
-            for i in 1...count {
-                mouse(button == .right ? .rightMouseDown : .leftMouseDown, point, button, count: i)
-                mouse(button == .right ? .rightMouseUp : .leftMouseUp, point, button, count: i)
+        if packet.dx != 0 || packet.dy != 0 || packet.buttons != 0 || packet.click != 0 || packet.ax != nil { scroll.end() }
+        if let ax = packet.ax, let ay = packet.ay {
+            pen(packet, ax: ax, ay: ay)
+        } else {
+            let current = cursor()
+            let point = nearestScreenPoint(CGPoint(x: current.x + packet.dx, y: current.y + packet.dy))
+            if packet.dx != 0 || packet.dy != 0 {
+                mouse(leftDown ? .leftMouseDragged : .mouseMoved, point, .left, dx: packet.dx, dy: packet.dy)
             }
+            let pressed = packet.buttons == 1
+            let wasDown = leftDown
+            if pressed != leftDown {
+                if pressed { dragClickCount = packet.click == 3 ? 2 : 1 }
+                mouse(pressed ? .leftMouseDown : .leftMouseUp, point, .left, count: dragClickCount)
+                leftDown = pressed
+            }
+            if !leftDown && !wasDown && packet.click != 0 {
+                let button: CGMouseButton = packet.click == 2 ? .right : .left
+                let count = packet.click == 3 ? 2 : 1
+                for i in 1...count {
+                    mouse(button == .right ? .rightMouseDown : .leftMouseDown, point, button, count: i)
+                    mouse(button == .right ? .rightMouseUp : .leftMouseUp, point, button, count: i)
+                }
+            }
+            if packet.sx != 0 || packet.sy != 0 { scroll.add(sx: packet.sx, sy: packet.sy, now: lastInput) }
+            if packet.scrollEnd { scroll.end() }
         }
-        if packet.sx != 0 || packet.sy != 0 { scroll.add(sx: packet.sx, sy: packet.sy, now: lastInput) }
-        if packet.scrollEnd { scroll.end() }
         #if SYNCR_DEBUG_CONTROL
         if recording, PointerTrace.enabled {
             PointerTrace.recorder.built(packet, injector: now, built: monotonicNs(), events: recorded)
@@ -164,12 +185,75 @@ package final class PointerInjector: @unchecked Sendable {
         #endif
     }
 
+    /// The pen's aspect (width over height) of the screen it stands for now: the one it began on while it is near, else the one the
+    /// cursor is on. Nil with no display.
+    package func penAspect() -> Double? { lock.withLock { penScreenLocked(at: nowSeconds()).map { Double($0.width / $0.height) } } }
+
     // MARK: Lock held
 
     private func releaseLocked() {
         scroll.end()
         if leftDown { mouse(.leftMouseUp, cursor(), .left, count: dragClickCount) }
-        leftDown = false
+        leftDown = false; penDown = nil; penDragging = false
+    }
+
+    private func penScreenLocked(at now: Double) -> CGRect? {
+        if let penScreen, now - penSeen <= Self.penAway { return penScreen }
+        let rects = displayRects(), at = cursor()
+        return rects.first { $0.contains(at) } ?? rects.min { distance(from: at, to: $0) < distance(from: at, to: $1) }
+    }
+
+    private func distance(from p: CGPoint, to r: CGRect) -> Double {
+        hypot(p.x - min(max(p.x, r.minX), r.maxX), p.y - min(max(p.y, r.minY), r.maxY))
+    }
+
+    /// One pen packet: the cursor goes to that place on the pen's screen. A press is posted there after a move there, lifting lets go,
+    /// and a press that has not moved `penWobble` points stays a tap, so a click is not turned into a drag by a shaking hand.
+    private func pen(_ packet: PointerPacket, ax: Double, ay: Double) {
+        let now = lastInput
+        guard let screen = penScreenLocked(at: now) else { return }
+        penScreen = screen; penSeen = now
+        let pressed = packet.buttons == 1
+        if packet.stale {   // a late packet moves nothing; only a release goes through
+            if leftDown && !pressed { penUp(at: penLast ?? cursor()) }
+            return
+        }
+        let point = CGPoint(x: screen.minX + min(max(ax, 0), 1) * (screen.width - 1), y: screen.minY + min(max(ay, 0), 1) * (screen.height - 1))
+        if pressed && !leftDown {
+            if penLast != point { mouse(.mouseMoved, point, .left, dx: point.x - (penLast ?? cursor()).x, dy: point.y - (penLast ?? cursor()).y) }
+            let count = clickCount(at: point, now: now)
+            dragClickCount = count
+            mouse(.leftMouseDown, point, .left, count: count)
+            leftDown = true; penDown = point; penDragging = false; penLast = point
+        } else if pressed {
+            if !penDragging, let down = penDown, hypot(point.x - down.x, point.y - down.y) >= Self.penWobble { penDragging = true }
+            if penDragging, point != penLast {
+                let from = penLast ?? point
+                mouse(.leftMouseDragged, point, .left, dx: point.x - from.x, dy: point.y - from.y, count: dragClickCount)
+                penLast = point
+            }
+        } else if leftDown {
+            penUp(at: penDragging ? point : penDown ?? point)
+        } else if point != penLast {
+            let from = penLast ?? cursor()
+            mouse(.mouseMoved, point, .left, dx: point.x - from.x, dy: point.y - from.y)
+            penLast = point
+        }
+    }
+
+    private func penUp(at point: CGPoint) {
+        mouse(.leftMouseUp, point, .left, count: dragClickCount)
+        leftDown = false; penDown = nil; penDragging = false; penLast = point
+    }
+
+    /// 1 for a press, 2 for one that follows soon and close to the last, 3 for the next (no more).
+    private func clickCount(at point: CGPoint, now: Double) -> Int {
+        var count = 1
+        if let last = lastPress, now - last.at <= doubleClickInterval(), hypot(point.x - last.point.x, point.y - last.point.y) <= Self.doubleClickDistance {
+            count = min(last.count + 1, 3)
+        }
+        lastPress = (point, now, count)
+        return count
     }
 
     /// The one place an event leaves: posted to the system, counted (debug recorder) or handed to a check.
@@ -189,9 +273,14 @@ package final class PointerInjector: @unchecked Sendable {
         deliver(event)
     }
 
+    private func displayRects() -> [CGRect] {
+        if let displays { return displays }
+        let rects = listDisplays(); displays = rects
+        return rects
+    }
+
     private func nearestScreenPoint(_ point: CGPoint) -> CGPoint {
-        let rects: [CGRect]
-        if let displays { rects = displays } else { rects = listDisplays(); displays = rects }
+        let rects = displayRects()
         guard !rects.isEmpty else { return point }
         if rects.contains(where: { $0.contains(point) }) { return point }
         return rects.map { r in CGPoint(x: min(max(point.x, r.minX), r.maxX - 1), y: min(max(point.y, r.minY), r.maxY - 1)) }

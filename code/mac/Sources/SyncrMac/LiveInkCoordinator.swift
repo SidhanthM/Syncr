@@ -5,7 +5,7 @@ import os
 import SyncrCore
 
 /// What the Mac tells the phone about a pad stroke: it is in the note, send it again later, or it will never be taken (`why`: `gone`,
-/// `readonly`, `unplaceable` or `invalid`).
+/// `readonly` or `invalid`).
 package enum StrokeAnswer: Equatable, Sendable {
     case saved, later, refused(String)
     /// The `why` of a `stroke_ack` that is not ok.
@@ -48,9 +48,9 @@ package enum StrokeAnswer: Equatable, Sendable {
     /// outline (nil hides it) and the page's lowest content.
     package var visibleRect: () -> CGRect = { .zero }
     package var scrollBy: (CGFloat, CGFloat) -> Void = { _, _ in }
-    /// Multiplies the view's zoom (Read on the pad).
-    package var zoomBy: (CGFloat) -> Void = { _ in }
     package var showPadFrame: (CGRect?) -> Void = { _ in }
+    /// The shown note's opening view is in place (the pad keeps its pen frame only then).
+    package var viewSettled: () -> Bool = { true }
     package var pageBottom: () -> CGFloat = { 0 }
     /// How far across the shown bare page the view may go; nil for any other note.
     package var sidewaysSpan: () -> ClosedRange<Float>? = { nil }
@@ -76,8 +76,8 @@ package enum StrokeAnswer: Equatable, Sendable {
             guard let self, !self.wakePending.withLock({ let was = $0; $0 = true; return was }) else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { self.wakePending.withLock { $0 = false }; self.onWake?() } }
         }
-        engine.onCommit = { [weak self] commit, frozen in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.commit(commit, frozen) } }
+        engine.onCommit = { [weak self] commit in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.commit(commit) } }
         }
         engine.onStatus = { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.statusChanged() } }
@@ -95,27 +95,18 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     /// Call whenever the shown note or its writability may have changed.
     package func syncTarget() { engine.setTarget(noteId: workspace.active, writable: workspace.activeIsWritable, mirror: mirrorEnabled) }
-    package func viewChanged(_ v: Viewport) { view = v; placeView(); onViewport?(v) }
-    /// The Ink in margins setting changed: the next stroke is placed by it, and the phone is told.
+    package func viewChanged(_ v: Viewport) { view = v; onViewport?(v) }
+    /// The Ink in margins setting changed: the phone is told.
     func marginsChanged() { viewChanged(view) }
-    /// The Mac's view as last told, and whether the shown note is one auto-height page.
-    private var view = Viewport(), barePage = false
-    /// What view-relative ink is placed with: on a canvas, and on a bare page with ink in its margins, there is no left edge for
-    /// a point to land on.
-    private func placeView() {
-        var placed = view
-        placed.unbounded = placed.unbounded || (barePage && AppPreferences.shared.values.inkInMargins)
-        engine.setView(placed)
-    }
+    private var view = Viewport()
     /// The shown note or its pages changed: live ink sent for a later page is placed on that page.
     package func sheetsChanged(first: String?, geometry: NoteGeometry) {
-        engine.setSheets(first: first, places: geometry.drawsPaper ? [geometry.sheetId: .zero] : [:])
-        if barePage != geometry.isBarePage { barePage = geometry.isBarePage; placeView() }
+        engine.setSheets(first: first, known: geometry.drawsPaper ? [geometry.sheetId] : [])
     }
 
     // MARK: Commit
 
-    private func commit(_ commit: StrokeCommit, _ frozen: Viewport?) {
+    private func commit(_ commit: StrokeCommit) {
         // The live target decides only what is drawn as live ink. A commit is judged against the library: the note must exist, not be in
         // the trash and be writable. Then it is written into that note, whichever note is shown.
         if let why = refusalWhy(for: commit.noteId) {
@@ -124,7 +115,7 @@ package enum StrokeAnswer: Equatable, Sendable {
             return
         }
         let generation = model.generation
-        model.appendLiveStroke(commit, view: frozen ?? viewport()) { [weak self] result in
+        model.appendLiveStroke(commit) { [weak self] result in
             guard let self else { return }
             let committing = PenProbe.begin()
             defer { PenProbe.end("commit", committing) }

@@ -2,10 +2,7 @@ package dev.syncr.prototype.link
 
 import dev.syncr.core.Brush
 import dev.syncr.core.CoreException
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkStroke
-import dev.syncr.core.KeptStroke
-import dev.syncr.core.LinkMessage
 import dev.syncr.core.StrokeCommit
 import dev.syncr.core.StrokeVerdict
 
@@ -14,7 +11,7 @@ import dev.syncr.core.StrokeVerdict
  * per input batch, in the order they were drawn, each batch handed to the core once, packed ([BatchPacker]); the queue pops them
  * ready for the socket.
  *
- * Mirror strokes (Canvas space) are preview only. Stream strokes ([PenFeed.Slot.commit]) also have their samples collected by the
+ * Mirror strokes are preview only. Stream strokes ([PenFeed.Slot.commit]) also have their samples collected by the
  * core, from the same batches, so the complete stroke goes out as a durable stroke-commit at pen-up. A full pen ring spills instead of
  * dropping ([Spill]), so the stroke is whole; a refused preview frame ends the preview only, never the stroke (deepen-link S.2).
  *
@@ -32,22 +29,18 @@ class FeedPump(
     /** The session's epoch (from `welcome`); goes in every frame. */
     var epoch = 0L
 
-    /** Where control messages for the current connection go (the scheduler's); set by the session at each welcome. */
-    var control: ((LinkMessage) -> Unit)? = null
     private var online = false
     private var conn = 0
 
     private class Stroke(
-        val noteId: String, val sheetId: String, val strokeId: String, brush: Brush, space: CoordinateSpace,
+        val noteId: String, val sheetId: String, val strokeId: String, brush: Brush,
         val commit: Boolean, val hasTilt: Boolean, val hasOrientation: Boolean,
-        /** The target revision it began at (Stream); the Mac places a stroke sent again by it. */
-        val rev: Long = 0,
         /** The connection it began on; 0 when it began with none. Its preview frames go to that connection only. */
         val conn: Int = 0,
         epoch: Long = 0,
     ) {
         /** The stroke in the core: what each of its frames says, and the samples collected for its commit. */
-        val ink = InkStroke(noteId, sheetId, strokeId, brush, space, rev.toUInt(), epoch.toUInt(), hasTilt, hasOrientation)
+        val ink = InkStroke(noteId, sheetId, strokeId, brush, epoch.toUInt(), hasTilt, hasOrientation)
         var sequence = 0L
         var received = 0
         /** The preview of this stroke ended (refused by the core, or not mirrored); the stroke itself carries on. */
@@ -74,8 +67,6 @@ class FeedPump(
     /** Strokes that ended with no ring slot for End, polled from the feed; finished when the stroke they end is the open one. */
     private val orphans = ArrayDeque<Spill>()
 
-    /** The Mac's echoed placement of the last few target revisions (S.4.2). */
-    private val placements = LinkedHashMap<Long, List<Double>>()
     private var lastDueMs = 0L
 
     /**
@@ -140,8 +131,7 @@ class FeedPump(
 
     /**
      * The session reached `welcome`. Frames and commits go to the Mac from now, and every stroke the Mac has not confirmed goes
-     * again: a view-relative one is preceded by `stroke_rev`, so it is placed by the revision it began at, and the Mac saves a
-     * given stroke ID once.
+     * again; the Mac saves a given stroke ID once.
      */
     fun goOnline() {
         delivery.welcomed = true
@@ -153,20 +143,9 @@ class FeedPump(
         sendDue()
     }
 
-    /** The Mac's placement of target revision [rev] (the `vp` of a `target`), kept for the strokes begun at it. */
-    fun notePlacement(rev: Long, vp: List<Double>) {
-        placements[rev] = vp
-        while (placements.size > MAX_PLACEMENTS) placements.remove(placements.keys.first())
-    }
-
     /** Hands everything the outbox says is due to the send queue: new strokes, "later" retries, the safety net. */
     private fun sendDue() {
-        for (k in delivery.box.due(clock.nowMs().toULong())) send(k)
-    }
-
-    private fun send(k: KeptStroke) {
-        if (k.commit.space == CoordinateSpace.VIEW_RELATIVE) control?.invoke(LinkMessage.StrokeRev(k.commit.strokeId, k.rev.toLong(), k.vp))
-        queueCommit(k.commit, kept = true, again = true)
+        for (k in delivery.box.due(clock.nowMs().toULong())) queueCommit(k, kept = true, again = true)
     }
 
     /** The Mac's verdict on a stroke. [ok]: it is in the note. Otherwise [why] says what to do (S.4.1). */
@@ -228,11 +207,11 @@ class FeedPump(
         val brush = slot.brush ?: return
         // A mirror stroke (preview only) has nothing to keep: with no connection it is simply not drawn on the Mac.
         stroke?.ink?.destroy() // a stroke whose end never came
-        val s = Stroke(slot.noteId, slot.sheetId, slot.strokeId, brush, slot.space, slot.commit, slot.hasTilt, slot.hasOrientation,
-            rev = slot.revision, conn = if (online) conn else 0, epoch = epoch)
+        val s = Stroke(slot.noteId, slot.sheetId, slot.strokeId, brush, slot.commit, slot.hasTilt, slot.hasOrientation,
+            conn = if (online) conn else 0, epoch = epoch)
         if (!online && !slot.commit) s.previewDead = true
         stroke = s
-        if (s.commit) log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} rev=${slot.revision}")
+        if (s.commit) log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)}")
         if (!s.previewDead && live(s)) offered(s, out.begin(s.ink, s.sequence, clock.nowMs()))
     }
 
@@ -327,9 +306,9 @@ class FeedPump(
             val sp = it.next()
             if (!sp.beganInRing) {
                 it.remove()
-                val s = Stroke(sp.noteId, sp.sheetId, sp.strokeId, sp.brush, sp.space, true, sp.hasTilt, sp.hasOrientation, rev = sp.revision, conn = 0, epoch = epoch)
+                val s = Stroke(sp.noteId, sp.sheetId, sp.strokeId, sp.brush, true, sp.hasTilt, sp.hasOrientation, conn = 0, epoch = epoch)
                 s.previewDead = true
-                log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} rev=${sp.revision} reason=pen queue full; kept without live ink")
+                log("stream stroke begin id=${s.strokeId.take(8)} note=${s.noteId.take(8)} sheet=${s.sheetId.take(8)} reason=pen queue full; kept without live ink")
                 finish(s, sp.total, sp)
                 continue
             }
@@ -358,8 +337,7 @@ class FeedPump(
             return
         }
         if (done.kept < done.total) log("stroke repaired id=${s.strokeId.take(8)} samples=${done.kept} of ${done.total} reason=bad values")
-        val kept = KeptStroke(commit, s.rev.toULong(), placements[s.rev])
-        val isNew = try { delivery.box.keep(kept) } catch (e: CoreException) {
+        val isNew = try { delivery.box.keep(commit) } catch (e: CoreException) {
             // Not a stroke the outbox can hold (an ID that is not one): send it once, without keeping it.
             log("stroke not kept id=${s.strokeId.take(8)} reason=${e.javaClass.simpleName}; sent once")
             if (online) queueCommit(commit, kept = false)
@@ -452,6 +430,5 @@ class FeedPump(
         val PEN_GRACE_MS = LINK_TIMINGS.phoneHoldMs.toLong()
         val OPEN_STROKE_MS = LINK_TIMINGS.phoneOpenStrokeHoldMs.toLong()
         const val DUE_CHECK_MS = 250L
-        const val MAX_PLACEMENTS = 32
     }
 }

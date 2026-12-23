@@ -26,7 +26,7 @@ fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
     let stream = |s: &InkSend| message(s);
     let datagram = |s: &InkSend| s.bytes[s.stream_len as usize..].to_vec();
     let r = InkIn::new(7);
-    r.reset(7, 9);
+    r.reset(7, 9, false);
     let mut got = vec![];
     let mut take = |ev: Vec<InkEvent>| {
         for e in ev {
@@ -69,7 +69,7 @@ fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
 #[test]
 fn a_frame_of_another_connection_has_no_number() {
     let r = InkIn::new(7);
-    r.reset(8, 0);
+    r.reset(8, 0, false);
     let id: MarkId = S1.into();
     // Epoch 7 frames reach an epoch 8 receiver: the receiver's own rules decide; nothing is numbered.
     for ev in [
@@ -101,7 +101,7 @@ fn race_vectors() {
     for case in v["race"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let r = InkIn::new(7);
-        r.reset(7, key);
+        r.reset(7, key, false);
         let mut events = vec![];
         for step in case["steps"].as_array().unwrap() {
             if let Some(n) = step.get("stream") {
@@ -175,7 +175,7 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
     }
     let sends: Vec<InkSend> = std::iter::from_fn(|| q.pop()).collect();
     let r = InkIn::new(7);
-    r.reset(7, 9);
+    r.reset(7, 9, false);
     let mut got = vec![];
     let mut take = |ev: Vec<InkEvent>| {
         for e in ev {
@@ -210,14 +210,14 @@ fn the_race_names_the_bluetooth_path_and_drops_a_wrong_key() {
         ]
     );
     assert_eq!((r.bluetooth_frames(), r.datagram_frames()), (2, 1));
-    r.reset(8, 10);
+    r.reset(8, 10, false);
     assert_eq!(r.bluetooth_frames(), 0);
 }
 
 #[test]
 fn a_reset_starts_the_numbering_again_and_drops_previews() {
     let r = InkIn::new(7);
-    r.reset(7, 1);
+    r.reset(7, 1, false);
     let id: MarkId = S1.into();
     assert_eq!(
         r.accept_stream(encode_preview_frame(begin(&id, 0)).unwrap(), 0)
@@ -227,7 +227,7 @@ fn a_reset_starts_the_numbering_again_and_drops_previews() {
     let mut d = vec![];
     write_datagram(&mut d, 1, 1, &[&raced(1, 7)]);
     assert_eq!(r.accept_datagram(d.clone(), 0).len(), 1);
-    let ev = r.reset(8, 2);
+    let ev = r.reset(8, 2, false);
     assert_eq!(
         ev,
         vec![InkEvent::Dropped {
@@ -304,7 +304,7 @@ fn commits_come_whole_and_a_refused_chunk_names_its_stroke() {
 #[test]
 fn hostile_input_is_malformed_and_never_panics() {
     let r = InkIn::new(7);
-    r.reset(7, 3);
+    r.reset(7, 3, false);
     for bad in [
         vec![],
         vec![0x50],
@@ -348,7 +348,6 @@ fn hostile_input_is_malformed_and_never_panics() {
 struct OldBuilder {
     style: StrokeStyle,
     overlap: f32,
-    view: Option<WetView>,
     x: Vec<f32>,
     y: Vec<f32>,
     pressure: Vec<f32>,
@@ -359,14 +358,13 @@ struct OldBuilder {
 }
 
 impl OldBuilder {
-    fn new(brush: &Brush, view: Option<WetView>) -> Self {
+    fn new(brush: &Brush) -> Self {
         let style = default_stroke_style(brush.clone());
         let overlap =
             style.size * (style.taper_start_sizes + style.taper_end_sizes) * 1.5 + style.size * 2.0;
         OldBuilder {
             style,
             overlap,
-            view,
             x: vec![],
             y: vec![],
             pressure: vec![],
@@ -378,21 +376,8 @@ impl OldBuilder {
     }
     fn append(&mut self, c: &SampleChannels) {
         for i in 0..c.x.len() {
-            let (x, y) = match self.view {
-                // Swift: `(unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom)`.
-                Some(v) => {
-                    let cx = v.left + c.x[i] / v.zoom;
-                    // Swift's `max(0, v)` is `v >= 0 ? v : 0`.
-                    let bounded = if cx >= 0.0 { cx } else { 0.0 };
-                    (
-                        if v.unbounded { cx } else { bounded },
-                        v.top + c.y[i] / v.zoom,
-                    )
-                }
-                None => (c.x[i], c.y[i]),
-            };
-            self.x.push(x);
-            self.y.push(y);
+            self.x.push(c.x[i]);
+            self.y.push(c.y[i]);
             self.pressure.push(c.pressure[i]);
             self.elapsed.push(c.elapsed_ms[i]);
         }
@@ -461,13 +446,7 @@ fn wet_frame(id: &MarkId, seq: u32, body: PreviewBody) -> Vec<u8> {
 }
 
 /// Feeds `c` through the Mac's object in batches, one drain per batch, and through the old builder, and compares every drain.
-fn compare_with_old(
-    brush: Brush,
-    space: CoordinateSpace,
-    view: Option<WetView>,
-    c: &SampleChannels,
-    batches: &[u32],
-) {
+fn compare_with_old(brush: Brush, c: &SampleChannels, batches: &[u32]) {
     let id: MarkId = S1.into();
     let r = InkIn::new(7);
     let started = r.accept_stream(
@@ -476,8 +455,6 @@ fn compare_with_old(
             0,
             PreviewBody::Begin {
                 brush: brush.clone(),
-                viewport_revision: 1,
-                space,
             },
         ),
         0,
@@ -486,9 +463,9 @@ fn compare_with_old(
         started.as_slice(),
         [InkEvent::StrokeStarted { .. }]
     ));
-    r.wet_begin(id.clone(), view);
+    r.wet_begin(id.clone());
     assert!(r.wet_take().is_empty(), "nothing to draw before samples");
-    let mut old = OldBuilder::new(&brush, view);
+    let mut old = OldBuilder::new(&brush);
     let mut frozen: Vec<StrokeMesh> = vec![];
     let (mut at, mut k, mut seq) = (0u32, 0usize, 1u32);
     while at < c.x.len() as u32 {
@@ -546,75 +523,28 @@ fn wet_pieces_are_the_bytes_the_old_builder_made() {
         look: Some(PenLook::Ballpoint),
         ..brush()
     };
-    compare_with_old(
-        pen,
-        CoordinateSpace::Canvas,
-        None,
-        &written(432, (700.0, 1100.0)),
-        &[4, 1, 9, 4, 64, 3],
-    );
+    compare_with_old(pen, &written(432, (700.0, 1100.0)), &[4, 1, 9, 4, 64, 3]);
     let marker = Brush::plain(
         BrushFamily::Highlighter,
         BrushSize::Large,
         InkColour::Orange,
     );
-    compare_with_old(
-        marker,
-        CoordinateSpace::Canvas,
-        None,
-        &written(300, (100.0, 300.0)),
-        &[4],
-    );
-}
-
-#[test]
-fn view_relative_wet_pieces_are_placed_like_the_old_builder() {
-    let c = written(260, (10.0, 1100.0));
-    for view in [
-        WetView {
-            left: -300.0,
-            top: 40.5,
-            zoom: 2.0,
-            unbounded: false,
-        },
-        WetView {
-            left: -300.0,
-            top: 40.5,
-            zoom: 0.75,
-            unbounded: true,
-        },
-    ] {
-        compare_with_old(
-            blue_brush(),
-            CoordinateSpace::ViewRelative,
-            Some(view),
-            &c,
-            &[4, 7],
-        );
-    }
+    compare_with_old(marker, &written(300, (100.0, 300.0)), &[4]);
 }
 
 #[test]
 fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
     let id: MarkId = S1.into();
-    let view = WetView {
-        left: 100.0,
-        top: 0.0,
-        zoom: 1.5,
-        unbounded: false,
-    };
     let c = written(90, (0.0, 0.0));
     // Datagrams bring the Begin and two batches: the Mac answers the Begin only after the call returns.
     let r = InkIn::new(7);
-    r.reset(7, 5);
+    r.reset(7, 5, false);
     let frames = [
         wet_frame(
             &id,
             0,
             PreviewBody::Begin {
                 brush: blue_brush(),
-                viewport_revision: 1,
-                space: CoordinateSpace::ViewRelative,
             },
         ),
         wet_frame(
@@ -649,9 +579,9 @@ fn samples_that_came_before_the_mac_decided_are_drawn_with_the_stroke() {
     let ev = r.accept_datagram(d, 0);
     assert_eq!(ev.len(), 3, "{ev:?}");
     assert!(r.wet_take().is_empty(), "not drawn until the Mac says so");
-    r.wet_begin(id.clone(), Some(view));
+    r.wet_begin(id.clone());
     let got = r.wet_take();
-    let mut old = OldBuilder::new(&blue_brush(), Some(view));
+    let mut old = OldBuilder::new(&blue_brush());
     old.append(&c);
     old.rebuild();
     assert_eq!(got[0].frozen, old.frozen);
@@ -669,14 +599,12 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
                 0,
                 PreviewBody::Begin {
                     brush: blue_brush(),
-                    viewport_revision: 1,
-                    space: CoordinateSpace::Canvas,
                 },
             ),
             0,
         );
         if i > 0 {
-            r.wet_begin(id.clone(), None);
+            r.wet_begin(id.clone());
         }
     }
     r.wet_drop(b.clone());
@@ -723,13 +651,11 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
             0,
             PreviewBody::Begin {
                 brush: blue_brush(),
-                viewport_revision: 1,
-                space: CoordinateSpace::Canvas,
             },
         ),
         0,
     );
-    r.wet_begin(d.clone(), None);
+    r.wet_begin(d.clone());
     r.commit(d.clone());
     r.accept_stream(
         wet_frame(
@@ -750,13 +676,11 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
             0,
             PreviewBody::Begin {
                 brush: blue_brush(),
-                viewport_revision: 1,
-                space: CoordinateSpace::Canvas,
             },
         ),
         0,
     );
-    r.wet_begin(e.clone(), None);
+    r.wet_begin(e.clone());
     r.wet_clear();
     r.accept_stream(
         wet_frame(
@@ -782,8 +706,6 @@ fn k_begin(id: &MarkId, seq: u32) -> Vec<u8> {
         seq,
         PreviewBody::Begin {
             brush: blue_brush(),
-            viewport_revision: 1,
-            space: CoordinateSpace::Canvas,
         },
     )
 }
@@ -852,20 +774,20 @@ fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
 
     // In order, a drain after every frame: what the stroke looks like with no gap.
     let plain = InkIn::new(7);
-    plain.reset(7, K_KEY);
+    plain.reset(7, K_KEY, false);
     let mut want = Drawn::default();
     plain.accept_stream(frames[0].clone(), 0);
-    plain.wet_begin(id.clone(), None);
+    plain.wet_begin(id.clone());
     for f in &frames[1..] {
         plain.accept_stream(f.clone(), 0);
         want.take(&plain);
     }
 
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     let mut got = Drawn::default();
     r.accept_stream(frames[0].clone(), 0);
-    r.wet_begin(id.clone(), None);
+    r.wet_begin(id.clone());
     assert_eq!(
         k_seen(&r.accept_stream(frames[1].clone(), 0)).0,
         vec![(Some(1), InkPath::Stream, 0)]
@@ -887,7 +809,7 @@ fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
     );
     got.take(&r);
     // The tail reaches the newest sample, joined straight across the missing nine.
-    let mut through = OldBuilder::new(&blue_brush(), None);
+    let mut through = OldBuilder::new(&blue_brush());
     through.append(&slice(&c, 0, 9));
     through.append(&slice(&c, 18, 18));
     through.rebuild();
@@ -900,7 +822,7 @@ fn a_frame_past_a_gap_is_drawn_at_once_and_the_gap_is_drawn_when_it_comes() {
         assert!(k_seen(&r.accept_stream(f.clone(), 0)).0.is_empty());
     }
     got.take(&r);
-    let mut whole = OldBuilder::new(&blue_brush(), None);
+    let mut whole = OldBuilder::new(&blue_brush());
     whole.append(&slice(&c, 0, 36));
     whole.rebuild();
     assert_eq!(
@@ -929,9 +851,9 @@ fn a_frozen_piece_never_spans_a_gap() {
     let id: MarkId = S1.into();
     let c = written(200, (0.0, 0.0));
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     r.accept_stream(k_begin(&id, 0), 0);
-    r.wet_begin(id.clone(), None);
+    r.wet_begin(id.clone());
     r.accept_stream(k_samples(&id, 1, &c, 0, 40), 0);
     // Frame 2 (40..80) missing; 3 and 4 (80..160) ahead: 120 samples in the tail, none frozen past the gap.
     k_datagram(&r, 3, &k_samples(&id, 3, &c, 80, 40));
@@ -943,7 +865,7 @@ fn a_frozen_piece_never_spans_a_gap() {
         "40 samples before the gap: nothing to freeze"
     );
     // Contiguous samples would freeze at 64; across the gap the tail is all 120.
-    let mut all = OldBuilder::new(&blue_brush(), None);
+    let mut all = OldBuilder::new(&blue_brush());
     all.append(&slice(&c, 0, 40));
     all.append(&slice(&c, 80, 80));
     all.tail = Some(all.piece(0, all.x.len()));
@@ -955,9 +877,9 @@ fn begin_end_cancel_and_hover_past_a_gap_wait_for_it() {
     let (a, b) = (stroke(1), stroke(2));
     let c = written(30, (0.0, 0.0));
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     r.accept_stream(k_begin(&a, 0), 0);
-    r.wet_begin(a.clone(), None);
+    r.wet_begin(a.clone());
     r.accept_stream(k_samples(&a, 1, &c, 0, 10), 0);
     // Frame 2 (samples 10..20) missing. End, another stroke's Begin and a hover past it say nothing yet.
     let end = wet_frame(&a, 3, PreviewBody::End { total_samples: 20 });
@@ -982,9 +904,9 @@ fn samples_that_would_not_follow_are_not_drawn_ahead() {
     let id: MarkId = S1.into();
     let c = written(40, (0.0, 0.0));
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     r.accept_stream(k_begin(&id, 0), 0);
-    r.wet_begin(id.clone(), None);
+    r.wet_begin(id.clone());
     r.accept_stream(k_samples(&id, 1, &c, 0, 20), 0);
     // An earlier time than the last accepted sample.
     let mut back = slice(&c, 20, 10);
@@ -1035,9 +957,9 @@ fn at_most_the_race_window_of_samples_is_drawn_ahead() {
     let id: MarkId = S1.into();
     let c = written(700, (0.0, 0.0));
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     r.accept_stream(k_begin(&id, 0), 0);
-    r.wet_begin(id.clone(), None);
+    r.wet_begin(id.clone());
     r.accept_stream(k_samples(&id, 1, &c, 0, 50), 0);
     // Frame 2 missing; frames 3.. of 50 samples each: ten fit in 512, the eleventh waits.
     let mut drawn = 0;
@@ -1060,22 +982,14 @@ fn at_most_the_race_window_of_samples_is_drawn_ahead() {
 fn samples_ahead_of_a_stroke_not_yet_drawn_are_drawn_with_it() {
     let id: MarkId = S1.into();
     let c = written(30, (0.0, 0.0));
-    let view = WetView {
-        left: 100.0,
-        top: 0.0,
-        zoom: 1.5,
-        unbounded: false,
-    };
     let r = InkIn::new(7);
-    r.reset(7, K_KEY);
+    r.reset(7, K_KEY, false);
     r.accept_stream(
         wet_frame(
             &id,
             0,
             PreviewBody::Begin {
                 brush: blue_brush(),
-                viewport_revision: 1,
-                space: CoordinateSpace::ViewRelative,
             },
         ),
         0,
@@ -1088,9 +1002,9 @@ fn samples_ahead_of_a_stroke_not_yet_drawn_are_drawn_with_it() {
         1
     );
     assert!(r.wet_take().is_empty(), "not drawn until the Mac says so");
-    r.wet_begin(id.clone(), Some(view));
+    r.wet_begin(id.clone());
     let got = r.wet_take();
-    let mut old = OldBuilder::new(&blue_brush(), Some(view));
+    let mut old = OldBuilder::new(&blue_brush());
     old.append(&slice(&c, 0, 10));
     old.append(&slice(&c, 20, 10));
     old.rebuild();
@@ -1102,4 +1016,48 @@ fn frame_numbers_are_ordered_across_the_wrap() {
     use crate::ink::ink_in::before;
     assert!(before(0, 1) && before(u32::MAX, 0) && before(u32::MAX - 3, 5));
     assert!(!before(1, 1) && !before(1, 0) && !before(0, u32::MAX) && !before(5, u32::MAX - 3));
+}
+
+/// Bluetooth only: the connection carries no live frames, so a number the payloads skip is a frame the phone never sent. The strokes
+/// after it are drawn at once, and the stroke it was missing from is dropped until its commit brings it whole.
+#[test]
+fn with_bluetooth_only_nothing_waits_for_a_frame_that_was_skipped() {
+    let (a, b): (MarkId, MarkId) = (S1.into(), crate::new_id().into());
+    let c = written(20, (0.0, 0.0));
+    let f =
+        |id: &MarkId, seq, body| encode_preview_frame(frame(Some(id.clone()), seq, body)).unwrap();
+    let start = |id: &MarkId| {
+        f(
+            id,
+            0,
+            PreviewBody::Begin {
+                brush: blue_brush(),
+            },
+        )
+    };
+    let some = |id: &MarkId, seq, from| {
+        f(
+            id,
+            seq,
+            PreviewBody::Samples {
+                first_index: from,
+                channels: slice(&c, from, 10),
+            },
+        )
+    };
+    for bluetooth_only in [false, true] {
+        let r = InkIn::new(7);
+        r.reset(7, 9, bluetooth_only);
+        let send = |n: u32, frames: Vec<Vec<u8>>| {
+            r.accept_bluetooth(crate::encode_bluetooth_ink(9, n, frames).unwrap(), 0)
+        };
+        assert_eq!(send(0, vec![start(&a)]).len(), 1);
+        // Frame 1 (the first ten samples) never comes, nor does the end of the stroke (frame 3).
+        send(2, vec![some(&a, 2, 10)]);
+        let next = send(4, vec![start(&b), some(&b, 1, 0)]);
+        let begun = next
+            .iter()
+            .any(|e| matches!(e, InkEvent::StrokeStarted { stroke_id, .. } if *stroke_id == b));
+        assert_eq!(begun, bluetooth_only, "{next:?}");
+    }
 }

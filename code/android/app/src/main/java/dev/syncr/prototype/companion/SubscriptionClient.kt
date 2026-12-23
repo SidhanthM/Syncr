@@ -114,16 +114,12 @@ class SubscriptionClient private constructor(context: Context) {
         val record = records(root).optJSONObject(client) ?: error("Continue with ChatGPT first.")
         require(record.optString("access_token").isNotEmpty()) { "Sign in to this account again." }
         if (record.optLong("expires") < System.currentTimeMillis() + 60_000) {
-            // A refresh that has started is finished and stored, even if the ask is stopped: the server may already have retired
-            // the old refresh token, and a new one that is lost signs the owner out without saying so.
-            withContext(NonCancellable) {
-                val next = postForm("token", mapOf("grant_type" to "refresh_token", "client_id" to client,
-                    "refresh_token" to record.getString("refresh_token"), "resource" to SubscriptionProtocol.RESOURCE))
-                storeTokens(record, next)
-                withContext(Dispatchers.IO) { vault.write(root) }
-                if (next.has("id_token")) SubscriptionProtocol.identity(next.getString("id_token"),
-                    get("${SubscriptionProtocol.ISSUER}/.well-known/jwks.json"), client, null, record.getString("subject"))
-            }
+            val next = postForm("token", mapOf("grant_type" to "refresh_token", "client_id" to client,
+                "refresh_token" to record.getString("refresh_token"), "resource" to SubscriptionProtocol.RESOURCE))
+            if (next.has("id_token")) SubscriptionProtocol.identity(next.getString("id_token"),
+                get("${SubscriptionProtocol.ISSUER}/.well-known/jwks.json"), client, null, record.getString("subject"))
+            storeTokens(record, next)
+            withContext(Dispatchers.IO) { vault.write(root) }
         }
         require(SubscriptionProtocol.PERMISSION in record.optString("scope").split(' ')) { "ChatGPT plan usage was not authorized. Sign in and enable plan usage." }
         record.getString("access_token")

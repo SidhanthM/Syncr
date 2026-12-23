@@ -7,7 +7,7 @@ import SyncrCore
 /// frame codec and feeds the engine the bytes as a socket reader would. No network code. Not in a plain release build
 /// (`SYNCR_DEBUG_CONTROL`).
 package enum ReplayKind: String, CaseIterable, Sendable {
-    case pen, highlighter, cancelled, viewRelative
+    case pen, highlighter, cancelled
 }
 
 package struct ReplayStep: @unchecked Sendable {
@@ -21,7 +21,7 @@ package struct ReplayPlan: @unchecked Sendable {
     package let kind: ReplayKind
     package let strokeId: String
     package let steps: [ReplayStep]
-    /// What the phone sent, in the stroke's own coordinate space.
+    /// What the phone sent, in canvas units.
     package let channels: SampleChannels
     package init(kind: ReplayKind, strokeId: String, steps: [ReplayStep], channels: SampleChannels) { self.kind = kind; self.strokeId = strokeId; self.steps = steps; self.channels = channels }
 }
@@ -57,17 +57,14 @@ package enum ReplayGenerator {
     }
 
     /// Hover frames, Begin, sample batches at pen pace, then End and the durable commit (or Cancel).
-    /// View-relative strokes are in units of the 4800 x 3000 reference window; others in canvas units.
     package static func plan(kind: ReplayKind, noteId: String, sheetId: String, epoch: UInt32, view: Viewport,
                      strokeId: String = newId(), samples: Int? = nil,
                      custom: (brush: Brush, channels: SampleChannels)? = nil) throws -> ReplayPlan {
-        let relative = kind == .viewRelative
         let brush = custom?.brush ?? Brush(family: kind == .highlighter ? .highlighter : .pen, size: kind == .highlighter ? .large : .medium,
-                          colour: kind == .highlighter ? .orange : (kind == .cancelled ? .red : (relative ? .green : .blue)))
-        let scale: Float = relative ? 1 : 1 / view.zoom
-        let origin: (Float, Float) = relative ? (700, 1100) : (view.left + 700 * scale, view.top + 1100 * scale)
+                          colour: kind == .highlighter ? .orange : (kind == .cancelled ? .red : .blue))
+        let scale: Float = 1 / view.zoom
+        let origin = (view.left + 700 * scale, view.top + 1100 * scale)
         let c = try custom?.channels ?? channels(kind: kind, origin: origin, scale: scale, samples: samples)
-        let space: CoordinateSpace = relative ? .viewRelative : .canvas
         var steps: [ReplayStep] = []
         var seq: UInt32 = 0
         func frame(_ at: Double, _ id: String?, _ body: PreviewBody, hover: Bool = false) {
@@ -75,11 +72,11 @@ package enum ReplayGenerator {
             steps.append(ReplayStep(atMs: at, preview: PreviewFrame(epoch: epoch, noteId: noteId, sheetId: sheetId,
                 strokeId: id, sequence: number, sentMs: 0, body: body), commit: nil))
         }
-        // The pen approaches: hover in view-relative units (the Mac's window), 120 ms of it.
-        let (sx, sy) = relative ? (c.x[0], c.y[0]) : ((c.x[0] - view.left) * view.zoom, (c.y[0] - view.top) * view.zoom)
+        // The pen approaches: hover, 120 ms of it.
+        let (sx, sy) = (c.x[0], c.y[0])
         for k in 0..<8 { frame(Double(k) * 16, nil, .hover(x: sx - Float(8 - k) * 20, y: sy - Float(8 - k) * 12), hover: true) }
         var at = 140.0
-        frame(at, strokeId, .begin(brush: brush, viewportRevision: 1, space: space))
+        frame(at, strokeId, .begin(brush: brush))
         let period = 1000.0 * Double(batch) / hz
         var start = 0
         while start < c.x.count {
@@ -96,7 +93,7 @@ package enum ReplayGenerator {
         } else {
             frame(at + 8, strokeId, .end(totalSamples: UInt32(c.x.count)))
             steps.append(ReplayStep(atMs: at + 30, preview: nil, commit: StrokeCommit(noteId: noteId, sheetId: sheetId,
-                strokeId: strokeId, brush: brush, space: space, samples: try encodeSamples(channels: c))))
+                strokeId: strokeId, brush: brush, samples: try encodeSamples(channels: c))))
         }
         return ReplayPlan(kind: kind, strokeId: strokeId, steps: steps, channels: c)
     }

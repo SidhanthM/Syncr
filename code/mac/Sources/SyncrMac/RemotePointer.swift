@@ -81,6 +81,8 @@ package struct PointerResume {
     private var consent: SheetDialog?
     private var consentID = UUID()
     private var timer: Timer?
+    /// The pen's screen shape the phone was last told, so a change (the cursor went to another screen, a display changed size) is told again.
+    private var sentAspect: Double?
 
     func request(_ session: LinkSession, version: Int, on: Bool) {
         guard version == 1 else { report(session, false, "Update both apps: unsupported pointer version."); return }
@@ -88,7 +90,7 @@ package struct PointerResume {
             if let id = session.phoneId { resume.forget(phone: id) }
             stop(session); report(session, false, "Trackpad is off."); return
         }
-        if owner === session { report(session, true, "Trackpad connected"); return }
+        if owner === session { report(session, true, "Trackpad connected", aspect: injector.penAspect()); return }
         if pending === session { return }
         // The link dropped under an approved session a moment ago and the same phone is back: no sheet, buttons all released.
         if owner == nil, pending == nil, let id = session.phoneId, resume.take(phone: id, at: CACurrentMediaTime()), AXIsProcessTrusted() {
@@ -113,7 +115,7 @@ package struct PointerResume {
             self.grant(session)
         }
         consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
-                                      detail: "This paired phone will move the cursor, click and scroll across Mac apps over Wi-Fi. No keyboard access. Use only on trusted Wi-Fi: the existing Mac link is not encrypted. Leaving Trackpad or disconnecting stops control.",
+                                      detail: "This paired phone's pen and fingers will move the cursor, click, draw and scroll in any Mac app over Wi-Fi. No keyboard access. Use only on trusted Wi-Fi: the existing Mac link is not encrypted. Leaving Trackpad or disconnecting stops control.",
                                       ok: "Allow", cancel: "Not now", done: finish)
     }
 
@@ -149,7 +151,8 @@ package struct PointerResume {
 
     /// The injector is armed for `session`: the phone is told and the lease timer starts.
     private func granted(_ session: LinkSession) {
-        report(session, true, "Trackpad connected")
+        sentAspect = injector.penAspect()
+        report(session, true, "Trackpad connected", aspect: sentAspect)
         timer?.invalidate()
         let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.checkLease() }
@@ -184,7 +187,9 @@ package struct PointerResume {
     private func checkLease() {
         guard let owner else { timer?.invalidate(); timer = nil; injector.releaseAll(); return }
         switch injector.lease(trusted: AXIsProcessTrusted()) {
-        case .idle, .ok: break
+        case .idle: break
+        case .ok:
+            if let aspect = injector.penAspect(), aspect != sentAspect { sentAspect = aspect; report(owner, true, "Trackpad connected", aspect: aspect) }
         case .timedOut:
             stop(owner)
             report(owner, false, "Trackpad paused after an input timeout. Retry to continue.")
@@ -205,7 +210,7 @@ package struct PointerResume {
         return event
     }
 
-    private func report(_ session: LinkSession, _ ready: Bool, _ message: String) {
-        session.onExecutor { session.send(.pointerState(v: 1, ready: ready, message: message)) }
+    private func report(_ session: LinkSession, _ ready: Bool, _ message: String, aspect: Double? = nil) {
+        session.onExecutor { session.send(.pointerState(v: 1, ready: ready, message: message, aspect: aspect)) }
     }
 }

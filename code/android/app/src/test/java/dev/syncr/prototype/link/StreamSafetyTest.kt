@@ -13,7 +13,7 @@ class StreamSafetyTest {
     private val feed = PenFeed().also { it.enabled = true }
     private val pool = IdPool({ "12345678-stroke-id" }).also { it.topUp() }
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
-    private var target = StreamTarget("note", "sheet", true, 8)
+    private var target = StreamTarget("note", "sheet", true)
     private val reasons = ArrayList<String>()
     private val logs = ArrayList<String>()
     private val out = FakeOut()
@@ -22,26 +22,16 @@ class StreamSafetyTest {
 
     private fun down() = pen.down(10f, 20f, .5f, 0f, 0f, 100, false, false).also { pen.flush() }
 
-    @Test fun aScrollOnTheMacMidStrokeKeepsTheStrokeAndItsBeginRevision() {
+    @Test fun aScrollOnTheMacMidStrokeKeepsTheStroke() {
         assertTrue(down())
-        target = target.copy(rev = 9, view = CanvasRect(0.0, 40.0, 3200.0, 2000.0))
+        target = target.copy(view = CanvasRect(0.0, 40.0, 3200.0, 2000.0))
         pen.move(30f, 40f, .6f, 0f, 0f, 110); pen.flush()
         assertTrue(pen.up())
         pump.pump()
         assertTrue(reasons.isEmpty())
         assertEquals(1, out.commits.size)
-        // The stroke is placed with the view it began in: the Mac resolves rev 8, whatever it shows by now.
-        assertEquals(8u, (out.frames.first { it.body is PreviewBody.Begin }.body as PreviewBody.Begin).viewportRevision)
         assertTrue(down()); pen.up(); pump.pump()
-        assertEquals(9u, (out.frames.filter { it.body is PreviewBody.Begin }.last().body as PreviewBody.Begin).viewportRevision)
         assertEquals(2, out.commits.size)
-    }
-
-    @Test fun localModeSendsCanvasUnits() {
-        assertTrue(pen.down(1200f, 340f, .5f, 0f, 0f, 100, false, false, dev.syncr.core.CoordinateSpace.CANVAS))
-        pen.flush(); assertTrue(pen.up()); pump.pump()
-        assertEquals(dev.syncr.core.CoordinateSpace.CANVAS, (out.frames.first { it.body is PreviewBody.Begin }.body as PreviewBody.Begin).space)
-        assertEquals(dev.syncr.core.CoordinateSpace.CANVAS, out.commits.single().space)
     }
 
     @Test fun targetOrWritabilityChangeAtUpAlsoCancels() {
@@ -70,7 +60,7 @@ class StreamSafetyTest {
         feed.enabled = true
         target = StreamTarget()
         assertFalse(down())
-        target = StreamTarget("note", "sheet", false, 1)
+        target = StreamTarget("note", "sheet", false)
         assertFalse(down())
         target = target.copy(writable = true)
         val noIds = StreamPen(feed, IdPool({ "unused" }), { target }, { brush }, reasons::add)
@@ -95,7 +85,7 @@ class StreamSafetyTest {
         assertEquals(listOf(0f, .5f, 1f, 1f, 0f), samples.pressure)
         listOf(.2f, .2f, .2f, .2f, .3f).zip(samples.tilt!!).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
         listOf(-.4f, -.4f, -.4f, -.4f, .4f).zip(samples.orientation!!).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
-        assertTrue(logs.any { it == "stream stroke begin id=12345678 note=note sheet=sheet rev=8" })
+        assertTrue(logs.any { it == "stream stroke begin id=12345678 note=note sheet=sheet" })
         assertTrue(logs.contains("stream stroke end id=12345678 samples=5"))
         assertTrue(logs.contains("stream stroke commit queued id=12345678"))
     }

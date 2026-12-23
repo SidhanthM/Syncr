@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.InkStroke
 import dev.syncr.core.PreviewBody
@@ -27,7 +26,7 @@ class InkSeamTest {
     @Test fun aPackedBatchIsTheFrameTheCoreWouldEncode() {
         val out = CorePreviewOut()
         val id = newId()
-        val stroke = InkStroke(note, sheet, id, brush, CoordinateSpace.VIEW_RELATIVE, 4u, 9u, true, true)
+        val stroke = InkStroke(note, sheet, id, brush, 9u, true, true)
         val n = 5
         val x = FloatArray(PenFeed.MAX_BATCH) { it * 1.5f }; val y = FloatArray(PenFeed.MAX_BATCH) { 3000f - it }
         val p = FloatArray(PenFeed.MAX_BATCH) { it / 10f }; val e = IntArray(PenFeed.MAX_BATCH) { it * 4 }
@@ -85,7 +84,7 @@ class InkSeamTest {
         val pump = FeedPump(feed, counting, clock)
         pump.goOnline()
         val id = newId()
-        assertTrue(feed.begin(note, sheet, id, brush, CoordinateSpace.VIEW_RELATIVE, 2, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue(feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         for (batch in 0 until 3) {
             repeat(4) { feed.sample(batch * 4f + it, 1f, .5f, 0f, 0f, 10L + batch * 4 + it) }
             feed.flush()

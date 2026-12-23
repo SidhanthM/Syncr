@@ -99,7 +99,7 @@ sealed interface CopyOutcome {
 
 /**
  * The core's live ink queue (`InkOut`) as the link uses it, so schedulers can be tested with a stand-in. Link thread only. Every
- * frame of a stroke names the stroke ([InkStroke]: its IDs, brush, space, revision and epoch, given once at Begin); a batch of samples
+ * frame of a stroke names the stroke ([InkStroke]: its IDs, brush and epoch, given once at Begin); a batch of samples
  * is one byte array in the Samples body's layout ([BatchPacker]). True from a frame call means the frame was queued; false that it
  * was refused (a value out of range) or not asked for.
  */
@@ -205,10 +205,8 @@ data class CanvasRect(val x: Double, val y: Double, val w: Double, val h: Double
  * shows, [pageHeight] how far down the page goes.
  */
 data class StreamTarget(
-    val noteId: String? = null, val sheetId: String? = null, val writable: Boolean = false, val rev: Long = 0,
+    val noteId: String? = null, val sheetId: String? = null, val writable: Boolean = false,
     val frame: CanvasRect? = null, val view: CanvasRect? = null, val pageHeight: Double? = null,
-    /** The Mac's viewport for [rev] as it echoed it (left, top, zoom, unbounded as 0 or 1); kept with each stroke begun at that revision. */
-    val vp: List<Double>? = null,
     /** The note's pages' bounds in canvas units, which the pen frame stays inside; null for a canvas. */
     val paper: CanvasRect? = null,
 ) {

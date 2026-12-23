@@ -92,7 +92,7 @@ class LinkSession internal constructor(
         val stored = store.pairing()?.takeIf { target.macId == null || it.macId == target.macId }
         sentToken = stored?.token
         watch.helloSent(clock.nowMs().toULong())
-        scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, Messages.VERSION))
+        scheduler.sendControl(LinkMessage.Hello(device.take(Messages.limits.maxDevice.toInt()), store.phoneId(), stored?.token, Messages.limits.version))
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTING, stored?.macName ?: target.name)))
     }
 
@@ -142,8 +142,7 @@ class LinkSession internal constructor(
                     val frame = t.frame?.toCanvas()
                     // Asked for again after a reconnect, so the pad resumes where it was.
                     frame?.let { wishes.macFrame(it) }
-                    t.vp?.let { pump.notePlacement(t.rev, it) }
-                    events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, t.rev, frame, t.view?.toCanvas(), t.pageHeight, t.vp, t.paper?.toCanvas())))
+                    events(LinkEvent.Target(StreamTarget(t.note, t.sheet, t.writable, frame, t.view?.toCanvas(), t.pageHeight, t.paper?.toCanvas())))
                 }
             }
             is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))
@@ -156,7 +155,7 @@ class LinkSession internal constructor(
             }
             is LinkMessage.PointerState -> if (phase == Phase.CONNECTED) {
                 val discovered = pointerStatus.version == 0
-                pointerStatus = PointerStatus(c.v, c.ready && c.v == 1, c.message)
+                pointerStatus = PointerStatus(c.v, c.ready && c.v == 1, c.message, c.aspect)
                 events(LinkEvent.Pointer(pointerStatus))
                 if (discovered && wishes.now.pointer && c.v == 1) { scheduler.sendControl(LinkMessage.PointerMode(1, true)); pointerTold = true }
             }
@@ -167,8 +166,9 @@ class LinkSession internal constructor(
             }
             // 3. Not expected from a Mac (a phone's own messages, or sent in the wrong direction): a confused or hostile one is not trusted.
             is LinkMessage.Hello, is LinkMessage.Code, is LinkMessage.Viewing, is LinkMessage.Pad, is LinkMessage.PadMode, is LinkMessage.Frame,
-            is LinkMessage.Scroll, is LinkMessage.Path, is LinkMessage.History, is LinkMessage.StrokeRev, is LinkMessage.PointerMode,
-            is LinkMessage.Pointer -> notExpected(c)
+            is LinkMessage.Path, is LinkMessage.History, is LinkMessage.PointerMode, is LinkMessage.Pointer,
+            // Bluetooth-only: a Wi-Fi link has note sync, so the phone never needs to be told which strokes are gone.
+            is LinkMessage.StrokesGone -> notExpected(c)
         }
     }
 
@@ -180,7 +180,7 @@ class LinkSession internal constructor(
     }
 
     private fun onWelcome(c: LinkMessage.Welcome) {
-        if (c.v != Messages.VERSION) {
+        if (c.v != Messages.limits.version) {
             events(LinkEvent.Close("This Mac app speaks a different link version.", fatal = true))
             return
         }
@@ -194,7 +194,6 @@ class LinkSession internal constructor(
         macName = c.mac
         phase = Phase.CONNECTED
         pump.epoch = c.epoch
-        pump.control = scheduler::sendControl
         // Strokes the Mac has not confirmed go again; the pen is let in only after that, so a new stroke queues behind them.
         pump.goOnline()
         feed.enabled = true
@@ -235,7 +234,7 @@ class LinkSession internal constructor(
 
     private fun sendPadWish(w: Wishes) {
         val wish = w.padWish ?: return
-        scheduler.sendControl(LinkMessage.PadMode(wish.local, wish.aspect, wish.read))
+        scheduler.sendControl(LinkMessage.PadMode(wish.local, wish.aspect))
     }
 
     private fun onBye(c: LinkMessage.Bye) {
@@ -308,12 +307,6 @@ class LinkSession internal constructor(
     /** Asks the Mac for this pen frame (a finger gesture on the pad). */
     fun requestFrame(rect: CanvasRect) {
         if (phase == Phase.CONNECTED && told?.pad == true) scheduler.sendControl(LinkMessage.Frame(rect.toWire()))
-    }
-
-    /** Read on the pad: moves the Mac's view by canvas units and multiplies its zoom. */
-    fun requestScroll(dx: Double, dy: Double, zoom: Double) {
-        val t = told
-        if (phase == Phase.CONNECTED && t != null && t.pad && t.padWish?.read == true) scheduler.sendControl(LinkMessage.Scroll(dx, dy, zoom))
     }
 }
 

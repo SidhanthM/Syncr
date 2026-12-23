@@ -6,22 +6,13 @@ import SyncrCore
 /// present timestamp, so differences are meaningful; the absolute value is not.
 package func monotonicNs() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
-extension Viewport {
-    /// View-relative units are the 4800 x 3000 reference window at this zoom, anchored at the
-    /// viewport's top-left. Independent of the actual pixel size of the view. The centred document
-    /// view shows space left of the paper (`left` below zero). With Ink in margins off a point there lands
-    /// on the paper's left edge; a canvas and a bare page with it on have no left edge to land on: `unbounded`
-    /// lets the point go below zero.
-    package func canvasPoint(_ x: Float, _ y: Float) -> (Float, Float) { (unbounded ? left + x / zoom : max(0, left + x / zoom), top + y / zoom) }
-}
-
 /// What a live-ink frame is allowed to draw into: the shown note, if writable. A frame for
 /// anything else is dropped and counted.
 struct LiveTarget: Equatable, Sendable {
     var noteId: String?
     var writable: Bool
-    /// Mirror mode: the note is a read-only phone copy and canvas-space previews for it are drawn (never
-    /// saved). Stroke-commits and view-relative frames (Tablet Stream) still need a writable note.
+    /// Mirror mode: the note is a read-only phone copy and previews for it are drawn (never
+    /// saved). Stroke-commits still need a writable note.
     var mirror = false
 }
 
@@ -154,10 +145,6 @@ final class WetEntry {
     }
 }
 
-extension WetView {
-    init(_ v: Viewport) { self.init(left: v.left, top: v.top, zoom: v.zoom, unbounded: v.unbounded) }
-}
-
 /// The strokes whose previews were taken down, so that a late frame cannot bring one back: the last `limit` of them. The set is kept
 /// beside the list because every publish asks it; building one from the list at each publish was most of what a publish cost.
 package struct RemovedStrokes {
@@ -203,18 +190,18 @@ package final class LiveInk: @unchecked Sendable {
     #endif
     /// Set before the first frame. Called on the ingest queue after a new frame is published.
     var onWake: (@Sendable () -> Void)?
-    /// A complete stroke commit for the active writable note, with the viewport frozen at its Begin.
-    var onCommit: (@Sendable (StrokeCommit, Viewport?) -> Void)?
+    /// A complete stroke commit for the active writable note.
+    var onCommit: (@Sendable (StrokeCommit) -> Void)?
     /// Counters or refusal reasons changed. Called on the ingest queue.
     var onStatus: (@Sendable () -> Void)?
-    /// A commit the engine will not hand on: it was sent again with no view to place it by (`unplaceable`), or its transfer was refused
-    /// because another stroke's was open (`later`). The stroke ID and why; the phone is told either way. Called on the ingest queue.
+    /// A commit the engine will not hand on: its transfer was refused because another stroke's was open (`later`). The stroke ID and
+    /// why; the phone is told either way. Called on the ingest queue.
     var onCommitDropped: (@Sendable (String, String) -> Void)?
     /// The phone sent again a stroke the note already holds (it lost the answer). One still being written says nothing: its own
     /// answer is coming. Called on the ingest queue.
     var onCommitDuplicate: (@Sendable (String) -> Void)?
 
-    private struct Item { let bytes: Data; let ns: UInt64; let view: Viewport; var path: InkPath = .stream }
+    private struct Item { let bytes: Data; let ns: UInt64; var path: InkPath = .stream }
     private let ingest = DispatchQueue(label: "dev.syncr.mac.liveink", qos: .userInteractive)
     private let lock = NSLock()
     // Guarded by `lock`.
@@ -228,16 +215,9 @@ package final class LiveInk: @unchecked Sendable {
         return last != 0 && monotonicNs() &- last < ns
     }
     private var target = LiveTarget(noteId: nil, writable: false)
-    private var view = Viewport()
-    private var viewsByRev: [UInt32: Viewport] = [:]
-    private var viewRevOrder: [UInt32] = []
-    /// Strokes the phone said it is sending again (`stroke_rev`): the view of the revision each began at, nil when that is no longer known.
-    private var resends: [String: Viewport?] = [:]
-    private var resendOrder: [String] = []
     private var clockOffsetMs: Double?
-    private var hoverCanvas = false
-    /// The shown note's first sheet and where each of its pages sits, in note units (see `sheetOffset`).
-    private var sheets: (first: String?, places: [String: SIMD2<Float>]) = (nil, [:])
+    /// The shown note's first sheet and the sheets it has a page for (see `sheetKnown`).
+    private var sheets: (first: String?, known: Set<String>) = (nil, [])
     private var openStrokes = 0
     private var sentTimes: [UInt64] = []
     private var statsValue = LiveStats()
@@ -258,8 +238,6 @@ package final class LiveInk: @unchecked Sendable {
     private var wet: [String: WetEntry] = [:]
     private var order: [String] = []
     private var hover: (x: Float, y: Float, ns: UInt64)?
-    private var begunViews: [String: Viewport] = [:]
-    private var begunOrder: [String] = []
     private var commitOrder: [String] = []
     /// The stroke last answered "later" for a refused chunk, so its other chunks do not each get an answer. Cleared when a commit completes.
     private var laterAnswered: String?
@@ -288,72 +266,22 @@ package final class LiveInk: @unchecked Sendable {
         }
     }
 
-    func setView(_ v: Viewport) { lock.lock(); view = v; lock.unlock() }
+    /// The shown note's first sheet and the sheets it has a page for. Main thread, whenever the note or its layout changes.
+    func setSheets(first: String?, known: Set<String>) { lock.lock(); sheets = (first, known); lock.unlock() }
 
-    /// The pad is in Local mode: its hover positions are canvas units, not view-relative ones.
-    func setHoverCanvas(_ on: Bool) { lock.lock(); hoverCanvas = on; lock.unlock() }
-
-    /// The shown note's first sheet and its pages' corners in note units. Main thread, whenever the note or its layout changes.
-    func setSheets(first: String?, places: [String: SIMD2<Float>]) { lock.lock(); sheets = (first, places); lock.unlock() }
-
-    /// Where Canvas-space ink sent for `sheet` goes, as an offset in note units. The first sheet takes it as it always did (the pad
-    /// sends note units against it; an old note has only it); a later page's ink comes in that page's own units (the phone's notes
-    /// screen) and moves by the page's corner. Nil for a sheet the shown note has no page for yet: its live ink is not drawn.
-    private func sheetOffset(_ sheet: String) -> SIMD2<Float>? {
+    /// Whether ink sent for `sheet` has a page here. The first sheet always does (an old note has only it); every page starts at the
+    /// origin, so a known sheet needs no offset. A later page the Mac has not got yet gets its ink with the sync instead.
+    private func sheetKnown(_ sheet: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard let first = sheets.first, sheet != first else { return .zero }
-        return sheets.places[sheet]
+        return sheets.first == nil || sheet == sheets.first || sheets.known.contains(sheet)
     }
 
     /// True while a stroke is being written (its Begin arrived, its End or drop has not).
     var strokeOpen: Bool { lock.lock(); defer { lock.unlock() }; return openStrokes > 0 }
 
-    /// Remembers the viewport the phone was told about as `rev` (Tablet Stream), so a Begin that names it
-    /// is placed with that viewport even if the view has scrolled on since. A bounded history.
-    package func recordView(_ v: Viewport, rev: UInt32) {
-        lock.lock()
-        if viewsByRev.updateValue(v, forKey: rev) == nil { viewRevOrder.append(rev) }
-        while viewRevOrder.count > 128 { viewsByRev[viewRevOrder.removeFirst()] = nil }
-        lock.unlock()
-    }
-
-    /// The viewport the phone was told about as `rev` (a `path` taken view-relative is placed with it), nil when it is no longer known.
-    func recordedView(rev: UInt32) -> Viewport? { lock.lock(); defer { lock.unlock() }; return viewsByRev[rev] }
-
-    package func clearRecordedViews() { lock.lock(); viewsByRev = [:]; viewRevOrder = []; resends = [:]; resendOrder = []; lock.unlock() }
-
-    /// `stroke_rev`: the stroke `strokeId` is sent again and was begun at target revision `rev`. Callable from the connection's queue; the
-    /// commit that follows is placed with the view the phone echoed back (`vp`: left, top, zoom, unbounded) or else the one remembered for
-    /// that revision, and is refused as unplaceable when a view-relative stroke has neither.
-    package func expectResend(strokeId: String, rev: UInt32, vp: [Double]? = nil) {
-        lock.lock()
-        let echoed = vp.flatMap(Self.viewport(echo:))
-        if resends.updateValue(echoed ?? viewsByRev[rev], forKey: strokeId) == nil { resendOrder.append(strokeId) }
-        while resendOrder.count > 64 { resends[resendOrder.removeFirst()] = nil }
-        lock.unlock()
-    }
-
-    /// The viewport a placement echo describes; nil for values no viewport has.
-    package static func viewport(echo vp: [Double]) -> Viewport? {
-        guard vp.count == 4, vp.allSatisfy(\.isFinite), vp[2] > 0, vp.allSatisfy({ abs($0) < 1e9 }) else { return nil }
-        return Viewport(left: Float(vp[0]), top: Float(vp[1]), zoom: Float(vp[2]), unbounded: vp[3] != 0)
-    }
-
-    private func takeResend(_ strokeId: String) -> (known: Bool, view: Viewport?) {
-        lock.lock(); defer { lock.unlock() }
-        guard let entry = resends.removeValue(forKey: strokeId) else { return (false, nil) }
-        resendOrder.removeAll { $0 == strokeId }
-        return (true, entry)
-    }
-
     /// Offset of the phone's monotonic clock from ours (phone minus Mac, ms), nil when unknown.
     func setClockOffset(_ ms: Double?) { lock.lock(); clockOffsetMs = ms; lock.unlock() }
     package var clockOffset: Double? { lock.lock(); defer { lock.unlock() }; return clockOffsetMs }
-
-    private func resolvedView(rev: UInt32, fallback: Viewport) -> Viewport {
-        lock.lock(); defer { lock.unlock() }
-        return viewsByRev[rev] ?? fallback
-    }
 
     /// One encoded frame read from the connection and when it arrived (`monotonicNs()` clock).
     package func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, path: .stream) }
@@ -373,7 +301,7 @@ package final class LiveInk: @unchecked Sendable {
     private func enqueue(_ bytes: Data, _ ns: UInt64, path: InkPath) {
         lock.lock()
         lastReceiveNs = ns
-        inbox.append(Item(bytes: bytes, ns: ns, view: view, path: path))
+        inbox.append(Item(bytes: bytes, ns: ns, path: path))
         let schedule = !draining
         draining = true
         lock.unlock()
@@ -396,7 +324,7 @@ package final class LiveInk: @unchecked Sendable {
     /// not clear what a newer connection (already welcomed, in a newer epoch) is drawing: the close and the new welcome race when
     /// the phone reconnects at once.
     /// `key`: the new connection's datagram key (0: it takes no datagrams).
-    package func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil) {
+    package func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil, bluetoothOnly: Bool = false) {
         let work: @Sendable () -> Void = { [self] in
             let leaving = ink.datagramFrames()
             lock.lock()
@@ -405,10 +333,9 @@ package final class LiveInk: @unchecked Sendable {
             while datagramCounts.count > 8, let oldest = datagramCounts.keys.min() { datagramCounts[oldest] = nil }
             epochValue = epoch ?? epochValue &+ 1; let next = epochValue; removed.removeAll(); statsValue.resets += 1; keyValue = key
             lock.unlock()
-            _ = ink.reset(epoch: next, key: key)
+            _ = ink.reset(epoch: next, key: key, bluetoothOnly: bluetoothOnly)
             PenProbe.connectionReset()
             wet.removeAll(); order.removeAll(); hover = nil
-            begunViews.removeAll(); begunOrder.removeAll()
             publish(times: [])
             notifyStatus()
         }
@@ -548,13 +475,13 @@ package final class LiveInk: @unchecked Sendable {
     private func bump(_ change: (inout LiveStats) -> Void) { lock.lock(); change(&statsValue); lock.unlock() }
     private func notifyStatus() { onStatus?() }
 
-    /// `mirrorSpace`: set for a preview frame's space; a read-only copy shows canvas previews in mirror mode.
-    private func refusal(for noteId: String, mirrorSpace: CoordinateSpace? = nil) -> LiveRefusal? {
+    /// `hover`: a read-only copy that is mirrored takes strokes' previews but not the pen's hover.
+    private func refusal(for noteId: String, hover: Bool = false) -> LiveRefusal? {
         lock.lock(); let t = target; lock.unlock()
         guard let active = t.noteId else { return .noNote }
         if active != noteId { return .wrongNote }
         if t.writable { return nil }
-        return t.mirror && mirrorSpace == .canvas ? nil : .readOnly
+        return t.mirror && !hover ? nil : .readOnly
     }
 
     private func refuse(_ why: LiveRefusal, commit: Bool = false) {
@@ -645,25 +572,16 @@ package final class LiveInk: @unchecked Sendable {
                 if laterAnswered != id { laterAnswered = id; onCommitDropped?(id, "later") }
                 bump { $0.commitsRefused += 1 }; notifyStatus()
             case .malformed: bump { $0.malformed += 1 }; notifyStatus()
-            case .strokeStarted(let id, let noteId, let sheetId, let brush, let rev, let space):
+            case .strokeStarted(let id, let noteId, let sheetId, let brush):
                 if hover != nil { hover = nil; changed = true }
-                // The viewport the phone was told about as `rev` when it is still known, else the one at Begin.
-                let view = space == .viewRelative ? resolvedView(rev: rev, fallback: item.view) : item.view
-                begunViews[id] = view; begunOrder.append(id)
-                while begunOrder.count > 64 { begunViews[begunOrder.removeFirst()] = nil }
-                if let why = refusal(for: noteId, mirrorSpace: space) { refuse(why); ink.wetDrop(strokeId: id); continue }
+                if let why = refusal(for: noteId) { refuse(why); ink.wetDrop(strokeId: id); continue }
                 lock.lock(); let blocked = removed.contains(id); lock.unlock()
                 if blocked { ink.wetDrop(strokeId: id); continue }
                 if wet[id] != nil { continue }
-                var placed = space == .viewRelative ? WetView(view) : nil
-                if space == .canvas {
-                    // A page the Mac has not got yet: the stroke arrives with the sync instead.
-                    guard let offset = sheetOffset(sheetId) else { ink.wetDrop(strokeId: id); continue }
-                    if offset != .zero { placed = WetView(left: offset.x, top: offset.y, zoom: 1, unbounded: true) }
-                }
+                // A page the Mac has not got yet: the stroke arrives with the sync instead.
+                guard sheetKnown(sheetId) else { ink.wetDrop(strokeId: id); continue }
                 wet[id] = WetEntry(id: id, brush: brush)
-                // The core keeps the samples; it is told once how this stroke is placed.
-                ink.wetBegin(strokeId: id, view: placed)
+                ink.wetBegin(strokeId: id)
                 order.append(id)
                 PenProbe.strokeStarted(id, readNs: item.ns)
             case .samplesAppended(let id, _, _, _, _, _):
@@ -694,10 +612,8 @@ package final class LiveInk: @unchecked Sendable {
                 PenProbe.strokeDropped(id)
             case .hoverMoved(let noteId, _, let x, let y, _):
                 if wet.values.contains(where: { !$0.ended }) { continue }
-                if let why = refusal(for: noteId) { refuse(why); continue }
-                lock.lock(); let canvas = hoverCanvas; lock.unlock()
-                let (cx, cy) = canvas ? (x, y) : item.view.canvasPoint(x, y)
-                hover = (cx, cy, item.ns); changed = true; visible.append(item.ns)
+                if let why = refusal(for: noteId, hover: true) { refuse(why); continue }
+                hover = (x, y, item.ns); changed = true; visible.append(item.ns)
             }
         }
     }
@@ -706,31 +622,25 @@ package final class LiveInk: @unchecked Sendable {
     /// stroke against the library and answers the phone exactly once, whichever note is on screen.
     private func handle(_ commit: StrokeCommit, _ item: Item) {
         bump { $0.commitsReassembled += 1 }
-        let resend = takeResend(commit.strokeId)
         lock.lock(); let known = commits[commit.strokeId]; lock.unlock()
         if let stored = known {
             bump { $0.duplicateCommits += 1 }; notifyStatus()
             if stored { onCommitDuplicate?(commit.strokeId) }
             return
         }
-        // A stroke in the phone's own view units is placed by the view frozen at its Begin on this run, else the one the phone echoed back,
-        // else the one remembered for its revision. With none of them it cannot be placed.
-        if resend.known, commit.space == .viewRelative, resend.view == nil, begunViews[commit.strokeId] == nil {
-            bump { $0.commitsRefused += 1 }; notifyStatus(); onCommitDropped?(commit.strokeId, "unplaceable"); return
-        }
         commitOrder.append(commit.strokeId)
         lock.lock()
         commits[commit.strokeId] = false
         while commitOrder.count > 1024 { commits[commitOrder.removeFirst()] = nil }
         lock.unlock()
-        onCommit?(commit, begunViews[commit.strokeId] ?? resend.view ?? item.view)
+        onCommit?(commit)
     }
 
     private func runTick(_ ns: UInt64) {
         var changed = false
         let events = ink.tick(nowMs: ns / 1_000_000)
         var dirty: [String] = [], visible: [UInt64] = []
-        apply(events, Item(bytes: Data(), ns: ns, view: Viewport()), &dirty, &changed, &visible)
+        apply(events, Item(bytes: Data(), ns: ns), &dirty, &changed, &visible)
         if let h = hover, ns >= h.ns, ns - h.ns >= Self.hoverIdleNs { hover = nil; changed = true }
         if changed { publish(times: []) }
         scheduleTick()

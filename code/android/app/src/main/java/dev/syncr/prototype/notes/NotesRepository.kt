@@ -45,14 +45,12 @@ class NotesRepository(
     io: CoroutineDispatcher = Dispatchers.IO,
     thumbnailDir: File? = null,
     now: () -> Long = System::currentTimeMillis,
-    /** Which notes the last load found past their date (see [LibraryOperations.purgeExpired]). */
-    expiredSeen: File? = File(File(root).parentFile, "syncr-expired-seen"),
-    private val id: () -> String = ReadyIds::fresh,
+    private val id: () -> String = ReadyIds::next,
 ) {
     private val session = CoreSession(root, core, io)
     private val editor = OpenNoteEditor(session, core, id)
     private val drafts = DraftQueue(session, core, editor, id)
-    private val library = LibraryOperations(session, core, thumbnailDir, now, expiredSeen)
+    private val library = LibraryOperations(session, core, thumbnailDir, now)
     private val sync = SyncOperations(session, editor)
 
     val state: StateFlow<NotesState> = session.state
@@ -219,7 +217,7 @@ class NotesRepository(
      */
     suspend fun saveAsk(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span?, question: String,
         answer: String) {
-        val asked = TextCommands.plain(question.trim()).ifEmpty { dev.syncr.prototype.companion.PhoneCompanion.DEFAULT_QUESTION }
+        val asked = question.trim().ifEmpty { dev.syncr.prototype.companion.PhoneCompanion.DEFAULT_QUESTION }
         var d = draft
         var start = span?.start ?: 0; var end = span?.end ?: 0
         if (span == null) {
@@ -229,17 +227,8 @@ class NotesRepository(
             start = text.length - asked.length; end = text.length
         }
         check(answer.isNotBlank()) { "The answer was empty. Nothing was saved." }
-        val parts = TextCommands.pieces(answer); val thread = id()
-        if (editor.stageContent(d.noteId) { TextCommands.ask(it, d, start, end, asked, parts.first(), id, thread).command }) retry()
+        if (editor.stageContent(d.noteId) { TextCommands.ask(it, d, start, end, asked, answer, id).command }) retry()
         check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
-        storeMore(d.noteId, thread, parts.drop(1))
-    }
-
-    /** What a long answer holds beyond the first message, saved after it as more messages of the thread. */
-    private suspend fun storeMore(noteId: String, thread: String, rest: List<String>) {
-        if (rest.isEmpty()) return
-        if (editor.stageContent(noteId) { TextCommands.more(it, thread, rest, id) }) retry()
-        check(!state.value.unsaved) { state.value.error ?: "The rest of the answer is queued but not yet saved." }
     }
 
     /** Saves an answered reply at the end of its thread. */
@@ -297,11 +286,9 @@ class NotesRepository(
             check(state.value.snapshot?.noteId == live.noteId) { "The note was closed before the answer arrived. Nothing was saved." }
             val fresh = textDraft(live.blockId)
             val start = checkNotNull(nearest(fresh.text, live.passage, live.start)) { "The passage changed while the answer was being written. Nothing was saved." }
-            val parts = TextCommands.pieces(words)
-            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, parts.first(), id, live.key).command }) {
+            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, words, id, live.key).command }) {
                 retry()
                 check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
-                storeMore(live.noteId, live.key, parts.drop(1))
             } else message("The answer was not kept: this note is in read mode.")
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message(e.message ?: "The request did not complete. Nothing was saved.") }
@@ -491,7 +478,7 @@ class NotesRepository(
         try {
             session.work {
                 val current = session.current
-                if (current.atRisk && !discard && !current.recoveryExported) return@work
+                if (current.unsaved && !discard && !current.recoveryExported) return@work
                 // The card comes from the durable snapshot only, never from drafts, and needs no extra FFI.
                 val closing = current.snapshot
                 val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it)) }
@@ -504,7 +491,6 @@ class NotesRepository(
                         samples = emptyMap(),
                         pending = emptyList(),
                         creation = null,
-                        setAside = emptyList(),
                         error = null,
                         recoveryExported = false,
                     )

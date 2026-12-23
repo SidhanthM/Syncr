@@ -54,7 +54,7 @@ package struct ThicknessPreview {
 
     // MARK: Wiring (the note view and the window set these)
     package var noteId: () -> String? = { nil }
-    /// Read mode, or a note that is not the Mac's to change: every edit is refused.
+    /// A note that is not the Mac's to change: every edit is refused.
     package var readOnly: () -> Bool = { true }
     /// Something covers the note (Settings): a selection takes no keys.
     var covered = false
@@ -63,8 +63,6 @@ package struct ThicknessPreview {
     var visibleRect: () -> CGRect = { .zero }
     /// Free text boxes on screen, by block id, in canvas units.
     package var freeTexts: () -> [String: InkBounds] = { [:] }
-    /// The viewport a view-relative path was taken at (the revision the phone was told about), or the current one.
-    package var viewForRev: (UInt32?) -> Viewport = { _ in Viewport() }
     var redraw: () -> Void = {}
     /// The selection, the lasso or a pill changed: the overlay draws again.
     var changed: () -> Void = {}
@@ -133,8 +131,9 @@ package struct ThicknessPreview {
 
     // MARK: Input from the link (tablet-tools W.2 and W.3)
 
-    /// One `path` message; `points` are its points in canvas units already (`canvasPoints`).
-    package func pad(_ path: PadPath, points: [Pt]) {
+    /// One `path` message.
+    package func pad(_ path: PadPath) {
+        let points = stride(from: 0, to: path.pts.count - 1, by: 2).map { Pt(Float(path.pts[$0]), Float(path.pts[$0 + 1])) }
         guard let note = noteId(), path.note == note else { return }
         if shownNote == nil { shownNote = note }
         switch path.kind {
@@ -143,18 +142,6 @@ package struct ThicknessPreview {
         case .tap: if path.phase == .end, let p = points.first { padTap(p) }
         }
     }
-
-    /// Maps a `path`'s points to canvas units with the code that places a stroke's samples: `canvas` points are canvas units, `view` points
-    /// are the 4800 x 3000 reference window at the viewport of the revision named.
-    package func canvasPoints(_ path: PadPath) -> [Pt] {
-        let view = path.space == .view ? viewForRev(path.rev.map { UInt32(clamping: $0) }) : nil
-        return stride(from: 0, to: path.pts.count - 1, by: 2).map { i in
-            let x = Float(path.pts[i]), y = Float(path.pts[i + 1])
-            return view.map { let (px, py) = $0.canvasPoint(x, y); return Pt(px, py) } ?? Pt(x, y)
-        }
-    }
-
-    package func pad(_ path: PadPath) { pad(path, points: canvasPoints(path)) }
 
     // MARK: Erase (E.1)
 

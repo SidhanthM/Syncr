@@ -56,8 +56,6 @@ impl Stroke {
             self.sheet.clone(),
             self.id.clone(),
             Brush::plain(BrushFamily::Pen, BrushSize::Medium, InkColour::Ink),
-            CoordinateSpace::ViewRelative,
-            1,
             EPOCH,
             true,
             true,
@@ -99,20 +97,12 @@ fn phone(stroke: &Stroke, all_paths: bool) -> (Vec<f64>, Vec<Vec<u8>>) {
 /// One pass on the Mac: each Samples frame's `accept_stream` time, its `wet_take` time, and the two together.
 fn mac(stroke: &Stroke, frames: &[Vec<u8>]) -> [Vec<f64>; 3] {
     let ink = InkIn::new(EPOCH);
-    ink.reset(EPOCH, KEY);
+    ink.reset(EPOCH, KEY, false);
     assert!(matches!(
         ink.accept_stream(frames[0].clone(), 0)[..],
         [InkEvent::StrokeStarted { .. }]
     ));
-    ink.wet_begin(
-        stroke.id.clone(),
-        Some(WetView {
-            left: 100.0,
-            top: 200.0,
-            zoom: 1.25,
-            unbounded: false,
-        }),
-    );
+    ink.wet_begin(stroke.id.clone());
     let mut times: [Vec<f64>; 3] = Default::default();
     for (i, f) in frames[1..].iter().enumerate() {
         let f = f.clone();

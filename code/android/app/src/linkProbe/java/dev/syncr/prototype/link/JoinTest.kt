@@ -4,7 +4,6 @@ import dev.syncr.core.InkTool
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadPathKind
 import dev.syncr.core.PadPathPhase
-import dev.syncr.core.PadPathSpace
 import dev.syncr.core.PadTool
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PenLook
@@ -129,7 +128,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         play(120) { k, t, last ->
             val u = k / 119.0
             val (x, y) = FrameMapping.toCanvas(area, f, 200 + 1600 * u, 200 + 600 * u)
-            if (!started) started = pen.down(x, y, 0.6f, 0f, 0f, t, false, false, dev.syncr.core.CoordinateSpace.CANVAS) else pen.move(x, y, 0.6f, 0f, 0f, t)
+            if (!started) started = pen.down(x, y, 0.6f, 0f, 0f, t, false, false) else pen.move(x, y, 0.6f, 0f, 0f, t)
             if (last && started) pen.flush()
         }
         check(started) { "the pad could not start a stroke: ${pen.problem()}" }
@@ -330,7 +329,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         play(samples) { k, t, last ->
             val u = k / (samples - 1f)
             val x = x0 + 600f * u; val y = y0 + 80f * sin(u * 2 * PI).toFloat()
-            if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, dev.syncr.core.CoordinateSpace.CANVAS, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
+            if (!started) started = pen.down(x, y, 0.5f, 0f, 0f, t, false, false, timeNs = playNs) else pen.move(x, y, 0.5f, 0f, 0f, t, playNs)
             if (last && started) pen.flush()
         }
         check(started) { "the pad could not start a stroke: ${pen.problem()}" }
@@ -633,11 +632,11 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(r.strokes == 2 && r.wet == 0 && r.shown == target.noteId) { "after a cancel the Mac shows $r" }
                 check(!macHas(m, "stroke-saved")) { "a cancelled stroke was saved" }
             }
-            step("f4 Tablet Stream: with the Mac view scrolled and zoomed the stroke lands at the right canvas place") {
+            step("f4 Tablet Stream: with the Mac view scrolled and zoomed the stroke lands where it was drawn, in canvas units") {
                 val target = s.target
-                val rev = target.rev
+                val width = target.view?.w
                 control("view 1200 800 2")
-                check(poll { s.target.rev > rev }) { "the Mac sent no new target revision after the view changed (rev ${s.target.rev})" }
+                check(poll { s.target.view?.w != width }) { "the Mac sent no new view after it changed (${s.target.view})" }
                 val m = mark()
                 val pen = StreamPen(s.feed, s.ids, { s.target }, { brush(colour = InkColour.INK) })
                 var started = false
@@ -652,8 +651,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitLog(m, "link: stroke-saved note=${target.noteId} stroke=")
                 val r = awaitReport("the third stroke never showed") { it.strokes == 3 && it.wet == 0 }
                 val b = r.lastStroke()!!
-                // view-relative (x, y) over zoom 2 from (1200, 800): x 1600..3000, y 1100..2000, plus the pen's width.
-                val want = listOf(1600f, 1100f, 3000f, 2000f)
+                // The pad sends canvas units, so the Mac's view does not move the stroke: x 800..3600, y 600..2400, plus the pen's width.
+                val want = listOf(800f, 600f, 3600f, 2400f)
                 val off = b.zip(want).map { (a, w) -> Math.abs(a - w) }
                 print("JOIN info f4 stroke bounds=${b.joinToString(",")} expected~${want.joinToString(",")} off=${off.joinToString(",") { "%.1f".format(it) }}")
                 check(off.all { it <= 40f }) { "the stroke's canvas bounds ${b} are not near $want" }
@@ -1598,7 +1597,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 play(120) { k, t, last ->
                     val u = k / 119.0
                     val (x, y) = FrameMapping.toCanvas(area, f, 200 + 1600 * u, 200 + 600 * u)
-                    if (!started) started = pen.down(x, y, 0.6f, 0f, 0f, t, false, false, dev.syncr.core.CoordinateSpace.CANVAS) else pen.move(x, y, 0.6f, 0f, 0f, t)
+                    if (!started) started = pen.down(x, y, 0.6f, 0f, 0f, t, false, false) else pen.move(x, y, 0.6f, 0f, 0f, t)
                     if (last && started) pen.flush()
                     // The Mac scrolls while the pen is down: the stroke keeps the frame it began with.
                     if (k == 60) control("view 0 40 1.5")
@@ -1678,29 +1677,6 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 macNote(macNoteId)
                 check(poll { cur.target.noteId == macNoteId && cur.target.frame != null && cur.target.pageHeight != null }) { "the page came back without its extent: ${cur.target}" }
             }
-            step("p4f Read on the pad: the Mac scrolls and zooms, and nothing is written") {
-                macNote(macNoteId)
-                control("view 0 0 1.5")
-                val before = report()
-                val m = mark()
-                cur.client.wishes.padWish(PadWish(local = false, aspect = 2.0, read = true))
-                check(poll { cur.target.frame == null && cur.target.view?.y == 0.0 }) { "the frame stayed in Read: ${cur.target}" }
-                val v0 = cur.target.view!!
-                cur.client.requestScroll(0.0, 200.0, 1.0)
-                check(poll { (cur.target.view?.y ?: 0.0) > v0.y + 50 }) { "the Mac's view did not scroll: $v0 -> ${cur.target.view}" }
-                val v1 = cur.target.view!!
-                cur.client.requestScroll(0.0, 0.0, 2.0)
-                check(poll { cur.target.view?.let { it.w < v1.w * 0.6 } == true }) { "the Mac's view did not zoom: $v1 -> ${cur.target.view}" }
-                val v2 = cur.target.view!!
-                val after = report()
-                print("JOIN info p4f view ${v0.y},${v0.w} -> ${v1.y} -> ${v2.w}; strokes ${before.strokes} -> ${after.strokes}, seq ${before.seq} -> ${after.seq}")
-                check(after.strokes == before.strokes && after.seq == before.seq && !macHas(m, "stroke-saved")) { "Read wrote something: $before -> $after" }
-                // Back to Edit: the place is kept and the pen frame returns.
-                cur.client.wishes.padWish(PadWish(local = true, aspect = 2.0))
-                check(poll { cur.target.frame != null }) { "no pen frame after switching back to Edit" }
-                check(Math.abs(cur.target.view!!.y - v2.y) < 1 && Math.abs(cur.target.view!!.w - v2.w) < 1) { "the place was lost: $v2 -> ${cur.target.view}" }
-                control("view 0 0 1.5")
-            }
             // ---------------------------------------------------------------- the pad's tools (tablet-tools-v1 W.4)
             // The Mac side needs two debug-control commands (DebugControl.swift): `padtool` answers `link: pad-tool tool=<t> pen=<p> lassobox=<b>`,
             // `padtool-set <tool>` changes the Mac's tool the way its bar does (and so sends `tool`). Everything else is the pad's own messages.
@@ -1710,11 +1686,10 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 fun wire(tool: PadTool, pen: PenLook = PenLook.FOUNTAIN, lassoBox: Boolean = false) = PadToolMessage(tool, pen, toolSizes, toolInks, lassoBox, 0)
                 fun inkState(): String { val m = mark(); control("ink-state"); return awaitLog(m, "^link: ink-state ", 10_000).removePrefix("link: ") }
                 fun macTool(): String { val m = mark(); control("padtool"); return awaitLog(m, "^link: pad-tool ", 10_000) }
-                fun sendPath(kind: PadPathKind, pts: List<Pair<Double, Double>>, id: String, space: PadPathSpace = PadPathSpace.CANVAS) {
+                fun sendPath(kind: PadPathKind, pts: List<Pair<Double, Double>>, id: String) {
                     val t = cur.target
-                    val rev = if (space == PadPathSpace.VIEW) t.rev else null
                     fun msg(phase: PadPathPhase, p: List<Pair<Double, Double>>) =
-                        PadPath(kind, id, t.noteId!!, t.sheetId!!, space, rev, p.flatMap { listOf(it.first, it.second) }, phase)
+                        PadPath(kind, id, t.noteId!!, t.sheetId!!, p.flatMap { listOf(it.first, it.second) }, phase)
                     cur.client.sendPath(msg(PadPathPhase.BEGIN, pts.take(1)))
                     pts.drop(1).dropLast(1).chunked(6).forEach { cur.client.sendPath(msg(PadPathPhase.MOVE, it)); Thread.sleep(20) }
                     cur.client.sendPath(msg(PadPathPhase.END, pts.takeLast(1)))

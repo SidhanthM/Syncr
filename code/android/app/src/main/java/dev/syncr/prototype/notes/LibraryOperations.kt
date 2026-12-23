@@ -17,23 +17,16 @@ internal class LibraryOperations(
     private val core: CoreAdapter,
     private val thumbnailDir: File?,
     private val now: () -> Long,
-    private val seenFile: File?,
 ) {
     /**
      * Housekeeping on load: deletes forever what has been in Recently deleted for 30 days, then drops
-     * cached cards of notes that no longer exist. One reading of the clock never deletes anything for good: only a note an
-     * earlier launch, on an earlier day, had already found past its date goes. A failure is not shown: expired notes
-     * simply stay listed in Recently deleted and are retried on the next load.
+     * cached cards of notes that no longer exist. A failure is not shown: expired notes simply stay
+     * listed in Recently deleted and are retried on the next load.
      */
     fun purgeExpired() {
         val cutoff = now() - DELETED_RETENTION_MS
         try {
-            val expired = session.current.deleted.filter { it.deletedAtMs < cutoff }.map { it.id }.toSet()
-            val today = now() / DAY_MS
-            val seen = readSeen()
-            val due = if (seen != null && seen.first < today) expired intersect seen.second else emptySet()
-            val gone = due.filter { id -> try { session.library().purgeNote(id); true } catch (_: Exception) { false } }
-            writeSeen(if (seen != null && seen.first == today) seen.first else today, expired - gone.toSet())
+            if (session.current.deleted.any { it.deletedAtMs < cutoff }) session.library().purgeDeletedOlderThan(cutoff)
         } catch (_: Exception) {
             // Retried on the next load.
         }
@@ -46,15 +39,6 @@ internal class LibraryOperations(
         } catch (_: Exception) {
             // Stale cards are harmless; the next load tries again.
         }
-    }
-
-    /** The day (since 1970) and the notes found past their date by an earlier load; null when unknown. */
-    private fun readSeen(): Pair<Long, Set<String>>? = try {
-        seenFile?.takeIf { it.exists() }?.readLines()?.let { it.first().toLong() to it.drop(1).filter(String::isNotEmpty).toSet() }
-    } catch (_: Exception) { null }
-
-    private fun writeSeen(day: Long, ids: Set<String>) {
-        try { seenFile?.writeText((listOf(day.toString()) + ids).joinToString("\n")) } catch (_: Exception) { /* nothing is purged without it */ }
     }
 
     /** Runs [task] to completion. Only then is it cleared, and the library is read back from the core. */
@@ -135,5 +119,3 @@ internal class LibraryOperations(
         return Command(task.operationId, listOf(head), body)
     }
 }
-
-private const val DAY_MS = 24L * 60 * 60 * 1000

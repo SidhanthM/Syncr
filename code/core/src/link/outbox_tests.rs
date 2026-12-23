@@ -1,31 +1,25 @@
 use crate::{
-    CoordinateSpace, KeptStroke, MarkId, StrokeCommit, StrokeOutbox, StrokeVerdict, encode_samples,
-    new_id,
+    MarkId, StrokeCommit, StrokeOutbox, StrokeVerdict, encode_samples, new_id,
     test_support::ink::{blue_brush, chans},
 };
 use std::path::Path;
 
-fn stroke(n: u32) -> KeptStroke {
-    KeptStroke {
-        commit: StrokeCommit {
-            note_id: new_id().into(),
-            sheet_id: new_id().into(),
-            stroke_id: new_id().into(),
-            brush: blue_brush(),
-            space: CoordinateSpace::ViewRelative,
-            samples: encode_samples(chans(0, n, false)).unwrap(),
-        },
-        rev: 7,
-        vp: Some(vec![10.5, 20.25, 1.5, 0.0]),
+fn stroke(n: u32) -> StrokeCommit {
+    StrokeCommit {
+        note_id: new_id().into(),
+        sheet_id: new_id().into(),
+        stroke_id: new_id().into(),
+        brush: blue_brush(),
+        samples: encode_samples(chans(0, n, false)).unwrap(),
     }
 }
 
-fn file(dir: &Path, s: &KeptStroke) -> std::path::PathBuf {
-    dir.join(format!("{}.stroke", s.commit.stroke_id))
+fn file(dir: &Path, s: &StrokeCommit) -> std::path::PathBuf {
+    dir.join(format!("{}.stroke", s.stroke_id))
 }
 
-fn ids(v: &[KeptStroke]) -> Vec<MarkId> {
-    v.iter().map(|s| s.commit.stroke_id.clone()).collect()
+fn ids(v: &[StrokeCommit]) -> Vec<MarkId> {
+    v.iter().map(|s| s.stroke_id.clone()).collect()
 }
 
 #[test]
@@ -98,6 +92,46 @@ fn a_file_with_the_largest_sequence_opens_and_takes_another_stroke() {
     assert!(reopened.open_report().damaged.is_empty());
 }
 
+/// A stroke still waiting when the app is updated was written by the build before: its file has a space, a revision and a placement after
+/// the brush. In canvas units it is sent as ever; in the Mac's old view units it cannot be placed, and is kept in `damaged/`.
+#[test]
+fn a_file_of_the_first_version_is_still_read() {
+    for (space, placed, loaded) in [(0u8, false, 1), (0, true, 1), (1, true, 0)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = stroke(6);
+        let outbox = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
+        outbox.keep(a.clone()).unwrap();
+        outbox.persist();
+        drop(outbox);
+        let path = file(tmp.path(), &a);
+        let now = std::fs::read(&path).unwrap();
+        let brush_end = 57 + crate::ink::preview::brush_bytes(&a.brush).len();
+        let mut old = vec![1u8];
+        old.extend_from_slice(&now[1..brush_end]);
+        old.push(space);
+        old.extend_from_slice(&7u64.to_le_bytes());
+        old.push(u8::from(placed));
+        if placed {
+            old.extend_from_slice(&[0u8; 32]);
+        }
+        old.extend_from_slice(&now[brush_end..now.len() - 4]);
+        old.extend_from_slice(&crate::ink::commit::crc32(&old).to_le_bytes());
+        std::fs::write(&path, old).unwrap();
+        let reopened = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
+        assert_eq!(
+            reopened.open_report().loaded,
+            loaded,
+            "space {space}, placed {placed}"
+        );
+        reopened.connected();
+        if loaded == 1 {
+            assert_eq!(reopened.due(0), vec![a]);
+        } else {
+            assert_eq!(reopened.open_report().damaged.len(), 1);
+        }
+    }
+}
+
 #[test]
 fn a_truncated_file_goes_to_damaged_and_is_not_deleted() {
     let tmp = tempfile::tempdir().unwrap();
@@ -123,7 +157,7 @@ fn a_truncated_file_goes_to_damaged_and_is_not_deleted() {
     assert!(
         tmp.path()
             .join("damaged")
-            .join(format!("{}.stroke", a.commit.stroke_id))
+            .join(format!("{}.stroke", a.stroke_id))
             .exists()
     );
     o.connected();
@@ -155,7 +189,7 @@ fn later_retries_with_doubling_delay_on_the_same_connection() {
     let tmp = tempfile::tempdir().unwrap();
     let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
     let a = stroke(3);
-    let id = a.commit.stroke_id.clone();
+    let id = a.stroke_id.clone();
     o.keep(a).unwrap();
     o.connected();
     assert_eq!(o.due(1_000).len(), 1);
@@ -183,9 +217,9 @@ fn saved_forgets_and_removes_the_file() {
     o.keep(a.clone()).unwrap();
     o.persist();
     assert!(file(tmp.path(), &a).exists());
-    assert!(o.resolve(a.commit.stroke_id.clone(), StrokeVerdict::Saved, 0));
+    assert!(o.resolve(a.stroke_id.clone(), StrokeVerdict::Saved, 0));
     assert!(
-        !o.resolve(a.commit.stroke_id.clone(), StrokeVerdict::Saved, 0),
+        !o.resolve(a.stroke_id.clone(), StrokeVerdict::Saved, 0),
         "unknown the second time"
     );
     let r = o.persist();
@@ -207,7 +241,7 @@ fn refused_lands_in_refused_and_is_never_due() {
     o.due(0);
     for s in [&on_disk, &in_memory] {
         o.resolve(
-            s.commit.stroke_id.clone(),
+            s.stroke_id.clone(),
             StrokeVerdict::Refused {
                 reason: "gone".into(),
             },
@@ -220,7 +254,7 @@ fn refused_lands_in_refused_and_is_never_due() {
         assert!(
             tmp.path()
                 .join("refused")
-                .join(format!("{}.stroke", s.commit.stroke_id))
+                .join(format!("{}.stroke", s.stroke_id))
                 .exists()
         );
         assert!(!file(tmp.path(), s).exists());
@@ -271,7 +305,7 @@ fn parking_never_overwrites_a_file_already_in_refused() {
     let o = StrokeOutbox::open(tmp.path().to_string_lossy().into()).unwrap();
     o.keep(a.clone()).unwrap();
     o.resolve(
-        a.commit.stroke_id.clone(),
+        a.stroke_id.clone(),
         StrokeVerdict::Refused {
             reason: "gone".into(),
         },
@@ -282,11 +316,7 @@ fn parking_never_overwrites_a_file_already_in_refused() {
         std::fs::read(file(&refused, &a)).unwrap(),
         b"an earlier one"
     );
-    assert!(
-        refused
-            .join(format!("{}.stroke.1", a.commit.stroke_id))
-            .exists()
-    );
+    assert!(refused.join(format!("{}.stroke.1", a.stroke_id)).exists());
     assert!(!file(tmp.path(), &a).exists());
 }
 

@@ -85,17 +85,18 @@ fn stale_inverse_heads_abort_the_entire_batch() {
                 .operation_id = foreign.clone();
         }
         let before = note.snapshot().unwrap();
-        let mut expected = vec![foreign.clone(), expected_head];
-        expected.sort();
-        let dependencies = if redo {
-            &before.redo_dependencies
+        // Not offered, and refused when asked for all the same.
+        let offered = if redo {
+            &before.redo_target
         } else {
-            &before.undo_dependencies
+            &before.undo_target
         };
-        assert_eq!(dependencies, &expected);
+        assert_eq!(*offered, None);
+        let mut dependencies = vec![foreign.clone(), expected_head];
+        dependencies.sort();
         let undo = Command {
             operation_id: new_id().into(),
-            dependencies: dependencies.clone(),
+            dependencies,
             body: if redo {
                 CommandBody::Redo {
                     target_operation_id: c.operation_id,

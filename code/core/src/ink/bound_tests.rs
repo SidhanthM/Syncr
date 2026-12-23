@@ -139,8 +139,6 @@ fn a_packed_batch_ends_within_a_u32() {
         SHEET.into(),
         MarkId::from(S1),
         blue_brush(),
-        CoordinateSpace::Canvas,
-        3,
         7,
         false,
         false,

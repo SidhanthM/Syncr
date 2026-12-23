@@ -296,6 +296,10 @@ pub(crate) fn read(payload: &[u8]) -> Option<(u64, u32, Vec<Vec<u8>>)> {
 
 /// The characteristic inside each connection's service that the Mac takes payloads on (write without response).
 const CHARACTERISTIC: &str = "53796e63-0001-4b8a-9c1e-6c6976652d69";
+/// Bluetooth only: the service a Mac with a paired phone advertises, and its characteristic to read for the number (u16, little-endian)
+/// of the channel that carries the link itself.
+const LINK_SERVICE: &str = "53796e63-0002-4b8a-9c1e-6c6976652d69";
+const LINK_CHANNEL: &str = "53796e63-0003-4b8a-9c1e-6c6976652d69";
 
 /// What both apps need to carry payloads over Bluetooth LE and to pack several into one write.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -307,6 +311,9 @@ pub struct BluetoothInkLayout {
     pub shared: u32,
     /// Bytes in front of a payload's first frame item: the header, the shared part and the running values.
     pub head: u32,
+    /// Bluetooth only: the service to look for, and the characteristic in it that says which channel carries the link.
+    pub link_service: String,
+    pub link_channel: String,
 }
 
 #[uniffi::export]
@@ -316,6 +323,8 @@ pub fn bluetooth_ink_layout() -> BluetoothInkLayout {
         header: crate::shown_u32(KEYED),
         shared: crate::shown_u32(SAME),
         head: crate::shown_u32(HEAD),
+        link_service: LINK_SERVICE.into(),
+        link_channel: LINK_CHANNEL.into(),
     }
 }
 

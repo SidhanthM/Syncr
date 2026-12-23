@@ -55,7 +55,6 @@ import dev.syncr.prototype.notes.SketchTarget
 import dev.syncr.prototype.notes.TaggedCrop
 import dev.syncr.prototype.notes.TextCommands
 import dev.syncr.prototype.notes.TextDraft
-import dev.syncr.prototype.notes.nearest
 import dev.syncr.prototype.notes.Utf16Offsets
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -179,11 +178,6 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     val context = LocalContext.current
     val client = remember { SubscriptionClient.get(context) }
     val scope = rememberCoroutineScope()
-    val vm = androidx.lifecycle.viewmodel.compose.viewModel<NotesViewModel>()
-    val run = vm.askRun
-    // A new sheet starts clean; one that comes back after a turn of the phone picks its ask up where it was.
-    val resumed = rememberSaveable { mutableStateOf(false) }
-    remember { if (!resumed.value) { resumed.value = true; if (!run.busy) run.reset() } }
     val passage = remember(draft) {
         if (reply != null && selectionEnd <= selectionStart) null else PhoneCompanion.passage(draft.text, selectionStart, selectionEnd)
     }
@@ -191,10 +185,11 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     var model by remember { mutableStateOf<SubscriptionClient.Model?>(null) }
     var sketching by rememberSaveable { mutableStateOf(initialSketch) }
     var account by remember { mutableStateOf(false) }
-    val streamed = run.streamed
-    val answer = run.answer
-    val status = run.status
-    val busy = run.busy
+    var streamed by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<String?>(null) }
+    var status by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
     val reduced = Syncr.reducedMotion
     val presence = remember { Presence(reduced) }
     val recorded = StippleDebug.answersFromRecording(context) // debug builds only
@@ -202,31 +197,36 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
     val canAsk = !companionOff && !busy && (model != null || recorded) && (question.isNotBlank() || (reply == null && passage != null))
 
     fun ask() {
-        if (!repo.companionEnabled()) { run.status = "Companion is off for this note."; return }
+        if (!repo.companionEnabled()) { status = "Companion is off for this note."; return }
         val using = model
         if (using == null && !recorded) return
-        scope.launch {
-            // An answer already shown dissolves out (two thirds of the time it took to arrive) before the next one comes.
-            if (streamed.isNotEmpty() || answer != null) presence.leave()
-            // The request runs in the view model's scope, so a turn of the phone does not cancel it.
-            run.start(vm::launch, request = { stream ->
-                if (using == null) StippleDebug.playRecording { stream(it) }
-                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, reply?.said.orEmpty())) { stream(it) }
-            }, save = { words ->
+        busy = true; status = ""
+        job = scope.launch {
+            try {
+                // An answer already shown dissolves out (two thirds of the time it took to arrive) before the next one comes.
+                if (streamed.isNotEmpty() || answer != null) presence.leave()
+                streamed = ""; answer = null
+                val raw = if (using == null) StippleDebug.playRecording { streamed = it }
+                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, reply?.said.orEmpty())) { streamed = it }
+                val words = raw.trim()
+                answer = words
+                status = "Saving…"
                 if (reply != null) repo.saveReply(draft.noteId, reply.id, question, words) else repo.saveAsk(draft, passage, question, words)
-            })
+                saved()
+            } catch (e: CancellationException) { status = "Stopped. Nothing was saved."; throw e }
+            catch (e: Exception) { status = e.message ?: "The request did not complete. Nothing was saved." }
+            finally { busy = false }
         }
     }
-    LaunchedEffect(run.saved) { if (run.saved) { run.reset(); saved() } }
 
-    Dialog(onDismissRequest = { if (!busy) { run.reset(); dismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (!busy) dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         SheetSystemBars(c.dark)
         Column(Modifier.fillMaxSize().background(c.surface2).safeDrawingPadding().imePadding()
             .verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(top = Space.s, bottom = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.l)) {
             Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (reply != null) "Reply" else "Ask Syncr", style = Syncr.type.subheading, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
-                TextAction(if (busy) "Stop" else "Close", { if (busy) run.job?.cancel() else { run.reset(); dismiss() } })
+                TextAction(if (busy) "Stop" else "Close", { if (busy) job?.cancel() else dismiss() })
             }
             if (passage != null) Row {
                 Box(Modifier.width(2.dp).heightIn(min = 24.dp).background(c.accent))
@@ -246,7 +246,7 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
                 Spacer(Modifier.weight(1f))
                 if (sketching) PrimaryAction("Sketch", enabled = !companionOff && !busy && model != null && passage != null) {
                     val using = model; val about = passage
-                    if (using != null && about != null) { sketch(about, question, using); run.reset(); saved() }
+                    if (using != null && about != null) { sketch(about, question, using); saved() }
                 }
                 else PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
             }
@@ -276,35 +276,6 @@ internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft
             }
             if (status.isNotEmpty()) Text(status, style = Syncr.type.caption, color = if (busy) c.muted else c.attention)
             Text("Only this note's text and your question are sent to OpenAI, and only when you tap Ask.", style = Syncr.type.caption, color = c.faint)
-        }
-    }
-}
-
-/** One ask in flight. The view model holds it, so a turn of the phone leaves it running; the sheet only shows it. */
-internal class AskRun {
-    var streamed by mutableStateOf("")
-    var answer by mutableStateOf<String?>(null)
-    var status by mutableStateOf("")
-    var busy by mutableStateOf(false)
-    /** The answer is stored: the sheet closes. */
-    var saved by mutableStateOf(false)
-    var job: Job? = null
-
-    fun reset() { streamed = ""; answer = null; status = ""; busy = false; saved = false }
-
-    /** Runs [request], which hands the words so far to its argument, then [save] on what it returns; nothing partial is saved. */
-    fun start(launch: (suspend () -> Unit) -> Job, request: suspend ((String) -> Unit) -> String, save: suspend (String) -> Unit) {
-        reset(); busy = true
-        job = launch {
-            try {
-                val words = request { streamed = it }.trim()
-                answer = words
-                status = "Saving…"
-                save(words)
-                saved = true
-            } catch (e: CancellationException) { status = "Stopped. Nothing was saved."; throw e }
-            catch (e: Exception) { status = e.message ?: "The request did not complete. Nothing was saved." }
-            finally { busy = false }
         }
     }
 }
@@ -346,7 +317,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
     }, inWords = {
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
-        repo.saveAskFound(draft, passage, question, words)
+        repo.saveAsk(draft, passage, question, words)
     }, again = { askForSketch(repo, client, target, title, draft, passage, it, answering) })
 }
 
@@ -374,18 +345,7 @@ internal suspend fun answerRefusedMarks(repo: NotesRepository, title: String, dr
     val question = instruction.ifBlank { PhoneCompanion.MARK_INSTRUCTION }
     val words = ask(PhoneCompanion.request(title, draft.text, passage, question)).trim()
     repo.state.first { !it.unsaved && !it.busy }
-    repo.saveAskFound(draft, passage, question, words)
-}
-
-/**
- * Saves an answer under [passage] of [draft] as the note holds that passage now: words typed or synced meanwhile move it, and the
- * old draft's head would make the save refuse an answer nobody has seen.
- */
-internal suspend fun NotesRepository.saveAskFound(draft: TextDraft, passage: PhoneCompanion.Span, question: String, words: String) {
-    val fresh = textDraft(draft.blockId, draft.place)
-    val quoted = draft.text.substring(passage.start, passage.end)
-    val start = checkNotNull(nearest(fresh.text, quoted, passage.start)) { "The passage changed while the answer was being written. Nothing was saved." }
-    saveAsk(fresh, PhoneCompanion.Span(start, start + quoted.length), question, words)
+    repo.saveAsk(draft, passage, question, words)
 }
 
 internal fun copyText(context: Context, text: String) {

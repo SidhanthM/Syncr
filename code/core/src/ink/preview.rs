@@ -68,20 +68,10 @@ pub(crate) const BODY_END: u8 = 3;
 pub(crate) const BODY_CANCEL: u8 = 4;
 pub(crate) const BODY_HOVER: u8 = 5;
 
-/// Coordinates of a stroke's samples: note canvas units, or units of the Mac's 4800 x 3000
-/// window (view-relative, before the viewport is applied).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum CoordinateSpace {
-    Canvas,
-    ViewRelative,
-}
-
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum PreviewBody {
     Begin {
         brush: Brush,
-        viewport_revision: u32,
-        space: CoordinateSpace,
     },
     /// `first_index` is the index of the first sample of `channels` within the stroke.
     Samples {
@@ -190,21 +180,6 @@ pub(crate) fn brush_bytes(b: &Brush) -> Vec<u8> {
     out
 }
 
-pub(crate) fn space_byte(s: CoordinateSpace) -> u8 {
-    match s {
-        CoordinateSpace::Canvas => 0,
-        CoordinateSpace::ViewRelative => 1,
-    }
-}
-
-pub(crate) fn read_space(r: &mut Reader) -> CoreResult<CoordinateSpace> {
-    match r.u8()? {
-        0 => Ok(CoordinateSpace::Canvas),
-        1 => Ok(CoordinateSpace::ViewRelative),
-        _ => Err(invalid("Unknown coordinate space")),
-    }
-}
-
 // ---------------------------------------------------------------- codec
 
 fn samples_len(channels: &SampleChannels) -> usize {
@@ -217,7 +192,7 @@ fn samples_len(channels: &SampleChannels) -> usize {
 /// Exact encoded length of a frame, without allocating it.
 fn body_len(body: &PreviewBody) -> usize {
     match body {
-        PreviewBody::Begin { brush, .. } => 5 + brush_bytes(brush).len(),
+        PreviewBody::Begin { brush } => brush_bytes(brush).len(),
         PreviewBody::Samples { channels, .. } => SAMPLES_FIXED + samples_len(channels),
         PreviewBody::End { .. } => 4,
         PreviewBody::Cancel => 0,
@@ -268,15 +243,7 @@ pub(crate) fn encode_frame(frame: &PreviewFrame) -> CoreResult<Vec<u8>> {
         None => out.extend_from_slice(&[0u8; 16]),
     }
     match &frame.body {
-        PreviewBody::Begin {
-            brush,
-            viewport_revision,
-            space,
-        } => {
-            out.extend_from_slice(&brush_bytes(brush));
-            out.push(space_byte(*space));
-            out.extend_from_slice(&viewport_revision.to_le_bytes());
-        }
+        PreviewBody::Begin { brush } => out.extend_from_slice(&brush_bytes(brush)),
         PreviewBody::Samples {
             first_index,
             channels,
@@ -358,15 +325,9 @@ pub(crate) fn decode_frame(bytes: &[u8]) -> CoreResult<PreviewFrame> {
         Some(MarkId::from(bytes_id(stroke)))
     };
     let body = match kind {
-        BODY_BEGIN => {
-            let brush = crate::ink::brush::decode(&mut r)?;
-            let space = read_space(&mut r)?;
-            PreviewBody::Begin {
-                brush,
-                viewport_revision: r.u32()?,
-                space,
-            }
-        }
+        BODY_BEGIN => PreviewBody::Begin {
+            brush: crate::ink::brush::decode(&mut r)?,
+        },
         BODY_SAMPLES => {
             let first_index = r.u32()?;
             let count = r.u16()?;
@@ -476,8 +437,6 @@ pub enum PreviewEvent {
         note_id: NoteId,
         sheet_id: SheetId,
         brush: Brush,
-        viewport_revision: u32,
-        space: CoordinateSpace,
     },
     /// `sent_ms` is the sender's monotonic time of the frame (earliest merged frame).
     SamplesAppended {
@@ -606,12 +565,7 @@ impl RecvState {
         if self.terminal.contains(&id) {
             return events;
         }
-        if let PreviewBody::Begin {
-            brush,
-            viewport_revision,
-            space,
-        } = f.body
-        {
+        if let PreviewBody::Begin { brush } = f.body {
             if self.live.contains_key(&id) {
                 return events; // duplicate Begin
             }
@@ -644,8 +598,6 @@ impl RecvState {
                 note_id: f.note_id,
                 sheet_id: f.sheet_id,
                 brush,
-                viewport_revision,
-                space,
             });
             return events;
         }

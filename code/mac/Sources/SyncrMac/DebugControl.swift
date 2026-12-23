@@ -119,13 +119,6 @@ import SyncrCore
                 let f = link.padFrame?.rect(in: detail.visibleCanvasRect) ?? .zero, v = detail.visibleCanvasRect
                 say(String(format: "pad-frame %.1f,%.1f,%.1f,%.1f view=%.1f,%.1f,%.1f,%.1f", f.minX, f.minY, f.width, f.height, v.minX, v.minY, v.width, v.height))
             }
-        case "pad-read":
-            // pad-read [dx dy zoom]: the phone's padmode read, then optionally its scroll message, without a phone
-            link.debugPad(local: false, aspect: 1.6, frame: nil, read: true)
-            let n = words.dropFirst().compactMap { Double($0) }
-            if n.count == 3 { link.debugScroll(dx: n[0], dy: n[1], zoom: n[2]) }
-            let v = detail.visibleCanvasRect
-            say(String(format: "pad-read view=%.1f,%.1f,%.1f,%.1f", v.minX, v.minY, v.width, v.height))
         case "pad-whole": link.debugPad(local: false, aspect: 1.6, frame: nil); say("ack pad-whole")
         case "dictation-status": say(CompanionVoice.dictationAvailability)
         case "image-file": if words.count == 2, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])) { detail.documentEditor.textView.onImage?(data, detail.documentEditor.textView.selectedRange().location); say("ack image-file") }
@@ -280,7 +273,7 @@ import SyncrCore
                 // An unknown kind or phase is not a command: ignored, as any unknown word is.
                 if let kind = kinds[words[1]], let phase = phases[words[2]] {
                     let n = words.dropFirst(4).flatMap { $0.split(separator: ",").compactMap { Double($0) } }
-                    detail.padPath(PadPath(kind: kind, id: words[3], note: workspace.active ?? "", sheet: "", space: .canvas, pts: n, phase: phase))
+                    detail.padPath(PadPath(kind: kind, id: words[3], note: workspace.active ?? "", sheet: "", pts: n, phase: phase))
                     say("ack ink-path")
                 }
             }

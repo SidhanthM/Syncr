@@ -126,7 +126,6 @@ fn every_message_type_has_a_vector() {
         "target",
         "padmode",
         "layout",
-        "scroll",
         "frame",
         "udp",
         "bluetooth",
@@ -135,7 +134,7 @@ fn every_message_type_has_a_vector() {
         "pointerstate",
         "pointer",
         "stroke_ack",
-        "stroke_rev",
+        "strokes_gone",
         "tool",
         "path",
         "history",
@@ -218,17 +217,15 @@ fn bad_input_vectors_have_the_stated_outcome() {
 
 const TOOL_JSON: &str =
     r#"{"t":"tool","tool":"TOOL","pen":"PEN","sizes":{},"inks":{},"lassoBox":false,"n":1}"#;
-const PATH_JSON: &str = r#"{"t":"path","kind":"KIND","id":"a","note":"n","sheet":"s","space":"SPACE","pts":[1,2],"phase":"PHASE"}"#;
+const PATH_JSON: &str =
+    r#"{"t":"path","kind":"KIND","id":"a","note":"n","sheet":"s","pts":[1,2],"phase":"PHASE"}"#;
 
 fn tool_json(tool: &str, pen: &str) -> String {
     TOOL_JSON.replace("TOOL", tool).replace("PEN", pen)
 }
 
-fn path_json(kind: &str, space: &str, phase: &str) -> String {
-    PATH_JSON
-        .replace("KIND", kind)
-        .replace("SPACE", space)
-        .replace("PHASE", phase)
+fn path_json(kind: &str, phase: &str) -> String {
+    PATH_JSON.replace("KIND", kind).replace("PHASE", phase)
 }
 
 /// The wire name of each enum is the one in the contract, and a name reads back as the same case.
@@ -297,14 +294,6 @@ fn every_wire_name_reads_back_as_its_case() {
     );
     check(
         &[
-            (PadPathSpace::Canvas, "canvas"),
-            (PadPathSpace::View, "view"),
-        ],
-        |t| t.name(),
-        PadPathSpace::from_name,
-    );
-    check(
-        &[
             (PadPathPhase::Begin, "begin"),
             (PadPathPhase::Move, "move"),
             (PadPathPhase::End, "end"),
@@ -325,13 +314,10 @@ fn every_tool_and_path_name_decodes_and_re_encodes_to_the_same_bytes() {
         }
     }
     for kind in ["erase", "select", "tap"] {
-        for space in ["canvas", "view"] {
-            for phase in ["begin", "move", "end", "cancel"] {
-                let json =
-                    path_json(kind, space, phase).replace(r#""pts":[1,2]"#, r#""pts":[1.0,2.0]"#);
-                let message = decoded(&json).message.unwrap();
-                assert_eq!(body(&encode_link_message(message).unwrap()), json);
-            }
+        for phase in ["begin", "move", "end", "cancel"] {
+            let json = path_json(kind, phase).replace(r#""pts":[1,2]"#, r#""pts":[1.0,2.0]"#);
+            let message = decoded(&json).message.unwrap();
+            assert_eq!(body(&encode_link_message(message).unwrap()), json);
         }
     }
 }
@@ -438,8 +424,8 @@ fn limits_agree_with_what_the_codec_enforces() {
         (8, 20_000, 5_000, 64, 4_096)
     );
     assert_eq!(
-        (l.pointer_bound, l.reference_width, l.reference_height),
-        (2048.0, 4800.0, 3000.0)
+        (l.version, l.pointer_bound, l.reference_width),
+        (2, 2048.0, 4800.0)
     );
     assert!(l.notes_batch_bytes < l.max_message && l.max_datagram < 1500);
     // The pointer bound is the one the codec enforces.

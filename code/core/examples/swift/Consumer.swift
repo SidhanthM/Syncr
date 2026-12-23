@@ -124,7 +124,7 @@ func previewStream() throws {
     let brush = Brush(family: .pen, size: .medium, colour: .ink)
     let channels = SampleChannels(x: [1, 2], y: [3, 4], pressure: [0.5, 0.6], elapsedMs: [0, 8], tilt: nil, orientation: nil)
     // The phone: the stroke is given once, a batch goes in packed, frames come out ready for the socket.
-    let stroke = InkStroke(noteId: noteId, sheetId: sheetId, strokeId: strokeId, brush: brush, space: .canvas, revision: 1, epoch: 1,
+    let stroke = InkStroke(noteId: noteId, sheetId: sheetId, strokeId: strokeId, brush: brush, epoch: 1,
                            hasTilt: false, hasOrientation: false)
     var batch: [UInt8] = [0, 0, 0, 0, 2, 0, 0]
     func le(_ v: UInt32) { batch += [UInt8(v & 255), UInt8(v >> 8 & 255), UInt8(v >> 16 & 255), UInt8(v >> 24 & 255)] }

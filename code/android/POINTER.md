@@ -8,17 +8,18 @@ Both modes use the existing **Mac link** pairing. Bluetooth/HID is not used. The
 2. Open Tablet mode. The pad fills the whole screen, edge to edge; a floating column on the right shows the current tool and two buttons switch **Trackpad** and open **More** (Whole view / Local, Settings, Leave). Tools are chosen on the Mac's tool bar, and the Draw | Type switch at the top right of the Mac's window says whether the pen writes or places the text cursor. Settings also has the Pen / Trackpad choice.
 3. Settings → **Orientation** offers **Landscape**, **Portrait**, or **Auto**. Mode, orientation, trail length and the Pen view choice persist locally.
 
-The pad is black and immersive. Rotation cancels active gestures before remapping; no ongoing stroke or drag is stretched into a new orientation. Pen's Local frame now accepts portrait aspect ratios down to 0.25. Whole view continues to letterbox the Mac's landscape view instead of distorting it.
+The pad is black and immersive. Rotation cancels active gestures before remapping; no ongoing stroke or drag is stretched into a new orientation. Pen's Local frame now accepts portrait aspect ratios down to 0.25. Whole view is centred in the pad in the shape of the Mac window's view, so the note is never squashed.
 
 ## Pen
 
 S Pen input writes into the note open in Syncr on the Mac, saved there rather than on the phone. A note is created when Pen opens if no writable destination is available under the existing pad rules.
 
-- **Local:** maps onto a pen frame on the Mac's open page. Two fingers move the frame; pinch resizes it.
-- **Whole view:** covers the Mac's current canvas view with uniform scaling.
+- **One coordinate space.** Everything the pen sends (ink, hover, the Eraser, Lasso and Typing paths) is in the note's canvas units, through one rectangle the pad stands for: the pen frame in Local, the Mac's view in Whole view. The pad's active area takes that rectangle's own shape, one scale. There is no view-relative ink, no target revision and no Read mode (`scroll`). Until the Mac has said what the rectangle is, the pen writes nothing.
+- **Local:** the rectangle is the pen frame on the Mac's open page, with the pad's shape, so it fills the pad. Two fingers move the frame; pinch resizes it. Only the paper limits the gesture; the Mac holds the frame to its view and its answer is the frame that counts.
+- **Whole view:** the rectangle is what the Mac's window shows, centred in the pad. The wet stroke is drawn as in Local.
 - **The pad draws the note itself** (native pad v1 N.2, `tablet/PadNote.kt`): the phone's own synced copy of the Mac's note, through the notes screen's renderer, in the phone's theme. Local: the pen frame's rectangle. The Mac sends no picture of the note any more (N.5 removed the `0x53` message, the picture's decoding and drawing, and the thumbnail). With no copy yet the pad shows blank paper (still writable) and, after a second, "catching up". The pad's own stroke (Local) is drawn wet with the pen it is sent with by the notes screen's wet layer, stays as dry ink in the note after pen-up, and gives way to the copy's stroke in the frame the copy holds it (matched by ID); a stroke the Mac refuses leaves the pad, and one the copy never gets leaves after two minutes of connected time (`tablet/PadInkHandover.kt`). **Text and cards are placed by the Mac's `layout` message** (native pad v1 N.3, `notes/MacLayout.kt`, `Typeset.document(placed = ...)`): each typed line breaks where the Mac broke it and sits at the Mac's top, each card in the Mac's rectangle (an answer card shows the answer only, as the Mac's does), drawn with the phone's own fonts and theme. A text block whose words differ from the ones the Mac laid out (compared by stamp) and anything the message does not mention is laid out by the phone as before; so is the whole note until a layout arrives. The notes screen never uses it.
 - The copy only changes when sync applies something: the link owns the notes repository for the app's life (`LinkController.notes`), so it syncs whichever screen is in front.
-- Cancel, second pen, resize, focus loss or pause drops an unfinished stroke. Changes to target/sheet/writability/revision cancel a stroke rather than commit against stale coordinates.
+- Cancel, second pen, resize, focus loss or pause drops an unfinished stroke. Changes to target/sheet/writability cancel a stroke rather than commit against stale coordinates.
 
 ## Trackpad
 
@@ -33,7 +34,25 @@ No note or S Pen is required. Finger input controls the **Mac system pointer**, 
 | Double tap, keeping the second contact down | Left-button drag once the finger moves or holds (about 150 ms); lift releases |
 | Two quick taps | Double click |
 
-S Pen contact can also move/tap, but there is no pen-only requirement. Adding/lifting contacts reanchors the gesture so the cursor does not jump, and the last finger after a two-finger scroll cannot accidentally start moving the cursor. A third finger brushing past pauses a scroll (no click, no cursor motion) and the scroll resumes from where it is once back to two fingers. A scroll starting right after a tap never presses the button: a drag is only a candidate until the finger moves or holds.
+The S Pen is a drawing tablet (below). Adding/lifting contacts reanchors the gesture so the cursor does not jump, and the last finger after a two-finger scroll cannot accidentally start moving the cursor. A third finger brushing past pauses a scroll (no click, no cursor motion) and the scroll resumes from where it is once back to two fingers. A scroll starting right after a tap never presses the button: a drag is only a candidate until the finger moves or holds.
+
+### The pen
+
+In Trackpad the S Pen works the Mac's cursor in any app, as a drawing tablet does: hover moves the cursor, touching presses the left button, moving draws, lifting lets go. X and Y only, no pressure.
+
+| Pen | Action |
+|---|---|
+| Hover | Cursor moves to that place, button up |
+| Touch down | Left button down at that place |
+| Move while touching | Cursor moves with the button down (a drag, or ink in a drawing app) |
+| Lift | Button up at that place |
+
+- **Where.** The pad stands for the whole of one Mac screen, the one the cursor is on (`pointerstate` carries its `aspect`, width over height, and again when the screen or its size changes). One scale, so a circle stays a circle: the active area is the screen's shape, as large as fits, centred. A point outside it is held at its edge. Without an `aspect` the pen does nothing.
+- **Packets.** `pointer` carries `ax`, `ay` (0 to 1 across and down that screen, at most 5 decimals; both or neither) with `dx`, `dy` 0, and `buttons` 0 or 1. While touching, the heartbeat repeats the last packet every 150 ms (the Mac ends a silent drag after 1.2 s).
+- **Palm.** Fingers are ignored while the pen hovers or touches and for 300 ms after, and a finger gesture in progress ends when the pen arrives (`TrackpadPen.blocks`, `TrackpadView.fingersAway`).
+- **Let go.** Cancel, focus loss, pause, a panel opening or the screen changing lets go of the button where the pen was (`TrackpadView.releaseAll`).
+- **Feedback.** While the pen is near, the active area is outlined thinly in the theme's line colour (`lineStrong`) and the outline fades when the pen leaves. Touching leaves a trail as a finger does.
+- The pointer speed and acceleration settings do not apply to the pen.
 
 Scrolling is phased like a Mac trackpad: the Mac sends began, changed and ended scroll events in whole pixels. The phone closes each scroll with an optional `se` key on a pointer packet (finger lift, cancel, drag start); if it is lost, the Mac ends the scroll after 150 ms of quiet. Direction follows the Mac's natural-scrolling setting (`com.apple.swipescrolldirection`), natural when unreadable. Not built: momentum after lift.
 
@@ -52,7 +71,7 @@ Tablet mode → **More → Settings → Trackpad response** has four Syncr-drawn
 
 Base speeds are relative to the former 1dp → 1 Mac-point mapping, so existing installs without saved tuning immediately get faster defaults. Slow corrections use base speed; fast swipes smoothly add the selected acceleration (75% means up to 1.75× base speed). Set acceleration to 0% for constant gain. **Reset Trackpad response** restores all four defaults.
 
-Values save when the slider is released or adjusted through accessibility, survive restarts/rotation, and apply when returning to the pad. Acceleration uses dp/second, not distance per sample. Only the velocity estimate is smoothed; no extra frame queue or delayed movement is introduced. Contact changes, cancellation and tuning changes clear its history. This does not scale tap thresholds, clicks, drag/release state, trails or Pen input. Boosted output remains within the existing ±2048-point wire bounds, with the same response convention on both axes.
+Values save when the slider is released or adjusted through accessibility, survive restarts/rotation, and apply when returning to the pad. Acceleration uses dp/second, not distance per sample. Only the velocity estimate is smoothed; no extra frame queue or delayed movement is introduced. Contact changes, cancellation and tuning changes clear its history. This does not scale tap thresholds, clicks, drag/release state, trails or the pen. Boosted output remains within the existing ±2048-point wire bounds, with the same response convention on both axes.
 
 ### Mac approval and permissions
 
@@ -62,11 +81,11 @@ Status distinguishes pairing/offline, waiting for the Mac's pointer state, Mac a
 
 ## Versioned pointer extension
 
-The Wi-Fi link is version 1 (note sync and pen streams); both apps must be the current build. Pointer support has its **own version 1**, advertised as a `pointerstate` after an authenticated welcome. Until it arrives the phone sends no pointer controls.
+The Wi-Fi link is version 2 (note sync and pen streams; ink and paths in canvas units only), the `version` the core's `wire_limits()` publishes; both apps must be the current build. Pointer support has its **own version 1**, advertised as a `pointerstate` after an authenticated welcome. Until it arrives the phone sends no pointer controls.
 
-- `pointerstate`: `v`, `ready`, `message` (Mac → phone).
+- `pointerstate`: `v`, `ready`, `message`, and `aspect` (the Mac screen the pen acts on, width over height) once the phone may control it (Mac → phone).
 - `pointermode`: `v`, `on` (phone → Mac); explicit approval required for `on`.
-- `pointer`: `v=1`, monotonic `seq`, bounded finite `dx/dy/sx/sy`, `buttons` (0 or left-held=1), `click` (0=none, 1=left, 2=right, 3=double-left/second-contact drag). Relative values are logical screen points, not backing pixels.
+- `pointer`: `v=1`, monotonic `seq`, bounded finite `dx/dy/sx/sy`, `buttons` (0 or left-held=1), `click` (0=none, 1=left, 2=right, 3=double-left/second-contact drag). Relative values are logical screen points, not backing pixels. The pen's packet has `ax`, `ay` instead of motion (see The pen).
 
 Pointer controls use paired TCP with control-message priority, not the preview UDP path. Queued pointer packets are capped and expire after 200 ms; overflow/stall disables control rather than replay old clicks. Buttons are current state, never toggles. Cancel, mode changes, panels, background, resize and disconnect release an active drag. The Mac also ends a held drag after a 1.2-second input timeout; stationary drags send a 150-ms heartbeat. Permission loss refuses further input.
 
@@ -80,6 +99,7 @@ A packet goes from the touch event into one queue (the link's control queue, sta
 | Waited over 200 ms since `pointerInput`, or over 64 waiting: every waiting packet is dropped, `pointermode` off goes in their place, pointer mode stays off until the app asks again (Retry), across reconnects. Judged when the packet can go: with nothing ahead of it on the stream (improve-v1 P3), so a packet held behind a stalled write is judged after the wait, not before | Phone, link thread | `SendScheduler.pointerPacket`, `LinkWishes.pointerExpired` |
 | `pointermode` off drops the packets still waiting before it | Phone | `SendScheduler.sendControl` |
 | Motion that waited is merged: same buttons, no click, no scroll end, not motion with scroll, within ±2048; a click, a button change or a scroll end is never merged or moved | Phone, link thread | `SendScheduler.merge` |
+| Two waiting pen packets with the same button become the later one; a pen packet never merges with a finger's | Phone, link thread | `SendScheduler.merge` |
 | `ts` is the time `pointerInput` was called (only when the Mac said `ptime`) | Phone | `SendScheduler.queuePointer` |
 | Only after `welcome`, link v1 | Mac, connection queue | `LinkSession.handle` |
 | Only the armed session; `seq` must rise | Mac, connection queue | `PointerInjector.receive` |

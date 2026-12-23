@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadPathKind
 import dev.syncr.core.PadPathPhase
-import dev.syncr.core.PadPathSpace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -14,7 +13,7 @@ class PadPathsTest {
     private val sent = ArrayList<PadPath>()
     private val paths = PadPaths({ sent += it }, { now }, tapSlop = 8f)
 
-    private fun begin(kind: PadPathKind, x: Float = 100f, y: Float = 200f) = paths.begin(kind, "n", "s", PadPathSpace.CANVAS, null, x, y)
+    private fun begin(kind: PadPathKind, x: Float = 100f, y: Float = 200f) = paths.begin(kind, "n", "s", x, y)
 
     @Test fun eraseGoesLiveInBatchesAndEndsWithTheLastPoints() {
         begin(PadPathKind.ERASE)

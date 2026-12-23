@@ -238,6 +238,10 @@ impl SyncrLibrary {
     pub fn delete_note(&self, note_id: NoteId) -> CoreResult<()> {
         trash::delete_note(self, note_id)
     }
+    /// Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+    pub fn gone_notes(&self) -> CoreResult<Vec<NoteId>> {
+        trash::gone_notes(self)
+    }
     /// Recently deleted, newest deletion first.
     pub fn list_deleted_notes(&self) -> CoreResult<Vec<DeletedNoteSummary>> {
         trash::list_deleted_notes(self)

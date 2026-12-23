@@ -4,7 +4,6 @@ import dev.syncr.core.LinkMessage
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.CoreException
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
@@ -40,7 +39,6 @@ class StrokeKeepTest {
     private fun rig(out: PreviewOut = h.out, delivery: StrokeDelivery = deliveryOn()): Rig {
         val pump = FeedPump(h.feed, out, h.clock, { logs += it }, delivery)
         val scheduler = SendScheduler(out, pump)
-        pump.control = scheduler::sendControl
         return Rig(pump, scheduler, delivery)
     }
 
@@ -54,20 +52,9 @@ class StrokeKeepTest {
         while (from.scheduler.next() != null) { }
     }
 
-    private fun controls(from: Rig = r): List<LinkMessage> {
-        val list = ArrayList<LinkMessage>()
-        while (true) {
-            val m = from.scheduler.next() ?: break
-            if (Wire.kind(m) == Wire.KIND_CONTROL) list += Messages.parse(m)!!
-        }
-        return list
-    }
-
     /** Draws one stream stroke through the pen ring and the pump. */
-    private fun draw(
-        id: String, space: CoordinateSpace = CoordinateSpace.VIEW_RELATIVE, rev: Long = 9, samples: Int = 3, end: Boolean = true, to: Rig = r,
-    ) {
-        assertTrue(h.feed.begin(note, sheet, id, brush, space, rev, commit = true, hasTilt = false, hasOrientation = false))
+    private fun draw(id: String, samples: Int = 3, end: Boolean = true, to: Rig = r) {
+        assertTrue(h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         for (i in 0 until samples) h.feed.sample(10f + i, 20f, .5f, 0f, 0f, 100L + i * 4)
         h.feed.flush()
         if (end) h.feed.end()
@@ -84,17 +71,14 @@ class StrokeKeepTest {
     @Test fun aStrokeIsKeptUntilConfirmedAndSentAgainOnEveryNewConnection() {
         online()
         val s1 = newId()
-        pump.notePlacement(9, listOf(100.0, 200.0, 1.5, 0.0))
-        draw(s1, rev = 9)
+        draw(s1)
         assertEquals(1, pump.commitsQueued)
         assertEquals(1, delivery.waiting)
         assertTrue("on disk within one persist of pen-up", File(dir, "$s1.stroke").exists())
-        // The connection drops with the stroke unconfirmed, and comes back: it goes again, with its revision and placement first.
+        // The connection drops with the stroke unconfirmed, and comes back: it goes again.
         drain()
         pump.reset()
         pump.goOnline()
-        val resent = controls()
-        assertTrue("stroke_rev before the commit: $resent", resent.contains(LinkMessage.StrokeRev(s1, 9, listOf(100.0, 200.0, 1.5, 0.0))))
         assertEquals(2, pump.commitsQueued)
         // Confirmed: a third connection sends nothing, and the file is gone.
         pump.onAck(s1, true)
@@ -111,7 +95,7 @@ class StrokeKeepTest {
     @Test fun aKeptStrokeResentAfterAReconnectGoesAheadOfAQueuedNoteTransferAndOnce() {
         online()
         val s1 = newId()
-        draw(s1, rev = 9)
+        draw(s1)
         drain()
         pump.reset()
         pump.goOnline()
@@ -127,18 +111,8 @@ class StrokeKeepTest {
         val firstStroke = kinds.indexOf(Wire.KIND_STROKE)
         assertTrue("the note's chunks did go: $kinds", firstFile >= 0)
         assertTrue("the stroke goes ahead of every chunk: $kinds", firstStroke in 0 until firstFile)
-        val rev = messages.indexOfFirst { Wire.kind(it) == Wire.KIND_CONTROL && (Messages.parse(it) as? LinkMessage.StrokeRev)?.id == s1 }
-        assertTrue("its revision goes before the stroke: $kinds", rev in 0 until firstStroke)
         assertEquals("the stroke is sent once however long the transfer takes", 1, kinds.count { it == Wire.KIND_STROKE })
         assertEquals(4, kinds.count { it == Wire.KIND_FILE })
-    }
-
-    @Test fun aCanvasStrokeNeedsNoRevision() {
-        online()
-        draw(newId(), space = CoordinateSpace.CANVAS)
-        drain(); pump.reset(); pump.goOnline()
-        assertTrue(controls().none { it is LinkMessage.StrokeRev })
-        assertEquals(2, pump.commitsQueued)
     }
 
     @Test fun aStrokeDrawnWithNoConnectionIsKeptAndNeverPreviewed() {
@@ -146,19 +120,18 @@ class StrokeKeepTest {
         pump.reset() // the link is down; the pen is still accepted
         val frames = h.out.frames.size
         val d1 = newId()
-        draw(d1, rev = 4)
+        draw(d1)
         assertEquals("no preview with no connection", frames, h.out.frames.size)
         assertEquals(0, pump.commitsQueued)
         assertEquals(1, delivery.waiting)
         pump.goOnline()
-        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == d1 && it.rev == 4L })
         assertEquals(1, pump.commitsQueued)
     }
 
     @Test fun aStrokeStillBeingDrawnWhenTheLinkDropsKeepsDrawingAndIsSentWhenItEnds() {
         online()
         val m1 = newId()
-        draw(m1, rev = 7, samples = 2, end = false)
+        draw(m1, samples = 2, end = false)
         assertTrue("its Begin and samples went out", h.out.frames.any { it.body is PreviewBody.Begin })
         val before = h.out.frames.size
         drain()
@@ -169,7 +142,6 @@ class StrokeKeepTest {
         assertEquals("nothing more is previewed on a connection it did not begin on", before, h.out.frames.size)
         assertEquals(1, delivery.waiting)
         pump.goOnline()
-        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == m1 && it.rev == 7L })
         assertEquals(1, pump.commitsQueued)
         // All five samples are in the kept stroke.
         assertEquals(listOf(10f, 11f, 40f, 41f, 42f).size, xs(h.out.commits.single()).size)
@@ -180,7 +152,7 @@ class StrokeKeepTest {
         online()
         assertEquals("the queue numbers frames from this welcome", 1, h.out.welcomes)
         val id = newId()
-        draw(id, rev = 5, samples = 3, end = false)
+        draw(id, samples = 3, end = false)
         val previewed = h.out.frames.filter { it.strokeId == id && it.body is PreviewBody.Samples }
         assertEquals(listOf(10f, 11f, 12f), previewed.flatMap { (it.body as PreviewBody.Samples).channels.x })
         drain()
@@ -201,7 +173,7 @@ class StrokeKeepTest {
 
     @Test fun aMirrorStrokeIsNeverKept() {
         online()
-        assertTrue(h.feed.begin(note, sheet, newId(), brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt = false, hasOrientation = false))
+        assertTrue(h.feed.begin(note, sheet, newId(), brush, commit = false, hasTilt = false, hasOrientation = false))
         h.feed.sample(1f, 1f, .5f, 0f, 0f, 1); h.feed.flush(); h.feed.end(); pump.pump()
         assertEquals(0, delivery.waiting)
         assertEquals(0, pump.commitsQueued)
@@ -212,13 +184,13 @@ class StrokeKeepTest {
     /** Every slot taken: hovers fill the ordinary ones, strokes that only begin the reserved ones. The link thread has not run. */
     private fun fillRing() {
         for (i in 0 until PenFeed.CAPACITY) h.feed.hover(note, sheet, 1f, 1f, i.toLong())
-        repeat(PenFeed.RESERVED) { assertTrue(h.feed.begin(note, sheet, newId(), brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt = false, hasOrientation = false)) }
+        repeat(PenFeed.RESERVED) { assertTrue(h.feed.begin(note, sheet, newId(), brush, commit = false, hasTilt = false, hasOrientation = false)) }
     }
 
     @Test fun aRingOverflowMidStrokeCommitsEverySampleInOrder() {
         online()
         val id = newId()
-        assertTrue(h.feed.begin(note, sheet, id, brush, CoordinateSpace.CANVAS, 0, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue(h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         val n = 600 // one batch per sample: the ring (128 slots) is full long before the pen lifts, and the link thread has not run
         for (i in 0 until n) { h.feed.sample(i.toFloat(), 5f, .5f, 0f, 0f, 1_000L + i); h.feed.flush() }
         assertTrue("the ring did overflow", n > PenFeed.CAPACITY)
@@ -235,12 +207,12 @@ class StrokeKeepTest {
         online()
         // Fill the ring: a stroke of 126 batches, a cancel, then seven strokes that only begin; the next stroke's Begin takes the last slot.
         val first = newId()
-        assertTrue(h.feed.begin(note, sheet, first, brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt = false, hasOrientation = false))
+        assertTrue(h.feed.begin(note, sheet, first, brush, commit = false, hasTilt = false, hasOrientation = false))
         for (i in 0 until PenFeed.CAPACITY - 2) { h.feed.sample(i.toFloat(), 0f, .5f, 0f, 0f, i.toLong()); h.feed.flush() }
         h.feed.cancel()
-        repeat(7) { assertTrue(h.feed.begin(note, sheet, newId(), brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt = false, hasOrientation = false)) }
+        repeat(7) { assertTrue(h.feed.begin(note, sheet, newId(), brush, commit = false, hasTilt = false, hasOrientation = false)) }
         val id = newId()
-        assertTrue("the last slot is Begin's", h.feed.begin(note, sheet, id, brush, CoordinateSpace.CANVAS, 0, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue("the last slot is Begin's", h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         for (i in 0 until 5) h.feed.sample(100f + i, 1f, .5f, 0f, 0f, 5_000L + i)
         h.feed.flush()
         h.feed.end() // no slot for End: the stroke ends from the spill
@@ -253,18 +225,17 @@ class StrokeKeepTest {
         online()
         fillRing()
         val id = newId()
-        assertTrue("a stroke to be committed is accepted even now", h.feed.begin(note, sheet, id, brush, CoordinateSpace.VIEW_RELATIVE, 3, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue("a stroke to be committed is accepted even now", h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         for (i in 0 until 4) h.feed.sample(i.toFloat(), 2f, .5f, 0f, 0f, 10L + i)
         h.feed.flush(); h.feed.end()
         pump.pump()
         assertEquals(listOf(0f, 1f, 2f, 3f), xs(h.out.commits.single { it.strokeId == id }))
-        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == id && it.rev == 3L })
     }
 
     @Test fun aMirrorStrokeStillDropsWhenTheRingIsFull() {
         online()
         fillRing()
-        assertFalse(h.feed.begin(note, sheet, newId(), brush, CoordinateSpace.CANVAS, 0, commit = false, hasTilt = false, hasOrientation = false))
+        assertFalse(h.feed.begin(note, sheet, newId(), brush, commit = false, hasTilt = false, hasOrientation = false))
     }
 
     // ---- S.2.3 and S.2.4: preview trouble and bad values do not cost the stroke
@@ -290,7 +261,7 @@ class StrokeKeepTest {
     @Test fun aStrokeWithANaNSampleCommitsWithoutIt() {
         online()
         val id = newId()
-        assertTrue(h.feed.begin(note, sheet, id, brush, CoordinateSpace.CANVAS, 0, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue(h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         h.feed.sample(1f, 1f, .5f, 0f, 0f, 1)
         h.feed.sample(Float.NaN, 2f, .5f, 0f, 0f, 2)
         h.feed.sample(3f, 3f, 1.7f, 0f, 0f, 3) // pressure out of range: clamped, kept
@@ -306,7 +277,7 @@ class StrokeKeepTest {
     @Test fun aStrokeWithNoUsableSampleIsLoggedNotKept() {
         online()
         val id = newId()
-        assertTrue(h.feed.begin(note, sheet, id, brush, CoordinateSpace.CANVAS, 0, commit = true, hasTilt = false, hasOrientation = false))
+        assertTrue(h.feed.begin(note, sheet, id, brush, commit = true, hasTilt = false, hasOrientation = false))
         h.feed.sample(Float.NaN, 1f, .5f, 0f, 0f, 1)
         h.feed.flush(); h.feed.end(); pump.pump()
         assertEquals(0, h.out.commits.size)
@@ -332,7 +303,6 @@ class StrokeKeepTest {
         h.clock.now += 1_100
         pump.pump()
         assertEquals("sent again, same connection", 2, pump.commitsQueued)
-        assertTrue(controls().any { it is LinkMessage.StrokeRev && it.id == id })
         pump.onAck(id, true)
         assertEquals(0, delivery.waiting)
         assertTrue("later and saved are not refusals", told.isEmpty())
@@ -380,7 +350,7 @@ class StrokeKeepTest {
         online()
         pump.reset() // no connection: kept and persisted only
         val a = newId(); val b = newId()
-        draw(a, rev = 2); draw(b, rev = 3, samples = 5)
+        draw(a); draw(b, samples = 5)
         assertEquals(2, delivery.waiting)
         // The app is killed and started again: a new delivery over the same folder, a new pump.
         val reborn = rig(delivery = deliveryOn())
@@ -388,7 +358,6 @@ class StrokeKeepTest {
         online(on = reborn)
         assertEquals(listOf(a, b), h.out.commits.drop(before).map { it.strokeId })
         assertEquals(listOf(10f, 11f, 12f, 13f, 14f), xs(h.out.commits.last()))
-        assertTrue(controls(reborn).filterIsInstance<LinkMessage.StrokeRev>().map { it.rev } == listOf(2L, 3L))
         reborn.pump.onAck(a, true); reborn.pump.onAck(b, true)
         assertEquals(0, reborn.delivery.waiting)
     }

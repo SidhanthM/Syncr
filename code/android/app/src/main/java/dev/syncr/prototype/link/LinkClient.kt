@@ -272,8 +272,6 @@ class LinkClient(
 
     fun sendHistory(redo: Boolean) = post { session?.sendHistory(redo) }
 
-    fun requestScroll(dx: Double, dy: Double, zoom: Double) = post { session?.requestScroll(dx, dy, zoom) }
-
     /**
      * The trackpad's UI thread: straight into the connection's one queue, stamped now; the link thread judges its age when it writes it
      * ([SendScheduler.queuePointer]). A packet never outlives its connection: each one has its own scheduler.

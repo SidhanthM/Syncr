@@ -83,6 +83,18 @@ impl Catalog {
             )
             .map_err(storage)
     }
+    fn purged(&self) -> CoreResult<Vec<NoteId>> {
+        let mut statement = self
+            .db
+            .prepare("SELECT note_id FROM purged")
+            .map_err(storage)?;
+        statement
+            .query_map([], |r| r.get(0))
+            .map_err(storage)?
+            .collect::<Result<_, _>>()
+            .map_err(storage)
+    }
+
     /// Whether a purged note still reserves this note ID or creation operation ID.
     pub(super) fn purge_reserves(
         &self,
@@ -153,6 +165,11 @@ impl SyncrLibrary {
         catalog.record_purge(&entry.note_id, creation)?;
         crash_point("purge_after_record");
         files::remove_with_sidecars(&entry.path)?;
+        // Whole copies of it, kept from before a sync conflict was settled.
+        let backups = self.root.join(store::BACKUP_DIR);
+        if backups.is_dir() {
+            files::remove_prefixed(&backups, &store::rebase_backup(&entry.note_id))?;
+        }
         files::sync(&self.trash_dir())
     }
 
@@ -234,6 +251,16 @@ pub(super) fn delete_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult
     // Refresh the cache only; the delete itself already succeeded.
     let _ = library.scan(&mut catalog);
     Ok(())
+}
+
+/// Every note this library has deleted, whether it is still in Recently deleted or gone for good.
+pub(super) fn gone_notes(library: &SyncrLibrary) -> CoreResult<Vec<NoteId>> {
+    let catalog = lock(&library.catalog)?;
+    let mut gone = catalog.purged()?;
+    gone.extend(library.scan_trash()?.into_iter().map(|t| t.note_id));
+    gone.sort();
+    gone.dedup();
+    Ok(gone)
 }
 
 pub(super) fn list_deleted_notes(library: &SyncrLibrary) -> CoreResult<Vec<DeletedNoteSummary>> {

@@ -147,12 +147,13 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
   the Mac all of it at welcome, in one order (`viewing`, `pad`, `padmode`, `tool`, `frame`; `pointermode` once the Mac says it takes
   pointer input), and only what changed after; the frame is only ever asked for again, never echoed. A trackpad whose queue fell behind
   stays off, across reconnects, until the app asks again. `WishReplayTest` pins every combination (`src/test/resources/link/wish-replay.txt`).
-- **Live mirror.** While you write in a note, one preview frame per input batch goes out in Canvas space with the stroke's real ID (the ID
+- **Live mirror.** While you write in a note, one preview frame per input batch goes out in canvas units with the stroke's real ID (the ID
   the stroke is then saved under), so the Mac's copy neither blinks nor doubles. Real samples only, never predicted points. Preview only:
   the next synced copy is the durable result.
-- **Tablet mode.** Pen writes live frames and durable stroke commits into the Mac's writable note. Local maps to a movable pen frame;
-  Whole view is letterboxed 4800:3000. Trackpad instead sends relative cursor, click, drag and finger-scroll controls through an independently
-  versioned pointer extension. It requires Mac approval and Accessibility permission, works without a note/S Pen, and never creates a note.
+- **Tablet mode.** Pen writes live frames and durable stroke commits into the Mac's writable note. The link has one coordinate space, the note's
+  canvas units, and the pad stands for one rectangle of it in that rectangle's own shape: Local the pen frame (it fills the pad),
+  Whole view what the Mac's window shows (centred, never squashed). Until the Mac has said what that is, the pen writes nothing. Trackpad instead sends relative cursor, click, drag and finger-scroll controls through an independently
+  versioned pointer extension, and the S Pen works the Mac's cursor as a drawing tablet over one Mac screen (`TrackpadPen`). It requires Mac approval and Accessibility permission, works without a note/S Pen, and never creates a note.
   Both modes offer persisted Landscape / Portrait / Auto orientation; Trackpad draws local fading finger trails. Trackpad has four themed sliders for pointer/scroll
   speed and acceleration, defaulting to 3× pointer speed and 4× scrolling before the adjustable fast-swipe boost. See [POINTER.md](POINTER.md) for controls, safety limits and pending verification.
 - **Where the pen touches the link** (and why it costs the local ink nothing). `NoteCanvasView` calls `InkMirror` (a `link.PenFeed` ring)
@@ -211,8 +212,8 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@21
 ```
 
 It prints one line per result, all starting `PROBE`: `library`, `status phase=…`, `welcome mac=… epoch=…`, `sync want ids=…`,
-`sync have id=… seq=…`, `sync wanted=N delivered=N`, `mirror stroke=… note=… sheet=… samples=240 frames=N space=canvas`,
-`target note=… sheet=… writable=… rev=…`, `stream note=… sheet=… rev=… samples=240 frames=N commit=queued space=view-relative`,
+`sync have id=… seq=…`, `sync wanted=N delivered=N`, `mirror stroke=… note=… sheet=… samples=240 frames=N`,
+`target note=… sheet=… writable=…`, `stream note=… sheet=… samples=240 frames=N commit=queued`,
 `latency pen-to-socket-write … | round-trip … | excludes …`, `log …`, and last `PROBE done ok` (exit 0) or `PROBE FAIL <step>: <why>`
 (exit 1). The same script runs against a Kotlin fake Mac in `LoopbackHostTest`.
 
@@ -252,10 +253,10 @@ The recovery export writes text mutations as well as stroke ones.
 - Commands and IDs are allocated once and retried or exported unchanged; a lost reply is resolved by
   `lookup`, never by a second submit. History captures target and dependencies from one snapshot.
 - One eraser, selection or recolour gesture is one atomic Marks command (max 1,024 strokes).
-- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard. An edit the core refuses for good is taken out of the queue with the edits that name it, so later writing still saves; what it held waits in `NotesState.setAside` for the recovery export (a refused Undo or Redo is dropped).
+- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard.
   `closeNote` must succeed before the handle is released; on failure nothing is dropped.
 - Library tasks (move/rename/archive/delete/restore/purge) run only with no note open, and are
-  retained until they complete. Recently deleted is purged after 30 days on library load, and only what an earlier load on an earlier day had already found past its date (a wrong clock deletes nothing on its own).
+  retained until they complete. Recently deleted is purged after 30 days on library load.
 - Limits: 100,000 samples per stroke, 64 drafts / 500,000 queued samples. Hitting one cancels the
   whole gesture; it is never truncated.
 

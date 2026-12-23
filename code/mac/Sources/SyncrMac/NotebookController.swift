@@ -57,8 +57,6 @@ import SyncrCore
         session.save = { [weak self] value, done in
             guard let self else { done(.failure(ViewerError.unavailable)); return }
             let wantedBlock = self.blockIDs[key], free = block?.role == .free
-            // What the buffer last agreed with. The stored text can have moved on (a sync merged), so the edit is rebased onto it.
-            let agreed = self.sessions[key]?.savedText ?? ""
             // The phone lays the document out in the block's width less 200: this is the Mac's column, no wider than the one-page
             // column the phone keeps its text to (a very wide window with readable line length off).
             let wide = min(referenceCanvas.width, Float((DocumentLayout.columnWidth() + 200).rounded()))
@@ -78,7 +76,11 @@ import SyncrCore
                     snapshot = try handle.snapshot(); mark = snapshot.textBlocks.first { $0.id == id }
                 }
                 guard let mark else { throw ViewerError.unavailable }
-                if let splice = TextSplice.rebased(base: agreed, edited: value, onto: mark.text) {
+                if free && value.isEmpty {
+                    let command = Self.command(mark.head, .deleteText(markId: mark.id, base: Self.base(mark.head)))
+                    made.set([command.operationId])
+                    _ = try handle.submit(command: command)
+                } else if let splice = TextSplice.between(mark.text, value) {
                     let command = Self.command(mark.head, .spliceText(markId: mark.id, base: Self.base(mark.head), offset: UInt32(splice.offset), delete: UInt32(splice.delete), insert: splice.insert))
                     made.set([command.operationId])
                     _ = try handle.submit(command: command)
@@ -97,10 +99,6 @@ import SyncrCore
                     for id in made.get() { self?.sessions[key]?.recordCommit(id) }
                     self?.model.publishText(snapshot); self?.refreshIndex()
                     done(.success(()))
-                    // A merge can leave the stored text different from what was typed; the buffer takes it once it is not being typed in.
-                    if let self, let stored = snapshot.textBlocks.first(where: { block in !block.tombstone && (wantedBlock.map { wanted in block.id == wanted } ?? (block.role == .document)) }) {
-                        self.sessions[key]?.adopt(stored.text)
-                    }
                 case .failure(let error): done(.failure(error))
                 }
             })
@@ -129,19 +127,6 @@ import SyncrCore
         let set = Set(operations)
         guard set.count > 1 else { return }
         for id in set { gestures[id] = set }
-    }
-
-    /// Undo or redo for a note whose text may sit in several boxes: the step goes to the box that made the newest change (a typing run
-    /// is taken back whole only by the session that holds it), else to the document's.
-    package func undoStep(note: String, redo: Bool) {
-        flushAll { [weak self] ok in
-            guard let self, ok else { return }
-            self.model.readSnapshot(id: note) { result in
-                let target = (try? result.get()).flatMap { redo ? $0.redoTarget : $0.undoTarget }
-                let owner = target.flatMap { target in self.sessions.first { $0.key.hasPrefix(note + ":") && $0.value.holds(target: target, redo: redo) }?.value }
-                (owner ?? self.document(note: note)).history(redo: redo)
-            }
-        }
     }
 
     /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
@@ -234,12 +219,10 @@ import SyncrCore
     /// Metadata rename remains the workspace's operation. Every rewritten document is a normal core edit.
     package func rename(_ id: String, to title: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         let old = workspace.title(of: id)
-        // Of two notes with one title, links open the lower ID: only that one's rename takes its links with it.
-        let linked = model.notebookIndex.resolve(old)?.id == id
         flushAll { [weak self] ok in
             guard let self, ok else { done(false); return }
             do { try self.workspace.rename(id, to: title) } catch { self.onError?(error); done(false); return }
-            let new = self.workspace.title(of: id), notes = linked ? self.model.notes.filter { self.model.isWritable($0.id) } : []
+            let new = self.workspace.title(of: id), notes = self.model.notes.filter { self.model.isWritable($0.id) }
             @MainActor func next(_ i: Int) {
                 guard i < notes.count else { self.refreshIndex(); done(true); return }
                 let note = notes[i]

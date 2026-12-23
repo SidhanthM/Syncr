@@ -21,6 +21,12 @@ pub(crate) const NOTE_VERSION: u32 = 10;
 /// `<root>/.backups/<NOTE_ID>.rebase.<unix ms>.<ext>`.
 pub(crate) const BACKUP_DIR: &str = ".backups";
 pub(crate) const BACKUP_TEMP_PREFIX: &str = ".syncr-backup-";
+/// Copies of one note from before its sync conflicts were settled start with this; its time and extension follow.
+pub(crate) fn rebase_backup(note_id: &NoteId) -> String {
+    format!("{note_id}.rebase.")
+}
+/// How many of them are kept.
+pub(crate) const REBASE_BACKUPS: usize = 3;
 
 const NOTE_SCHEMA: &str = "
     CREATE TABLE document(singleton INTEGER PRIMARY KEY CHECK(singleton=1), state TEXT NOT NULL);

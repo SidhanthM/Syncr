@@ -12,16 +12,15 @@ import SyncrCore
     var padPaper: CGRect? { get }
     /// The shown note, so a pinned pen frame is not carried to another one.
     var padNoteId: String? { get }
+    /// The active note is the one on screen and its opening view is in place: only then is the pen frame kept where it is.
+    var padViewSettled: Bool { get }
     var padHasWritableNote: Bool { get }
     /// A phone is connected.
     var padPeersHaveTools: Bool { get }
     func padOpenNewNote() throws
     func padScrollView(dx: CGFloat, dy: CGFloat)
-    func padZoomView(_ factor: CGFloat)
     /// The pen frame's outline on the Mac, in canvas units; nil hides it.
     func padShowFrame(_ rect: CGRect?)
-    /// The pad's hover positions are canvas units (Local mode), not view-relative ones.
-    func padSetHoverCanvas(_ on: Bool)
     /// Tells every phone what the user chose on the Mac.
     func padSendTool(_ message: PadToolMessage)
     /// What the phone is told about the view may have changed.
@@ -36,10 +35,11 @@ extension MacPadHost {
     /// No paper known: the pen frame keeps the old 0...4800 across.
     package var padPaper: CGRect? { nil }
     package var padNoteId: String? { nil }
+    package var padViewSettled: Bool { true }
 }
 
 /// The Mac's side of the phone's pad (rework-v1 §V, tablet-tools-v1): whether it is on, how it maps (the whole view, or a pen frame in
-/// Local mode, or Read), where the pen frame is, what its messages do to the view, and the tool it shares with the Mac.
+/// Local mode), where the pen frame is (kept per note), what its messages do to the view, and the tool it shares with the Mac.
 @MainActor package final class MacPadSession {
     package weak var host: MacPadHost?
     package private(set) var on = false
@@ -51,10 +51,13 @@ extension MacPadHost {
     /// The pad's Undo (`redo` false) or Redo. Ink editing sets this.
     var onHistory: ((_ redo: Bool) -> Void)?
     /// What the pad asked for with `padmode`; nil until it does, and no pad additions go before that.
-    private(set) var mode: (local: Bool, aspect: CGFloat, read: Bool)?
+    private(set) var mode: (local: Bool, aspect: CGFloat)?
     /// The pen frame while the pad is in Local mode.
     package private(set) var frame: PadFrame?
-    private var pinnedNote: String?
+    /// Where the pen frame was last put on each note, for the app's run: coming back to a note puts it there again.
+    private var places: [String: CGRect] = [:]
+    /// The phone has asked for a frame since the pad was opened: its first ask (a reconnect repeats the last one) sets the size only.
+    private var asked = false
     /// The pad is on, a writable note is open and a phone is connected: the Mac shows the phone's tool bar and listens for paths and history.
     package var toolsOn: Bool { on && host?.padPeersHaveTools == true && host?.padHasWritableNote == true }
 
@@ -76,24 +79,24 @@ extension MacPadHost {
         if on, host?.padHasWritableNote == false {
             do { try host?.padOpenNewNote() } catch { host?.padLog("link: pad-note-failed reason=\(error.localizedDescription)") }
         }
-        if !on { frame = nil; host?.padSetHoverCanvas(false) }
-        else { host?.padLayoutStale(); if let mode { setMode(local: mode.local, aspect: Double(mode.aspect), read: mode.read); return } }
+        asked = false
+        if !on { frame = nil }
+        else { host?.padLayoutStale(); if let mode { setMode(local: mode.local, aspect: Double(mode.aspect)); return } }
         host?.padTargetChanged()
     }
 
     /// The pad says how it maps. Local: the pen writes inside a pen frame the Mac draws as an outline; otherwise the
     /// pad is the whole view, as before.
-    package func setMode(local: Bool, aspect: Double, read: Bool = false) {
-        mode = (local, PadFrame.cleanAspect(CGFloat(aspect)), read)
-        if local && !read && on {
+    package func setMode(local: Bool, aspect: Double) {
+        mode = (local, PadFrame.cleanAspect(CGFloat(aspect)))
+        if local && on {
             var next = frame ?? PadFrame(aspect: CGFloat(aspect))
             next.aspect = PadFrame.cleanAspect(CGFloat(aspect))
             next.unbounded = isCanvas
             next.paper = paper
             frame = next
         } else { frame = nil }
-        host?.padSetHoverCanvas(frame != nil)
-        host?.padLog("link: padmode local=\(local) read=\(read) aspect=\(String(format: "%.3f", aspect))")
+        host?.padLog("link: padmode local=\(local) aspect=\(String(format: "%.3f", aspect))")
         host?.padLayoutStale()
         host?.padTargetChanged()
     }
@@ -101,35 +104,37 @@ extension MacPadHost {
     /// The phone moved or resized the pen frame. It is sized to fit, the view scrolls so the frame stays in sight, and
     /// the answer is the next `target`.
     package func setFrame(_ wanted: CGRect) {
-        guard on, var next = frame else { return }
+        // A note still opening has no view to place a frame in yet; the phone is told no frame until it has one.
+        guard on, var next = frame, host?.padViewSettled == true else { return }
         next.unbounded = isCanvas
         next.paper = paper
         let before = visible
+        // A phone that connects again asks for the frame it last had, wherever that was: the first ask keeps its size and the place
+        // the Mac has, so the Mac's view does not jump.
+        var wanted = wanted
+        let note = host?.padNoteId ?? ""
+        if !asked {
+            next.pinned = places[note]
+            let here = next.rect(in: before)
+            wanted = CGRect(x: here.midX - wanted.width / 2, y: here.midY - wanted.height / 2, width: wanted.width, height: wanted.height)
+        }
+        asked = true
         // Limited by the paper only: how far the Mac is zoomed in must not resize the frame.
         let sized = next.sized(wanted, view: CGRect(x: -1e7, y: -1e7, width: 2e7, height: 2e7))
         let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded, paper: next.paper)
         if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { host?.padScrollView(dx: scroll.dx, dy: scroll.dy) }
         next.pinned = sized
-        pinnedNote = host?.padNoteId
+        places[note] = sized
         frame = next
         host?.padTargetChanged()
     }
 
-    /// Read on the pad: the phone moves the Mac's view and zooms it; nothing is written. Ignored unless the pad is open in Read.
-    func scroll(dx: Double, dy: Double, zoom: Double) {
-        guard on, mode?.read == true else { return }
-        if zoom != 1 { host?.padZoomView(CGFloat(zoom)) }
-        if abs(dx) > 0.001 || abs(dy) > 0.001 { host?.padScrollView(dx: CGFloat(dx), dy: CGFloat(dy)) }
-        host?.padTargetChanged()
-    }
-
-    /// The pad in Read mode only scrolls the Mac's view; a path or an Undo from it is refused like any edit in Read mode.
     package func path(_ path: PadPath) {
-        guard toolsOn, mode?.read != true else { return }
+        guard toolsOn else { return }
         onPath?(path)
     }
     func history(redo: Bool) {
-        guard toolsOn, mode?.read != true else { return }
+        guard toolsOn else { return }
         onHistory?(redo)
     }
 
@@ -145,13 +150,17 @@ extension MacPadHost {
         return pin(in: visible)
     }
 
-    /// The frame for this view, pinned there from now on. Another note starts over.
+    /// The frame for this view. It is kept where it is only for the active note once that note's opening view is in place; until then
+    /// it follows the view, so a note still opening is not given the last note's place. Each note has its own.
     private func pin(in visible: CGRect) -> CGRect? {
         guard var next = frame else { return nil }
-        if host?.padNoteId != pinnedNote { next.pinned = nil; pinnedNote = host?.padNoteId }
+        let note = host?.padNoteId ?? ""
+        next.pinned = places[note]
         next.paper = paper
         let rect = next.rect(in: visible)
-        if visible.width > 1, host?.padHasWritableNote == true { next.pinned = rect }
+        if places[note] == nil, visible.width > 1, host?.padViewSettled == true, host?.padHasWritableNote == true {
+            places[note] = rect; next.pinned = rect
+        }
         frame = next
         return rect
     }
@@ -168,8 +177,7 @@ extension MacPadHost {
 
     /// The pad's mode and frame are forgotten.
     func clear() {
-        mode = nil; frame = nil
-        host?.padSetHoverCanvas(false)
+        mode = nil; frame = nil; asked = false
         host?.padShowFrame(nil)
     }
 
@@ -178,9 +186,9 @@ extension MacPadHost {
 
     #if SYNCR_DEBUG_CONTROL
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
-    func debug(local: Bool, aspect: Double, frame wanted: CGRect?, read: Bool = false) {
+    func debug(local: Bool, aspect: Double, frame wanted: CGRect?) {
         on = true
-        setMode(local: local, aspect: aspect, read: read)
+        setMode(local: local, aspect: aspect)
         if let wanted { setFrame(wanted) }
         host?.padShowFrame(pin(in: visible))
     }

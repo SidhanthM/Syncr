@@ -22,9 +22,6 @@ typealias NoteMeta = NoteEntry
  * never on the UI thread.
  */
 object Messages {
-    /** The link version: sent in `hello`; a Mac whose `welcome` says another is refused. */
-    const val VERSION = 1
-
     /** Every limit both ends use, read once. */
     val limits: WireLimits = wireLimits()
 

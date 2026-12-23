@@ -72,8 +72,6 @@ pub(crate) fn begin(id: &MarkId, seq: u32) -> PreviewFrame {
         seq,
         PreviewBody::Begin {
             brush: blue_brush(),
-            viewport_revision: 3,
-            space: CoordinateSpace::Canvas,
         },
     )
 }
@@ -105,7 +103,6 @@ pub(crate) fn commit_of(id: &MarkId, n: u32) -> StrokeCommit {
         sheet_id: SHEET.into(),
         stroke_id: id.clone(),
         brush: blue_brush(),
-        space: CoordinateSpace::ViewRelative,
         samples: encode_samples(chans(0, n, true)).unwrap(),
     }
 }
@@ -141,8 +138,6 @@ pub(crate) fn live_stroke(id: &MarkId, extra: bool) -> Arc<InkStroke> {
         SHEET.into(),
         id.clone(),
         blue_brush(),
-        CoordinateSpace::Canvas,
-        3,
         7,
         extra,
         extra,

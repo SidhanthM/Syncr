@@ -124,11 +124,6 @@ package struct KeyBinding: Codable, Hashable, Sendable {
     }
 }
 
-extension AppCommand {
-    /// Cmd-Delete deletes to the start of the line while text is being edited (the note, the title, a filter); the note goes only otherwise.
-    package func yieldsToText(_ responder: NSResponder?) -> Bool { self == .deleteNote && (responder as? NSTextView)?.isEditable == true }
-}
-
 @MainActor package final class HotkeyStore {
     package struct File: Codable {
         var version = 1; var overrides: [String: [KeyBinding]]

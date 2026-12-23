@@ -4,7 +4,7 @@ import dev.syncr.core.PadToolMessage
 import java.util.concurrent.atomic.AtomicReference
 
 /** What the pad asks of the Mac with `padmode`. */
-data class PadWish(val local: Boolean, val aspect: Double, val read: Boolean = false)
+data class PadWish(val local: Boolean, val aspect: Double)
 
 /** What the app wants from the link, whichever connection is up (improve-v1 A1). One immutable value; [LinkWishes] holds the newest. */
 data class Wishes(

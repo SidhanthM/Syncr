@@ -2,7 +2,7 @@
 //!
 //! The link thread hands each pen batch over once, packed in the Samples body's own layout (`preview.rs`): first index u32,
 //! count u16, channel mask u8, then x, y, pressure (f32), elapsed ms (u32), tilt, orientation, little-endian, `count` values
-//! each. A stroke's IDs, brush, space, revision and epoch are given once, when its [`InkStroke`] is made.
+//! each. A stroke's IDs, brush and epoch are given once, when its [`InkStroke`] is made.
 //!
 //! [`InkOut`] encodes a frame once, when it is queued, with the stream's 4-byte length already in front; those bytes are what
 //! [`InkOut::pop`] hands back. While the second path is on, the same call appends the datagram (key, frame number, the
@@ -18,14 +18,14 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    Brush, CoordinateSpace, CoreError, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
+    Brush, CoreError, CoreResult, MarkId, NoteId, SampleChannels, SheetId,
     error::{invalid, limit},
     ink::commit::StrokeCommit,
     ink::ink_compact::Compact,
     ink::preview::{
         BODY_BEGIN, BODY_CANCEL, BODY_END, BODY_HOVER, BODY_SAMPLES, HEADER, KIND_PREVIEW,
         MAX_FRAME_BYTES, MAX_QUEUED_DURABLE_BYTES, MAX_QUEUED_PREVIEW_BYTES,
-        PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes, space_byte,
+        PREVIEW_PROTOCOL_VERSION, SAMPLES_FIXED, brush_bytes, id_bytes,
     },
     ink::samples,
     lock, serialised_u32,
@@ -121,7 +121,7 @@ fn check_values(batch: &[u8], h: BatchHead) -> CoreResult<()> {
 
 // ---------------------------------------------------------------- the stroke
 
-/// A stroke's samples as collected, in its own coordinate space; tilt and orientation only when the stroke has them.
+/// A stroke's samples as collected; tilt and orientation only when the stroke has them.
 #[derive(Default)]
 struct Collected {
     x: Vec<f32>,
@@ -156,8 +156,6 @@ pub struct InkStroke {
     sheet_id: SheetId,
     stroke_id: MarkId,
     brush: Brush,
-    space: CoordinateSpace,
-    revision: u32,
     epoch: u32,
     mask: u8,
     /// Note, sheet and stroke IDs as raw ULID bytes; None when one is not a valid ID.
@@ -177,15 +175,12 @@ fn three_ids(note: &NoteId, sheet: &SheetId, stroke: Option<&MarkId>) -> Option<
 
 #[uniffi::export]
 impl InkStroke {
-    #[allow(clippy::too_many_arguments)]
     #[uniffi::constructor]
     pub fn new(
         note_id: NoteId,
         sheet_id: SheetId,
         stroke_id: MarkId,
         brush: Brush,
-        space: CoordinateSpace,
-        revision: u32,
         epoch: u32,
         has_tilt: bool,
         has_orientation: bool,
@@ -196,8 +191,6 @@ impl InkStroke {
             sheet_id,
             stroke_id,
             brush,
-            space,
-            revision,
             epoch,
             mask: u8::from(has_tilt) | (u8::from(has_orientation) << 1),
             ids,
@@ -269,7 +262,6 @@ impl InkStroke {
                 sheet_id: self.sheet_id.clone(),
                 stroke_id: self.stroke_id.clone(),
                 brush: self.brush.clone(),
-                space: self.space,
                 samples: blob,
             }),
             kept,
@@ -288,12 +280,6 @@ impl InkStroke {
     }
     pub fn brush(&self) -> Brush {
         self.brush.clone()
-    }
-    pub fn space(&self) -> CoordinateSpace {
-        self.space
-    }
-    pub fn revision(&self) -> u32 {
-        self.revision
     }
     pub fn epoch(&self) -> u32 {
         self.epoch
@@ -674,7 +660,7 @@ impl InkOut {
     pub fn begin(&self, stroke: Arc<InkStroke>, sequence: u32, sent_ms: u64) -> bool {
         let Some(ids) = stroke.ids else { return false };
         let brush = brush_bytes(&stroke.brush);
-        let size = HEADER + brush.len() + 5;
+        let size = HEADER + brush.len();
         let mut s = lock(&self.state);
         let mut bytes = s.buffer(size);
         header(
@@ -686,8 +672,6 @@ impl InkOut {
             sequence,
         );
         bytes.extend_from_slice(&brush);
-        bytes.push(space_byte(stroke.space));
-        bytes.extend_from_slice(&stroke.revision.to_le_bytes());
         s.push(item(bytes, BODY_BEGIN, &stroke, &ids));
         true
     }

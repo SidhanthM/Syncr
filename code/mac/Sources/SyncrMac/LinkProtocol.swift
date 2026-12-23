@@ -13,12 +13,12 @@ package typealias NoteAnnounce = NoteEntry
 
 package enum LinkLimits {
     /// The link version the Mac speaks; a `hello` with any other is refused.
-    static let version = 1
+    static let version = Int(wireLimits().version)
     /// Sizes and counts the two ends agree on come from the core's `wire_limits()`, read once each (timings below are policy).
     package static let maxMessage = Int(wireLimits().maxMessage)
     static let maxFileChunk = Int(wireLimits().fileChunkData)
     package static let maxFileBytes = UInt64(wireLimits().maxFileBytes)
-    /// The Stream reference: view-relative units across, which is also the canvas width.
+    /// The canvas width of a page.
     static let referenceWidth = CGFloat(wireLimits().referenceWidth)
     /// What one `layout` message holds (native pad v1 N.3): lines over all its text blocks, and cards.
     static let layoutLines = Int(wireLimits().maxLayoutLines)
@@ -82,7 +82,8 @@ package extension LinkMessage {
     static func notes(_ list: [NoteAnnounce], trash: [String]? = nil) -> LinkMessage { .notes(notes: list, trash: trash) }
     static func want(_ ids: [String], base: [String: [String: String]]? = nil) -> LinkMessage { .want(ids: ids, base: base) }
     static func pointer(_ p: PointerPacket) -> LinkMessage {
-        .pointer(seq: Int64(p.seq), dx: p.dx, dy: p.dy, sx: p.sx, sy: p.sy, buttons: Int32(p.buttons), click: Int32(p.click), scrollEnd: p.scrollEnd, ts: p.sentMs.map { Int64($0) })
+        .pointer(seq: Int64(p.seq), dx: p.dx, dy: p.dy, sx: p.sx, sy: p.sy, buttons: Int32(p.buttons), click: Int32(p.click), scrollEnd: p.scrollEnd, ts: p.sentMs.map { Int64($0) },
+                 ax: p.ax, ay: p.ay)
     }
 }
 
@@ -96,25 +97,18 @@ extension CGRect {
 
 extension TargetInfo {
     /// A target in the Mac's own rectangles.
-    init(note: String, sheet: String, writable: Bool, rev: UInt32, frameRect: CGRect?, viewRect: CGRect?, pageHeight: Double?, paperRect: CGRect? = nil) {
-        self.init(note: note, sheet: sheet, writable: writable, rev: Int64(rev), frame: frameRect.map(WireRect.init), view: viewRect.map(WireRect.init),
-                  pageHeight: pageHeight, vp: nil, paper: paperRect.map(WireRect.init))
+    init(note: String, sheet: String, writable: Bool, frameRect: CGRect?, viewRect: CGRect?, pageHeight: Double?, paperRect: CGRect? = nil) {
+        self.init(note: note, sheet: sheet, writable: writable, frame: frameRect.map(WireRect.init), view: viewRect.map(WireRect.init),
+                  pageHeight: pageHeight, paper: paperRect.map(WireRect.init))
     }
     package var frameRect: CGRect? { frame.map(CGRect.init) }
     package var viewRect: CGRect? { view.map(CGRect.init) }
 }
 
-extension PadPath {
-    /// A path with no revision (canvas points).
-    package init(kind: PadPathKind, id: String, note: String, sheet: String, space: PadPathSpace, pts: [Double], phase: PadPathPhase) {
-        self.init(kind: kind, id: id, note: note, sheet: sheet, space: space, rev: nil, pts: pts, phase: phase)
-    }
-}
-
 extension PointerPacket {
     /// The packet a decoded `pointer` message describes (lateness is marked by the session, not the wire).
-    package init(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool, ts: Int64?) {
-        self.init(seq: UInt64(seq), dx: dx, dy: dy, sx: sx, sy: sy, buttons: Int(buttons), click: Int(click), scrollEnd: scrollEnd, sentMs: ts.map { UInt64($0) })
+    package init(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool, ts: Int64?, ax: Double?, ay: Double?) {
+        self.init(seq: UInt64(seq), dx: dx, dy: dy, sx: sx, sy: sy, buttons: Int(buttons), click: Int(click), scrollEnd: scrollEnd, sentMs: ts.map { UInt64($0) }, ax: ax, ay: ay)
     }
 }
 
@@ -131,6 +125,9 @@ package struct PointerPacket: Equatable, Sendable {
     package var scrollEnd = false
     /// The phone's clock when it sent the packet (`ts` on the wire); nil when it carried none.
     package var sentMs: UInt64? = nil
+    /// The pen's place on the pad's screen, 0 to 1 across and down (`ax`, `ay`); nil for a finger's packet.
+    package var ax: Double? = nil
+    package var ay: Double? = nil
     /// Set by the session, not the wire: when the socket delivered the packet's bytes (`monotonicNs`; 0 when unknown).
     package var readNs: UInt64 = 0
     /// Set by the session, not the wire: the phone's `ts` on the Mac's clock (ms), only with `ptime` and a clock offset.
@@ -143,8 +140,8 @@ package struct PointerPacket: Equatable, Sendable {
     #endif
 
     package init(seq: UInt64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int, click: Int, scrollEnd: Bool = false, sentMs: UInt64? = nil,
-                 readNs: UInt64 = 0, sentOnMacMs: Double? = nil, stale: Bool = false) {
-        self.seq = seq; self.dx = dx; self.dy = dy; self.sx = sx; self.sy = sy
+                 ax: Double? = nil, ay: Double? = nil, readNs: UInt64 = 0, sentOnMacMs: Double? = nil, stale: Bool = false) {
+        self.seq = seq; self.dx = dx; self.dy = dy; self.sx = sx; self.sy = sy; self.ax = ax; self.ay = ay
         self.buttons = buttons; self.click = click; self.scrollEnd = scrollEnd; self.sentMs = sentMs
         self.readNs = readNs; self.sentOnMacMs = sentOnMacMs; self.stale = stale
     }

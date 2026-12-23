@@ -256,23 +256,14 @@ func latePointerChecks() throws {
     try check(fresh.droppingLateMotion(buttonDown: false) == fresh, "a fresh packet is returned as it came")
 }
 
-/// Link K.4: the phone's kept strokes are confirmed by ID and placed by the revision they began at.
+/// Link K.4: the phone's kept strokes are confirmed by ID.
 func strokeKeepChecks() throws {
     let keep = SessionRig(); try keep.welcome()
     keep.session.sendStrokeAck(id: "S1", ok: true); keep.session.sendStrokeAck(id: "S2", ok: false)
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S1", ok: true), .strokeAck(id: "S2", ok: false)], "the Mac confirms strokes by ID, saved or refused")
-    keep.feed(.strokeRev(id: "S1", rev: 42))
-    try check(keep.resends.count == 1 && keep.resends[0].0 == "S1" && keep.resends[0].1 == 42, "stroke_rev reaches the engine")
-
     // Deepen-link S.4: why a stroke was not taken, and the placement echo.
     keep.session.sendStrokeAck(id: "S3", ok: false, why: "later"); keep.session.sendStrokeAck(id: "S4", ok: true, why: "later")
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S3", ok: false, why: "later"), .strokeAck(id: "S4", ok: true)], "stroke_ack carries why only when not ok")
-    keep.feed(.strokeRev(id: "S5", rev: 9, vp: [10.5, 20, 2, 1]))
-    try check(keep.resendPlacements.last.flatMap { $0 } == [10.5, 20, 2, 1], "stroke_rev's placement reaches the engine")
-    let info = TargetInfo(note: "N", sheet: "S", writable: true, rev: 3, vp: [100, 200, 1.5, 0])
-    keep.session.send(.target(info))
-    try check(keep.controls.last == .target(info), "the target goes out with its placement")
-    try check(LiveInk.viewport(echo: [1000, 500, 2, 1]) == Viewport(left: 1000, top: 500, zoom: 2, unbounded: true) && LiveInk.viewport(echo: [0, 0, 0, 0]) == nil, "an echo reads as a viewport, a zero zoom as none")
 }
 
 // MARK: - Pairing
@@ -297,7 +288,7 @@ func pairingChecks() throws {
     try check(kinds == ["pair", "denied", "paired", "welcome", "pointer", "ping"], "right code: paired, then welcome (\(kinds))")
     guard case .paired(let token) = rig.controls[2] else { throw CheckFailure(description: "paired") }
     try check(LinkIds.validHex(token, count: 64), "token is 64 hex characters")
-    try check(rig.controls[3] == .welcome(v: 1, mac: "Test Mac", macId: rig.macId, epoch: 7), "welcome carries the epoch and the link version")
+    try check(rig.controls[3] == .welcome(v: wireLimits().version, mac: "Test Mac", macId: rig.macId, epoch: 7), "welcome carries the epoch and the link version")
     try check(rig.resetEpochs == [7] && rig.events == ["code", "reset", "welcomed"],
               "the live-ink epoch is set before welcome is announced (\(rig.events))")
     try check(rig.codeEnds == 1 && rig.session.isReady, "code hidden once paired")
@@ -311,7 +302,7 @@ func pairingChecks() throws {
     // The stored token welcomes the same phone straight away, on a new connection.
     let again = SessionRig(store: rig.store, epoch: 8)
     again.hello(token: token)
-    try check(again.controls.first == .welcome(v: 1, mac: "Test Mac", macId: again.macId, epoch: 8) && again.codes.isEmpty, "stored token: welcome, no code")
+    try check(again.controls.first == .welcome(v: wireLimits().version, mac: "Test Mac", macId: again.macId, epoch: 8) && again.codes.isEmpty, "stored token: welcome, no code")
     // Wrong, empty and other-phone tokens fall back to pairing.
     let wrongToken = SessionRig(store: rig.store); wrongToken.hello(token: String(repeating: "0", count: 64))
     try check(wrongToken.controls == [.pairRequest], "a wrong token starts pairing")
@@ -352,11 +343,11 @@ func pairingChecks() throws {
     try check(clockExpiry.closed && clockExpiry.controls.last == .bye(reason: "expired") && clockExpiry.codeEnds == 1, "the code expires on the clock")
 
     // Version, bad identity, silence, hostile order.
-    for other in [0, 2] {
+    for other in [0, 1, 3] {
         let version = SessionRig(); version.hello(v: other)
         try check(version.controls == [.bye(reason: "version")] && version.closed, "version \(other): bye and close")
     }
-    let badId = SessionRig(); badId.feed(.hello(device: "x", phoneId: "nope", token: nil, v: 1))
+    let badId = SessionRig(); badId.feed(.hello(device: "x", phoneId: "nope", token: nil, v: wireLimits().version))
     try check(badId.closed && badId.controls.isEmpty, "a bad phone_id closes")
     let silent = SessionRig(); silent.tick(after: 11)
     try check(silent.closed, "no hello within 10 s closes")
@@ -956,20 +947,20 @@ func relayChecks() throws {
     rig.logs.removeAll()
     let wire = WireRect(x: 1, y: 2, w: 300, h: 150)
     let tool = PadToolMessage(tool: .pen, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 1)
-    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", space: .canvas, pts: [1, 2, 3, 4], phase: .begin)
-    let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, aspect: 2.05, read: false), .scroll(dx: 1, dy: 2, zoom: 1),
+    let path = PadPath(kind: .erase, id: "P1", note: "N1", sheet: "S1", pts: [1, 2, 3, 4], phase: .begin)
+    let handedUp: [LinkMessage] = [.viewing("A"), .pad(on: true), .padMode(local: true, aspect: 2.05),
                                    .frame(rect: wire), .tool(tool: tool), .path(path: path), .history(redo: true), .pointerMode(v: 1, on: true)]
     for message in handedUp { rig.feed(message) }
-    try check(rig.viewing == ["A"] && rig.pad == [true] && rig.padModes.count == 1 && rig.scrolls.count == 1 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)]
+    try check(rig.viewing == ["A"] && rig.pad == [true] && rig.padModes.count == 1 && rig.frames == [CGRect(x: 1, y: 2, width: 300, height: 150)]
               && rig.toolMessages == [tool] && rig.paths == [path] && rig.histories == [true] && rig.pointerModes.count == 1 && rig.handedUpOther.isEmpty,
               "every message the session hands up arrives as one event carrying the message")
     try check(rig.logs.isEmpty, "a handed-up message logs nothing")
     // The Mac's own messages, sent by a phone, are not acted on: one line per kind.
     let wrongWay: [LinkMessage] = [.pairRequest, .denied(left: 1), .udp(port: 1, key: "0000000000000001"), .pointerState(v: 1, ready: true, message: "x"),
-                                   .strokeAck(id: "A", ok: true, why: nil), .target(info: nil)]
+                                   .strokeAck(id: "A", ok: true, why: nil), .strokesGone(ids: ["B"]), .target(info: nil)]
     for message in wrongWay + wrongWay { rig.feed(message) }
     let lines = rig.logs.filter { $0.contains("not-expected-from-phone") }
-    try check(lines.count == 6 && Set(lines).count == 6, "six kinds not expected from a phone: one line each, however often they come (\(lines))")
+    try check(lines.count == 7 && Set(lines).count == 7, "seven kinds not expected from a phone: one line each, however often they come (\(lines))")
     try check(!lines.contains { $0.contains("0000000000000001") || $0.contains("\"x\"") }, "a line names the kind and nothing of what it carried")
     try check(rig.viewing == ["A"] && rig.pad == [true] && rig.handedUpOther.isEmpty, "they changed nothing and went nowhere")
     // Before welcome only hello, code and bye are read: a message to hand up is not.

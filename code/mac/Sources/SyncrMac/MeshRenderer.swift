@@ -10,7 +10,7 @@ package struct Viewport: Equatable, Sendable {
     package var left: Float = 0
     package var top: Float = 0
     package var zoom: Float = 1
-    /// A canvas view: it has no edge, so live ink in view-relative units may land left of zero too.
+    /// A canvas view: it has no edge, so ink may land left of zero too.
     package var unbounded = false
     package init(left: Float = 0, top: Float = 0, zoom: Float = 1, unbounded: Bool = false) {
         self.left = left; self.top = top; self.zoom = zoom; self.unbounded = unbounded

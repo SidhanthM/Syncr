@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,7 +23,7 @@ class PenToWriteTest {
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 
     @Test fun theDelayIsMeasuredToTheMicrosecondNotRoundedToAMillisecond() {
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 4_999, 4_999_250_000L) // the event, 750 us before the write below
         feed.flush()
         pump.pump()
@@ -33,7 +32,7 @@ class PenToWriteTest {
     }
 
     @Test fun aCallerWithOnlyMillisecondsStillGetsAMeasurement() {
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 4_998) // no ns stamp: the ms one, scaled
         feed.flush()
         pump.pump()
@@ -42,7 +41,7 @@ class PenToWriteTest {
     }
 
     @Test fun theEventToPumpPartIsTimedBesideIt() {
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         feed.sample(1f, 2f, .5f, 0f, 0f, 4_999, 4_999_250_000L)
         feed.flush()
         clock.ns = 4_999_600_000L // the link thread takes the batch 350 us after the event
@@ -57,7 +56,7 @@ class PenToWriteTest {
     }
 
     @Test fun moreFramesThanTheRingHoldsKeepTheNewestAndStayInOrder() {
-        feed.begin("n", "s", "id", brush, CoordinateSpace.CANVAS, 0, false, false, false)
+        feed.begin("n", "s", "id", brush, false, false, false)
         for (k in 0 until 600) {
             clock.ns = 5_000_000_000L + k * 1_000_000L
             feed.sample(k.toFloat(), 2f, .5f, 0f, 0f, clock.ns / 1_000_000, clock.ns)

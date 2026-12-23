@@ -3,7 +3,6 @@ package dev.syncr.prototype.link
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
-import dev.syncr.core.CoordinateSpace
 import dev.syncr.core.InkColour
 import dev.syncr.core.PreviewBody
 import dev.syncr.core.decodeSamples
@@ -48,7 +47,6 @@ class PenTapTest {
         assertEquals(0u, begin.sequence)
         val b = begin.body as PreviewBody.Begin
         assertEquals(brush, b.brush)
-        assertEquals(CoordinateSpace.CANVAS, b.space)
 
         val first = samples(1)
         assertEquals(0u, first.firstIndex)
@@ -157,7 +155,7 @@ class PenTapTest {
     // ---- Stream ----
 
     private fun pen(target: StreamTarget) = StreamPen(feed, pool, { target }, { brush })
-    private val writable = StreamTarget("mac-note", "mac-sheet", true, 12)
+    private val writable = StreamTarget("mac-note", "mac-sheet", true)
 
     @Test fun streamStrokeSendsBeginSamplesEndAndADurableCommit() {
         val pen = pen(writable)
@@ -171,8 +169,6 @@ class PenTapTest {
         assertEquals("mac-note", begin.noteId)
         assertEquals("mac-sheet", begin.sheetId)
         val b = begin.body as PreviewBody.Begin
-        assertEquals(CoordinateSpace.VIEW_RELATIVE, b.space)
-        assertEquals(12u, b.viewportRevision)
         assertEquals(brush, b.brush)
         assertEquals(listOf(100f), samples(1).channels.x)
         assertEquals(listOf(110f, 120f), samples(2).channels.x)
@@ -183,7 +179,6 @@ class PenTapTest {
         assertEquals("mac-sheet", commit.sheetId)
         assertEquals(begin.strokeId, commit.strokeId)
         assertEquals(commit.strokeId, pen.lastStrokeId) // the pad finds its own stroke in the phone's copy by this ID
-        assertEquals(CoordinateSpace.VIEW_RELATIVE, commit.space)
         assertEquals(brush, commit.brush)
         // The core collected the stroke from the same batches the preview went out in.
         val whole = decodeSamples(commit.samples)
@@ -223,9 +218,9 @@ class PenTapTest {
         assertEquals("Waiting for the Mac", pen(writable).problem())
         feed.enabled = true
         assertEquals("No note open on the Mac", pen(StreamTarget()).problem())
-        assertEquals("The Mac's note is read-only", pen(StreamTarget("n", "s", false, 1)).problem())
+        assertEquals("The Mac's note is read-only", pen(StreamTarget("n", "s", false)).problem())
         assertNull(pen(writable).problem())
-        for (t in listOf(StreamTarget(), StreamTarget("n", "s", false, 1))) {
+        for (t in listOf(StreamTarget(), StreamTarget("n", "s", false))) {
             val p = pen(t)
             assertFalse(p.down(1f, 1f, .5f, 0f, 0f, 1, false, false))
             p.move(2f, 2f, .5f, 0f, 0f, 2); p.flush(); p.up()

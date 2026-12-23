@@ -132,7 +132,7 @@ struct SessionState: Codable, Equatable {
         if hasPairedPhones { set.insert(.forgetPhone) }
         if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit]) }
         if editing { set.formUnion([.renameNote, .moveNote]) }
-        if debugCommands && active != nil { set.formUnion([.replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect]) }
+        if debugCommands && active != nil { set.formUnion([.replayTestStroke, .replayHighlighter, .replayCancelled, .simulateDisconnect]) }
         if !back.isEmpty { set.insert(.goBack) }
         if !forward.isEmpty { set.insert(.goForward) }
         if !model.deleted.isEmpty { set.insert(.restoreNote) }

@@ -21,11 +21,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toDrawable
@@ -63,6 +65,7 @@ import dev.syncr.prototype.tablet.TabletUiState
 import dev.syncr.prototype.tablet.streamPadState
 import dev.syncr.prototype.ui.SharedTools
 import dev.syncr.prototype.ui.linkPath
+import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.SyncrTheme
 import dev.syncr.prototype.ui.theme.ThemeStore
 import dev.syncr.prototype.ui.theme.paperIsDark
@@ -199,6 +202,8 @@ class PointerActivity : ComponentActivity() {
             val choices by remember { ThemeStore.state(this) }.collectAsState()
             // Tablet mode's chrome is the chosen dark theme over its black ground; the note on it is paper, by the paper rule.
             SyncrTheme(choices.theme(dark = true), paperDark = true) {
+                val line = Syncr.colors.lineStrong.toArgb()
+                SideEffect { trackpad.outlineColour = line }
                 Box(Modifier.fillMaxSize()) {
                     // The pad (or trackpad) takes the whole screen; the buttons float over its right edge, clear of the camera cutout.
                     androidx.compose.runtime.key(ui.trackpad) {
@@ -327,6 +332,7 @@ class PointerActivity : ComponentActivity() {
         val available = !panelOpen && !macLinkOpen && !moreOpen && !(toolsOn && toolBarOpen) && hasWindowFocus()
         pad.inputEnabled = available && !settings.trackpad // Disabling drops a stroke in progress first.
         trackpad.enabledForInput = available && settings.trackpad && linkUi.connected && linkUi.pointer.ready
+        trackpad.aspect = linkUi.pointer.aspect.takeIf { linkUi.pointer.ready }
     }
 
     private fun openPanel() {

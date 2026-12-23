@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "note": "The link over Bluetooth is sealed with the pairing token, which itself is never sent. hello: 'SYB1', the phone's 16 random bytes, HMAC-SHA256(token, 'syncr bluetooth phone' + them). answer: the Mac's 16 random bytes, HMAC-SHA256(token, 'syncr bluetooth mac' + the phone's + its own). Keys: HKDF-SHA256(token, salt = the phone's + the Mac's, info = 'phone' or 'mac', 32 bytes), one for what each sends. Records: u16 big-endian length (1 to 16384), then AES-256-GCM of that many bytes with the length as associated data and a nonce of four zero bytes and a u64 big-endian count from 0. The token is used as its 64 ASCII characters. Checked by both apps.",
+ "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+ "phone_random": "000102030405060708090a0b0c0d0e0f",
+ "mac_random": "101112131415161718191a1b1c1d1e1f",
+ "hello": "53594231000102030405060708090a0b0c0d0e0f6b189d13b56cfbd2dcde3a78806d3c3519e75a513051b79dc0db48e12271be9b",
+ "answer": "101112131415161718191a1b1c1d1e1fd8094caad703c8c93f880d341b48e01589f4f3b20d9958425ce4c838d4ca1ebb",
+ "phone_sends": [
+  {
+   "plain": "4a7b7d",
+   "sealed": "0003be7457ceef8fa836d078151a96050a8742f189"
+  },
+  {
+   "plain": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "sealed": "0028364fc17e8238773e17b4a7c9aedde6b6667742aa0a984d865e7fdbc7037f72bcb8bc188d203c9c28924b61504d16a962405e749d33fd0fca"
+  },
+  {
+   "plain": "78",
+   "sealed": "00012d06f44c804ef6d994b0172ebb99a71ca1"
+  }
+ ],
+ "mac_sends": [
+  {
+   "plain": "68656c6c6f2070686f6e65",
+   "sealed": "000b9043403100a7dbc68e9c9349330451e49386d30246d1f1529c6e56"
+  },
+  {
+   "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+   "sealed": "01009516a21d364864f5baae473d4e67dd30b01cdc03185bf78a4936816b86f83d83906dab180bcf2333ad95ebac2407ddbedf48ca59d37051ed536fc5cffbe31122306329f5cec4ec477320a5f6c51b8f1e10a9d377f0d5b75ef1ab7b99fde1249a00672b68b3748a39eb1f302f3b4ade635db4308b79e733061afd5dd73cbac21ed9f784c3181b413d63a6f25621e458a4814d17d2c67f9596dc99548f86a05bfa426d3dae891adc0ea4a6ac6b5d942424067cad2cf6e05ae6c9cf11090a5bbb10459a620c675b552acd9d1de4b8898f1a69d9794f03491bcf3687bd464512ca8a15753af884b68ef963037b1d66d62b5cd899434bbde00dfe1abc30b6ce29f7980641571703c3343f3a5ae346f8a73a02"
+  }
+ ]
+}

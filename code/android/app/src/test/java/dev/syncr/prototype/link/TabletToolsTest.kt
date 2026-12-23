@@ -6,7 +6,6 @@ import dev.syncr.core.LinkMessage
 import dev.syncr.core.PadPath
 import dev.syncr.core.PadPathKind
 import dev.syncr.core.PadPathPhase
-import dev.syncr.core.PadPathSpace
 import dev.syncr.core.PadTool
 import dev.syncr.core.PadToolMessage
 import dev.syncr.core.PenLook
@@ -19,7 +18,7 @@ class TabletToolsTest {
     private val sizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
     private val inks = mapOf(InkTool.FOUNTAIN to "named:INK", InkTool.BALLPOINT to "named:BLUE", InkTool.FINELINER to "oklch:0.62,0.15,25.5", InkTool.HIGHLIGHTER to "named:ORANGE")
     private fun tool(name: PadTool = PadTool.PEN, n: Long = 0) = PadToolMessage(name, PenLook.FOUNTAIN, sizes, inks, false, n)
-    private fun path(kind: PadPathKind = PadPathKind.ERASE, phase: PadPathPhase = PadPathPhase.BEGIN) = PadPath(kind, "g1", "n", "s", PadPathSpace.CANVAS, null, listOf(1.5, 2.5), phase)
+    private fun path(kind: PadPathKind = PadPathKind.ERASE, phase: PadPathPhase = PadPathPhase.BEGIN) = PadPath(kind, "g1", "n", "s", listOf(1.5, 2.5), phase)
 
     @Test fun theStateGoesFirstOnConnectOncePadIsOnAndOnlyChangesAfter() {
         val h = SessionHarness()

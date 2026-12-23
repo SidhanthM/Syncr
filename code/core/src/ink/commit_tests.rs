@@ -22,7 +22,6 @@ fn sixteen_mib_stroke_round_trips() {
         sheet_id: SHEET.into(),
         stroke_id: id.clone(),
         brush: blue_brush(),
-        space: CoordinateSpace::Canvas,
         samples: {
             let c = SampleChannels {
                 x: (0..n).map(|i| (i % 4800) as f32).collect(),

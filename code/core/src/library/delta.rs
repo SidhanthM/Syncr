@@ -18,7 +18,12 @@ use crate::{
     files, serialised_u32, store, *,
 };
 use rusqlite::Connection;
-use std::{collections::HashMap, fs::File, io::Read, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::Read,
+    path::Path,
+};
 
 const MAGIC: &[u8] = b"SYDL1\n";
 /// A delta bigger than this is refused on read (the wire limit for a file is far lower).
@@ -135,11 +140,20 @@ pub(super) fn export_delta(
         }
         let known: HashMap<&AuthorId, &OperationId> =
             heads.iter().map(|h| (&h.author_id, &h.newest_id)).collect();
+        // Whoever has an author's newest operation has what this log holds before it. What comes after it may still have an older ID, made
+        // ahead of its use or by a clock since set back, so its place counts as well.
+        let mut past: HashSet<AuthorId> = HashSet::new();
         let rows = log_rows(db)?
             .into_iter()
-            .filter(|row| match known.get(&row.author) {
-                Some(newest) => is_newer(&row.id, newest),
-                None => true,
+            .filter(|row| {
+                let Some(newest) = known.get(&row.author) else {
+                    return true;
+                };
+                let newer = past.contains(&row.author) || is_newer(&row.id, newest);
+                if row.id == **newest {
+                    past.insert(row.author.clone());
+                }
+                newer
             })
             .collect::<Vec<_>>();
         // Left-out bytes ride along, read from the same database.

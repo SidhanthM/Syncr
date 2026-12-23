@@ -155,9 +155,9 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let start = try decodeSamples(blob: staged.strokes[0].samples)
     func erase(_ gesture: String) {
         let at = [Double(start.x[0]), Double(start.y[0])]
-        r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", space: .canvas, pts: at, phase: .begin))
+        r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", pts: at, phase: .begin))
     }
-    func lift(_ gesture: String) { r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", space: .canvas, pts: [], phase: .end)) }
+    func lift(_ gesture: String) { r.session.pad(PadPath(kind: .erase, id: gesture, note: r.noteId, sheet: "sheet", pts: [], phase: .end)) }
     var before = try r.snapshot().localSequence
     erase("e1")
     let gone = r.model.drawing?.overlay.hidden ?? []

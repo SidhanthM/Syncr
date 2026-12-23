@@ -49,7 +49,7 @@ import SyncrCheckKit
     view.debug.scroll(x: 0, y: 100); r.mark("pushed past the bottom")
     view.zoomIn(); r.mark("zoom in"); view.zoomIn(); r.mark("zoom in again"); view.zoomOut(); r.mark("zoom out")
     view.fit(); r.mark("fit")
-    view.padScroll(dx: 40, dy: 90); r.mark("pad scroll"); view.padZoom(1.5); r.mark("pad zoom"); view.padZoom(0); view.padZoom(.infinity); r.mark("pad zoom of nothing")
+    view.padScroll(dx: 40, dy: 90); r.mark("pad scroll")
     let visible = view.visibleCanvasRect
     r.note("visible: \(ViewRig.round(visible.minX)),\(ViewRig.round(visible.minY)) \(ViewRig.round(visible.width))x\(ViewRig.round(visible.height))")
     view.resetViewport(); r.mark("reset")
@@ -70,7 +70,7 @@ import SyncrCheckKit
     let board = try r.rig.workspace.newCanvas(title: "Board")
     view.resetViewport(); try r.model.open(id: board); view.noteChanged(); r.mark("canvas opened")
     view.debug.scroll(x: 200, y: 150); r.mark("canvas scrolled"); view.zoomIn(); r.mark("canvas zoom in"); view.zoomOut(); view.zoomOut(); r.mark("canvas zoom out")
-    view.padScroll(dx: 100, dy: -60); r.mark("canvas pad scroll"); view.padZoom(2); r.mark("canvas pad zoom")
+    view.padScroll(dx: 100, dy: -60); r.mark("canvas pad scroll")
     view.debug.scroll(x: 0, y: 100_000); settle(0.1); r.mark("canvas has no end")
     view.fit(); settle(); r.mark("canvas fit")
     try r.model.open(id: id); view.resetViewport(); view.noteChanged(); r.mark("back to the note")

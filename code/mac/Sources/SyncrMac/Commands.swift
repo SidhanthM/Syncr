@@ -17,7 +17,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     /// and no text is being edited; rebound to a modified key they work always.
     case toolPen, toolHighlighter, toolEraser, toolLasso, toolTyping
     /// Debug-only (launch flag): in-process live-ink replays. Listed only when `Workspace.debugCommands` is set.
-    case replayTestStroke, replayHighlighter, replayCancelled, replayViewRelative, simulateDisconnect
+    case replayTestStroke, replayHighlighter, replayCancelled, simulateDisconnect
 
     package var title: String {
         switch self {
@@ -81,7 +81,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .replayTestStroke: "Replay Test Stroke"
         case .replayHighlighter: "Replay Test Highlighter Stroke"
         case .replayCancelled: "Replay Cancelled Stroke"
-        case .replayViewRelative: "Replay View-Relative Stroke"
         case .simulateDisconnect: "Simulate Live Ink Disconnect"
         }
     }
@@ -103,7 +102,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
 
     package var isDebug: Bool {
         switch self {
-        case .replayTestStroke, .replayHighlighter, .replayCancelled, .replayViewRelative, .simulateDisconnect: true
+        case .replayTestStroke, .replayHighlighter, .replayCancelled, .simulateDisconnect: true
         default: false
         }
     }

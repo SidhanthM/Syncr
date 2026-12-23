@@ -289,7 +289,7 @@ private fun previewStream() {
     val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
     val channels = SampleChannels(listOf(1f, 2f), listOf(3f, 4f), listOf(0.5f, 0.6f), listOf(0u, 8u), null, null)
     // The phone: the stroke is given once, a batch goes in packed, frames come out ready for the socket.
-    val stroke = InkStroke(noteId, sheetId, strokeId, brush, CoordinateSpace.CANVAS, 1u, 1u, false, false)
+    val stroke = InkStroke(noteId, sheetId, strokeId, brush, 1u, false, false)
     val batch = java.nio.ByteBuffer.allocate(7 + 2 * 16).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
         putInt(0); putShort(2); put(0)
         channels.x.forEach { putFloat(it) }; channels.y.forEach { putFloat(it) }; channels.pressure.forEach { putFloat(it) }

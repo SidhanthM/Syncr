@@ -121,7 +121,7 @@ class PushTest {
         val h = connected()
         h.teachHeads()
         h.feed.enabled = true
-        h.feed.begin("a", "s", "stroke", dev.syncr.core.Brush(dev.syncr.core.BrushFamily.PEN, dev.syncr.core.BrushSize.MEDIUM, dev.syncr.core.InkColour.INK), dev.syncr.core.CoordinateSpace.CANVAS, 0, false, false, false)
+        h.feed.begin("a", "s", "stroke", dev.syncr.core.Brush(dev.syncr.core.BrushFamily.PEN, dev.syncr.core.BrushSize.MEDIUM, dev.syncr.core.InkColour.INK), false, false, false)
         h.feed.sample(1f, 2f, .5f, 0f, 0f, 10); h.feed.flush()
         h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
         // Live frames first, then the delta, in the same pass.

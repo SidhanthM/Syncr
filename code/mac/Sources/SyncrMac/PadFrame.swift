@@ -59,12 +59,14 @@ package struct PadFrame: Equatable, Sendable {
         return CGRect(x: x, y: max(paper?.minY ?? 0, wanted.midY - h / 2), width: w, height: h)
     }
 
-    /// How far the view has to scroll, in canvas units, for `rect` to be inside it.
+    /// How far the view has to scroll, in canvas units, for `rect` to be inside it. A frame larger than the view cannot be: the view then
+    /// goes inside the frame, and once it is there nothing moves, so the two never chase each other.
     package static func scroll(toShow rect: CGRect, view: CGRect, unbounded: Bool = false, paper: CGRect? = nil) -> CGVector {
         let u = usable(view, unbounded: unbounded, paper: paper)
-        var dx: CGFloat = 0, dy: CGFloat = 0
-        if rect.minX < u.minX { dx = rect.minX - u.minX } else if rect.maxX > u.maxX { dx = rect.maxX - u.maxX }
-        if rect.minY < u.minY { dy = rect.minY - u.minY } else if rect.maxY > u.maxY { dy = rect.maxY - u.maxY }
-        return CGVector(dx: dx, dy: dy)
+        func shift(_ lo: CGFloat, _ hi: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
+            if hi - lo > to - from { return lo > from ? lo - from : (hi < to ? hi - to : 0) }
+            return lo < from ? lo - from : (hi > to ? hi - to : 0)
+        }
+        return CGVector(dx: shift(rect.minX, rect.maxX, u.minX, u.maxX), dy: shift(rect.minY, rect.maxY, u.minY, u.maxY))
     }
 }

@@ -121,16 +121,6 @@ import SyncrCore
     print(String(format: "canvas culling, 5000 strokes, 200 views: linear bounds test %.3f ms/view, 512-unit grid %.3f ms/view", linear.ms / 200, grid.ms / 200))
 }
 
-/// A canvas opened for the first time fits its own content, not the one shown before it.
-@MainActor func canvasOpeningChecks() throws {
-    let session = CanvasSession(defaults: UserDefaults(suiteName: "canvas-opening-" + UUID().uuidString)!)
-    session.viewSize = CGSize(width: 1000, height: 700)
-    session.open(note: "a"); session.items = [CGRect(x: 90000, y: 90000, width: 500, height: 400)]
-    session.close()
-    session.open(note: "b")
-    try check(session.camera == CanvasCamera.fitAll(content: nil, in: session.viewSize), "a new canvas opens on the origin, not on the last canvas's ink")
-}
-
 import Metal
 import SyncrMacKit
 
@@ -255,11 +245,6 @@ import SyncrMacKit
     try plain.closeNote()
     try check(refused, "a note refuses waypoints")
 
-    // Live ink has no left edge on a canvas, and keeps it on a note.
-    var bounded = Viewport(left: -300, top: 0, zoom: 2)
-    try check(bounded.canvasPoint(0, 0).0 == 0, "a note's ink stops at the left edge")
-    bounded.unbounded = true
-    try check(bounded.canvasPoint(0, 0).0 == -300 && bounded.canvasPoint(100, 50).0 == -250, "a canvas's ink does not")
     let camera = CanvasCamera(left: -9e5, top: 4e5, zoom: 3.5)
     let seen = camera.viewport(in: CGSize(width: 1000, height: 700))
     try check(seen.unbounded && seen.left == -9e5 && seen.top == 4e5, "the camera makes an unbounded viewport")

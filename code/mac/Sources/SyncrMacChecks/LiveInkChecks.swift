@@ -43,8 +43,8 @@ private let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
         try pump(what) { answers.contains { $0.id == id } }
         return answers.last { $0.id == id }!.answer
     }
-    func commit(_ note: String, _ sheet: String, space: CoordinateSpace = .canvas, _ channels: SampleChannels) throws -> StrokeCommit {
-        StrokeCommit(noteId: note, sheetId: sheet, strokeId: newId(), brush: Brush(family: .pen, size: .medium, colour: .blue), space: space,
+    func commit(_ note: String, _ sheet: String, _ channels: SampleChannels) throws -> StrokeCommit {
+        StrokeCommit(noteId: note, sheetId: sheet, strokeId: newId(), brush: Brush(family: .pen, size: .medium, colour: .blue),
                      samples: try encodeSamples(channels: channels))
     }
     /// A commit's frames straight into the engine, processed.
@@ -83,7 +83,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 @MainActor private func liveInkEndToEndBody() throws -> (URL, String, URL) {
     let rig = try LiveRig(debug: true)
     try check(rig.workspace.availableCommands().contains(.replayTestStroke), "debug flag lists replay commands")
-    try check(AppCommand.matching("replay", available: rig.workspace.availableCommands()).count == 4, "four replay commands")
+    try check(AppCommand.matching("replay", available: rig.workspace.availableCommands()).count == 3, "three replay commands")
     try check(rig.sheetId != "", "sheet known")
     try check(inkPixels(try rig.render()) == 0, "empty note renders paper only")
 
@@ -430,34 +430,6 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig3.model.drawing?.strokes.count == 50, "and none is drawn twice")
 }
 
-/// A view-relative resend is placed by the phone's echoed placement when the Mac has forgotten the view, and is refused as
-/// unplaceable when nothing places it (S.3.2).
-@MainActor private func liveInkPlacement() throws {
-    let rig = try LiveRig()
-    rig.watchAnswers()
-
-    // View-relative: the echoed placement places a resend after the Mac forgot every view.
-    try rig.model.open(id: rig.noteId); rig.live.syncTarget(); rig.engine.waitIdle()
-    let sheet = rig.sheetId
-    rig.viewport = Viewport(left: 200, top: 100, zoom: 1)
-    let relative = try rig.commit(rig.noteId, sheet, space: .viewRelative, line(x: 700, y: 1100))
-    rig.engine.clearRecordedViews()
-    rig.engine.expectResend(strokeId: relative.strokeId, rev: 7, vp: [1000, 500, 2, 0])
-    try rig.send(relative)
-    try check(try rig.answer(relative.strokeId, "placed by the echo") == .saved, "a view-relative resend with an echoed placement is saved")
-    let placed = try rig.snapshot(rig.noteId).strokes.first { $0.id == relative.strokeId }
-    try check(placed != nil, "it is in the note")
-    try rig.model.open(id: rig.noteId)
-    let mesh = rig.model.drawing!.strokes.first { $0.markId == relative.strokeId }!.mesh
-    try check(abs(mesh.minX - (1000 + 700 / 2)) < 80, "placed by the echoed view, not the current one (\(mesh.minX))")
-    // Nothing places the next one.
-    let lost = try rig.commit(rig.noteId, sheet, space: .viewRelative, line(x: 700, y: 1100))
-    rig.engine.clearRecordedViews()
-    rig.engine.expectResend(strokeId: lost.strokeId, rev: 8, vp: nil)
-    try rig.send(lost)
-    try check(try rig.answer(lost.strokeId, "unplaceable") == .refused("unplaceable"), "with no view to place it by, a view-relative resend is refused as unplaceable")
-}
-
 @MainActor private func liveInkMalformed() throws {
     let rig = try LiveRig()
     let plan = try rig.plan(.pen)
@@ -489,87 +461,49 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(try rig.strokesOnDisk == 1, "clean stroke saves after hostile input")
 }
 
-/// A bare page's margins are paper: view-relative ink left of x = 0 is drawn live, stored where it was written and read back so.
+/// A bare page's margins are paper: ink left of x = 0 is drawn live, stored where it was written and read back so.
 @MainActor private func liveInkMargins() throws {
     let rig = try LiveRig()
     let geometry = rig.model.drawing!.geometry
     try check(geometry.isBarePage, "a new note is one bare page")
     rig.live.sheetsChanged(first: rig.model.drawing!.sheetId, geometry: geometry)
     rig.viewport = Viewport(left: -1500, top: 0, zoom: 1)
-    let plan = try rig.plan(.viewRelative)
+    let plan = try rig.plan(.pen)
     try rig.feed(previewSteps(plan))
     let wet = rig.engine.currentFrame.strokes.first?.pieces.map(\.minX).min() ?? .nan
-    try check(abs(wet - (-1500 + plan.channels.x.min()!)) < 80 && wet < 0, "the live stroke goes left of the page's edge (\(wet))")
+    try check(abs(wet - plan.channels.x.min()!) < 80 && wet < 0, "the live stroke goes left of the page's edge (\(wet))")
     try rig.feed([commitStep(plan)])
     try pump("margin commit") { rig.engine.stats.commitsSaved == 1 }
     try rig.model.open(id: rig.noteId)
     try pump("margin note read back") { !rig.model.loading && rig.model.drawing?.strokes.count == 1 }
     let stored = rig.model.drawing!.strokes[0].mesh
-    try check(abs(stored.minX - (-1500 + plan.channels.x.min()!)) < 80 && abs(stored.maxX - (-1500 + plan.channels.x.max()!)) < 80,
+    try check(abs(stored.minX - plan.channels.x.min()!) < 80 && abs(stored.maxX - plan.channels.x.max()!) < 80,
               "and is stored whole (\(stored.minX)...\(stored.maxX))")
     try check(rig.model.drawing!.inkAcross?.lowerBound == stored.minX, "the view knows how far out it went")
-
-    // Ink in margins off: the next stroke is held to the page's left edge, and the one already out there stays.
-    try AppPreferences.shared.update { $0.inkInMargins = false }
-    defer { try? AppPreferences.shared.update { $0.inkInMargins = true } }
-    rig.live.sheetsChanged(first: rig.model.drawing!.sheetId, geometry: rig.model.drawing!.geometry)
-    rig.viewport = Viewport(left: -1500, top: 800, zoom: 1)
-    let held = try rig.plan(.viewRelative)
-    try rig.feed([commitStep(held)])
-    try pump("bounded commit") { rig.engine.stats.commitsSaved == 2 }
-    try rig.model.open(id: rig.noteId)
-    try pump("both read back") { !rig.model.loading && rig.model.drawing?.strokes.count == 2 }
-    let meshes = rig.model.drawing!.strokes.map(\.mesh)
-    try check(meshes[0].minX == stored.minX, "the margin ink already written is not touched")
-    try check(meshes[1].minX > -100, "a new stroke is held to the page (\(meshes[1].minX))")
 }
 
-@MainActor private func liveInkViewRelative() throws {
+/// Ink is in canvas units: the view scrolling or zooming while a stroke is written does not move or shear it.
+@MainActor private func liveInkCanvasUnits() throws {
     let rig = try LiveRig()
     rig.viewport = Viewport(left: 1000, top: 500, zoom: 2)
-    let plan = try rig.plan(.viewRelative)
-    // The wet layer maps with the viewport at Begin, and scrolling mid-stroke does not shear it.
+    let plan = try rig.plan(.pen)
     let previews = previewSteps(plan)
     let begin = previews.firstIndex { if case .begin = $0.preview!.body { return true } else { return false } }!
     try rig.feed(previews.prefix(begin + 1 + 20))
     rig.viewport = Viewport(left: 3000, top: 900, zoom: 4)   // scroll and zoom mid-stroke
     try rig.feed(previews.dropFirst(begin + 1 + 20))
     let pieces = rig.engine.currentFrame.strokes.first?.pieces ?? []
-    try check(!pieces.isEmpty, "view-relative stroke is live")
+    try check(!pieces.isEmpty, "the stroke is live")
     let minX = pieces.map(\.minX).min()!, maxX = pieces.map(\.maxX).max()!, minY = pieces.map(\.minY).min()!
-    let expectedMin = 1000 + plan.channels.x.min()! / 2, expectedMax = 1000 + plan.channels.x.max()! / 2
-    try check(abs(minX - expectedMin) < 80 && abs(maxX - expectedMax) < 80, "wet stroke uses the viewport frozen at Begin (\(minX)...\(maxX) vs \(expectedMin)...\(expectedMax))")
-    try check(abs(minY - (500 + plan.channels.y.min()! / 2)) < 80, "wet y uses the frozen viewport")
-
-    // The commit is written with the same mapping, and equals tessellating the decoded commit's mapped samples directly.
+    try check(abs(minX - plan.channels.x.min()!) < 80 && abs(maxX - plan.channels.x.max()!) < 80 && abs(minY - plan.channels.y.min()!) < 80,
+              "the wet stroke is where its samples are (\(minX)...\(maxX))")
     try rig.feed([commitStep(plan)])
-    try pump("view-relative commit") { rig.engine.stats.commitsSaved == 1 }
-    var mapped = try decodeSamples(blob: encodeSamples(channels: plan.channels))
-    for i in 0..<mapped.x.count { mapped.x[i] = 1000 + mapped.x[i] / 2; mapped.y[i] = 500 + mapped.y[i] / 2 }
-    let expected = try tessellateStroke(samples: encodeSamples(channels: mapped),
-        style: defaultStrokeStyle(brush: Brush(family: .pen, size: .medium, colour: .green)), transform: identity)
-    try check(try rig.strokesOnDisk == 1, "one view-relative stroke on disk")
+    try pump("canvas commit") { rig.engine.stats.commitsSaved == 1 }
+    let expected = try tessellateStroke(samples: encodeSamples(channels: plan.channels),
+        style: defaultStrokeStyle(brush: Brush(family: .pen, size: .medium, colour: .blue)), transform: identity)
+    try check(try rig.strokesOnDisk == 1, "one stroke on disk")
     let stored = rig.model.drawing!.strokes[0].mesh
-    try check(stored.minX == expected.minX && stored.maxX == expected.maxX && stored.minY == expected.minY && stored.maxY == expected.maxY
-              && stored.vertices == expected.vertices, "stored stroke is the frozen-viewport mapping")
-
-    // A commit with no preview maps with the viewport at receipt.
-    rig.viewport = Viewport(left: 200, top: 100, zoom: 1)
-    let solo = try rig.plan(.viewRelative)
-    try rig.feed([commitStep(solo)])
-    try pump("solo view-relative commit") { rig.engine.stats.commitsSaved == 2 }
-    try check(try rig.strokesOnDisk == 2, "second stroke saved")
-    let second = rig.model.drawing!.strokes[1].mesh
-    try check(abs(second.minX - (200 + solo.channels.x.min()!)) < 80, "commit without a preview maps with the viewport at receipt")
-
-    // A canvas stroke is used as it is, whatever the viewport.
-    rig.viewport = Viewport(left: 1500, top: 0, zoom: 1)
-    let canvasStroke = try rig.plan(.pen)
-    try rig.feed([commitStep(canvasStroke)])
-    try pump("canvas commit") { rig.engine.stats.commitsSaved == 3 }
-    try check(try rig.strokesOnDisk == 3, "canvas stroke saved")
-    let c = rig.model.drawing!.strokes[2].mesh
-    try check(abs(c.minX - canvasStroke.channels.x.min()!) < 80, "canvas samples are not remapped")
+    try check(stored.minX == expected.minX && stored.maxX == expected.maxX && stored.vertices == expected.vertices, "and it is stored as written")
 }
 
 @MainActor private func liveInkHighlighter() throws {
@@ -743,9 +677,8 @@ private final class DoneFlag: @unchecked Sendable {
     Check("live-ink.delivery", "live-ink") { try liveInkDelivery() },
     Check("live-ink.saved-but-not-drawn", "live-ink") { try liveInkSavedButNotDrawn() },
     Check("live-ink.install-after-reload", "live-ink") { try liveInkInstallAfterReload() },
-    Check("live-ink.placement", "live-ink") { try liveInkPlacement() },
     Check("live-ink.malformed", "live-ink") { try liveInkMalformed() },
-    Check("live-ink.view-relative", "live-ink") { try liveInkViewRelative() },
+    Check("live-ink.canvas-units", "live-ink") { try liveInkCanvasUnits() },
     Check("live-ink.margins", "live-ink") { try liveInkMargins() },
     Check("live-ink.highlighter", "live-ink") { try liveInkHighlighter() },
     Check("live-ink.incremental-bounded", "live-ink") { try liveInkIncrementalBounded() },

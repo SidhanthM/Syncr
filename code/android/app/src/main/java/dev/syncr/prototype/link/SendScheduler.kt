@@ -306,7 +306,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         val gate = pointerGate ?: return null
         val seq = gate.nextPointerSeq()
         if (seq <= 0) return null
-        return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, atMs)
+        return LinkMessage.Pointer(seq, merged.dx, merged.dy, merged.sx, merged.sy, merged.buttons, merged.click, merged.scrollEnd, atMs, merged.ax, merged.ay)
     }
 
     /** Entry by entry, so the pointer count comes back to zero with the queue, even while the trackpad is still adding. */
@@ -334,9 +334,11 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         /**
          * [a] and then [b] as one packet, or null when they may not be one: a click, a scroll end, other buttons, a sum past the bound,
          * or cursor motion with scroll (the Mac ends a scroll before it moves the cursor, so the two summed would run in another order).
+         * The pen's packets are places, not motion: two with the same button are the later one, and one never merges with a finger's.
          */
         internal fun merge(a: PointerInput, b: PointerInput): PointerInput? {
-            if (!mergeable(a) || !mergeable(b) || a.buttons != b.buttons) return null
+            if (!mergeable(a) || !mergeable(b) || a.buttons != b.buttons || a.pen != b.pen) return null
+            if (a.pen) return b
             val moves = a.dx != 0.0 || a.dy != 0.0 || b.dx != 0.0 || b.dy != 0.0
             if (moves && (a.sx != 0.0 || a.sy != 0.0 || b.sx != 0.0 || b.sy != 0.0)) return null
             val sum = PointerInput(a.dx + b.dx, a.dy + b.dy, a.sx + b.sx, a.sy + b.sy, a.buttons)

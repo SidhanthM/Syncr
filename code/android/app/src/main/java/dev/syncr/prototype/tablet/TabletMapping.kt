@@ -1,5 +1,6 @@
 package dev.syncr.prototype.tablet
 
+import dev.syncr.prototype.link.CanvasRect
 import kotlin.math.min
 
 /** An axis-aligned rectangle in pad pixels. */
@@ -29,3 +30,11 @@ class TabletMapper(val bounds: PadRect, aspectW: Double, aspectH: Double, startA
         }
     }
 }
+
+/**
+ * The mapper for the rectangle of the note's canvas the pad stands for: its own shape, one scale. [local] (the pen frame, which has
+ * the pad's shape) fills the pad from the left; Whole view (the Mac's window) is centred, so the note is never squashed. With no
+ * [rect] yet the area is the pad, and the pen writes nothing.
+ */
+fun padMapper(bounds: PadRect, rect: CanvasRect?, local: Boolean) =
+    if (rect != null) TabletMapper(bounds, rect.w, rect.h, startAligned = local) else TabletMapper(bounds, bounds.width, bounds.height)

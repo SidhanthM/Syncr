@@ -177,7 +177,7 @@ class InkStylesHostTest {
     @Test fun aBallpointStrokeFromThePhoneTessellatesLikeTheMacDrawsIt() {
         // The Mac tessellates from the brush that arrives over the wire: look and feel included.
         val brush = InkPreferences(penLook = PenLook.BALLPOINT).drawn(pen())
-        val commit = StrokeCommit(newId(), newId(), newId(), brush, CoordinateSpace.CANVAS, curve())
+        val commit = StrokeCommit(newId(), newId(), newId(), brush, curve())
         val ink = InkIn(1u)
         var received: StrokeCommit? = null
         for (frame in encodeStrokeCommit(commit)) for (e in ink.acceptStream(frame, 1uL)) if (e is InkEvent.CommitReady) received = e.commit

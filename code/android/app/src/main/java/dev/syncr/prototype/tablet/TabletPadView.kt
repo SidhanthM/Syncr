@@ -15,12 +15,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.ink.strokes.Stroke
 import dev.syncr.core.Brush
-import dev.syncr.core.CoordinateSpace
-import dev.syncr.core.PadPathSpace
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadPaths
 import dev.syncr.prototype.link.FrameMapping
-import dev.syncr.prototype.link.StreamMapping
 import dev.syncr.prototype.link.StreamPen
 import dev.syncr.prototype.link.StreamTarget
 import dev.syncr.prototype.notes.InkBrushes
@@ -47,8 +44,9 @@ import dev.syncr.prototype.notes.CanvasRect as SheetRect
  * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. Fingers never write: in Local mode a two-finger
  * drag moves and, pinched, resizes the pen frame.
  *
- * Stream in Local mode (rework-v1 §V): the active area is the pen frame, a rectangle of the Mac's page with the pad's
- * shape. The Mac owns it; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
+ * Stream has one coordinate space, the note's canvas units, and the pad stands for one rectangle of it ([rect]): in Local mode the pen
+ * frame, a rectangle of the Mac's page with the pad's shape, and in Whole view what the Mac's window shows, centred in the pad in its
+ * own shape. The Mac owns the frame; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
  * is the phone's own copy of it, drawn by the notes screen's renderer ([PadNoteLayer], native pad v1 N.2). The pen's own stroke
  * is drawn wet with the brush it is sent with, by the notes screen's wet layer ([WetInkBridge]), stays as dry ink in the note
  * after pen-up, and becomes the copy's stroke in the frame the copy holds it ([PadInkHandover]), so what is on the pad never waits
@@ -95,7 +93,7 @@ class TabletPadView(
     private val penInput = MotionPenInput()
     private val sampler = PenSampler()
 
-    /** Pen strokes go to the Mac as view-relative preview and a stroke-commit; null until the link is bound. */
+    /** Pen strokes go to the Mac as live preview and a stroke-commit; null until the link is bound. */
     private var stream: StreamPen? = null
 
     // Pen stroke.
@@ -121,7 +119,7 @@ class TabletPadView(
     /** The fingers have gone past touch slop since the frame gesture began, so a two-finger tap (undo) never nudges the frame. */
     private var frameMoved = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    /** The frame the stroke in progress began with: a stroke keeps its mapping whatever the Mac scrolls meanwhile. */
+    /** The rectangle the stroke in progress began with: a stroke keeps its mapping whatever the Mac scrolls meanwhile. */
     private var strokeFrame: CanvasRect? = null
     /** The pen Stream writes with ([LinkController.penBrush]); the wet stroke is drawn with it. Null: no wet stroke. */
     var penBrush: (() -> Brush)? = null
@@ -147,8 +145,6 @@ class TabletPadView(
     /** When the target note was first seen with no copy on the phone (uptime ms); 0 while there is one, or no target. */
     private var copyMissingSince = 0L
 
-    // Read on the pad: the note's view is scrolled and pinched, nothing is written.
-
     /** Local: fingers asked for this frame (canvas units). */
     var onFrameRequest: (CanvasRect) -> Unit = {}
     /** The pad's usable shape (width over height) is known or changed. */
@@ -168,11 +164,15 @@ class TabletPadView(
         }
     }
 
+    /** Local: the pen frame being shown, asked-for or answered. */
     private val frame: CanvasRect? get() {
         if (!localWanted) return null
         val asked = askedFrame
         return if (asked != null && (gesturing || SystemClock.uptimeMillis() < askedUntil)) asked else target.frame
     }
+
+    /** The part of the note's canvas the pad stands for: the pen frame in Local mode, else the Mac's view. Null until the Mac has said. */
+    private val rect: CanvasRect? get() = if (localWanted) frame else target.view
 
     // Sizes follow the mock's 528 × 238 screen, one unit = height / 238, kept within comfortable limits.
     private var unit = dp(1.7f)
@@ -218,12 +218,12 @@ class TabletPadView(
 
     /** The Mac's target, with its pen frame and visible view. */
     fun setTarget(next: StreamTarget) {
-        val shape = target.frame?.let { it.w / it.h }
+        val shape = mapRect()?.let { it.w / it.h }
         val note = target.noteId
         target = next
         if (next.noteId != note) { eraseHide.noteChanged(next.noteId); syncKept() }
-        val now = next.frame?.let { it.w / it.h }
-        // The area follows the frame's shape; never change the mapping under a stroke (it keeps its own frame anyway).
+        val now = mapRect()?.let { it.w / it.h }
+        // The area follows the rectangle's shape; never change the mapping under a stroke (it keeps its own frame anyway).
         if (shape != now && (shape == null || now == null || kotlin.math.abs(shape - now) > 0.001)) { if (penId == -1) rebuildMapper() }
         trackCopy()
         invalidate()
@@ -297,17 +297,18 @@ class TabletPadView(
         rebuildMapper()
     }
 
+    /** The rectangle the mapper takes its shape from: the Mac's answer, not the frame asked for. */
+    private fun mapRect(): CanvasRect? = if (localWanted) target.frame else target.view
+
     private fun rebuildMapper() {
         if (width == 0 || height == 0) return
         unit = height / 238f
         // The whole view, edge to edge; the buttons float over it (PadRail).
         val bounds = PadRect(0.0, 0.0, width.toDouble(), height.toDouble())
         if (bounds.width <= 0 || bounds.height <= 0) return
-        // The pad maps onto the Mac's 4800 x 3000 view: one scale, letterboxed against the left (spare width falls by the buttons).
-        // In Local mode the shape is the pen frame's, which the Mac made the pad's own shape, so the area fills the pad.
-        val local = if (localWanted) target.frame else null
-        val m = if (local != null) TabletMapper(bounds, local.w, local.h, startAligned = true)
-            else TabletMapper(bounds, StreamMapping.WIDTH, StreamMapping.HEIGHT, startAligned = true)
+        // One scale, in the rectangle's own shape. In Local mode that is the pen frame's, which the Mac made the pad's own shape, so the
+        // area fills the pad; in Whole view it is centred. With no rectangle yet the area is the pad, and the pen writes nothing.
+        val m = padMapper(bounds, mapRect(), localWanted)
         onPadShape(bounds.width / bounds.height)
         mapper = m
         onMapperChanged(m)
@@ -441,20 +442,18 @@ class TabletPadView(
     private fun pathDown(e: MotionEvent, i: Int) {
         val m = mapper ?: return
         val t = target
-        val f = frame
+        val f = rect
         strokeFrame = f
-        val send = if (t.usable) PathTarget(t.noteId!!, t.sheetId!!, if (f != null) PadPathSpace.CANVAS else PadPathSpace.VIEW, if (f != null) null else t.rev,
-            { streamX(m, f, it) }, { streamY(m, f, it) }) else null
+        val send = if (t.usable && f != null) PathTarget(t.noteId!!, t.sheetId!!, { streamX(m, f, it) }, { streamY(m, f, it) }) else null
         pathPen.down(gestureTool, e.getX(i), e.getY(i), send) // the path goes first; the hiding below only reads
         eraseSource = null
-        val src = f ?: t.view
-        if (send != null && gestureTool == PenTool.ERASE && src != null && src.w > 0 && src.h > 0 && (noteLayer.noteId == null || noteLayer.noteId == t.noteId)) {
-            eraseSource = src
-            if (eraseHide.down(t.noteId!!, erasePoint(m, src, e.getX(i), e.getY(i)))) invalidate()
+        if (send != null && f != null && gestureTool == PenTool.ERASE && f.w > 0 && f.h > 0 && (noteLayer.noteId == null || noteLayer.noteId == t.noteId)) {
+            eraseSource = f
+            if (eraseHide.down(t.noteId!!, erasePoint(m, f, e.getX(i), e.getY(i)))) invalidate()
         }
     }
 
-    /** A pad pixel in the shown note's canvas units: the path's own coordinates (the pen frame's, or the Mac's view's)  */
+    /** A pad pixel in the shown note's canvas units: the path's own coordinates. */
     private fun erasePoint(m: TabletMapper, src: CanvasRect, x: Float, y: Float): Pair<Float, Float> =
         streamX(m, src, x) to streamY(m, src, y)
 
@@ -493,25 +492,23 @@ class TabletPadView(
         penInput.event = e
         val s = sampler
         s.begin(penInput) // the device's channels, once for the gesture: the stream and the kept wet samples share them
-        val f = frame
+        val f = rect ?: return // nothing to write into until the Mac has said what the pad stands for
         strokeFrame = f
         s.read(penInput, i, PenSampler.CURRENT)
         val sent = pen.down(
             streamX(m, f, s.x), streamY(m, f, s.y), s.pressure, s.tilt, s.orientation, s.timeMs,
             hasTilt = s.hasTilt,
             hasOrientation = s.hasOrientation,
-            space = if (f != null) CoordinateSpace.CANVAS else CoordinateSpace.VIEW_RELATIVE,
             timeNs = s.timeNs,
         )
         pen.flush()
         // The pen ring has the sample; only now the pad's own ink.
-        if (sent && f != null) wetDown(pen, e, i, m, f)
+        if (sent) wetDown(pen, e, i, m, f)
     }
 
     /**
-     * Starts the wet stroke under the pen with the brush it is sent with, mapped through the stroke's pen frame [f] into its sheet's
-     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn. Local mode only:
-     * in whole view the pad's samples are the Mac's view units, not the note's.
+     * Starts the wet stroke under the pen with the brush it is sent with, mapped through the stroke's rectangle [f] into its sheet's
+     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn.
      */
     private fun wetDown(pen: StreamPen, e: MotionEvent, i: Int, m: TabletMapper, f: CanvasRect) {
         val id = pen.lastStrokeId ?: return
@@ -521,7 +518,7 @@ class TabletPadView(
         if (!wet.isAttached) return
         val a = m.activeArea
         val k = a.width / f.w
-        // The area takes the frame's shape when the mapper is rebuilt; until then the note is stretched and the ink would not match.
+        // The area takes the rectangle's shape when the mapper is rebuilt; until then the note is stretched and the ink would not match.
         if (kotlin.math.abs(a.height / f.h / k - 1.0) > STRETCH_LIMIT) return
         val frozen = SheetMapping(k.toFloat(), (a.left - f.x * k).toFloat(), (a.top - f.y * k).toFloat())
         val clip = SheetRect(f.x.toFloat(), f.y.toFloat(), f.right.toFloat(), f.bottom.toFloat())
@@ -547,7 +544,7 @@ class TabletPadView(
     /** Every historical sample, oldest first, then the current one: one batch, one frame. */
     private fun streamMove(pen: StreamPen, e: MotionEvent, i: Int) {
         val m = mapper ?: return
-        val f = strokeFrame
+        val f = strokeFrame ?: return
         penInput.event = e
         val kept = wetStroke?.samples
         for (h in 0 until e.historySize) streamSample(pen, m, f, i, h, kept)
@@ -558,7 +555,7 @@ class TabletPadView(
     }
 
     /** One sample, read once: to the pen ring, then into the wet stroke's [kept] samples. */
-    private fun streamSample(pen: StreamPen, m: TabletMapper, f: CanvasRect?, i: Int, history: Int, kept: MeasuredGesture?) {
+    private fun streamSample(pen: StreamPen, m: TabletMapper, f: CanvasRect, i: Int, history: Int, kept: MeasuredGesture?) {
         val s = sampler
         s.read(penInput, i, history)
         lastX = s.x; lastY = s.y
@@ -566,18 +563,18 @@ class TabletPadView(
         kept?.add(s.x, s.y, s.pressure, s.timeMs, s.tilt, s.orientation)
     }
 
-    // Pad pixel to what Stream sends: canvas units through the pen frame [f] (the maths of [FrameMapping.toCanvas], without its
-    // allocation per sample), or view-relative units without one. A point outside the active area clamps to its edge.
-    private fun streamX(m: TabletMapper, f: CanvasRect?, x: Float): Float {
+    // Pad pixel to what Stream sends: canvas units through the rectangle [f] (the maths of [FrameMapping.toCanvas], without its
+    // allocation per sample). A point outside the active area clamps to its edge.
+    private fun streamX(m: TabletMapper, f: CanvasRect, x: Float): Float {
         val a = m.activeArea
         val u = ((x - a.left) / a.width).coerceIn(0.0, 1.0)
-        return (if (f != null) f.x + u * f.w else u * StreamMapping.WIDTH).toFloat()
+        return (f.x + u * f.w).toFloat()
     }
 
-    private fun streamY(m: TabletMapper, f: CanvasRect?, y: Float): Float {
+    private fun streamY(m: TabletMapper, f: CanvasRect, y: Float): Float {
         val a = m.activeArea
         val v = ((y - a.top) / a.height).coerceIn(0.0, 1.0)
-        return (if (f != null) f.y + v * f.h else v * StreamMapping.HEIGHT).toFloat()
+        return (f.y + v * f.h).toFloat()
     }
 
     // ---- Local mode: two fingers move and resize the pen frame ----
@@ -592,7 +589,7 @@ class TabletPadView(
             frameMoved = true
         }
         val ratio = if (gestureSpan0 > dp(32f) && span > dp(16f)) (span / gestureSpan0).toDouble() else 1.0
-        val next = FrameMapping.gesture(m.activeArea, start, gestureX0.toDouble(), gestureY0.toDouble(), cx.toDouble(), cy.toDouble(), ratio, target.view, unbounded = target.pageHeight == null, paper = target.paper)
+        val next = FrameMapping.gesture(m.activeArea, start, gestureX0.toDouble(), gestureY0.toDouble(), cx.toDouble(), cy.toDouble(), ratio, unbounded = target.pageHeight == null, paper = target.paper)
         askedFrame = next
         if (e.eventTime - lastAskMs >= 33) { lastAskMs = e.eventTime; onFrameRequest(next) }
         invalidate()
@@ -630,7 +627,8 @@ class TabletPadView(
                     // Every tool, so the Mac shows where the pen hovers whatever it is about to do (the owner, 2026-11-29).
                     val pen = stream
                     val m = mapper
-                    if (pen != null && m != null) { val f = frame; pen.hover(streamX(m, f, e.x), streamY(m, f, e.y), e.eventTime) }
+                    val f = rect
+                    if (pen != null && m != null && f != null) pen.hover(streamX(m, f, e.x), streamY(m, f, e.y), e.eventTime)
                     if (penTool == PenTool.TYPE) invalidate() // only Typing's ring follows the hover
                 }
             }
@@ -653,13 +651,12 @@ class TabletPadView(
     }
 
     /**
-     * The note itself, from the phone's own copy (native pad v1 N.2): the pen frame (the whole Mac view while the Mac has not
-     * sent one). It is drawn from the frame being shown, asked-for or
-     * answered, so a frame moved or resized with two fingers redraws at once with no wait for the Mac. With no copy it is blank paper.
+     * The note itself, from the phone's own copy (native pad v1 N.2): the rectangle the pad stands for. It is drawn from the frame
+     * being shown, asked-for or answered, so a frame moved or resized with two fingers redraws at once with no wait for the Mac. With no copy it is blank paper.
      */
     private fun drawNote(canvas: Canvas, a: PadRect) {
         val t = target
-        val source = frame ?: t.view
+        val source = rect
         if (t.noteId == null || source == null || source.w <= 0 || source.h <= 0) return
         noteBounds.set(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
         noteLayer.draw(canvas, noteBounds, source, hasCopy())

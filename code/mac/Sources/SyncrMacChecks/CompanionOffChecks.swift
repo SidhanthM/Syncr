@@ -29,7 +29,7 @@ import SyncrCheckKit
         let y = Float(400 + i * 200)
         let samples = try encodeSamples(channels: SampleChannels(x: [100, 140, 180], y: [y, y + 5, y + 10], pressure: [0.5, 0.5, 0.5], elapsedMs: [0, 8, 16], tilt: nil, orientation: nil))
         let commit = StrokeCommit(noteId: id, sheetId: rig.model.drawing!.sheetId!, strokeId: newId(),
-                                  brush: Brush(family: .pen, size: .medium, colour: .blue), space: .canvas, samples: samples)
+                                  brush: Brush(family: .pen, size: .medium, colour: .blue), samples: samples)
         for frame in try encodeStrokeCommit(commit: commit) { rig.engine.receive(frame, at: monotonicNs()) }
         rig.engine.waitIdle()
         try spinMainLoop("stroke \(i) saved", timeout: 10) { rig.model.drawing?.strokes.count == i + 1 }

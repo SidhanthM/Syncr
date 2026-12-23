@@ -295,7 +295,7 @@ uint32_t uniffi_syncr_core_fn_method_inkin_epoch(uint64_t ptr, RustCallStatus *_
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_RESET
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_RESET
-RustBuffer uniffi_syncr_core_fn_method_inkin_reset(uint64_t ptr, uint32_t epoch, uint64_t key, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_syncr_core_fn_method_inkin_reset(uint64_t ptr, uint32_t epoch, uint64_t key, int8_t bluetooth_only, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_TICK
@@ -305,7 +305,7 @@ RustBuffer uniffi_syncr_core_fn_method_inkin_tick(uint64_t ptr, uint64_t now_ms,
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_BEGIN
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_BEGIN
-void uniffi_syncr_core_fn_method_inkin_wet_begin(uint64_t ptr, RustBuffer stroke_id, RustBuffer view, RustCallStatus *_Nonnull out_status
+void uniffi_syncr_core_fn_method_inkin_wet_begin(uint64_t ptr, RustBuffer stroke_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKIN_WET_CLEAR
@@ -431,7 +431,7 @@ void uniffi_syncr_core_fn_free_inkstroke(uint64_t handle, RustCallStatus *_Nonnu
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_INKSTROKE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CONSTRUCTOR_INKSTROKE_NEW
-uint64_t uniffi_syncr_core_fn_constructor_inkstroke_new(RustBuffer note_id, RustBuffer sheet_id, RustBuffer stroke_id, RustBuffer brush, RustBuffer space, uint32_t revision, uint32_t epoch, int8_t has_tilt, int8_t has_orientation, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_syncr_core_fn_constructor_inkstroke_new(RustBuffer note_id, RustBuffer sheet_id, RustBuffer stroke_id, RustBuffer brush, uint32_t epoch, int8_t has_tilt, int8_t has_orientation, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_BRUSH
@@ -464,19 +464,9 @@ RustBuffer uniffi_syncr_core_fn_method_inkstroke_finish(uint64_t ptr, RustCallSt
 RustBuffer uniffi_syncr_core_fn_method_inkstroke_note_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_REVISION
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_REVISION
-uint32_t uniffi_syncr_core_fn_method_inkstroke_revision(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_SHEET_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_SHEET_ID
 RustBuffer uniffi_syncr_core_fn_method_inkstroke_sheet_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_SPACE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_SPACE
-RustBuffer uniffi_syncr_core_fn_method_inkstroke_space(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_INKSTROKE_STROKE_ID
@@ -637,6 +627,11 @@ void uniffi_syncr_core_fn_method_syncrlibrary_delete_note(uint64_t ptr, RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 void uniffi_syncr_core_fn_method_syncrlibrary_delete_notebook(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_GONE_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_GONE_NOTES
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_INSTALL_COPY
@@ -2277,21 +2272,9 @@ uint16_t uniffi_syncr_core_checksum_method_inkstroke_note_id(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_REVISION
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_REVISION
-uint16_t uniffi_syncr_core_checksum_method_inkstroke_revision(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_SHEET_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_SHEET_ID
 uint16_t uniffi_syncr_core_checksum_method_inkstroke_sheet_id(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_SPACE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_INKSTROKE_SPACE
-uint16_t uniffi_syncr_core_checksum_method_inkstroke_space(void
     
 );
 #endif
@@ -2442,6 +2425,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_delete_note(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_GONE_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_GONE_NOTES
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes(void
     
 );
 #endif

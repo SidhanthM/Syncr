@@ -90,10 +90,20 @@ id_types!(
 
 /// A key of `History::expected`, which holds marks and page sheets in one map: the text of either, so that a mark and a
 /// sheet spelled alike share a key, as they always have.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct TargetKey(String);
 
+impl From<&str> for TargetKey {
+    fn from(id: &str) -> Self {
+        Self(id.into())
+    }
+}
+impl std::borrow::Borrow<str> for TargetKey {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
 impl From<&MarkId> for TargetKey {
     fn from(mark: &MarkId) -> Self {
         Self(mark.0.clone())

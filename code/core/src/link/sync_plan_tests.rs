@@ -900,6 +900,25 @@ fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
 }
 
 #[test]
+fn a_note_restored_on_the_phone_gets_the_macs_changes_again() {
+    let p = Dialogue::new(LinkRole::Mac);
+    p.peer_notes(vec![], Some(vec!["A".into()]));
+    let told = p.local_notes(vec![note("A", 5, Some("D"))], false, true);
+    assert!(
+        told.announced().is_empty(),
+        "in the phone's trash: not told"
+    );
+    // The phone restored it and says so; the trash list itself only comes when a connection starts.
+    let asked = p.peer_notes(vec![note("A", 5, Some("D"))], None);
+    let SyncAction::Compare { ticket, .. } = asked[0].clone() else {
+        panic!("{asked:?}")
+    };
+    p.compared(ticket, vec![], 0);
+    let told = p.local_notes(vec![note("A", 6, Some("D2"))], false, false);
+    assert_eq!(told.announced(), vec!["A"]);
+}
+
+#[test]
 fn a_closed_connection_drops_its_state_and_keeps_the_nothing_to_gain_set() {
     for role in ROLES {
         let memory = SyncMemory::new();

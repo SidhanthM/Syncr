@@ -45,17 +45,13 @@ package enum NoteImages {
         case invalid, tooLarge
         package var errorDescription: String? { self == .invalid ? "Cannot read this image (PNG, JPEG or HEIC required)" : "Image is still larger than 8 MB after downscaling" }
     }
-    /// The picture on a pasteboard, if it is one the user means: an image file, else the picture itself, but not when words came with it
-    /// (cells copied from a spreadsheet carry both).
-    @MainActor package static func pasted(_ board: NSPasteboard) -> Data? {
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-           let url = urls.first, let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey]),
-           values.contentType?.conforms(to: .image) == true, let size = values.fileSize, size <= 64 * 1024 * 1024 {
-            return try? Data(contentsOf: url, options: .mappedIfSafe)
-        }
-        if board.string(forType: .string)?.isEmpty == false { return nil }
+    @MainActor static func pasted(_ board: NSPasteboard) -> Data? {
         for type in [NSPasteboard.PasteboardType.png, .tiff, NSPasteboard.PasteboardType(UTType.jpeg.identifier), NSPasteboard.PasteboardType(UTType.heic.identifier)] {
             if let data = board.data(forType: type) { return data }
+        }
+        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let url = urls.first, let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 64 * 1024 * 1024 {
+            return try? Data(contentsOf: url, options: .mappedIfSafe)
         }
         return nil
     }

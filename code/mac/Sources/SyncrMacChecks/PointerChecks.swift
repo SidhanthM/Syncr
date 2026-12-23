@@ -205,6 +205,107 @@ func pointerTraceChecks() throws {
     r.injector.disarm(a.session)
 }
 
+/// The pen in Trackpad: a packet with `ax`, `ay` puts the cursor at that place on the pen's screen. Events go to the check's sink.
+@MainActor func pointerPenChecks() throws {
+    struct Posted: Equatable { var type: CGEventType; var at: CGPoint; var clicks: Int64 }
+    final class Rig {
+        let injector = PointerInjector()
+        let session = SessionRig()
+        var posted: [Posted] = []
+        var seq: UInt64 = 0
+        var seconds = 100.0
+        var cursor = CGPoint(x: 500, y: 400)
+        var screens = [CGRect(x: 0, y: 0, width: 1001, height: 801)]
+        var now: UInt64 = 10_000_000_000
+        init() {
+            injector.sink = { [unowned self] in posted.append(Posted(type: $0.type, at: $0.location, clicks: $0.getIntegerValueField(.mouseEventClickState))) }
+            injector.cursor = { [unowned self] in cursor }
+            injector.listDisplays = { [unowned self] in screens }
+            injector.nowNs = { [unowned self] in now }
+            injector.nowSeconds = { [unowned self] in seconds }
+            injector.doubleClickInterval = { 0.5 }
+            injector.arm(session.session)
+        }
+        /// A pen packet; the cursor follows what was posted, as the system's does.
+        func pen(_ x: Double, _ y: Double, down: Bool = false, readAgoMs: Double = 1) {
+            seq += 1
+            var p = PointerPacket(seq: seq, dx: 0, dy: 0, sx: 0, sy: 0, buttons: down ? 1 : 0, click: 0, ax: x, ay: y)
+            p.readNs = now - UInt64(readAgoMs * 1e6)
+            let before = posted.count
+            injector.receive(p, from: session.session)
+            if let last = posted.last, posted.count > before { cursor = last.at }
+        }
+        func take() -> [Posted] { defer { posted = [] }; return posted }
+    }
+    let r = Rig()
+    try r.session.welcome()
+    // Hover: the cursor goes to that place, once for a place; the same place again posts nothing.
+    r.pen(0.5, 0.5)
+    try check(r.take() == [Posted(type: .mouseMoved, at: CGPoint(x: 500, y: 400), clicks: 1)], "hover puts the cursor at that place on the screen")
+    r.pen(0.5, 0.5)
+    try check(r.take().isEmpty, "the same place again posts nothing")
+    // Down: a move to the pen's place, then the press there. Drag: moves while held. Up: the release.
+    r.pen(0.25, 0.25, down: true)
+    try check(r.take() == [Posted(type: .mouseMoved, at: CGPoint(x: 250, y: 200), clicks: 1), Posted(type: .leftMouseDown, at: CGPoint(x: 250, y: 200), clicks: 1)], "touching moves there, then presses")
+    r.pen(0.25, 0.25, down: true)
+    try check(r.take().isEmpty && r.injector.buttonHeld, "the heartbeat repeating the last packet posts nothing")
+    r.pen(0.5, 0.25, down: true)
+    try check(r.take() == [Posted(type: .leftMouseDragged, at: CGPoint(x: 500, y: 200), clicks: 1)], "moving while touching drags")
+    r.pen(0.75, 0.5)
+    try check(r.take() == [Posted(type: .leftMouseUp, at: CGPoint(x: 750, y: 400), clicks: 1)] && !r.injector.buttonHeld, "lifting lets go at the pen's place")
+    // A tap that wobbles stays a tap: no drag until the pen has moved 2 points from where it pressed, and it lets go where it pressed.
+    r.seconds += 5
+    r.pen(0.1, 0.1, down: true); _ = r.take()
+    r.pen(0.1 + 1.5 / 1000, 0.1, down: true)
+    try check(r.take().isEmpty, "1.5 points of wobble is not a drag")
+    r.pen(0.1 + 1.0 / 1000, 0.1 + 1.0 / 800, down: false)
+    try check(r.take() == [Posted(type: .leftMouseUp, at: CGPoint(x: 100, y: 80), clicks: 1)], "a wobbling tap lets go where it pressed")
+    r.pen(0.1, 0.1, down: true); _ = r.take()
+    r.pen(0.1 + 5.0 / 1000, 0.1, down: true)
+    let drag = r.take()
+    try check(drag.map(\.type) == [.leftMouseDragged], "past 2 points it drags (\(drag))")
+    r.pen(0.3, 0.1)   // let go
+    _ = r.take()
+    // Double and triple clicks: presses soon and close; slow or far ones start again.
+    r.seconds += 5
+    func click(_ x: Double, _ y: Double) -> [Int64] {
+        r.pen(x, y, down: true); r.pen(x, y); return r.take().filter { $0.type == .leftMouseDown }.map(\.clicks)
+    }
+    var counts = [click(0.2, 0.2)]
+    r.seconds += 0.3; counts.append(click(0.2 + 3.0 / 1000, 0.2))
+    r.seconds += 0.3; counts.append(click(0.2, 0.2 + 2.0 / 800))
+    r.seconds += 0.3; counts.append(click(0.2, 0.2))
+    try check(counts == [[1], [2], [3], [3]], "one, two, three clicks and no more (\(counts))")
+    r.seconds += 0.6; counts = [click(0.2, 0.2)]
+    r.seconds += 0.1; counts.append(click(0.2 + 10.0 / 1000, 0.2))
+    try check(counts == [[1], [1]], "a slow press and a press 10 points away start again (\(counts))")
+    // A screen left of the main one: the pen goes where the cursor is. The screen stays until the pen has been away half a second.
+    let left = CGRect(x: -1500, y: 100, width: 1500, height: 900)
+    r.screens = [CGRect(x: 0, y: 0, width: 1001, height: 801), left]; r.injector.displaysDidChange()
+    r.seconds += 1; r.cursor = CGPoint(x: -700, y: 500)
+    try check(abs(r.injector.penAspect()! - 1500.0 / 900.0) < 1e-9, "the pad stands for the screen the cursor is on")
+    r.pen(0, 0)
+    try check(r.take() == [Posted(type: .mouseMoved, at: CGPoint(x: -1500, y: 100), clicks: 1)], "top left of a screen left of the main one")
+    r.pen(1, 1)
+    try check(r.take() == [Posted(type: .mouseMoved, at: CGPoint(x: -1, y: 999), clicks: 1)], "bottom right of it, inside the screen")
+    r.cursor = CGPoint(x: 300, y: 300); r.seconds += 0.3
+    try check(abs(r.injector.penAspect()! - 1500.0 / 900.0) < 1e-9, "the pen's screen stays while it is near")
+    r.pen(0.5, 0.5)
+    try check(r.take() == [Posted(type: .mouseMoved, at: CGPoint(x: -750.5, y: 549.5), clicks: 1)], "and its packets still go there")
+    r.cursor = CGPoint(x: 300, y: 300); r.seconds += 0.6
+    try check(abs(r.injector.penAspect()! - 1001.0 / 801.0) < 1e-9, "half a second away it follows the cursor again")
+    // A late packet moves nothing; a late lift still lets go.
+    r.pen(0.5, 0.5, down: true); _ = r.take()
+    r.pen(0.9, 0.9, down: true, readAgoMs: 250)
+    try check(r.take().isEmpty && r.injector.buttonHeld, "a late packet in a touch does nothing")
+    r.pen(0.9, 0.9, down: false, readAgoMs: 250)
+    try check(r.take().map(\.type) == [.leftMouseUp] && !r.injector.buttonHeld, "a late lift still lets go")
+    // Disarming mid-touch lets go.
+    r.pen(0.4, 0.4, down: true); _ = r.take()
+    r.injector.disarm(r.session.session)
+    try check(r.take().map(\.type) == [.leftMouseUp] && !r.injector.buttonHeld, "disarm lets go of a pen touch")
+}
+
 /// The main thread blocked for 100 ms while packets arrive: each is still built within 1 ms of its read (deepen-link-v2 amendment to T).
 /// The packets go through a real session on another queue, as the connection's queue does, into the injector.
 @MainActor private func pointerMainBlockedCheck() throws {
@@ -254,5 +355,6 @@ func pointerTraceChecks() throws {
     Check("pointer.resume", "pointer") { try pointerResumeChecks() },
     Check("pointer.trace", "pointer") { try pointerTraceChecks() },
     Check("pointer.injector", "pointer") { try pointerInjectorChecks() },
+    Check("pointer.pen", "pointer") { try pointerPenChecks() },
     Check("pointer.main-blocked", "pointer") { try pointerMainBlockedCheck() },
 ]

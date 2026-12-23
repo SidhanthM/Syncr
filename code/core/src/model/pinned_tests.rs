@@ -737,17 +737,7 @@ fn unsubmitted_bytes(out: &mut String) {
 
 /// The three IDs of a stroke as the live path and the outbox write them, each different so a swap would show.
 fn ink_bytes(out: &mut String) {
-    let stroke = InkStroke::new(
-        id(NOTE),
-        id(SHEET),
-        id(10),
-        brush(),
-        CoordinateSpace::Canvas,
-        4,
-        7,
-        false,
-        false,
-    );
+    let stroke = InkStroke::new(id(NOTE), id(SHEET), id(10), brush(), 7, false, false);
     let ink = InkOut::new();
     ink.welcomed();
     assert!(ink.begin(stroke.clone(), 0, 1_000));
@@ -789,13 +779,7 @@ fn ink_bytes(out: &mut String) {
     }
     let dir = tempfile::tempdir().unwrap();
     let outbox = StrokeOutbox::open(dir.path().to_str().unwrap().into()).unwrap();
-    outbox
-        .keep(KeptStroke {
-            commit,
-            rev: 4,
-            vp: Some(vec![1.0, 2.0, 1.5, 0.0]),
-        })
-        .unwrap();
+    outbox.keep(commit).unwrap();
     assert_eq!(outbox.persist().written, 1);
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let path = entry.unwrap().path();

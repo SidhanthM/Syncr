@@ -75,10 +75,7 @@ final class SessionRig: @unchecked Sendable {
         guard let ping = pings.last else { throw CheckFailure(description: "the Mac sent no ping") }
         return ping
     }
-    var resends: [(String, UInt32)] = []
-    var resendPlacements: [[Double]?] = []
-    var padModes: [(local: Bool, aspect: Double, read: Bool)] = []
-    var scrolls: [(dx: Double, dy: Double, zoom: Double)] = []
+    var padModes: [(local: Bool, aspect: Double)] = []
     var frames: [CGRect] = []
     var pointerModes: [(Int, Bool)] = []
     var pointerPackets: [PointerPacket] = []
@@ -107,7 +104,7 @@ final class SessionRig: @unchecked Sendable {
             liveDatagram: { [unowned self] data, _ in datagrams.append(data) },
             bluetoothOpen: bluetooth.map { service in { service } },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
-            expectResend: { [unowned self] id, rev, vp in resends.append((id, rev)); resendPlacements.append(vp) }, files: files,
+            files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },
             pointer: pointer ?? { [unowned self] _, packet in pointerPackets.append(packet) },
             now: { [unowned self] in now }))
@@ -121,7 +118,7 @@ final class SessionRig: @unchecked Sendable {
     func feed(_ c: LinkControl) { session.receive(.control(c), at: now) }
     func feed(_ f: LinkFrame) { session.receive(f, at: now) }
     func tick(after seconds: Double) { now += UInt64(seconds * 1e9); session.tick(atNs: now) }
-    func hello(token: String? = nil, v: Int = 1, device: String? = "Galaxy S23 Ultra") {
+    func hello(token: String? = nil, v: Int = Int(wireLimits().version), device: String? = "Galaxy S23 Ultra") {
         feed(.hello(device: device ?? "", phoneId: phoneId, token: token, v: Int32(v)))
     }
     func clearSent() { sent = Data() }
@@ -160,8 +157,7 @@ final class SessionRig: @unchecked Sendable {
             switch message {
             case .viewing(let id): viewing.append(id)
             case .pad(let on): pad.append(on)
-            case .padMode(let local, let aspect, let read): padModes.append((local, aspect, read))
-            case .scroll(let dx, let dy, let zoom): scrolls.append((dx, dy, zoom))
+            case .padMode(let local, let aspect): padModes.append((local, aspect))
             case .frame(let rect): frames.append(CGRect(rect))
             case .tool(let tool): toolMessages.append(tool)
             case .path(let path): paths.append(path)

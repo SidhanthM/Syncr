@@ -25,24 +25,19 @@ package struct TargetSnapshot: Equatable {
     }
 }
 
-/// Decides when `target` goes to the phone and with which `rev`. A burst of changes (scrolling) is
-/// coalesced: the first goes out at once, later ones wait for the minimum interval, and whatever the
-/// state is when the wait ends is sent, so the final state always arrives. `rev` grows whenever the
-/// note or viewport the phone is told about changes, and the viewport for each rev is recorded so a
-/// stroke that names it is placed with it.
+/// Decides when `target` goes to the phone. A burst of changes (scrolling) is coalesced: the first goes out at once, later
+/// ones wait for the minimum interval, and whatever the state is when the wait ends is sent, so the final state always arrives.
 @MainActor package final class TargetPublisher {
     package var minIntervalMs = 50.0
     package var current: () -> TargetSnapshot = { TargetSnapshot() }
     package var send: (LinkControl) -> Void = { _ in }
-    package var recordView: (UInt32, Viewport) -> Void = { _, _ in }
     package var now: () -> Double = { Double(monotonicNs()) / 1e6 }
     package let timer = Coalescer()
-    package private(set) var rev: UInt32 = 0
     package private(set) var sent: TargetSnapshot?
     private var lastSentAt: Double?
     package init() {}
 
-    /// A new connection: the phone knows nothing yet. (`rev` keeps counting so a stale stroke never matches.)
+    /// A new connection: the phone knows nothing yet.
     package func reset() { sent = nil; lastSentAt = nil }
 
     package func changed() {
@@ -59,12 +54,8 @@ package struct TargetSnapshot: Equatable {
         guard let note = want.note, let sheet = want.sheet else {
             sent = want; lastSentAt = now(); send(.target(nil)); return
         }
-        if sent?.note != want.note || sent?.view != want.view || sent?.sheet != want.sheet {
-            rev &+= 1
-            recordView(rev, want.view)
-        }
         sent = want; lastSentAt = now()
-        send(.target(TargetInfo(note: note, sheet: sheet, writable: want.writable, rev: rev,
+        send(.target(TargetInfo(note: note, sheet: sheet, writable: want.writable,
                                 frameRect: want.frame, viewRect: want.visible, pageHeight: want.pageHeight, paperRect: want.paper)))
     }
 }
@@ -120,13 +111,12 @@ extension LinkController: MacPadHost {
     package var padNoteIsCanvas: Bool { model.drawing?.geometry.isCanvas ?? false }
     package var padPaper: CGRect? { model.drawing?.geometry.penPaper(inkInMargins: AppPreferences.shared.values.inkInMargins, across: live.sidewaysSpan()) }
     package var padNoteId: String? { workspace.active }
+    package var padViewSettled: Bool { workspace.active != nil && model.shownNote == workspace.active && live.viewSettled() }
     package var padHasWritableNote: Bool { workspace.active != nil && workspace.activeIsWritable }
     package var padPeersHaveTools: Bool { !registry.isEmpty }
     package func padOpenNewNote() throws { _ = try workspace.newNote() }
     package func padScrollView(dx: CGFloat, dy: CGFloat) { live.scrollBy(dx, dy) }
-    package func padZoomView(_ factor: CGFloat) { live.zoomBy(factor) }
     package func padShowFrame(_ rect: CGRect?) { live.showPadFrame(rect) }
-    package func padSetHoverCanvas(_ on: Bool) { live.engine.setHoverCanvas(on) }
     package func padSendTool(_ message: PadToolMessage) {
         for s in registry.sessions { let s = s; s.onExecutor { s.send(.tool(message)) } }
     }
@@ -210,7 +200,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The phone has Trackpad control of the Mac right now (else the pad is the pen).
     var trackpadOn: Bool { remotePointer.isOn }
     package var toolsOn: Bool { pad.toolsOn }
-    package var padMode: (local: Bool, aspect: CGFloat, read: Bool)? { pad.mode }
+    package var padMode: (local: Bool, aspect: CGFloat)? { pad.mode }
     package var padFrame: PadFrame? { pad.frame }
     /// The note the phone is writing in right now: the pad's target while it is open, else the note it views.
     var liveNote: String? { registry.sessions.isEmpty ? nil : (padOn ? workspace.active : viewing) }
@@ -234,8 +224,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private var pairingSession: LinkSession?
     private var pendingFollow: String?
     private var latestClock = ClockSync()
-    /// The phone that was connected last: its recorded views survive a drop, another phone's start empty.
-    private var lastPhoneId: String?
     #if SYNCR_DEBUG_CONTROL
     private var latencyLog: DispatchWorkItem?
     #endif
@@ -273,7 +261,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         pointDisconnectLog()
         publisher.current = { [weak self] in self?.desiredTarget() ?? TargetSnapshot() }
         publisher.send = { [weak self] in self?.sendTarget($0) }
-        publisher.recordView = { [engine = live.engine] rev, view in engine.recordView(view, rev: rev) }
         layoutOut.current = { [weak self] in self?.desiredLayout() }
         layoutOut.send = { [weak self] in self?.sendLayout($0) }
         appearanceWatch = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
@@ -379,7 +366,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 sendBulk: { connection.sendBulk($0, done: $1) },
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
                 penActive: { engine.penActive(within: LinkLimits.timings.macHoldMs * 1_000_000) },
-                expectResend: { engine.expectResend(strokeId: $0, rev: $1, vp: $2) },
                 files: { files.async(execute: $0) },
                 // Trackpad packets go from the connection's queue to the injector: no hop to the main thread (deepen-link-v2 T.2).
                 pointer: { injector.receive($1, from: $0) })
@@ -417,7 +403,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     private func stopServer(bye: String) {
         remotePointer.stopAll()
-        lastPhoneId = nil; live.engine.clearRecordedViews()
         server?.stop(); server = nil; port = nil
         for s in bridge.sessions { let s = s; s.onExecutor { s.close(bye: bye) } }
         pairingSession = nil; setPairing(nil)
@@ -533,8 +518,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         switch message {
         case .viewing(let id): phoneViewing(id)
         case .pad(let on): pad.setOn(on)
-        case .padMode(let local, let aspect, let read): pad.setMode(local: local, aspect: aspect, read: read)
-        case .scroll(let dx, let dy, let zoom): pad.scroll(dx: dx, dy: dy, zoom: zoom)
+        case .padMode(let local, let aspect): pad.setMode(local: local, aspect: aspect)
         case .frame(let rect): pad.setFrame(CGRect(rect))
         case .tool(let tool): tools.adopt(tool)
         case .path(let path): pad.path(path)
@@ -568,9 +552,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             log("link: replaced phone=\"\(session.phoneName)\" the new connection took over from an old one")
             old.onExecutor { old.close(bye: "replaced") }
         }
-        // The revisions the phone was told about stay good for the same phone: a stroke it sends again after a drop names one.
-        if lastPhoneId != id { live.engine.clearRecordedViews() }
-        lastPhoneId = id
         live.mirrorEnabled = true
         pad.newPeer()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
@@ -835,24 +816,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     #if SYNCR_DEBUG_CONTROL
     /// For the debug control: what a `padmode` and a `frame` from the phone do, without a phone.
-    package func debugPad(local: Bool, aspect: Double, frame: CGRect?, read: Bool = false) { pad.debug(local: local, aspect: aspect, frame: frame, read: read) }
-
-    /// For the debug control: what a `scroll` from the phone does.
-    package func debugScroll(dx: Double, dy: Double, zoom: Double) { pad.scroll(dx: dx, dy: dy, zoom: zoom) }
+    package func debugPad(local: Bool, aspect: Double, frame: CGRect?) { pad.debug(local: local, aspect: aspect, frame: frame) }
     #endif
 
     private func sendTarget(_ control: LinkControl) {
         if case .target(let info) = control {
-            log("link: target note=\(info?.note ?? "none") sheet=\(info?.sheet ?? "none") writable=\(info?.writable ?? false) rev=\(info?.rev ?? 0) view=\(publisher.sent?.view.left ?? 0),\(publisher.sent?.view.top ?? 0),\(publisher.sent?.view.zoom ?? 1)")
+            log("link: target note=\(info?.note ?? "none") sheet=\(info?.sheet ?? "none") writable=\(info?.writable ?? false) view=\(publisher.sent?.view.left ?? 0),\(publisher.sent?.view.top ?? 0),\(publisher.sent?.view.zoom ?? 1)")
         }
-        var outgoing = control
-        // The Mac's viewport for this revision goes with it, for a phone to hand back with a stroke it sends again.
-        if case .target(var info?) = control, let v = publisher.sent?.view {
-            info.vp = [Double(v.left), Double(v.top), Double(v.zoom), v.unbounded ? 1 : 0]
-            outgoing = .target(info)
-        }
-        let message = outgoing
-        for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
+        for s in registry.sessions { let s = s; s.onExecutor { s.send(control) } }
     }
 
     #if SYNCR_DEBUG_CONTROL

@@ -271,11 +271,9 @@ fn info() -> TargetInfo {
         note: s("N1"),
         sheet: s("S1"),
         writable: false,
-        rev: 0,
         frame: None,
         view: None,
         page_height: None,
-        vp: None,
         paper: None,
     }
 }
@@ -300,15 +298,13 @@ fn tool(change: impl FnOnce(&mut PadToolMessage)) -> LinkMessage {
     LinkMessage::Tool { tool: t }
 }
 
-fn path(rev: Option<i64>, pts: &[f64]) -> LinkMessage {
+fn path(pts: &[f64]) -> LinkMessage {
     LinkMessage::Path {
         path: PadPath {
             kind: PadPathKind::Select,
             id: s("P1"),
             note: s("N1"),
             sheet: s("S1"),
-            space: PadPathSpace::View,
-            rev,
             pts: pts.to_vec(),
             phase: PadPathPhase::Move,
         },
@@ -358,7 +354,7 @@ fn welcome() -> LinkMessage {
     }
 }
 
-fn pointer(v: [f64; 4], scroll_end: bool, ts: Option<i64>) -> LinkMessage {
+fn pointer(v: [f64; 4], scroll_end: bool, ts: Option<i64>, pen: Option<(f64, f64)>) -> LinkMessage {
     LinkMessage::Pointer {
         seq: 1,
         dx: v[0],
@@ -369,6 +365,8 @@ fn pointer(v: [f64; 4], scroll_end: bool, ts: Option<i64>) -> LinkMessage {
         click: 3,
         scroll_end,
         ts,
+        ax: pen.map(|p| p.0),
+        ay: pen.map(|p| p.1),
     }
 }
 
@@ -393,12 +391,6 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
         ok: why.is_none(),
         why: why.map(s),
     };
-    let rev = |vp| M::StrokeRev {
-        id: s("A1"),
-        rev: 5,
-        vp,
-    };
-    let scroll = |dx, dy, zoom| M::Scroll { dx, dy, zoom };
     vec![
         ("hello.full", hello(Some("tok"))),
         ("hello.bare", hello(None)),
@@ -500,11 +492,9 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
             "target.full",
             target(|i| {
                 i.writable = true;
-                i.rev = 9;
                 i.frame = Some(rect(10.04, 20.06, 300.0, 150.25));
                 i.view = Some(rect(-0.04, -0.05, 0.05, 1e-9));
                 i.page_height = Some(1234.56);
-                i.vp = Some(vec![0.123456789, -0.0, 1e300, 1e-300]);
             }),
         ),
         ("target.bare", target(|_| {})),
@@ -521,7 +511,6 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
             "target.paper_only",
             target(|i| i.paper = Some(rect(0.0, 0.0, 1700.0, 2200.0))),
         ),
-        ("target.vp_empty", target(|i| i.vp = Some(vec![]))),
         (
             "layout.full",
             layout(
@@ -540,26 +529,19 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
         ),
         ("layout.bare", layout(1.0, vec![], vec![])),
         (
-            "padmode.read",
+            "padmode.local",
             M::PadMode {
                 local: true,
                 aspect: 1.77777,
-                read: true,
             },
         ),
         (
-            "padmode.edit",
+            "padmode.whole",
             M::PadMode {
                 local: false,
                 aspect: -0.0,
-                read: false,
             },
         ),
-        ("scroll.rounding", scroll(0.05, -0.05, 1.2345)),
-        ("scroll.halves", scroll(0.15, 0.25, 0.1)),
-        ("scroll.negative_zero", scroll(-0.04, 1.26, -0.0)),
-        ("scroll.exponents", scroll(1e300, 1e-300, 1e21)),
-        ("scroll.digits", scroll(0.1 + 0.2, 1e16, 1.0 / 3.0)),
         (
             "frame",
             M::Frame {
@@ -588,19 +570,41 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
                 v: 1,
                 ready: false,
                 message: s(ESCAPES),
+                aspect: None,
+            },
+        ),
+        (
+            "pointerstate.screen",
+            M::PointerState {
+                v: 1,
+                ready: true,
+                message: s(""),
+                aspect: Some(1.0 / 3.0),
             },
         ),
         (
             "pointer.full",
-            pointer([0.123456, -3.0, -0.0, 2048.5], true, Some(99)),
+            pointer(
+                [0.123456, -3.0, -0.0, 2048.5],
+                true,
+                Some(99),
+                Some((0.1 + 0.2, 1.0)),
+            ),
         ),
-        ("pointer.bare", pointer([0.0, 0.0, 0.0, 0.0], false, None)),
+        (
+            "pointer.bare",
+            pointer([0.0, 0.0, 0.0, 0.0], false, None, None),
+        ),
         ("stroke_ack.ok", ack(None)),
         ("stroke_ack.why", ack(Some("refused"))),
         ("stroke_ack.empty_why", ack(Some(""))),
-        ("stroke_rev.full", rev(Some(vec![1.0, 2.5, 3.0, 0.0]))),
-        ("stroke_rev.bare", rev(None)),
-        ("stroke_rev.short_vp", rev(Some(vec![1.0]))),
+        (
+            "strokes_gone",
+            M::StrokesGone {
+                ids: vec![s("A1"), s("A2")],
+            },
+        ),
+        ("strokes_gone.none", M::StrokesGone { ids: vec![] }),
         (
             "tool.full",
             tool(|t| {
@@ -634,9 +638,9 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
                 t.n = -1;
             }),
         ),
-        ("path.full", path(Some(4), &[1.0, -0.0, 1e300, 0.05])),
-        ("path.bare", path(None, &[])),
-        ("path.odd", path(None, &[1.0])),
+        ("path.full", path(&[1.0, -0.0, 1e300, 0.05])),
+        ("path.bare", path(&[])),
+        ("path.odd", path(&[1.0])),
         ("history.redo", M::History { redo: true }),
         ("history.undo", M::History { redo: false }),
     ]
@@ -686,15 +690,6 @@ fn float_positions() -> Vec<FloatPosition> {
             }
         };
     }
-    macro_rules! vp {
-        ($at:expr) => {
-            |v: f64| {
-                let mut p = vec![1.0, 2.0, 3.0, 4.0];
-                p[$at] = v;
-                p
-            }
-        };
-    }
     vec![
         ("target.frame.x", rects!(frame, x)),
         ("target.frame.y", rects!(frame, y)),
@@ -707,8 +702,6 @@ fn float_positions() -> Vec<FloatPosition> {
         ("target.page_height", |v| {
             target(|i| i.page_height = Some(v))
         }),
-        ("target.vp.0", |v| target(|i| i.vp = Some(vp!(0)(v)))),
-        ("target.vp.3", |v| target(|i| i.vp = Some(vp!(3)(v)))),
         ("layout.scale", |v| layout(v, vec![], vec![])),
         ("layout.block.x", blocks!(|b, v| b.x = v)),
         ("layout.block.w", blocks!(|b, v| b.w = v)),
@@ -721,43 +714,37 @@ fn float_positions() -> Vec<FloatPosition> {
         ("padmode.aspect", |v| M::PadMode {
             local: true,
             aspect: v,
-            read: false,
-        }),
-        ("scroll.dx", |v| M::Scroll {
-            dx: v,
-            dy: 0.0,
-            zoom: 1.0,
-        }),
-        ("scroll.dy", |v| M::Scroll {
-            dx: 0.0,
-            dy: v,
-            zoom: 1.0,
-        }),
-        ("scroll.zoom", |v| M::Scroll {
-            dx: 0.0,
-            dy: 0.0,
-            zoom: v,
         }),
         ("frame.x", frame!(x)),
         ("frame.y", frame!(y)),
         ("frame.w", frame!(w)),
         ("frame.h", frame!(h)),
-        ("pointer.dx", |v| pointer([v, 0.0, 0.0, 0.0], false, None)),
-        ("pointer.dy", |v| pointer([0.0, v, 0.0, 0.0], false, None)),
-        ("pointer.sx", |v| pointer([0.0, 0.0, v, 0.0], false, None)),
-        ("pointer.sy", |v| pointer([0.0, 0.0, 0.0, v], false, None)),
-        ("stroke_rev.vp.0", |v| M::StrokeRev {
-            id: s("A1"),
-            rev: 1,
-            vp: Some(vp!(0)(v)),
+        ("pointer.dx", |v| {
+            pointer([v, 0.0, 0.0, 0.0], false, None, None)
         }),
-        ("stroke_rev.vp.3", |v| M::StrokeRev {
-            id: s("A1"),
-            rev: 1,
-            vp: Some(vp!(3)(v)),
+        ("pointer.dy", |v| {
+            pointer([0.0, v, 0.0, 0.0], false, None, None)
         }),
-        ("path.pts.0", |v| path(None, &[v, 2.0])),
-        ("path.pts.1", |v| path(None, &[1.0, v])),
+        ("pointer.sx", |v| {
+            pointer([0.0, 0.0, v, 0.0], false, None, None)
+        }),
+        ("pointer.sy", |v| {
+            pointer([0.0, 0.0, 0.0, v], false, None, None)
+        }),
+        ("pointer.ax", |v| {
+            pointer([0.0; 4], false, None, Some((v, 0.5)))
+        }),
+        ("pointer.ay", |v| {
+            pointer([0.0; 4], false, None, Some((0.5, v)))
+        }),
+        ("pointerstate.aspect", |v| M::PointerState {
+            v: 1,
+            ready: true,
+            message: s(""),
+            aspect: Some(v),
+        }),
+        ("path.pts.0", |v| path(&[v, 2.0])),
+        ("path.pts.1", |v| path(&[1.0, v])),
     ]
 }
 
@@ -933,21 +920,20 @@ fn bases() -> Vec<Value> {
         json!({"t":"file_error","xfer":1,"id":"A1","reason":"busy"}),
         json!({"t":"viewing","id":"A1"}),
         json!({"t":"pad","on":true}),
-        json!({"t":"target","note":"N1","sheet":"S1","writable":true,"rev":9,"frame":rect,"view":rect,"page":{"w":4800,"h":3000.5},"vp":[1,2,3,4]}),
+        json!({"t":"target","note":"N1","sheet":"S1","writable":true,"frame":rect,"view":rect,"page":{"w":4800,"h":3000.5}}),
         json!({"t":"layout","note":"N1","sheet":"S1","scale":1.5,"blocks":[{"id":"B1","stamp":HEX16,"x":100.0,"w":1400.0,"l":[0,2600,10,500]}],"cards":[["C1",1.0,2.0,3.0,4.0]]}),
-        json!({"t":"padmode","local":true,"aspect":2.0,"mode":"read"}),
-        json!({"t":"scroll","dx":1.0,"dy":2.0,"zoom":1.5}),
+        json!({"t":"padmode","local":true,"aspect":2.0}),
         json!({"t":"frame","x":1.0,"y":2.0,"w":3.0,"h":4.0}),
         json!({"t":"udp","port":5000,"key":HEX16}),
         json!({"t":"bluetooth","service":UUID,"key":HEX16}),
         json!({"t":"paper","dark":true}),
         json!({"t":"pointermode","v":1,"on":true}),
-        json!({"t":"pointerstate","v":1,"ready":true,"message":"ok"}),
-        json!({"t":"pointer","v":1,"seq":1,"dx":1.0,"dy":2.0,"sx":3.0,"sy":4.0,"buttons":1,"click":2,"se":true,"ts":5}),
+        json!({"t":"pointerstate","v":1,"ready":true,"message":"ok","aspect":1.5}),
+        json!({"t":"pointer","v":1,"seq":1,"dx":1.0,"dy":2.0,"sx":3.0,"sy":4.0,"buttons":1,"click":2,"se":true,"ts":5,"ax":0.25,"ay":0.75}),
         json!({"t":"stroke_ack","id":"A1","ok":false,"why":"later"}),
-        json!({"t":"stroke_rev","id":"A1","rev":7,"vp":[1,2,3,4]}),
+        json!({"t":"strokes_gone","ids":["A1","A2"]}),
         json!({"t":"tool","tool":"pen","pen":"fountain","sizes":{"fountain":"large","highlighter":"small"},"inks":{"fountain":"named:INK","ballpoint":"oklch:0.5,0.1,20"},"lassoBox":true,"n":1,"ack":0}),
-        json!({"t":"path","kind":"erase","id":"P1","note":"N1","sheet":"S1","space":"view","rev":3,"pts":[1,2,3,4],"phase":"move"}),
+        json!({"t":"path","kind":"erase","id":"P1","note":"N1","sheet":"S1","pts":[1,2,3,4],"phase":"move"}),
         json!({"t":"history","redo":true}),
     ]
 }
@@ -1262,35 +1248,7 @@ fn character_limits(table: &mut Table) {
 }
 
 fn numeric_edges(table: &mut Table) {
-    let cases: [(&str, &str, &[&str]); 18] = [
-        (
-            "scroll",
-            "/dx",
-            &[
-                "1.26",
-                "-2.46",
-                "0.05",
-                "-0.05",
-                "-0.04",
-                "0.15",
-                "0.25",
-                "1000000",
-                "1000000.0000000001",
-                "-1000000",
-                "-1000000.0000000001",
-            ],
-        ),
-        (
-            "scroll",
-            "/zoom",
-            &[
-                "0.1",
-                "0.09999999999999999",
-                "10",
-                "10.000000000000002",
-                "1.2345678901234567",
-            ],
-        ),
+    let cases: &[(&str, &str, &[&str])] = &[
         (
             "layout",
             "/scale",
@@ -1369,7 +1327,12 @@ fn numeric_edges(table: &mut Table) {
         ),
         ("target", "/frame/h", &["1e-9", "10000001"]),
         ("target", "/page/h", &["1234.56", "-5", "1e308"]),
-        ("target", "/vp/0", &["0.123456789", "1e300", "-0.0"]),
+        (
+            "pointer",
+            "/ax",
+            &["0", "1", "1.0000000001", "-0.0", "-1e-9"],
+        ),
+        ("pointerstate", "/aspect", &["5e-324", "0", "-1"]),
         ("padmode", "/aspect", &["5e-324", "1e308", "1.77777"]),
         (
             "pointer",
@@ -1446,7 +1409,7 @@ fn shape_swaps(table: &mut Table) {
         ),
         (
             "path_variant_object",
-            r#"{"t":"path","kind":{"erase":null},"id":"P1","note":"N1","sheet":"S1","space":"view","pts":[],"phase":"move"}"#,
+            r#"{"t":"path","kind":{"erase":null},"id":"P1","note":"N1","sheet":"S1","pts":[],"phase":"move"}"#,
         ),
         ("type_as_variant_object", r#"{"t":{"pair":null}}"#),
         ("whole_message_as_array", r#"["ping",1,2]"#),

@@ -430,19 +430,11 @@ import SyncrCore
         }
     }
     package func documentView() { mover.documentView() }
-    /// The line a caret at `offset` sits on, in the text view's own space. At the very end that is the last line, or the empty one after a final newline.
-    package static func caretLine(in view: NSTextView, at offset: Int) -> CGRect? {
-        guard offset <= view.string.utf16.count, let manager = view.layoutManager, manager.numberOfGlyphs > 0 else { return nil }
-        guard offset == view.string.utf16.count else {
-            return manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: offset), effectiveRange: nil)
-        }
-        let last = manager.numberOfGlyphs - 1
-        manager.ensureLayout(forGlyphRange: NSRange(location: last, length: 1))
-        return manager.extraLineFragmentRect.isEmpty ? manager.lineFragmentRect(forGlyphAt: last, effectiveRange: nil) : manager.extraLineFragmentRect
-    }
     private func ensureTextVisible(_ offset: Int) {
-        guard let line = Self.caretLine(in: documentEditor.textView, at: offset) else { return }
-        let rect = line.offsetBy(dx: 100, dy: 260)
+        let view = documentEditor.textView
+        guard offset < view.string.utf16.count, let manager = view.layoutManager else { return }
+        let glyph = manager.glyphIndexForCharacter(at: offset)
+        let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 100, dy: 260)
         mover.keepVisible(rect, visibleHeight: CGFloat(viewport.visibleSize(textLayer.bounds.size).y))
     }
     package func revealText(_ offset: Int) {
@@ -659,8 +651,13 @@ import SyncrCore
     /// The pad's pen frame reached the edge of the view: the view follows it, by canvas units.
     package func padScroll(dx: CGFloat, dy: CGFloat) { mover.padScroll(dx: dx, dy: dy) }
 
-    /// Read on the pad: the phone pinched; the view's zoom is multiplied about its middle.
-    package func padZoom(_ factor: CGFloat) { mover.padZoom(factor) }
+    /// The shown note's opening view is in place (the document view, or a canvas's opening camera): the pad's pen frame may be kept there.
+    package var openingViewSettled: Bool {
+        guard let id = model.shownNote, !model.loading else { return false }
+        return isCanvas ? canvasSession.noteId == id && canvasSession.openingViewApplied : openedNote == id
+    }
+    /// The note whose opening view `showDocument` last applied (the window sets it).
+    package var openedNote: String?
 
     private func positionPadFrame() {
         let viewport = displayedViewport
@@ -744,7 +741,7 @@ import SyncrCore
         live.visibleRect = { [weak self] in self?.visibleCanvasRect ?? .zero }
         live.scrollBy = { [weak self] dx, dy in self?.padScroll(dx: dx, dy: dy) }
         live.sidewaysSpan = { [weak self] in self?.mover.sidewaysSpan }
-        live.zoomBy = { [weak self] factor in self?.padZoom(factor) }
+        live.viewSettled = { [weak self] in self?.openingViewSettled ?? false }
         live.showPadFrame = { [weak self] rect in self?.padFrame = rect }
         PenProbe.redraws { [weak self] in self?.requestRedraw() }
         live.pageBottom = { [weak self] in
@@ -752,7 +749,6 @@ import SyncrCore
             return CGFloat(max(self.model.drawing?.lowestInk ?? 0, self.documentVisible ? Float(self.documentEditor.textView.frame.maxY) : 0))
         }
         live.viewChanged(viewport)
-        inkEdit.viewForRev = { [weak live, weak self] rev in rev.flatMap { live?.engine.recordedView(rev: $0) } ?? self?.viewport ?? Viewport() }
     }
 
     /// Judges every frame's motion: the frame's presentation is picked by it (`arrival-adaptive`; the README has the measurements),

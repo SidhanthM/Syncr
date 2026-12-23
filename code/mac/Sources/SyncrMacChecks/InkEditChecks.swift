@@ -242,7 +242,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
     func path(_ kind: PadPathKind, _ phase: PadPathPhase, _ points: [(Float, Float)], gesture: String = "g1") {
         let place = o
         let flat = points.flatMap { [Double($0.0 + place.x), Double($0.1 + place.y)] }
-        session.pad(PadPath(kind: kind, id: gesture, note: noteId, sheet: "sheet", space: .canvas, pts: flat, phase: phase))
+        session.pad(PadPath(kind: kind, id: gesture, note: noteId, sheet: "sheet", pts: flat, phase: phase))
     }
     /// A whole gesture: begin at the first point, the rest as moves, end at the last.
     func gesture(_ kind: PadPathKind, _ points: [(Float, Float)], id: String = "g1") {
@@ -314,21 +314,11 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
         r.gesture(.erase, [(0, 50), (100, 50)], id: "g4")
         try r.settle()
         try ok(try r.live() == ["a"] && r.hidden.isEmpty, "Read mode refuses erasing")
-        let other = PadPath(kind: .erase, id: "g5", note: "someone-else", sheet: "sheet", space: .canvas, pts: [0, 50, 100, 50], phase: .begin)
+        let other = PadPath(kind: .erase, id: "g5", note: "someone-else", sheet: "sheet", pts: [0, 50, 100, 50], phase: .begin)
         r.readOnly = false
         r.session.pad(other)
         try ok(r.hidden.isEmpty, "a path for another note does nothing")
     }
-    do { // a view-relative path is placed with the viewport it was taken at
-        let r = try rig([a])
-        let view = Viewport(left: 40, top: 10, zoom: 2)
-        r.session.viewForRev = { rev in rev == 7 ? view : Viewport() }
-        let (cx, cy) = view.canvasPoint(100, 100)
-        let mapped = r.session.canvasPoints(PadPath(kind: .erase, id: "v", note: r.noteId, sheet: "s", space: .view, rev: 7, pts: [100, 100], phase: .begin))
-        try ok(mapped == [Pt(cx, cy)] && near(cx, 90) && near(cy, 60), "view points are placed with the revision's viewport")
-        try ok(r.session.canvasPoints(PadPath(kind: .erase, id: "v", note: r.noteId, sheet: "s", space: .canvas, pts: [100, 100], phase: .begin)) == [Pt(100, 100)], "canvas points are as they are")
-    }
-
     // E.2 select: lasso, box, the box's numbers.
     do {
         let r = try rig([a, far])

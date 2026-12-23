@@ -520,6 +520,8 @@ impl SyncPlan {
         let mut seen = HashSet::new();
         let mut candidates = Vec::new();
         for n in notes {
+            // Announced, so restored if it was there: the trash list itself only comes when a connection starts.
+            s.link.peer_trash.remove(&n.id);
             if let Some(d) = &n.digest {
                 s.link.note(&n.id).peer_digest = Some(d.clone());
                 if seen.insert(n.id.clone()) {

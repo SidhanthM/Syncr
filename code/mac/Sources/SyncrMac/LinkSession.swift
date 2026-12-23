@@ -99,8 +99,6 @@ package final class LinkSession: @unchecked Sendable {
         var sendBulk: ((Data, @escaping @Sendable () -> Void) -> Void)? = nil
         /// True while the phone's pen is writing or hovering. File chunks wait meanwhile; `tick` resumes them.
         var penActive: (() -> Bool)? = nil
-        /// A stroke the phone is sending again was begun at this target revision (`stroke_rev`); the stroke's commit follows.
-        var expectResend: ((String, UInt32, [Double]?) -> Void)? = nil
         /// Where an incoming file's bytes are written and hashed, in order, off the executor that reads live frames
         /// (remaining-v1 L.5). nil: on the executor (checks).
         var files: ((@escaping @Sendable () -> Void) -> Void)? = nil
@@ -117,12 +115,12 @@ package final class LinkSession: @unchecked Sendable {
                      liveReset: @escaping (UInt32, UInt64) -> Void, liveDatagram: @escaping (Data, UInt64) -> Void = { _, _ in },
                      bluetoothOpen: (() -> UUID?)? = nil, run: @escaping (@escaping @Sendable () -> Void) -> Void,
                      sendBulk: ((Data, @escaping @Sendable () -> Void) -> Void)? = nil, penActive: (() -> Bool)? = nil,
-                     expectResend: ((String, UInt32, [Double]?) -> Void)? = nil, files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
+                     files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
                      diskWrite: @escaping @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) },
                      pointer: ((LinkSession, PointerPacket) -> Void)? = nil, now: @escaping () -> UInt64 = monotonicNs) {
             self.send = send; self.close = close; self.liveReceive = liveReceive; self.liveReset = liveReset; self.liveDatagram = liveDatagram
             self.bluetoothOpen = bluetoothOpen; self.run = run; self.sendBulk = sendBulk; self.penActive = penActive
-            self.expectResend = expectResend; self.files = files; self.diskWrite = diskWrite; self.pointer = pointer; self.now = now
+            self.files = files; self.diskWrite = diskWrite; self.pointer = pointer; self.now = now
         }
     }
 
@@ -277,16 +275,15 @@ package final class LinkSession: @unchecked Sendable {
         case .fileError(let xfer, let id, let reason): receiveFileError(xfer: xfer, id: id, reason: reason)
         case .file(let offer): receiveFile(offer)
         case .fileEnd(let xfer): receiveFileEnd(xfer: xfer)
-        case .strokeRev(let id, let rev, let vp): io.expectResend?(id, UInt32(clamping: rev), vp)
-        case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts):
-            io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts), decodedNs: ns))
+        case .pointer(let seq, let dx, let dy, let sx, let sy, let buttons, let click, let scrollEnd, let ts, let ax, let ay):
+            io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts, ax: ax, ay: ay), decodedNs: ns))
         // 2. Handed to the app.
         case .viewing(let id): if id == nil || LinkIds.valid(id!) { emit(.message(self, control)) }
         case .pointerMode(_, let on): pointerOpen = on; emit(.message(self, control))
         case .pad(let on): padOpen = on; emit(.message(self, control))
-        case .padMode, .frame, .scroll, .tool, .path, .history: emit(.message(self, control))
+        case .padMode, .frame, .tool, .path, .history: emit(.message(self, control))
         // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
-        case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .paper, .pointerState, .strokeAck: notExpected(control)
+        case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .paper, .pointerState, .strokeAck, .strokesGone: notExpected(control)
         }
     }
 

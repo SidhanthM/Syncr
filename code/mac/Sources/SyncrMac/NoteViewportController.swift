@@ -241,12 +241,6 @@ package struct NoteDocumentColumn: Equatable {
         move(Float(dx), Float(dy))
     }
 
-    /// Read on the pad: the phone pinched; the view's zoom is multiplied about its middle.
-    func padZoom(_ factor: CGFloat) {
-        guard factor.isFinite, factor > 0 else { return }
-        if isCanvas { canvasSession.zoom(to: canvasSession.camera.zoom * Double(factor)) } else { zoom(to: viewport.zoom * Float(factor)) }
-    }
-
     // MARK: Pinch and zoom
 
     /// A pinch began at `point`, in the page area's own coordinates (origin at the bottom left).

@@ -2,7 +2,6 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.core.*
 import dev.syncr.prototype.companion.PhoneCompanion
-import dev.syncr.prototype.ui.saveAskFound
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -138,41 +137,6 @@ class ThreadsHostTest {
         } finally {
             repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
         }
-    }
-
-    @Test fun strokesWrittenAfterAnAskGetOperationIdsAfterIt() = withNote { repo ->
-        // IDs made ahead (the pen's pool) are older than the ask; sync takes the newest ID per author as "has everything before it".
-        ReadyIds.warm(); Thread.sleep(300)
-        repo.saveAsk(repo.textDraft(), PhoneCompanion.Span(0, 8), "How?", "Use a map.")
-        val ask = repo.state.value.snapshot!!.companionItems.single { it.body is CompanionBody.MarginNote }.head.operationId
-        val channels = SampleChannels(listOf(10f, 20f), listOf(20f, 30f), listOf(.5f, 1f), listOf(0u, 10u), null, null)
-        val sheet = repo.state.value.snapshot!!.sheets.first().id
-        repeat(3) { n ->
-            assertTrue(repo.stageStroke(InkPreview(ReadyIds.next(), sheet, channels, Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK))))
-            assertTrue("stroke $n after the ask", repo.state.value.pending.last().id > ask)
-        }
-    }
-
-    @Test fun anAnswerInWordsFindsItsPassageAgainAfterTypingElsewhere() = withNote { repo ->
-        val old = repo.textDraft()
-        repo.saveText(old, "Typed before. " + old.text)
-        // The draft the sketch started from is stale now; the passage moved by 14 characters.
-        repo.saveAskFound(old, PhoneCompanion.Span(0, 8), "How?", "Use a map.")
-        val items = repo.state.value.snapshot!!.companionItems
-        assertEquals(1, items.count { it.body is CompanionBody.MarginNote })
-        assertTrue(items.mapNotNull { it.body as? CompanionBody.ThreadMessage }.any { it.text == "Use a map." })
-    }
-
-    @Test fun anAnswerOverTheMessageLimitIsKeptWholeAsSeveralMessages() = withNote { repo ->
-        val long = (1..900).joinToString("\n") { "नमस्ते दुनिया $it" }
-        repo.saveAsk(repo.textDraft(), PhoneCompanion.Span(0, 8), "How?", long)
-        fun said() = repo.state.value.snapshot!!.companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.sortedBy { it.order }
-        assertNull(repo.state.value.error)
-        assertTrue(said().size > 2); assertEquals(said().indices.map { it.toUInt() }, said().map { it.order })
-        assertEquals(long.replace("\n", ""), said().drop(1).joinToString("") { it.text }.replace("\n", ""))
-        val thread = repo.state.value.snapshot!!.companionItems.single { it.body is CompanionBody.MarginNote }.id
-        repo.saveReply(repo.state.value.snapshot!!.noteId, thread, "More?", long)
-        assertNull(repo.state.value.error); assertTrue(said().size > 5)
     }
 
     private fun withNote(block: suspend kotlinx.coroutines.CoroutineScope.(NotesRepository) -> Unit) = runBlocking {

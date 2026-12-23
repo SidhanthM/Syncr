@@ -57,7 +57,7 @@ fn packed_bluetooth_writes_rebuild_every_frame_byte_for_byte_at_a_quarter_of_the
         read.iter()
             .map(|(first, f)| (*first, f.len()))
             .collect::<Vec<_>>(),
-        vec![(0, 15), (15, 15), (30, 12), (42, 1), (43, 5)]
+        vec![(0, 16), (16, 15), (31, 11), (42, 1), (43, 5)]
     );
     let rebuilt: Vec<Vec<u8>> = read.into_iter().flat_map(|(_, f)| f).collect();
     assert_eq!(
@@ -70,7 +70,7 @@ fn packed_bluetooth_writes_rebuild_every_frame_byte_for_byte_at_a_quarter_of_the
 
     // The Mac takes the writes alone (no frame by the connection) and hands on every frame in order.
     let r = InkIn::new(7);
-    r.reset(7, 3);
+    r.reset(7, 3, false);
     let mut samples = 0;
     for w in writes {
         for e in r.accept_bluetooth(w, 0) {
@@ -140,7 +140,7 @@ fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
         .collect();
     let good = encode_bluetooth_ink(9, 0, frames.clone()).unwrap();
     let r = InkIn::new(7);
-    r.reset(7, 9);
+    r.reset(7, 9, false);
     // Cut anywhere: either it reads as fewer whole frames or it does not read; never a frame that was not sent.
     for cut in 0..good.len() {
         if let Some(BluetoothInkFrames { frames: got, .. }) =
@@ -186,7 +186,7 @@ fn a_bluetooth_payload_that_does_not_read_changes_nothing_and_never_panics() {
     );
     // The good payload still reads after all that.
     let fresh = InkIn::new(7);
-    fresh.reset(7, 9);
+    fresh.reset(7, 9, false);
     let events = fresh.accept_bluetooth(good, 0);
     assert!(
         !events

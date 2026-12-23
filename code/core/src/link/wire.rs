@@ -54,8 +54,9 @@ const MAX_CODE: usize = 16;
 const MAX_TOKEN: usize = 128;
 const MAX_ID: usize = 64;
 const POINTER_BOUND: f64 = 2048.0;
+/// The link version both sides speak; each refuses any but its own. 2 (2026-12-22): ink and paths are in canvas units only.
+const LINK_VERSION: i32 = 2;
 const REFERENCE_WIDTH: f64 = 4800.0;
-const REFERENCE_HEIGHT: f64 = 3000.0;
 const RECT_BOUND_UNITS: i64 = 10_000_000;
 const RECT_BOUND: f64 = RECT_BOUND_UNITS as f64;
 
@@ -145,17 +146,6 @@ wire_names!(PadPathKind {
     Tap => "tap",
 });
 
-/// The space a pad `path`'s points are in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum PadPathSpace {
-    Canvas,
-    View,
-}
-wire_names!(PadPathSpace {
-    Canvas => "canvas",
-    View => "view",
-});
-
 /// Where a pad `path` is in its gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, uniffi::Enum)]
 pub enum PadPathPhase {
@@ -174,6 +164,8 @@ wire_names!(PadPathPhase {
 /// Every limit both sides use. Each platform reads it once and keeps it.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WireLimits {
+    /// The link version in `hello` and `welcome`.
+    pub version: i32,
     /// Largest message after its 4-byte length prefix.
     pub max_message: u32,
     /// Data bytes in a file chunk.
@@ -210,9 +202,8 @@ pub struct WireLimits {
     pub max_layout_cards: u32,
     /// Pointer dx, dy, sx, sy stay within plus or minus this.
     pub pointer_bound: f64,
-    /// The Stream reference: view-relative units across and down, and the canvas width.
+    /// The canvas width of a page.
     pub reference_width: f64,
-    pub reference_height: f64,
 }
 
 /// A limit as `wire_limits()` publishes it. Every call is in a `const` block, so a limit that does not fit stops the build.
@@ -229,6 +220,7 @@ const fn published(limit: usize) -> u32 {
 #[uniffi::export]
 pub fn wire_limits() -> WireLimits {
     WireLimits {
+        version: LINK_VERSION,
         max_message: const { published(MAX_MESSAGE) },
         file_chunk_data: MAX_FILE_CHUNK_DATA,
         file_header: FILE_HEADER,
@@ -253,7 +245,6 @@ pub fn wire_limits() -> WireLimits {
         max_layout_cards: const { published(MAX_LAYOUT_CARDS) },
         pointer_bound: POINTER_BOUND,
         reference_width: REFERENCE_WIDTH,
-        reference_height: REFERENCE_HEIGHT,
     }
 }
 
@@ -301,23 +292,19 @@ pub struct FileOffer {
     pub heads: Option<HashMap<String, String>>,
 }
 
-/// The Mac's active note. `frame`, `view`, `page_height` and `paper` are the pad additions (`paper`: the note's pages' bounds in
-/// canvas units, which the pen frame stays inside; none for a canvas); `vp` is the Mac's viewport for `rev` (left, top, zoom,
-/// unbounded as 0 or 1), opaque to the phone: it comes back in `stroke_rev`.
+/// The Mac's active note. The rest are the pad additions, in canvas units: `view` is what the Mac's window shows, `frame` the pen
+/// frame in Local mode, and `paper` the note's pages' bounds, which the pen frame stays inside (none for a canvas).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct TargetInfo {
     pub note: String,
     pub sheet: String,
     pub writable: bool,
-    pub rev: i64,
     #[uniffi(default = None)]
     pub frame: Option<WireRect>,
     #[uniffi(default = None)]
     pub view: Option<WireRect>,
     #[uniffi(default = None)]
     pub page_height: Option<f64>,
-    #[uniffi(default = None)]
-    pub vp: Option<Vec<f64>>,
     #[uniffi(default = None)]
     pub paper: Option<WireRect>,
 }
@@ -361,16 +348,13 @@ pub struct PadToolMessage {
     pub ack: Option<i64>,
 }
 
-/// Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `rev` is the target revision the points were
-/// taken at when `space` is `View`; `pts` is x0, y0, x1, y1, ...
+/// Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `pts` is x0, y0, x1, y1, ... in canvas units.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PadPath {
     pub kind: PadPathKind,
     pub id: String,
     pub note: String,
     pub sheet: String,
-    pub space: PadPathSpace,
-    pub rev: Option<i64>,
     pub pts: Vec<f64>,
     pub phase: PadPathPhase,
 }
@@ -469,18 +453,10 @@ pub enum LinkMessage {
         blocks: Vec<LayoutBlock>,
         cards: Vec<LayoutCard>,
     },
-    /// Phone: how the pad maps (`local`: onto the pen frame), its width over height, and Read mode.
+    /// Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
     PadMode {
         local: bool,
         aspect: f64,
-        #[uniffi(default = false)]
-        read: bool,
-    },
-    /// Phone, Read on the pad: move the Mac's view by `dx`, `dy` canvas units and multiply its zoom by `zoom`.
-    Scroll {
-        dx: f64,
-        dy: f64,
-        zoom: f64,
     },
     /// Phone: asks for this pen frame. The Mac clamps it and answers with `target`.
     Frame {
@@ -507,12 +483,16 @@ pub enum LinkMessage {
         v: i32,
         on: bool,
     },
+    /// `aspect`: the shape (width over height) of the Mac's screen the pen acts on, once the phone may control it.
     PointerState {
         v: i32,
         ready: bool,
         message: String,
+        #[uniffi(default = None)]
+        aspect: Option<f64>,
     },
-    /// `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made.
+    /// `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made. `ax`, `ay` (both or neither): the
+    /// pen, at that part of the Mac's screen across and down (0 to 1); `dx` and `dy` are then 0.
     Pointer {
         seq: i64,
         dx: f64,
@@ -525,6 +505,10 @@ pub enum LinkMessage {
         scroll_end: bool,
         #[uniffi(default = None)]
         ts: Option<i64>,
+        #[uniffi(default = None)]
+        ax: Option<f64>,
+        #[uniffi(default = None)]
+        ay: Option<f64>,
     },
     /// Mac: the stroke `id` is in the note (`ok`), or it is not and `why` says what the phone should do.
     StrokeAck {
@@ -533,12 +517,9 @@ pub enum LinkMessage {
         #[uniffi(default = None)]
         why: Option<String>,
     },
-    /// Phone: the stroke about to be sent again was begun at target revision `rev`; `vp` is the placement the Mac echoed.
-    StrokeRev {
-        id: String,
-        rev: i64,
-        #[uniffi(default = None)]
-        vp: Option<Vec<f64>>,
+    /// Mac, Bluetooth only (no note sync there): strokes this phone wrote that are no longer in the note, undone or erased.
+    StrokesGone {
+        ids: Vec<String>,
     },
     Tool {
         tool: PadToolMessage,
@@ -757,10 +738,10 @@ impl Serialize for LinkMessage {
             M::Target { info: None } => put!("t": "target", "note": None::<&str>),
             M::Target { info: Some(i) } => {
                 put!("t": "target", "note": i.note, "sheet": i.sheet);
-                put!("writable": i.writable, "rev": i.rev);
+                put!("writable": i.writable);
                 some!("frame": i.frame, "view": i.view);
                 some!("page": i.page_height.map(|h| Page { w: 4800, h }));
-                some!("vp": i.vp.as_deref().map(Nums), "paper": i.paper);
+                some!("paper": i.paper);
             }
             M::Layout {
                 note,
@@ -775,17 +756,8 @@ impl Serialize for LinkMessage {
                     put!("cards": cards);
                 }
             }
-            M::PadMode {
-                local,
-                aspect,
-                read,
-            } => {
-                let mode = if *read { "read" } else { "edit" };
-                put!("t": "padmode", "local": local);
-                put!("aspect": Num(*aspect), "mode": mode);
-            }
-            M::Scroll { dx, dy, zoom } => {
-                put!("t": "scroll", "dx": Num(tenth(*dx)), "dy": Num(tenth(*dy)), "zoom": Num(*zoom))
+            M::PadMode { local, aspect } => {
+                put!("t": "padmode", "local": local, "aspect": Num(*aspect))
             }
             M::Frame { rect: r } => {
                 put!("t": "frame", "x": Num(tenth(r.x)), "y": Num(tenth(r.y)));
@@ -797,8 +769,14 @@ impl Serialize for LinkMessage {
             }
             M::Paper { dark } => put!("t": "paper", "dark": dark),
             M::PointerMode { v, on } => put!("t": "pointermode", "v": v, "on": on),
-            M::PointerState { v, ready, message } => {
-                put!("t": "pointerstate", "v": v, "ready": ready, "message": message)
+            M::PointerState {
+                v,
+                ready,
+                message,
+                aspect,
+            } => {
+                put!("t": "pointerstate", "v": v, "ready": ready, "message": message);
+                some!("aspect": aspect.map(Num));
             }
             M::Pointer {
                 seq,
@@ -810,21 +788,20 @@ impl Serialize for LinkMessage {
                 click,
                 scroll_end,
                 ts,
+                ax,
+                ay,
             } => {
                 put!("t": "pointer", "v": 1, "seq": seq);
                 put!("dx": Num(*dx), "dy": Num(*dy), "sx": Num(*sx), "sy": Num(*sy));
                 put!("buttons": buttons, "click": click);
                 flags!("se": scroll_end);
-                some!("ts": ts);
+                some!("ts": ts, "ax": ax.map(Num), "ay": ay.map(Num));
             }
             M::StrokeAck { id, ok, why } => {
                 put!("t": "stroke_ack", "id": id, "ok": ok);
                 some!("why": why);
             }
-            M::StrokeRev { id, rev, vp } => {
-                put!("t": "stroke_rev", "id": id, "rev": rev);
-                some!("vp": vp.as_deref().map(Nums));
-            }
+            M::StrokesGone { ids } => put!("t": "strokes_gone", "ids": ids),
             M::Tool { tool: t } => {
                 put!("t": "tool", "tool": t.tool.name(), "pen": t.pen.name());
                 put!("sizes": by_tool(&t.sizes, |size| size.name()));
@@ -834,8 +811,7 @@ impl Serialize for LinkMessage {
             }
             M::Path { path: p } => {
                 put!("t": "path", "kind": p.kind.name(), "id": p.id);
-                put!("note": p.note, "sheet": p.sheet, "space": p.space.name());
-                some!("rev": p.rev);
+                put!("note": p.note, "sheet": p.sheet);
                 put!("pts": Nums(&p.pts), "phase": p.phase.name());
             }
             M::History { redo } => put!("t": "history", "redo": redo),
@@ -1205,15 +1181,11 @@ impl Obj<'_> {
         }
     }
 
-    /// Four finite numbers (left, top, zoom, unbounded), else absent: a placement is a hint, never a reason to refuse.
-    fn placement(&self, key: &str) -> Option<Vec<f64>> {
-        let Some(Value::Array(a)) = self.get(key) else {
-            return None;
-        };
-        if a.len() != 4 {
-            return None;
-        }
-        a.iter().map(float_of).collect()
+    /// A part of a whole, 0 to 1; anything else is absent.
+    fn opt_part(&self, key: &str) -> Option<f64> {
+        self.get(key)
+            .and_then(float_of)
+            .filter(|v| (0.0..=1.0).contains(v))
     }
 
     /// x, y, w, h of this object: a positive size and values a canvas could hold.
@@ -1388,11 +1360,9 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
                     note,
                     sheet: m.id("sheet")?,
                     writable: m.boolean("writable")?,
-                    rev: m.u32("rev")?,
                     frame: m.opt_rect("frame"),
                     view: m.opt_rect("view"),
                     page_height: m.object("page").and_then(|p| p.get("h").and_then(float_of)),
-                    vp: m.placement("vp"),
                     paper: m.opt_rect("paper"),
                 }),
             },
@@ -1405,23 +1375,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             M::PadMode {
                 local: m.boolean("local")?,
                 aspect,
-                read: matches!(m.get("mode"), Some(Value::String(s)) if s == "read"),
             }
-        }
-        "scroll" => {
-            let (dx, dy) = (m.num("dx")?, m.num("dy")?);
-            if dx.abs() > 1e6 || dy.abs() > 1e6 {
-                return bad("scroll is out of range");
-            }
-            let zoom = if m.some("zoom").is_none() {
-                1.0
-            } else {
-                m.num("zoom")?
-            };
-            if !(0.1..=10.0).contains(&zoom) {
-                return bad("zoom is out of range");
-            }
-            M::Scroll { dx, dy, zoom }
         }
         "frame" => M::Frame { rect: m.rect()? },
         "udp" => {
@@ -1449,6 +1403,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
             v: m.small("v", 100)?,
             ready: m.boolean("ready")?,
             message: m.string("message", MAX_STRING)?,
+            aspect: m.get("aspect").and_then(float_of).filter(|a| *a > 0.0),
         },
         "pointer" => {
             if int_of(m.get("v").unwrap_or(&Value::Null)) != Some(1) {
@@ -1478,6 +1433,8 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
                 click,
                 scroll_end: m.flag("se"),
                 ts: m.opt_uint("ts"),
+                ax: m.opt_part("ax").filter(|_| m.opt_part("ay").is_some()),
+                ay: m.opt_part("ay").filter(|_| m.opt_part("ax").is_some()),
             }
         }
         "stroke_ack" => M::StrokeAck {
@@ -1488,10 +1445,8 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
                 _ => None,
             },
         },
-        "stroke_rev" => M::StrokeRev {
-            id: m.id("id")?,
-            rev: m.u32("rev")?,
-            vp: m.placement("vp"),
+        "strokes_gone" => M::StrokesGone {
+            ids: id_list(m.list("ids")?, skipped),
         },
         // An addition is never worth closing the link for: one of these that does not read is ignored.
         "layout" => return Ok(read_layout(m)),
@@ -1649,8 +1604,6 @@ fn read_path(m: &Obj) -> Option<PadPath> {
         id: m.id("id").ok()?,
         note: m.id("note").ok()?,
         sheet: m.id("sheet").ok()?,
-        space: m.one_of("space", PadPathSpace::from_name).ok()?,
-        rev: m.opt_u32("rev"),
         pts,
         phase: m.one_of("phase", PadPathPhase::from_name).ok()?,
     })

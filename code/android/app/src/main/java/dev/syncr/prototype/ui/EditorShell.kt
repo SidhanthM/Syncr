@@ -18,7 +18,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,8 +38,7 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
 /** What an open editor holds around its canvas view. All but the view starts again with each note. */
-internal class EditorState(view: MutableState<NoteCanvasView?>, content: MutableState<String?>, response: MutableState<Boolean>,
-    reply: MutableState<String?>) {
+internal class EditorState(view: MutableState<NoteCanvasView?>, content: MutableState<String?>, response: MutableState<Boolean>) {
     var view by view
     /** The content open: a text block's ID, "" for the document; null when nothing is. */
     var contentId by content
@@ -57,7 +55,7 @@ internal class EditorState(view: MutableState<NoteCanvasView?>, content: Mutable
     var paste by mutableStateOf<Pair<Float, Float>?>(null)
     var temporaryEraser by mutableStateOf(false)
     /** The thread being replied to. */
-    var reply by reply
+    var reply by mutableStateOf<String?>(null)
     /** What is chosen on the page and where it is on screen, which the Ask pill sits by. */
     var pill by mutableStateOf<Pair<PillSubject, RectF>?>(null)
     /** Stores what is typed in the open field; false when it could not be. */
@@ -67,16 +65,9 @@ internal class EditorState(view: MutableState<NoteCanvasView?>, content: Mutable
 @Composable
 internal fun rememberEditorState(noteId: String): EditorState {
     val view = remember { mutableStateOf<NoteCanvasView?>(null) }
-    // Saved with its note: after the app was killed, the first note opened must not take another note's open field.
-    val ofNote = Saver<MutableState<String?>, List<String>>(
-        save = { v -> v.value?.let { listOf(noteId, it) } },
-        restore = { mutableStateOf(if (it[0] == noteId) it[1] else null) })
-    val content = rememberSaveable(noteId, saver = ofNote) { mutableStateOf<String?>(null) }
-    val reply = rememberSaveable(noteId, saver = ofNote) { mutableStateOf<String?>(null) }
-    val response = rememberSaveable(noteId, saver = Saver(
-        save = { v -> if (v.value) noteId else null },
-        restore = { mutableStateOf(it == noteId) })) { mutableStateOf(false) }
-    return remember(noteId) { EditorState(view, content, response, reply) }
+    val content = rememberSaveable(noteId) { mutableStateOf<String?>(null) }
+    val response = rememberSaveable(noteId) { mutableStateOf(false) }
+    return remember(noteId) { EditorState(view, content, response) }
 }
 
 /**
