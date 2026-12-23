@@ -638,29 +638,14 @@ fn undo_never_takes_the_other_devices_words() {
     assert!(sync(&mac, &mut phone));
 }
 
-/// The note's stored projection as a build before `since` left it: all of the log is in it, and what that build did not know is missing.
-fn as_an_older_build_left_it(device: &mut Device) {
+/// Reads the note again with its stored projection, which holds all of the log, changed to what another build would have left.
+fn stored_by_another_build(device: &mut Device, reshape: impl Fn(&mut serde_json::Value)) {
     let copy = rusqlite::Connection::open(device.copy()).unwrap();
     let state: String = copy
         .query_row("SELECT state FROM document", [], |r| r.get(0))
         .unwrap();
     let mut state: serde_json::Value = serde_json::from_str(&state).unwrap();
-    assert_eq!(
-        state.as_object_mut().unwrap().remove("knows_since"),
-        Some(true.into())
-    );
-    for history in state["histories"].as_object_mut().unwrap().values_mut() {
-        let h = history.as_object_mut().unwrap();
-        h.remove("since");
-        h.remove("steps");
-        for stack in ["undo", "redo"] {
-            if let Some(steps) = h.get_mut(stack).and_then(|v| v.as_array_mut()) {
-                for step in steps {
-                    step.as_object_mut().unwrap().remove("order");
-                }
-            }
-        }
-    }
+    reshape(&mut state);
     device.close();
     let file = doc_file(device.root.path(), &device.id);
     rusqlite::Connection::open(file)
@@ -668,6 +653,69 @@ fn as_an_older_build_left_it(device: &mut Device) {
         .execute("UPDATE document SET state=?1", [state.to_string()])
         .unwrap();
     device.note = Some(device.library.open_note(device.id.clone()).unwrap());
+}
+
+/// As a build before `since` left it: what that build did not know is missing.
+fn as_an_older_build_left_it(device: &mut Device) {
+    stored_by_another_build(device, |state| {
+        assert_eq!(
+            state.as_object_mut().unwrap().remove("knows_since"),
+            Some(true.into())
+        );
+        for history in state["histories"].as_object_mut().unwrap().values_mut() {
+            let h = history.as_object_mut().unwrap();
+            h.remove("since");
+            h.remove("steps");
+            for stack in ["undo", "redo"] {
+                if let Some(steps) = h.get_mut(stack).and_then(|v| v.as_array_mut()) {
+                    for step in steps {
+                        step.as_object_mut().unwrap().remove("order");
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// A build of 22 December 2026 kept `since` as operation IDs. One note in a shape this build does not read would keep the whole library from
+/// opening, so its projection is made again from the log.
+#[test]
+fn a_projection_in_an_unknown_shape_is_made_again_from_the_log() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello");
+    assert!(sync(&mac, &mut phone));
+    type_at(&phone, &text, 0, 0, "abc ");
+    assert!(sync(&mac, &mut phone));
+    type_at(&mac, &text, 0, 0, "Mac. ");
+    assert!(sync(&mac, &mut phone));
+    let written = text_of(&phone);
+    type_at(&phone, &text, written.len() as u32, 0, "!");
+    let want = phone.note().snapshot().unwrap();
+    let kept = std::cell::Cell::new(0);
+    stored_by_another_build(&mut phone, |state| {
+        for history in state["histories"].as_object_mut().unwrap().values_mut() {
+            for first in (history.get_mut("since").and_then(|v| v.as_object_mut()))
+                .into_iter()
+                .flat_map(|since| since.values_mut())
+            {
+                *first = String::from("01MAFYK42NMVRSWS77PSWYTFV6").into();
+                kept.set(kept.get() + 1);
+            }
+        }
+    });
+    assert!(kept.get() > 0, "the note has steps that stop at the Mac's");
+    assert_eq!(phone.library.list_notes().unwrap().len(), 1);
+    let s = phone.note().snapshot().unwrap();
+    assert_eq!(s.text_blocks, want.text_blocks);
+    assert_eq!(
+        (s.local_sequence, s.undo_target),
+        (want.local_sequence, want.undo_target)
+    );
+    // Undo still stops at the Mac's words.
+    phone.undo().unwrap();
+    assert_eq!(text_of(&phone), written);
+    assert_eq!(phone.note().snapshot().unwrap().undo_target, None);
+    assert!(sync(&mac, &mut phone));
 }
 
 #[test]

@@ -111,8 +111,7 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
         .map_err(storage)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(storage)?;
-    let (_, payload) = rows.first().ok_or_else(internal)?;
-    let mut state = State::new(&parse::<CreateNoteRequest>(payload)?);
+    let mut state = created(db)?;
     for (author, payload) in &rows[1..] {
         let command = parse::<Command>(payload)?;
         state.text_missed = missed_text(db, &state, &command)?;
@@ -207,6 +206,17 @@ pub(crate) struct Lag {
     /// Bytes of the stored projection.
     pub(crate) projection_bytes: u64,
 }
+/// The note as its first operation made it: what the rest of the log is applied to.
+fn created(db: &Connection) -> CoreResult<State> {
+    let payload: String = db
+        .query_row(
+            "SELECT payload FROM operations ORDER BY local_sequence LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    Ok(State::new(&parse::<CreateNoteRequest>(&payload)?))
+}
 /// The caught-up projection, and how far the stored one was behind the log.
 pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, Lag)> {
     let value: String = db
@@ -214,7 +224,8 @@ pub(crate) fn load_counting(db: &Connection) -> CoreResult<(State, Lag)> {
             r.get(0)
         })
         .map_err(storage)?;
-    let mut state: State = parse(&value)?;
+    // The stored projection is only a cache of the log: one in a shape this build does not read is made again from the log.
+    let mut state: State = parse(&value).or_else(|_| created(db))?;
     validation::id(state.note_id.as_str())?;
     state.part_unknown_steps();
     let (operations, payload_bytes) = catch_up(db, &mut state)?;
