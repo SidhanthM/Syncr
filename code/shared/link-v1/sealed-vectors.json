@@ -1,33 +1,50 @@
 {
- "version": 1,
- "note": "The link over Bluetooth is sealed with the pairing token, which itself is never sent. hello: 'SYB1', the phone's 16 random bytes, HMAC-SHA256(token, 'syncr bluetooth phone' + them). answer: the Mac's 16 random bytes, HMAC-SHA256(token, 'syncr bluetooth mac' + the phone's + its own). Keys: HKDF-SHA256(token, salt = the phone's + the Mac's, info = 'phone' or 'mac', 32 bytes), one for what each sends. Records: u16 big-endian length (1 to 16384), then AES-256-GCM of that many bytes with the length as associated data and a nonce of four zero bytes and a u64 big-endian count from 0. The token is used as its 64 ASCII characters. Checked by both apps.",
+ "version": 2,
+ "note": "What the link sends by Bluetooth. The pairing token itself is never sent; it is used as its 64 ASCII characters. The stream (Bluetooth only): each end makes a P-256 key pair for the connection. hello: 'SYB1', the phone's public key (DER, 91 bytes), HMAC-SHA256(token, 'syncr bluetooth phone' + it). answer: the Mac's public key, HMAC-SHA256(token, 'syncr bluetooth mac' + the phone's + its own). Keys: HKDF-SHA256(the ECDH secret + the token, salt = the phone's public key + the Mac's, info = 'phone' or 'mac', 32 bytes), one for what each sends. Records: u16 big-endian length (1 to 16384), then AES-256-GCM of that many bytes with the length as associated data and a nonce of four zero bytes and a u64 big-endian count from 0. Live ink (beside Wi-Fi too), each write on its own: a u32 big-endian count from 1, then AES-256-GCM of the payload after the connection's key it starts with, under HKDF-SHA256(token, salt = that key, info = 'ink', 32 bytes), with a nonce of eight zero bytes and the count. A write of nothing says that the phone is there. Checked by both apps.",
  "token": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
- "phone_random": "000102030405060708090a0b0c0d0e0f",
- "mac_random": "101112131415161718191a1b1c1d1e1f",
- "hello": "53594231000102030405060708090a0b0c0d0e0f6b189d13b56cfbd2dcde3a78806d3c3519e75a513051b79dc0db48e12271be9b",
- "answer": "101112131415161718191a1b1c1d1e1fd8094caad703c8c93f880d341b48e01589f4f3b20d9958425ce4c838d4ca1ebb",
+ "phone_private": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+ "phone_public": "3059301306072a8648ce3d020106082a8648ce3d03010703420004515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f9354",
+ "mac_private": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+ "mac_public": "3059301306072a8648ce3d020106082a8648ce3d030107034200041f140146bfb1b251f84f4ddbe0d4cdcfd77afd984a9520e35794021f8312bb9eec995a08b1fa7704df3dcc0b50a9665263fb7711f95f9f8a449c5096e47c892b",
+ "hello": "535942313059301306072a8648ce3d020106082a8648ce3d03010703420004515c3d6eb9e396b904d3feca7f54fdcd0cc1e997bf375dca515ad0a6c3b4035f4536be3a50f318fbf9a5475902a221502bef0d57e08c53b2cc0a56f17d9f93548e125e3e32167e594d56e9a6ee121eff53cdb529099b261f16255371850f6371",
+ "answer": "3059301306072a8648ce3d020106082a8648ce3d030107034200041f140146bfb1b251f84f4ddbe0d4cdcfd77afd984a9520e35794021f8312bb9eec995a08b1fa7704df3dcc0b50a9665263fb7711f95f9f8a449c5096e47c892bac83211a5b610d5163a44cc7da5f03e60e25d7890b961fa30ca1cf56b64eeebc",
  "phone_sends": [
   {
    "plain": "4a7b7d",
-   "sealed": "0003be7457ceef8fa836d078151a96050a8742f189"
+   "sealed": "0003bb8e45cad04ae5a4732dcf010bcfe062f76a0c"
   },
   {
    "plain": "00000000000000000000000000000000000000000000000000000000000000000000000000000000",
-   "sealed": "0028364fc17e8238773e17b4a7c9aedde6b6667742aa0a984d865e7fdbc7037f72bcb8bc188d203c9c28924b61504d16a962405e749d33fd0fca"
+   "sealed": "0028b736df25ebd405b6900498dbbf0ef6d2c2eb1c0d008e5da44ff5a0041478fd4ced8b2a6c4603cddfdf1a0dfd63ac928e9d5e3c191de695fb"
   },
   {
    "plain": "78",
-   "sealed": "00012d06f44c804ef6d994b0172ebb99a71ca1"
+   "sealed": "000182d73b3ac9a0810151c42b13cd9ceed8eb"
   }
  ],
  "mac_sends": [
   {
    "plain": "68656c6c6f2070686f6e65",
-   "sealed": "000b9043403100a7dbc68e9c9349330451e49386d30246d1f1529c6e56"
+   "sealed": "000bf0991ced2d283c2821692e1c63fa16b9c538f3af4ab55f016edb01"
   },
   {
    "plain": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
-   "sealed": "01009516a21d364864f5baae473d4e67dd30b01cdc03185bf78a4936816b86f83d83906dab180bcf2333ad95ebac2407ddbedf48ca59d37051ed536fc5cffbe31122306329f5cec4ec477320a5f6c51b8f1e10a9d377f0d5b75ef1ab7b99fde1249a00672b68b3748a39eb1f302f3b4ade635db4308b79e733061afd5dd73cbac21ed9f784c3181b413d63a6f25621e458a4814d17d2c67f9596dc99548f86a05bfa426d3dae891adc0ea4a6ac6b5d942424067cad2cf6e05ae6c9cf11090a5bbb10459a620c675b552acd9d1de4b8898f1a69d9794f03491bcf3687bd464512ca8a15753af884b68ef963037b1d66d62b5cd899434bbde00dfe1abc30b6ce29f7980641571703c3343f3a5ae346f8a73a02"
+   "sealed": "0100ba6ee168bba740b83c68edee79ea9f90da0ca6149c1cf488d123ede2234c8ac4ea4bb6e12a31978f599a3619183a21ed249d82e71e4253a39615871a569cf49c570400dae40a13b8abd9576d0a91391e563159e33ddd5ed418764ce23aca8eb52208e801eaa124167b9e1b061ee52bd68b35299cef6c4e1440d21a8b17f2aa6fc103365f1f12aa4bfb56d760fae95a8d2d0e7f27ea6d909004fe0274f020e9cff44c56d6e3f73b7d9a8e1f2cae1b843f231bcbc0427954318626456044af5dee952f23fc9b12dd303c804584b5263722887bdbf2f9ea9ff9bc9ccd0d08e873e7741a81c039731b7aa536861e0a484582704a08449e3dafbbd2ab1d9fb6feeceef36821bbb983487adc3d5814435b4ab6"
+  }
+ ],
+ "ink_key": "00ff10aabbccdd01",
+ "ink": [
+  {
+   "payload": "",
+   "write": "0000000140a699709e0195e6e54088d07f664835"
+  },
+  {
+   "payload": "00ff10aabbccdd01000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263",
+   "write": "000000021c986a4e46b8b3322a0964fbaaebf6f8e49b4f42cb6ab2aff3adfa3fd01f137d02609bb7d416100c539a6c1c905dfb60bfa40d3bbd6bad4c28f99b098e1b3ab7daa5141360517e0fd2c06c8f8a4a4cf2b3d6efcf4f3861cd750689539d87d80da87c9edaf005518878959adf76ea37152ed1b628"
+  },
+  {
+   "payload": "00ff10aabbccdd0107",
+   "write": "0000000316743d9187ac1f0bb5f687830f6803156a"
   }
  ]
 }

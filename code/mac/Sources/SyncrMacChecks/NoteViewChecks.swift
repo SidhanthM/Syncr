@@ -107,7 +107,7 @@ import SyncrCheckKit
         let tops = (json["marginLines"] as? [[String: Any]] ?? []).map { ViewRig.round(($0["top"] as! NSNumber).doubleValue) }.joined(separator: " ")
         r.note("\(step): cards [\(cards.joined(separator: "; "))] line tops [\(tops)]")
         let pad = view.padLayout(lines: 200, cards: 32)
-        r.note("\(step), for the pad: " + (pad.map { "\($0.blocks.count) blocks, " + $0.cards.map { "\($0.id) \(ViewRig.round($0.x)),\(ViewRig.round($0.y))" }.sorted().joined(separator: "; ") } ?? "nothing"))
+        r.note("\(step), for the pad: " + (pad.flatMap { $0.blocks.isEmpty && $0.cards.isEmpty ? nil : $0 }.map { "\($0.blocks.count) blocks, " + $0.cards.map { "\($0.id) \(ViewRig.round($0.x)),\(ViewRig.round($0.y))" }.sorted().joined(separator: "; ") } ?? "nothing"))
     }
     show("no cards")
     view.showCompanion(items: items, colour: .systemRed, controller: controller)
@@ -130,6 +130,42 @@ import SyncrCheckKit
     view.showCompanion(items: [], colour: .systemRed, controller: controller)
     settle(); show("none left")
     return r.lines
+}
+
+/// What a pad on Bluetooth only shows of a note: its title and every word, or the places alone while some of them are not on screen.
+@MainActor func padWordsChecks() throws {
+    let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-pad-words-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: library) }
+    let model = LibraryModel(folder: library), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    _ = try workspace.newNote()
+    let id = try model.createNote(notebook: nil), page = "First line.\nSecond line."
+    func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap { all($0) } }
+    let content = controller.window.contentView!
+    var found: NoteDetailView?
+    func layout(lines: Int = 200) -> PadLayout? { content.layoutSubtreeIfNeeded(); return found?.padLayout(lines: lines, cards: 32) }
+    try spinMainLoop("the note's page", timeout: 10) { found = all(content).compactMap { $0 as? NoteDetailView }.first; return layout() != nil }
+    try check(layout()?.title != nil && layout()?.blocks.isEmpty == true, "a page with nothing typed says so")
+    _ = try editAndWait(model, id) { note in
+        let sheet = try note.snapshot().sheets[0]
+        for (role, x, y, text) in [(TextRole.document, Float(0), Float(0), page), (.free, 2200, 700, "a box")] {
+            _ = try note.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
+                .addText(markId: newId(), sheetId: sheet.id, role: role, originX: x, originY: y, width: 600, text: text, style: TextStyle(size: .medium, colour: .ink))])))
+        }
+    }
+    workspace.open(id)
+    // Whatever is there on the way, a title means that every word is.
+    var early = true
+    try spinMainLoop("the text on screen", timeout: 10) {
+        let now = layout(), texts = now?.blocks.compactMap(\.text) ?? []
+        if now?.title != nil, model.shownNote == id, texts != [page, "a box"] { early = false }
+        return texts == [page, "a box"]
+    }
+    let whole = layout()
+    try check(early && whole?.title == model.drawing?.title && whole?.title != nil && whole?.blocks.map(\.free) == [false, true], "then every word is there, and which is a box (\(String(describing: whole)))")
+    let cut = layout(lines: 2)
+    try check(cut?.title == nil && cut?.blocks.count == 1, "a box that is over the limit is not passed over in silence (\(String(describing: cut)))")
 }
 
 /// The debug driver's pan trace, pan bench and ink count, as the debug control and the latency harness use them.
@@ -217,6 +253,7 @@ import SyncrCheckKit
     Check("note-view.still-frames", "note-view") { try stillFrameChecks() },
     Check("note-view.viewport-transcript", "note-view") { try compareTranscript(noteViewportTranscript(), expectedViewport, "note view: viewport") },
     Check("note-view.card-transcript", "note-view") { try compareTranscript(noteCardTranscript(), expectedCards, "note view: cards") },
+    Check("note-view.pad-words", "note-view") { try padWordsChecks() },
     Check("note-view.debug-driver", "note-view") { try noteViewDebugDriverChecks() },
     Check("note-view.viewport-controller", "note-view") { try noteViewportControllerChecks() },
     Check("note-view.card-layer", "note-view") { try companionCardLayerChecks() },

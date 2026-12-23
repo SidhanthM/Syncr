@@ -118,9 +118,8 @@ extension MacPadHost {
             let here = next.rect(in: before)
             wanted = CGRect(x: here.midX - wanted.width / 2, y: here.midY - wanted.height / 2, width: wanted.width, height: wanted.height)
         }
+        guard let sized = next.sized(wanted) else { return }
         asked = true
-        // Limited by the paper only: how far the Mac is zoomed in must not resize the frame.
-        let sized = next.sized(wanted, view: CGRect(x: -1e7, y: -1e7, width: 2e7, height: 2e7))
         let scroll = PadFrame.scroll(toShow: sized, view: before, unbounded: next.unbounded, paper: next.paper)
         if abs(scroll.dx) > 0.5 || abs(scroll.dy) > 0.5 { host?.padScrollView(dx: scroll.dx, dy: scroll.dy) }
         next.pinned = sized

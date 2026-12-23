@@ -308,6 +308,15 @@ impl SyncrLibrary {
     pub fn note_sync_heads(&self, note_id: NoteId) -> CoreResult<Vec<AuthorHead>> {
         delta::note_heads(self, note_id)
     }
+    /// Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
+    /// note that may be closed.
+    pub fn note_stroke_places(
+        &self,
+        note_id: NoteId,
+        heads: Vec<AuthorHead>,
+    ) -> CoreResult<Vec<StrokePlace>> {
+        delta::note_stroke_places(self, note_id, &heads)
+    }
 }
 
 #[uniffi::export]

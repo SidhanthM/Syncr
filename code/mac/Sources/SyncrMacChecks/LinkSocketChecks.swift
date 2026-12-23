@@ -126,12 +126,42 @@ import SyncrMacKit
 
 // MARK: - Layout publisher (native pad v1 N.3)
 
+/// A phone on Wi-Fi is told the places alone. One on Bluetooth only takes no copy of the note, so the title and the words go with them.
+@MainActor func layoutWordsChecks() throws {
+    func block(_ id: String, _ text: String, free: Bool = false) -> LayoutBlock {
+        LayoutBlock(id: id, stamp: layoutTextStamp(text: text), x: 100, w: 1400, starts: [0], tops: [260], text: text, free: free)
+    }
+    func parts(_ m: LinkControl?) throws -> (title: String?, texts: [String?], free: [Bool]) {
+        guard case .layout(_, _, _, let blocks, _, let title)? = m else { throw CheckFailure(description: "no layout: \(String(describing: m))") }
+        return (title, blocks.map(\.text), blocks.map(\.free))
+    }
+    var page = PadLayout(scale: 1, blocks: [block("D", "eggs and milk"), block("F", "a box", free: true)], cards: [], title: "Shopping")
+    let wifi = try parts(page.message(note: "N", sheet: "S", words: false)), radio = try parts(page.message(note: "N", sheet: "S", words: true))
+    try check(wifi.title == nil && wifi.texts == [nil, nil], "by Wi-Fi no words are sent twice")
+    try check(radio.title == "Shopping" && radio.texts == ["eggs and milk", "a box"] && radio.free == [false, true], "by Bluetooth only they are the page")
+    // Too long for that radio, or not all there yet: the places alone, which the phone uses where its own words are the same.
+    page.blocks[0] = block("D", String(repeating: "word ", count: 6_000))
+    try check(try parts(page.message(note: "N", sheet: "S", words: true)).title == nil, "a very long page goes without its words")
+    page.blocks[0] = block("D", "eggs"); page.title = nil
+    let part = try parts(page.message(note: "N", sheet: "S", words: true))
+    try check(part.title == nil && part.texts == [nil, nil], "words that are not all there are not passed off as the page")
+    // Nothing typed: by Bluetooth that is news (the phone's copy may still have words), by Wi-Fi it is not.
+    let empty = PadLayout(scale: 1, blocks: [], cards: [], title: "Shopping")
+    try check(empty.message(note: "N", sheet: "S", words: false) == nil, "an empty page needs no message by Wi-Fi")
+    try check(try parts(empty.message(note: "N", sheet: "S", words: true)).title == "Shopping", "by Bluetooth only it does")
+    // The phone drops a message with a title longer than it reads.
+    page = PadLayout(scale: 1, blocks: [block("D", "eggs")], cards: [], title: String(repeating: "👩‍🌾 long ", count: 400))
+    let sent = try page.message(note: "N", sheet: "S", words: true).map { try decodeLinkMessage(bytes: encodeLinkMessage(message: $0)).message } ?? nil
+    let long = try parts(sent)
+    try check(long.title?.isEmpty == false && long.texts == ["eggs"], "a very long title is cut, and the phone reads the page")
+}
+
 @MainActor func layoutPublisherChecks() throws {
     var sent: [LinkControl] = [], clock = 0.0
     var scheduled: [(due: Double, block: @MainActor () -> Void)] = []
     var lines: [UInt32] = [0, 71], tops: [Double] = [260, 333]
     func message() -> LinkControl {
-        .layout(note: "N", sheet: "S", scale: 1, blocks: [LayoutBlock(id: "D", stamp: layoutTextStamp(text: "a"), x: 100, w: 1400, starts: lines, tops: tops)], cards: [])
+        .layout(note: "N", sheet: "S", scale: 1, blocks: [LayoutBlock(id: "D", stamp: layoutTextStamp(text: "a"), x: 100, w: 1400, starts: lines, tops: tops)], cards: [], title: nil)
     }
     let p = LayoutPublisher()
     p.current = { message() }; p.send = { sent.append($0) }

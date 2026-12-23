@@ -3559,6 +3559,12 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func lookupCreation(operationId: OperationId) throws  -> OperationLookup
     
     /**
+     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
+     * note that may be closed.
+     */
+    func noteStrokePlaces(noteId: NoteId, heads: [AuthorHead]) throws  -> [StrokePlace]
+    
+    /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
     func noteSyncDigest(noteId: NoteId) throws  -> SyncDigest
@@ -3788,6 +3794,21 @@ open func lookupCreation(operationId: OperationId)throws  -> OperationLookup  {
     uniffi_syncr_core_fn_method_syncrlibrary_lookup_creation(
             self.uniffiCloneHandle(),
         FfiConverterTypeOperationId_lower(operationId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
+     * note that may be closed.
+     */
+open func noteStrokePlaces(noteId: NoteId, heads: [AuthorHead])throws  -> [StrokePlace]  {
+    return try  FfiConverterSequenceTypeStrokePlace.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_note_stroke_places(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNoteId_lower(noteId),
+        FfiConverterSequenceTypeAuthorHead.lower(heads),uniffiCallStatus
     )
 })
 }
@@ -6285,16 +6306,26 @@ public struct LayoutBlock: Equatable, Hashable {
     public var w: Double
     public var starts: [UInt32]
     public var tops: [Double]
+    /**
+     * The block's words, and whether it is a free text box and not the page's own text: in a message with a `title` only.
+     */
+    public var text: String?
+    public var free: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, stamp: String, x: Double, w: Double, starts: [UInt32], tops: [Double]) {
+    public init(id: String, stamp: String, x: Double, w: Double, starts: [UInt32], tops: [Double], 
+        /**
+         * The block's words, and whether it is a free text box and not the page's own text: in a message with a `title` only.
+         */text: String? = nil, free: Bool = false) {
         self.id = id
         self.stamp = stamp
         self.x = x
         self.w = w
         self.starts = starts
         self.tops = tops
+        self.text = text
+        self.free = free
     }
 
     
@@ -6318,7 +6349,9 @@ public struct FfiConverterTypeLayoutBlock: FfiConverterRustBuffer {
                 x: FfiConverterDouble.read(from: &buf), 
                 w: FfiConverterDouble.read(from: &buf), 
                 starts: FfiConverterSequenceUInt32.read(from: &buf), 
-                tops: FfiConverterSequenceDouble.read(from: &buf)
+                tops: FfiConverterSequenceDouble.read(from: &buf), 
+                text: FfiConverterOptionString.read(from: &buf), 
+                free: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -6329,6 +6362,8 @@ public struct FfiConverterTypeLayoutBlock: FfiConverterRustBuffer {
         FfiConverterDouble.write(value.w, into: &buf)
         FfiConverterSequenceUInt32.write(value.starts, into: &buf)
         FfiConverterSequenceDouble.write(value.tops, into: &buf)
+        FfiConverterOptionString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.free, into: &buf)
     }
 }
 
@@ -10384,6 +10419,63 @@ public func FfiConverterTypeStrokeMesh_lift(_ buf: RustBuffer) throws -> StrokeM
 #endif
 public func FfiConverterTypeStrokeMesh_lower(_ value: StrokeMesh) -> RustBuffer {
     return FfiConverterTypeStrokeMesh.lower(value)
+}
+
+
+/**
+ * Where a stroke is on another device.
+ */
+public struct StrokePlace: Equatable, Hashable {
+    public var markId: MarkId
+    public var transform: Affine
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(markId: MarkId, transform: Affine) {
+        self.markId = markId
+        self.transform = transform
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StrokePlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStrokePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StrokePlace {
+        return
+            try StrokePlace(
+                markId: FfiConverterTypeMarkId.read(from: &buf), 
+                transform: FfiConverterTypeAffine.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StrokePlace, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.markId, into: &buf)
+        FfiConverterTypeAffine.write(value.transform, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokePlace_lift(_ buf: RustBuffer) throws -> StrokePlace {
+    return try FfiConverterTypeStrokePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStrokePlace_lower(_ value: StrokePlace) -> RustBuffer {
+    return FfiConverterTypeStrokePlace.lower(value)
 }
 
 
@@ -14627,8 +14719,10 @@ public enum LinkMessage: Equatable, Hashable {
     /**
      * Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
      * phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+     * `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
+     * with its words, for the pad to show in place of its own copy's.
      */
-    case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
+    case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?
     )
     /**
      * Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
@@ -14762,7 +14856,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 18: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
         )
         
-        case 19: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf)
+        case 19: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf), title: try FfiConverterOptionString.read(from: &buf)
         )
         
         case 20: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf)
@@ -14919,13 +15013,14 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
             
         
-        case let .layout(note,sheet,scale,blocks,cards):
+        case let .layout(note,sheet,scale,blocks,cards,title):
             writeInt(&buf, Int32(19))
             FfiConverterString.write(note, into: &buf)
             FfiConverterString.write(sheet, into: &buf)
             FfiConverterDouble.write(scale, into: &buf)
             FfiConverterSequenceTypeLayoutBlock.write(blocks, into: &buf)
             FfiConverterSequenceTypeLayoutCard.write(cards, into: &buf)
+            FfiConverterOptionString.write(title, into: &buf)
             
         
         case let .padMode(local,aspect):
@@ -19338,6 +19433,31 @@ fileprivate struct FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeStrokePlace: FfiConverterRustBuffer {
+    typealias SwiftType = [StrokePlace]
+
+    public static func write(_ value: [StrokePlace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStrokePlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StrokePlace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StrokePlace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStrokePlace.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeStrokeView: FfiConverterRustBuffer {
     typealias SwiftType = [StrokeView]
 
@@ -21313,6 +21433,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 37190) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() != 7660) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 58223) {

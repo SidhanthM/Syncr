@@ -28,6 +28,15 @@ internal class TrackpadPen(private val emit: (PointerInput) -> Unit) {
     /** Fingers are palms now: the pen is near, or was within [PALM_MS]. */
     fun blocks(time: Long) = near || time - awayAt < PALM_MS
 
+    /**
+     * The Mac screen the pen acts on changed (the cursor moved to another display). Only a touching pen is let go: the fingers'
+     * gesture is what moved the cursor there, so it goes on.
+     */
+    fun reshape(next: PadRect?, time: Long) {
+        if (touching) cancel(time)
+        area = next
+    }
+
     fun hover(x: Float, y: Float) { arrive(); hovering = true; send(x, y, 0) }
 
     fun hoverEnd(time: Long) { if (hovering) { hovering = false; awayAt = time } }

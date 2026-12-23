@@ -140,8 +140,8 @@ pub(super) fn note_sync_digest(library: &SyncrLibrary, note_id: NoteId) -> CoreR
 pub(super) fn read_note<T>(
     library: &SyncrLibrary,
     note_id: NoteId,
-    open: fn(&Note) -> CoreResult<T>,
-    closed: fn(&Connection) -> CoreResult<T>,
+    open: impl FnOnce(&Note) -> CoreResult<T>,
+    closed: impl FnOnce(&Connection) -> CoreResult<T>,
 ) -> CoreResult<T> {
     validation::id(note_id.as_str())?;
     let mut cat = lock(&library.catalog)?;

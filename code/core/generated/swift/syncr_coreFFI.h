@@ -644,6 +644,11 @@ RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_list_notes(uint64_t ptr, Rus
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_lookup_creation(uint64_t ptr, RustBuffer operation_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_NOTE_STROKE_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_NOTE_STROKE_PLACES
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_note_stroke_places(uint64_t ptr, RustBuffer note_id, RustBuffer heads, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_NOTE_SYNC_DIGEST
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_NOTE_SYNC_DIGEST
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_note_sync_digest(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
@@ -2393,6 +2398,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_list_notes(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_LOOKUP_CREATION
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_LOOKUP_CREATION
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_NOTE_STROKE_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_NOTE_STROKE_PLACES
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places(void
     
 );
 #endif

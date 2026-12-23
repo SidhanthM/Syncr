@@ -280,6 +280,19 @@ internal class SyncEngine(
         }
     }
 
+    /**
+     * Bluetooth only: no copy of the shown note [id] comes, so the Mac is told how far this phone's own goes (`want` with no copy in answer),
+     * and says which strokes have changed since (`strokes_gone`).
+     */
+    fun tellHeads(id: String) {
+        val at = generation
+        loop.background {
+            val heads = try { source.heads(id).orEmpty() } catch (e: Exception) { log("heads read failed: ${e.javaClass.simpleName}"); return@background }
+            val base = if (heads.isEmpty()) null else mapOf(id to heads)
+            loop.post { if (at == generation) scheduler.sendControl(LinkMessage.Want(listOf(id), base)) }
+        }
+    }
+
     private fun readHeads(a: SyncAction.ReadHeads) {
         loop.background {
             val heads = try { source.heads(a.id) } catch (e: Exception) { log("heads read failed: ${e.javaClass.simpleName}"); null }

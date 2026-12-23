@@ -941,6 +941,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_heads(
@@ -1244,6 +1246,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_syncrlibrary_list_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_lookup_creation(`ptr`: Long,`operationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_note_stroke_places(`ptr`: Long,`noteId`: RustBuffer.ByValue,`heads`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_note_sync_digest(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2031,6 +2035,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 37190) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() and 0xFFFF) != 7660) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() and 0xFFFF) != 58223) {
@@ -7259,6 +7266,12 @@ public interface SyncrLibraryInterface {
     fun `lookupCreation`(`operationId`: OperationId): OperationLookup
     
     /**
+     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
+     * note that may be closed.
+     */
+    fun `noteStrokePlaces`(`noteId`: NoteId, `heads`: List<AuthorHead>): List<StrokePlace>
+    
+    /**
      * `Note::sync_digest` for a note that may be closed (read-only when closed).
      */
     fun `noteSyncDigest`(`noteId`: NoteId): SyncDigest
@@ -7590,6 +7603,26 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
         it,
         
         FfiConverterTypeOperationId.lower(`operationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
+     * note that may be closed.
+     */
+    @Throws(CoreException::class)override fun `noteStrokePlaces`(`noteId`: NoteId, `heads`: List<AuthorHead>): List<StrokePlace> {
+            return FfiConverterSequenceTypeStrokePlace.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_note_stroke_places(
+        it,
+        
+        FfiConverterTypeNoteId.lower(`noteId`),
+        FfiConverterSequenceTypeAuthorHead.lower(`heads`),_status)
 }
     }
     )
@@ -9602,6 +9635,13 @@ data class LayoutBlock (
     var `starts`: List<kotlin.UInt>
     , 
     var `tops`: List<kotlin.Double>
+    , 
+    /**
+     * The block's words, and whether it is a free text box and not the page's own text: in a message with a `title` only.
+     */
+    var `text`: kotlin.String? = null 
+    , 
+    var `free`: kotlin.Boolean = false 
     
 ){
     
@@ -9624,6 +9664,8 @@ public object FfiConverterTypeLayoutBlock: FfiConverterRustBuffer<LayoutBlock> {
             FfiConverterDouble.read(buf),
             FfiConverterSequenceUInt.read(buf),
             FfiConverterSequenceDouble.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -9633,7 +9675,9 @@ public object FfiConverterTypeLayoutBlock: FfiConverterRustBuffer<LayoutBlock> {
             FfiConverterDouble.allocationSize(value.`x`) +
             FfiConverterDouble.allocationSize(value.`w`) +
             FfiConverterSequenceUInt.allocationSize(value.`starts`) +
-            FfiConverterSequenceDouble.allocationSize(value.`tops`)
+            FfiConverterSequenceDouble.allocationSize(value.`tops`) +
+            FfiConverterOptionalString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`free`)
     )
 
     override fun write(value: LayoutBlock, buf: ByteBuffer) {
@@ -9643,6 +9687,8 @@ public object FfiConverterTypeLayoutBlock: FfiConverterRustBuffer<LayoutBlock> {
             FfiConverterDouble.write(value.`w`, buf)
             FfiConverterSequenceUInt.write(value.`starts`, buf)
             FfiConverterSequenceDouble.write(value.`tops`, buf)
+            FfiConverterOptionalString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`free`, buf)
     }
 }
 
@@ -12769,6 +12815,47 @@ public object FfiConverterTypeStrokeMesh: FfiConverterRustBuffer<StrokeMesh> {
             FfiConverterFloat.write(value.`maxY`, buf)
             FfiConverterBoolean.write(value.`discardSelfOverlap`, buf)
             FfiConverterUInt.write(value.`rendererVersion`, buf)
+    }
+}
+
+
+
+/**
+ * Where a stroke is on another device.
+ */
+data class StrokePlace (
+    var `markId`: MarkId
+    , 
+    var `transform`: Affine
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStrokePlace: FfiConverterRustBuffer<StrokePlace> {
+    override fun read(buf: ByteBuffer): StrokePlace {
+        return StrokePlace(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeAffine.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StrokePlace) = (
+            FfiConverterTypeMarkId.allocationSize(value.`markId`) +
+            FfiConverterTypeAffine.allocationSize(value.`transform`)
+    )
+
+    override fun write(value: StrokePlace, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`markId`, buf)
+            FfiConverterTypeAffine.write(value.`transform`, buf)
     }
 }
 
@@ -17309,13 +17396,16 @@ sealed class LinkMessage {
     /**
      * Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
      * phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+     * `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
+     * with its words, for the pad to show in place of its own copy's.
      */
     data class Layout(
         val `note`: kotlin.String, 
         val `sheet`: kotlin.String, 
         val `scale`: kotlin.Double, 
         val `blocks`: List<dev.syncr.core.LayoutBlock>, 
-        val `cards`: List<dev.syncr.core.LayoutCard>) : LinkMessage()
+        val `cards`: List<dev.syncr.core.LayoutCard>, 
+        val `title`: kotlin.String?) : LinkMessage()
         
     {
         
@@ -17583,6 +17673,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterDouble.read(buf),
                 FfiConverterSequenceTypeLayoutBlock.read(buf),
                 FfiConverterSequenceTypeLayoutCard.read(buf),
+                FfiConverterOptionalString.read(buf),
                 )
             20 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
@@ -17799,6 +17890,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterDouble.allocationSize(value.`scale`)
                 + FfiConverterSequenceTypeLayoutBlock.allocationSize(value.`blocks`)
                 + FfiConverterSequenceTypeLayoutCard.allocationSize(value.`cards`)
+                + FfiConverterOptionalString.allocationSize(value.`title`)
             )
         }
         is LinkMessage.PadMode -> {
@@ -18029,6 +18121,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterDouble.write(value.`scale`, buf)
                 FfiConverterSequenceTypeLayoutBlock.write(value.`blocks`, buf)
                 FfiConverterSequenceTypeLayoutCard.write(value.`cards`, buf)
+                FfiConverterOptionalString.write(value.`title`, buf)
                 Unit
             }
             is LinkMessage.PadMode -> {
@@ -22874,6 +22967,34 @@ public object FfiConverterSequenceTypeStrokeMesh: FfiConverterRustBuffer<List<St
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeStrokeMesh.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeStrokePlace: FfiConverterRustBuffer<List<StrokePlace>> {
+    override fun read(buf: ByteBuffer): List<StrokePlace> {
+        val len = buf.getInt()
+        return List<StrokePlace>(len) {
+            FfiConverterTypeStrokePlace.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<StrokePlace>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeStrokePlace.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<StrokePlace>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeStrokePlace.write(it, buf)
         }
     }
 }

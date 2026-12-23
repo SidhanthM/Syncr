@@ -448,6 +448,8 @@ fn block(id: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
         w: 1400.0,
         starts: starts.to_vec(),
         tops: tops.to_vec(),
+        text: None,
+        free: false,
     }
 }
 
@@ -458,7 +460,43 @@ fn layout(blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkMessage {
         scale: 1.0,
         blocks,
         cards,
+        title: None,
     }
+}
+
+#[test]
+fn a_layout_with_a_title_brings_every_blocks_words() {
+    let said = |text: Option<&str>, free| LayoutBlock {
+        text: text.map(Into::into),
+        free,
+        ..block("01JCN0TE000000000000000011", &[0], &[260.0])
+    };
+    let titled = |blocks| {
+        let mut m = layout(blocks, vec![]);
+        if let LinkMessage::Layout { title, .. } = &mut m {
+            *title = Some("Shopping \"list\"".into());
+        }
+        m
+    };
+    let whole = titled(vec![
+        said(Some("eggs\n\u{1f95a}"), false),
+        said(Some(""), true),
+    ]);
+    let back = decode_link_message(encode_link_message(whole.clone()).unwrap()).unwrap();
+    assert_eq!(back.message, Some(whole));
+    // A page with no typed text is a message of its own: what the phone still shows there is gone.
+    let empty = titled(vec![]);
+    let back = decode_link_message(encode_link_message(empty.clone()).unwrap()).unwrap();
+    assert_eq!(back.message, Some(empty));
+    // A block without its words would be shown as one that has none.
+    assert!(encode_link_message(titled(vec![said(Some("a"), false), said(None, true)])).is_err());
+    let one = r#"{"t":"layout","note":"N","sheet":"S","title":"T","blocks":[{"id":"B","stamp":"0123456789abcdef","x":1,"w":2,"l":[0,0]}]}"#;
+    let mut bytes = vec![KIND_CONTROL];
+    bytes.extend(one.bytes());
+    assert_eq!(decode_link_message(bytes).unwrap().message, None);
+    // Words that do not fit one message are refused whole; the Mac then sends the places alone.
+    let long = "a".repeat(wire_limits().max_message as usize);
+    assert!(encode_link_message(titled(vec![said(Some(&long), false)])).is_err());
 }
 
 #[test]

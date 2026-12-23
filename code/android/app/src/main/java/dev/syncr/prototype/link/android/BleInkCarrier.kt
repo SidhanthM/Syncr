@@ -28,12 +28,13 @@ import dev.syncr.prototype.link.BluetoothInk
 import dev.syncr.prototype.link.InkCarrier
 import dev.syncr.prototype.link.InkCarrierFactory
 import dev.syncr.prototype.link.INK_PAYLOAD_HEAD
+import dev.syncr.prototype.link.InkSeal
 import dev.syncr.prototype.link.InkSendQueue
 import java.util.UUID
 
 /**
  * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
- * response to the Mac, which advertises the connection's own service). No pairing or bonding.
+ * response to the Mac, which advertises the connection's own service). No pairing or bonding: each write is sealed ([InkSeal]).
  *
  * Each payload the core hands over is one frame in its compact layout. They wait in an [InkSendQueue]; a write goes twice each
  * connection interval from this carrier's thread, packing every consecutive frame waiting that fits (the first payload whole,
@@ -50,6 +51,7 @@ import java.util.UUID
 class BleInkCarrier(
     private val context: Context,
     private val service: UUID,
+    private val seal: InkSeal,
     private val log: (String) -> Unit,
     /** What the app shows, whenever it changes (any thread). */
     private val onState: (BluetoothInk) -> Unit = {},
@@ -127,21 +129,27 @@ class BleInkCarrier(
 
     /** On this carrier's thread: the next write, packing the consecutive frames waiting; idle when none wait. */
     private fun next() {
-        val (value, count, g, ch) = synchronized(lock) {
+        val pack = synchronized(lock) {
             when (val n = queue.next(SystemClock.elapsedRealtimeNanos(), payload, if (phy == 2) RATE_2M else RATE_1M, gatherNs())) {
-                is InkSendQueue.Write -> Pack(n.bytes, n.count, gatt, data)
+                is InkSendQueue.Write -> n
                 is InkSendQueue.Wait -> { handler.postDelayed({ next() }, (n.ns / 1_000_000).coerceAtLeast(1)); return }
                 InkSendQueue.Empty -> { busy = false; return }
             }
         }
-        val ok = g != null && ch != null &&
-            g.writeCharacteristic(ch, value, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-        if (ok) {
-            synchronized(lock) { writes++; frames += count; bytes += value.size; if (since == 0L) since = SystemClock.elapsedRealtimeNanos() }
-            writeWatchdog.arm(watchdogMs())
+        if (write(pack.bytes)) {
+            synchronized(lock) { writes++; frames += pack.count; bytes += pack.bytes.size + InkSeal.EXTRA; if (since == 0L) since = SystemClock.elapsedRealtimeNanos() }
         }
         // Refused (the stack's queue full, or the link going): those frames go by the other paths; try the next ones shortly.
-        else { synchronized(lock) { refused++; refusedFrames += count }; handler.postDelayed({ next() }, 4) }
+        else { synchronized(lock) { refused++; refusedFrames += pack.count }; handler.postDelayed({ next() }, 4) }
+    }
+
+    /** On this carrier's thread: one sealed write, whose callback asks for the next. False when the stack did not take it. */
+    private fun write(payload: ByteArray): Boolean {
+        val (g, ch) = synchronized(lock) { gatt to data }
+        val ok = g != null && ch != null &&
+            g.writeCharacteristic(ch, seal.close(payload), BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
+        if (ok) writeWatchdog.arm(watchdogMs())
+        return ok
     }
 
     /** Two writes a connection interval (taken as 15 ms until the stack says what it is): never under 3.75 ms apart or over 15. */
@@ -150,8 +158,6 @@ class BleInkCarrier(
 
     /** Watchdog for a lost `onCharacteristicWrite` callback: ~3 connection intervals (45 to 120 ms). */
     private fun watchdogMs(): Long = (gatherNs() * 6 / 1_000_000L).coerceIn(45L, 120L)
-
-    private data class Pack(val value: ByteArray, val count: Int, val gatt: BluetoothGatt?, val data: BluetoothGattCharacteristic?)
 
     override fun close() {
         if (closed) return
@@ -258,7 +264,7 @@ class BleInkCarrier(
             val ch = g.getService(service)?.getCharacteristic(UUID.fromString(BLUETOOTH_INK_CHARACTERISTIC))
             if (ch == null) { lost("Mac's service missing"); return }
             synchronized(lock) { data = ch }
-            // Subscribing (the Mac never sends anything) is how the Mac knows this phone is here while the pen rests. Ready after it:
+            // Subscribing (the Mac never sends anything) is how the Mac hears that this phone left. Ready after it:
             // the stack takes one request at a time. A Mac that offers no subscription still gets the ink.
             val subscribe = ch.getDescriptor(SUBSCRIBE)
             val asked = subscribe != null && g.setCharacteristicNotification(ch, true) &&
@@ -276,9 +282,12 @@ class BleInkCarrier(
 
         private fun ready() {
             if (closed || synchronized(lock) { gatt } == null) return
-            payload = synchronized(lock) { mtuPayload }
+            val free = synchronized(lock) { (!busy).also { busy = true } }
+            payload = synchronized(lock) { mtuPayload } - InkSeal.EXTRA
             report("ready", BluetoothInk.CONNECTED)
             log("bluetooth ready: payload $payload")
+            // The Mac learns that its phone, and no one else, is here while the pen rests. Ink already on its way says the same.
+            if (free && !write(ByteArray(0))) handler.postDelayed({ next() }, 4)
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, ch: BluetoothGattCharacteristic, status: Int) {
@@ -312,7 +321,7 @@ object BleInkCarriers {
     /** Phones before Android 13 lack the write call the carrier uses; they stay on Wi-Fi. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    fun factory(context: Context, enabled: () -> Boolean, known: () -> BluetoothDevice?, onState: (BluetoothInk) -> Unit): InkCarrierFactory = InkCarrierFactory { service, log ->
+    fun factory(context: Context, enabled: () -> Boolean, known: () -> BluetoothDevice?, onState: (BluetoothInk) -> Unit): InkCarrierFactory = InkCarrierFactory { service, seal, log ->
         val blocked = when {
             !enabled() -> BluetoothInk.OFF
             !supported -> BluetoothInk.UNSUPPORTED
@@ -322,7 +331,7 @@ object BleInkCarriers {
         when {
             blocked != null -> { log("bluetooth: $blocked, Wi-Fi only"); onState(blocked); null }
             Build.VERSION.SDK_INT >= 33 -> runCatching { UUID.fromString(service) }.getOrNull()?.let { uuid ->
-                BleInkCarrier(context.applicationContext, uuid, log, onState, known())
+                BleInkCarrier(context.applicationContext, uuid, seal, log, onState, known())
             }
             else -> null
         }

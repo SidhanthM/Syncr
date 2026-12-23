@@ -89,6 +89,30 @@ package struct TargetSnapshot: Equatable {
     }
 }
 
+/// Where the view has the shown note's typed text and cards.
+package struct PadLayout {
+    package var scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
+    /// The note's title, while `blocks` are all the typed text it has; nil while some is not laid out, or is over the limits.
+    package var title: String?
+    package init(scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?) { self.scale = scale; self.blocks = blocks; self.cards = cards; self.title = title }
+
+    /// The places alone: a phone on Wi-Fi has the words in its own copy. With `words` for one on Bluetooth only, which takes no copy: the title
+    /// and every word too, unless some are missing or they are too long for that radio. Nil with nothing to say.
+    package func message(note: String, sheet: String, words: Bool) -> LinkControl? {
+        if words, let title {
+            // The phone reads no string of more than 1,024 characters.
+            let shown = String(String.UnicodeScalarView(title.unicodeScalars.prefix(1_024)))
+            let whole = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown)
+            if let size = try? encodeLinkMessage(message: whole).count, size <= Self.mostWords { return whole }
+        }
+        guard !blocks.isEmpty || !cards.isEmpty else { return nil }
+        let places = blocks.map { LayoutBlock(id: $0.id, stamp: $0.stamp, x: $0.x, w: $0.w, starts: $0.starts, tops: $0.tops) }
+        return .layout(note: note, sheet: sheet, scale: scale, blocks: places, cards: cards, title: nil)
+    }
+    /// Bytes: about 4,000 words, a fraction of a second by Bluetooth.
+    static let mostWords = 24_000
+}
+
 /// One session per phone: a new connection from a phone that is already connected replaces the old one.
 package final class LinkRegistry<Session: AnyObject> {
     package private(set) var byPhone: [String: Session] = [:]
@@ -106,23 +130,29 @@ package final class LinkRegistry<Session: AnyObject> {
 }
 
 /// Bluetooth only: no copies of a note go back to the phone, so it is told which strokes of the shown note are no longer where it shows them
-/// (undone, erased or moved), all of them each time. It shows each where it first was while the note was on screen here.
+/// (undone, erased or moved), all of them each time. It shows each where its own copy has it, or where it was first written on this link.
 package struct PhoneSight {
     private var places: [String: [String: Affine]] = [:]
+    /// The notes the phone has said how far its copy of goes, on this connection: before that nothing is known of what it shows.
+    private var known: Set<String> = []
     private var told: (note: String, gone: Set<String>)?
     /// More would not fit one message; the newest are kept, which are what the phone is likeliest to be showing.
     static let most = 2_000
     package init() {}
 
-    /// A phone connected and has been told nothing. `synced`: this link brings it copies, so what it showed before no longer counts.
-    package mutating func connected(synced: Bool) { told = nil; if synced { places = [:] } }
+    /// Where the phone's copy of `note` has the strokes that changed here since.
+    package mutating func shows(note: String, _ before: [StrokePlace]) {
+        places[note, default: [:]].merge(before.map { ($0.markId, $0.transform) }) { _, copy in copy }
+        known.insert(note)
+    }
 
-    /// What to tell the phone now that `note` holds `strokes`; nil when it knows.
+    /// What to tell the phone now that `note` holds `strokes`; nil when it knows, or has yet to say what it shows.
     package mutating func gone(note: String, strokes: [DrawStroke]) -> [String]? {
         var now: [String: Affine] = [:]
         for s in strokes { if let id = s.markId { now[id] = s.transform } }
         let shown = places[note, default: [:]].merging(now) { first, _ in first }
         places[note] = shown
+        guard known.contains(note) else { return nil }
         let gone = Set(shown.filter { now[$0.key] != $0.value }.keys)
         if let told, told.note == note, told.gone == gone { return nil }
         told = (note, gone)
@@ -146,7 +176,7 @@ extension LinkController: MacPadHost {
         for s in registry.sessions { let s = s; s.onExecutor { s.send(.tool(message)) } }
     }
     package func padTargetChanged() { publishTarget() }
-    package func padLayoutStale() { layoutOut.reset() }
+    package func padLayoutStale() { layoutOut.reset(); wordsOut.reset() }
     package func padStatusChanged() { onStatus?() }
     package func padLog(_ line: String) { log(line) }
 }
@@ -201,8 +231,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     package let publisher = TargetPublisher()
     /// Tells the pad where this Mac's text lines and cards are (native pad v1 N.3).
     let layoutOut = LayoutPublisher()
+    /// The same with the words, for a phone on Bluetooth only: more bytes on a slower radio, so less often.
+    let wordsOut = LayoutPublisher()
     /// The shown note's text lines and cards, as the view has them (the window sets it): at most this many lines and cards, nil with none.
-    var textLayout: ((_ lines: Int, _ cards: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])?)?
+    var textLayout: ((_ lines: Int, _ cards: Int) -> PadLayout?)?
     package private(set) var settings = LinkSettings()
     package private(set) var store: PairedPhoneStore
     package private(set) var port: UInt16?
@@ -246,7 +278,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     func debugDisarmPointer() { remotePointer.stopAll() }
     #endif
     private var server: LinkServer?
-    private var sight = PhoneSight()
+    private var sights: [ObjectIdentifier: PhoneSight] = [:]
     private var pairingSession: LinkSession?
     private var pendingFollow: String?
     private var latestClock = ClockSync()
@@ -287,8 +319,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         pointDisconnectLog()
         publisher.current = { [weak self] in self?.desiredTarget() ?? TargetSnapshot() }
         publisher.send = { [weak self] in self?.sendTarget($0) }
-        layoutOut.current = { [weak self] in self?.desiredLayout() }
-        layoutOut.send = { [weak self] in self?.sendLayout($0) }
+        layoutOut.current = { [weak self] in self?.desiredLayout(bluetooth: false) }
+        layoutOut.send = { [weak self] in self?.sendLayout($0, bluetooth: false) }
+        wordsOut.minIntervalMs = 1_000
+        wordsOut.current = { [weak self] in self?.desiredLayout(bluetooth: true) }
+        wordsOut.send = { [weak self] in self?.sendLayout($0, bluetooth: true) }
         appearanceWatch = NSApplication.shared.observe(\.effectiveAppearance) { [weak self] _, _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.paperChanged() } }
         }
@@ -338,7 +373,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if !on { for s in registry.sessions where s.config.overBluetooth { s.onExecutor { s.close(bye: "bluetooth off") } } }
         for s in registry.sessions {
             s.onExecutor {
-                if on { s.offerBluetooth() } else if let service = s.withdrawBluetooth() { BluetoothInk.shared.close(service: service) }
+                if on { s.offerBluetooth() } else if s.withdrawBluetooth() { BluetoothInk.shared.close(connection: s.config.udpKey) }
             }
         }
         onStatus?()
@@ -386,12 +421,17 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 liveReceive: { engine.receive($0, at: $1) },
                 liveReset: { engine.reset(epoch: $0, key: $1, wait: true, bluetoothOnly: bluetooth) },
                 liveDatagram: { engine.receive(datagram: $0, at: $1) },
-                bluetoothOpen: { [weak self] in
+                bluetoothOpen: { [weak self] seal in
                     let log: (String) -> Void = { line in self?.log("link: " + line) }
-                    let receive: (Data, UInt64) -> Void = { engine.receive(bluetooth: $0, at: $1) }
-                    if bluetooth { return BluetoothInk.shared.openOverLink(log: log, receive: receive) ? BluetoothInk.linkService : nil }
+                    let connection = seal.connection
+                    let receive: (Data, UInt64) -> Bool = { write, ns in
+                        guard let payload = seal.open(write) else { return false }
+                        if !payload.isEmpty { engine.receive(bluetooth: payload, at: ns) }
+                        return true
+                    }
+                    if bluetooth { return BluetoothInk.shared.openOverLink(connection: connection, log: log, receive: receive) ? BluetoothInk.linkService : nil }
                     let service = UUID()
-                    return BluetoothInk.shared.open(service: service, log: log, receive: receive) ? service : nil
+                    return BluetoothInk.shared.open(service: service, connection: connection, log: log, receive: receive) ? service : nil
                 },
                 run: { block in connection.queue.async(execute: block) },
                 sendBulk: { connection.sendBulk($0, done: $1) },
@@ -424,7 +464,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func listenBluetooth() {
         guard let server, hasPairedPhones else { BluetoothInk.shared.listen(nil); return }
         BluetoothInk.shared.listen(log: { [weak self] in self?.log("link: " + $0) }) { [weak server, store] pipe in
-            server?.accept(SealedPipe(pipe, link: SealedLink(tokens: { store.all.map(\.token) })))
+            server?.accept(pipe, tokens: { store.all.map(\.token) })
         }
     }
 
@@ -564,6 +604,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func phoneMessage(_ message: LinkMessage, from session: LinkSession) {
         switch message {
         case .viewing(let id): phoneViewing(id)
+        case .want(let ids, let base): if let id = ids.first { phoneHas(id, base?[id] ?? [:], session) }
         case .pad(let on): pad.setOn(on)
         case .padMode(let local, let aspect): pad.setMode(local: local, aspect: aspect)
         case .frame(let rect): pad.setFrame(CGRect(rect))
@@ -603,9 +644,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         pad.newPeer()
         log("link: connected phone=\"\(session.phoneName)\" id=\(id) epoch=\(session.config.epoch)")
         publisher.reset()
-        layoutOut.reset()
+        padLayoutStale()
         publishTarget()
-        sight.connected(synced: !session.config.overBluetooth)
+        sights[ObjectIdentifier(session)] = nil
         tellGone()
         announced[ObjectIdentifier(session)] = nil
         paperChanged()
@@ -635,11 +676,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         registry.remove(session)
         announced[ObjectIdentifier(session)] = nil
         paperSent[ObjectIdentifier(session)] = nil
+        sights[ObjectIdentifier(session)] = nil
         hideCode(session)
         guard wasRegistered else { return }
         log("link: disconnected phone=\"\(session.phoneName)\"")
         log("link: second-path frames=\(live.engine.datagramFrames(epoch: session.config.epoch))")
-        if let service = session.bluetoothService { BluetoothInk.shared.close(service: service) }
+        BluetoothInk.shared.close(connection: session.config.udpKey)
         #if SYNCR_DEBUG_CONTROL
         logLatency("session end")
         #endif
@@ -826,12 +868,22 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if padOn { onStatus?() }
     }
 
+    /// Bluetooth only: the phone's own copy of `id` goes as far as `heads` (the newest operation per author; none when it has no copy).
+    private func phoneHas(_ id: String, _ heads: [String: String], _ session: LinkSession) {
+        model.strokePlaces(id, since: heads) { [weak self] places in
+            guard let self, registry.phoneId(of: session) != nil else { return }
+            sights[ObjectIdentifier(session), default: PhoneSight()].shows(note: id, places)
+            tellGone()
+        }
+    }
+
     private func tellGone() {
-        let phones = registry.sessions.filter(\.config.overBluetooth)
-        guard !phones.isEmpty, !model.loading, let id = workspace.active, model.shownNote == id, let drawing = model.drawing,
-              let gone = sight.gone(note: id, strokes: drawing.strokes) else { return }
-        log("link: strokes-gone note=\(id) count=\(gone.count)")
-        for s in phones { s.onExecutor { s.send(.strokesGone(ids: gone)) } }
+        guard !model.loading, let id = workspace.active, model.shownNote == id, let drawing = model.drawing else { return }
+        for s in registry.sessions where s.config.overBluetooth {
+            guard let gone = sights[ObjectIdentifier(s), default: PhoneSight()].gone(note: id, strokes: drawing.strokes) else { continue }
+            log("link: strokes-gone note=\(id) count=\(gone.count)")
+            s.onExecutor { s.send(.strokesGone(ids: gone)) }
+        }
     }
 
     /// Only while a phone is connected: nothing is recorded or logged for an empty room.
@@ -852,23 +904,23 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The text lines or cards of the shown note may have moved. Only a pad that said `padmode` is told.
     func layoutChanged() {
         guard padOn, padMode != nil, !registry.isEmpty else { return }
-        layoutOut.changed()
+        layoutOut.changed(); wordsOut.changed()
     }
 
-    /// What the phone is told about the shown sheet's text: the target's own note and sheet, and what the view has laid out.
-    func desiredLayout() -> LinkControl? {
-        guard padOn, padMode != nil, !registry.isEmpty, let id = workspace.active, model.shownNote == id, let sheet = model.drawing?.sheetId,
-              let layout = textLayout?(LinkLimits.layoutLines, LinkLimits.layoutCards) else { return nil }
-        return .layout(note: id, sheet: sheet, scale: layout.scale, blocks: layout.blocks, cards: layout.cards)
+    /// What the phones that came by Wi-Fi, or by Bluetooth only, are told about the shown sheet's text: the target's own note and sheet, and
+    /// what the view has laid out. Nil with no such phone.
+    func desiredLayout(bluetooth: Bool) -> LinkControl? {
+        guard padOn, padMode != nil, registry.sessions.contains(where: { $0.config.overBluetooth == bluetooth }),
+              let id = workspace.active, model.shownNote == id, let sheet = model.drawing?.sheetId else { return nil }
+        return textLayout?(LinkLimits.layoutLines, LinkLimits.layoutCards)?.message(note: id, sheet: sheet, words: bluetooth)
     }
 
-    private func sendLayout(_ message: LinkControl) {
-        if case .layout(let note, _, let scale, let blocks, let cards) = message {
+    private func sendLayout(_ message: LinkControl, bluetooth: Bool) {
+        if case .layout(let note, _, let scale, let blocks, let cards, let title) = message {
             let size = (try? encodeLinkMessage(message: message).count) ?? 0
-            log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) bytes=\(size)")
+            log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) words=\(title != nil) bytes=\(size)")
         }
-        // By Bluetooth only the phone sets its own, older copy of the text; the Mac's lines would not fit it.
-        for s in registry.sessions where !s.config.overBluetooth { s.onExecutor { s.send(message) } }
+        for s in registry.sessions where s.config.overBluetooth == bluetooth { s.onExecutor { s.send(message) } }
     }
 
     #if SYNCR_DEBUG_CONTROL

@@ -27,6 +27,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.syncr.prototype.link.BluetoothInk
@@ -43,6 +49,7 @@ internal fun linkSummary(ui: LinkUi): String = when {
     !ui.enabled -> "Off"
     ui.status.phase == Phase.CONNECTED -> "Connected to ${ui.status.macName ?: "your Mac"}"
     ui.status.phase == Phase.NEEDS_CODE -> "Enter the code shown on your Mac"
+    ui.pairedMac != null && ui.blocked != null -> ui.blocked.words
     ui.status.phase == Phase.CONNECTING -> ui.status.message ?: "Connecting…"
     ui.pairedMac != null -> ui.status.message ?: "Looking for ${ui.pairedMac}…"
     else -> ui.status.message ?: "Not connected"
@@ -74,7 +81,7 @@ internal fun radioText(ui: LinkUi, radio: LinkRadio): String {
         BluetoothInk.RADIO_OFF -> "Bluetooth is off on this phone."
         BluetoothInk.NOT_ALLOWED -> "Syncr isn't allowed to use Bluetooth on this phone. Choose this again to allow it."
         BluetoothInk.UNSUPPORTED -> "Bluetooth needs Android 13."
-        BluetoothInk.OFF, null -> "Bluetooth is off in Syncr on the Mac (Settings, Connection)."
+        BluetoothInk.OFF, null -> "Bluetooth is off in Syncr on the Mac (Settings, Phone)."
     }
     return listOfNotNull(does, trouble).joinToString(" ")
 }
@@ -108,6 +115,25 @@ fun LinkMark(modifier: Modifier = Modifier) {
     Box(modifier.semantics { contentDescription = description }) { PenAction(PenArtData.TABLET, linkTint(), size = 20.dp) }
 }
 
+/** Whether Android would still show its "Nearby devices" question after a refusal. */
+internal fun Activity.nearbyRationale() = BleInkCarriers.permissions.any(::shouldShowRequestPermissionRationale)
+
+/** Android refused without asking: the only place left to allow it is Syncr's page in the phone's settings. */
+@Composable
+internal fun NearbyRefusedDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    SyncrDialog(onDismiss, title = "Allow Bluetooth for Syncr",
+        confirm = {
+            TextAction("Open settings", {
+                onDismiss()
+                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+            })
+        },
+        dismiss = { TextAction("Not now", onDismiss) }) {
+        DialogText("Android no longer asks. In Syncr's app settings, open Permissions and allow Nearby devices.")
+    }
+}
+
 /** Settings, "Mac link": the switch, how it connects, pairing (the four-digit code, Macs found, a typed address) and forget. */
 @Composable
 fun MacLinkSection() {
@@ -119,10 +145,16 @@ fun MacLinkSection() {
     var addressError by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
     // Bluetooth is asked for at the moment it is chosen; refused, the link stays on Wi-Fi.
-    var wanted by remember { mutableStateOf(LinkRadio.BOTH) }
+    var wanted by rememberSaveable { mutableStateOf(LinkRadio.BOTH) }
+    // Android could still ask when the question went out: a "no" after that is the person's own, and nothing more is said.
+    var couldAsk by rememberSaveable { mutableStateOf(false) }
+    var refused by rememberSaveable { mutableStateOf(false) }
+    val activity = LocalActivity.current
     val askNearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) link.setRadio(wanted)
+        else if (!couldAsk && activity?.nearbyRationale() == false) refused = true
     }
+    if (refused) NearbyRefusedDialog { refused = false }
 
     // While the code is asked for, only the switch, the state, the field and the tries left show.
     val asking = ui.enabled && ui.status.phase == Phase.NEEDS_CODE
@@ -166,7 +198,10 @@ fun MacLinkSection() {
         if (!asking && BleInkCarriers.supported) SettingsChoices("Connect by", LinkRadio.entries, ui.radio, label = ::radioName, detail = { radioText(ui, it) },
             // The first pairing shows its code over Wi-Fi.
             enabled = { it != LinkRadio.BLUETOOTH || ui.pairedMac != null }) { radio ->
-            if (radio != LinkRadio.WIFI && !BleInkCarriers.granted(context)) { wanted = radio; askNearby.launch(BleInkCarriers.permissions) }
+            if (radio != LinkRadio.WIFI && !BleInkCarriers.granted(context)) {
+                wanted = radio; couldAsk = activity?.nearbyRationale() == true
+                askNearby.launch(BleInkCarriers.permissions)
+            }
             else link.setRadio(radio)
         }
     }

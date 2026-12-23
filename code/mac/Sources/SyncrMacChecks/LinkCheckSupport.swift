@@ -84,25 +84,29 @@ final class SessionRig: @unchecked Sendable {
     var toolMessages: [PadToolMessage] = []
     var paths: [PadPath] = []
     var histories: [Bool] = []
+    /// What opens the ink of each Bluetooth offer.
+    var seals: [InkSeal] = []
 
     /// Live frames go here too, on whatever thread `run` delivers them (the bulk check times them).
     var onLive: (@Sendable (Data) -> Void)?
 
-    init(store: PairedPhoneStore? = nil, epoch: UInt32 = 7, dir: URL? = nil, udp: (port: UInt16, key: UInt64)? = nil, bluetooth: UUID? = nil,
+    init(store: PairedPhoneStore? = nil, epoch: UInt32 = 7, dir: URL? = nil, udp: (port: UInt16, key: UInt64)? = nil, bluetooth: UUID? = nil, bluetoothOnly: Bool = false,
          run: ((@escaping @Sendable () -> Void) -> Void)? = nil, files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
          diskWrite: (@Sendable (FileHandle, Data) throws -> Void)? = nil, pointer: ((LinkSession, PointerPacket) -> Void)? = nil) {
         let d = dir ?? linkTemp()
         self.dir = d
         self.store = store ?? PairedPhoneStore(folder: d.appendingPathComponent("state"))
-        session = LinkSession(config: .init(macName: "Test Mac", macId: macId, epoch: epoch, stagingDir: d.appendingPathComponent("staging"),
-                                            udpPort: udp?.port, udpKey: udp?.key ?? 0),
+        var config = LinkSession.Config(macName: "Test Mac", macId: macId, epoch: epoch, stagingDir: d.appendingPathComponent("staging"),
+                                        udpPort: udp?.port, udpKey: udp?.key ?? 0)
+        config.overBluetooth = bluetoothOnly
+        session = LinkSession(config: config,
                               store: self.store, io: LinkSession.IO(
             send: { [unowned self] in sent.append($0) },
             close: { [unowned self] in closed = true },
             liveReceive: { [unowned self] data, _ in live.append(data); onLive?(data) },
             liveReset: { [unowned self] epoch, key in resetEpochs.append(epoch); resetKeys.append(key); events.append("reset") },
             liveDatagram: { [unowned self] data, _ in datagrams.append(data) },
-            bluetoothOpen: bluetooth.map { service in { service } },
+            bluetoothOpen: bluetooth.map { service in { [unowned self] seal in seals.append(seal); return service } },
             run: run ?? { $0() }, sendBulk: nil, penActive: { [unowned self] in penOn },
             files: files,
             diskWrite: diskWrite ?? { try $0.write(contentsOf: $1) },

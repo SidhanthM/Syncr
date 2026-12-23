@@ -18,7 +18,7 @@ class MacPlacementHostTest {
 
     private fun layout(text: String = this.text, stamp: String = layoutTextStamp(text), starts: List<UInt> = this.starts, tops: List<Double> = this.tops, x: Double = 120.0, w: Double = 1300.0,
         scale: Double = 1.0, id: String = "tb", cards: List<LayoutCard> = emptyList(), extra: List<LayoutBlock> = emptyList()) =
-        MacLayout(LinkMessage.Layout("n", "sheet", scale, listOf(LayoutBlock(id, stamp, x, w, starts, tops)) + extra, cards))
+        MacLayout(LinkMessage.Layout("n", "sheet", scale, listOf(LayoutBlock(id, stamp, x, w, starts, tops)) + extra, cards, null))
 
     private fun build(note: NoteSnapshot, mac: MacLayout?) = NoteTextSceneBuilder(t.shaper).build(note, mac = mac)
     private fun doc(text: String = this.text) = t.note(listOf(t.block(text)))
@@ -54,6 +54,30 @@ class MacPlacementHostTest {
         // The same words in another block's name are not the Mac's either.
         val other = build(doc(), layout(id = "someone-else"))
         assertEquals(t.texts(plain).map { it.baseline }, t.texts(other).map { it.baseline })
+    }
+
+    @Test fun byBluetoothOnlyThePageHasTheMacsWordsWhateverThePhonesCopyIs() {
+        fun words(id: String, text: String, y: Double, free: Boolean = false) = LayoutBlock(id, layoutTextStamp(text), 120.0, 1300.0, listOf(0u), listOf(y), text, free)
+        fun mac(vararg blocks: LayoutBlock, title: String? = "Shopping") = MacLayout(LinkMessage.Layout("n", "sheet", 1.0, blocks.toList(), emptyList(), title))
+        fun page(mac: MacLayout, copy: NoteSnapshot?) = mac.page(copy?.let { NoteCopy(it, emptyMap(), 5L) })
+        val old = t.note(listOf(t.block("eggs"), t.block("a box, since deleted").copy(id = "gone", role = TextRole.FREE)))
+        val now = mac(words("tb", "eggs and milk", 260.0), words("new", "a new box", 900.0, free = true))
+        // A copy that is behind: the words are the Mac's, at the Mac's places, and nothing it no longer has is left.
+        val shown = page(now, old)!!
+        assertEquals("Shopping", shown.snapshot.title); assertEquals(5L, shown.modifiedAtMs)
+        assertEquals(listOf("eggs and milk" to TextRole.DOCUMENT, "a new box" to TextRole.FREE), shown.snapshot.textBlocks.map { it.text to it.role })
+        val s = build(shown.snapshot, now)
+        assertEquals(260f + MacMetrics.ascent(48f), at(s, "eggs and milk").baseline, 0.01f)
+        assertEquals(900f + MacMetrics.ascent(48f), at(s, "a new box").baseline, 0.01f)
+        assertTrue(t.texts(s).none { "deleted" in it.text })
+        // No copy at all, and a page whose text the Mac has emptied.
+        assertEquals(shown.snapshot.textBlocks.map { it.text }, page(now, null)!!.snapshot.textBlocks.map { it.text })
+        assertEquals(emptyList<TextBlockView>(), page(mac(), old)!!.snapshot.textBlocks)
+        // By Wi-Fi the message has no title, and the copy stays as it is; so does the copy of another note.
+        val copy = NoteCopy(old, emptyMap(), null)
+        assertSame(copy, mac(title = null).page(copy)); assertNull(mac(title = null).page(null))
+        val other = NoteCopy(old.copy(noteId = "other"), emptyMap(), null)
+        assertSame(other, now.page(other))
     }
 
     @Test fun aNoteTheLayoutIsNotAboutIsLaidOutByThePhone() {

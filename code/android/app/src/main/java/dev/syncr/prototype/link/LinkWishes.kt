@@ -20,6 +20,8 @@ data class Wishes(
     val tool: PadToolMessage? = null,
     /** The trackpad wants pointer mode (`pointermode`). */
     val pointer: Boolean = false,
+    /** How often the app has asked for it again ("Ask again"): each ask is told, though [pointer] stays as it was. */
+    val pointerAsks: Int = 0,
 )
 
 /**
@@ -46,6 +48,9 @@ class LinkWishes {
     fun tool(tool: PadToolMessage) = update { it.copy(tool = tool.copy(n = 0, ack = null)) }
 
     fun pointer(on: Boolean) = update { it.copy(pointer = on) }
+
+    /** "Ask again": the Mac is told off, then on, though the wish is the same. */
+    fun pointerAgain() = update { it.copy(pointer = true, pointerAsks = it.pointerAsks + 1) }
 
     /** The Mac reported the pen frame (link thread). Kept while the pad is open; nothing goes back to the Mac for it. */
     internal fun macFrame(frame: CanvasRect) = update(tell = false) { if (it.pad) it.copy(frame = frame) else it }

@@ -1,6 +1,12 @@
 package dev.syncr.prototype.link.android
 
 import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.annotation.SuppressLint
 import android.os.PowerManager
 import android.content.Context
@@ -26,6 +32,8 @@ import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
 import dev.syncr.prototype.tablet.LinkRadio
+import dev.syncr.prototype.tablet.RadioBlock
+import dev.syncr.prototype.tablet.radioBlock
 import dev.syncr.prototype.tablet.PadTools
 import dev.syncr.prototype.tablet.TabletSettings
 import dev.syncr.prototype.ui.SharedTools
@@ -102,6 +110,8 @@ data class LinkUi(
     val overBluetooth: Boolean = false,
     /** Bluetooth only: strokes of the shown note that are not where this phone last saw them ([LinkEvent.Gone]); null on Wi-Fi, where the copy says. */
     val gone: Set<String>? = null,
+    /** Why the chosen way cannot work on this phone now; null when it can. */
+    val blocked: RadioBlock? = null,
 ) {
     val connected get() = status.phase == Phase.CONNECTED
 }
@@ -129,7 +139,8 @@ class LinkController private constructor(private val app: Application) {
     private val layoutFlow = MutableStateFlow<LinkMessage.Layout?>(null)
     /**
      * Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3), the newest `layout` of this connection; null before
-     * one comes, after the link drops, and once the Mac shows another note. Its own flow: it changes as often as the Mac's text does.
+     * one comes, after the link drops, and once the Mac shows another note. One with the note's words (Bluetooth only) stays through a drop, as
+     * the pad does, until a connection by Wi-Fi, which syncs. Its own flow: it changes as often as the Mac's text does.
      */
     val macLayout: StateFlow<LinkMessage.Layout?> = layoutFlow.asStateFlow()
 
@@ -296,6 +307,31 @@ class LinkController private constructor(private val app: Application) {
         tablet.radio = radio
         ui.update { it.copy(radio = radio) }
         if ((radio == LinkRadio.BLUETOOTH) != (before == LinkRadio.BLUETOOTH)) { stopClient(); reconcile() } else client?.bluetoothChanged()
+        refreshBlocked() // also how a permission just given arrives here
+    }
+
+    /** The choice, the permission or the adapter changed, or the app came to the front. */
+    @Synchronized
+    private fun refreshBlocked() {
+        val before = ui.value.blocked
+        val now = if (!BleInkCarriers.supported) null else radioBlock(ui.value.radio, BleInkCarriers.granted(app),
+            app.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true)
+        ui.update { it.copy(blocked = now) }
+        if (before != null && now == null) client?.kick() // it can work again: try at once
+    }
+
+    private var radioReceiver: BroadcastReceiver? = null
+
+    /** Bluetooth switched on or off, while the link runs. */
+    @Synchronized
+    private fun watchRadio(on: Boolean) {
+        if (on == (radioReceiver != null)) return
+        if (!on) { radioReceiver?.let(app::unregisterReceiver); radioReceiver = null; return }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = refreshBlocked()
+        }
+        ContextCompat.registerReceiver(app, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        radioReceiver = receiver
     }
 
     private val bleLink by lazy { if (Build.VERSION.SDK_INT >= 33) BleLink(app) { Log.i(TAG, it) } else null }
@@ -313,6 +349,7 @@ class LinkController private constructor(private val app: Application) {
     fun forget() {
         client?.forget() ?: store.forget()
         target = StreamTarget()
+        layoutFlow.value = null
         ui.update { it.copy(pairedMac = null, macPaperDark = null, status = SessionStatus(), target = target) }
     }
 
@@ -331,6 +368,7 @@ class LinkController private constructor(private val app: Application) {
     }
 
     fun pointerOpened(on: Boolean) = wishes.pointer(on)
+    fun pointerAgain() = wishes.pointerAgain()
     fun pointerInput(input: PointerInput) { client?.pointerInput(input) }
 
     /** How the pad maps (rework-v1 §V); null when the pad is not asking. */
@@ -404,6 +442,8 @@ class LinkController private constructor(private val app: Application) {
         }
         updateWifiLock()
         watchNetwork(client != null)
+        watchRadio(client != null)
+        refreshBlocked()
     }
 
     /** The grace ran out: stop unless a screen started (or the link was switched on) meanwhile. */
@@ -415,6 +455,7 @@ class LinkController private constructor(private val app: Application) {
         finder?.stop()
         updateWifiLock()
         watchNetwork(false)
+        watchRadio(false)
     }
 
     /**
@@ -488,7 +529,7 @@ class LinkController private constructor(private val app: Application) {
                     if (client === self) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                         // The pad goes on through a drop: its target stays, so ink drawn meanwhile is kept.
-                        if (status.phase != Phase.CONNECTED) layoutFlow.value = null
+                        if (status.phase != Phase.CONNECTED && layoutFlow.value?.title == null) layoutFlow.value = null
                         ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, macPaperDark = store.paper(), target = target,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
                             bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
@@ -509,7 +550,10 @@ class LinkController private constructor(private val app: Application) {
                 is LinkEvent.Connected -> {
                     val bluetooth = event.endpoint.bluetooth
                     if (!bluetooth) store.saveEndpoint(event.endpoint.host, event.endpoint.port)
-                    if (client === self) ui.update { it.copy(overBluetooth = bluetooth, gone = if (bluetooth) it.gone else null) }
+                    if (client === self) {
+                        if (!bluetooth) layoutFlow.value = null
+                        ui.update { it.copy(overBluetooth = bluetooth, gone = if (bluetooth) it.gone else null) }
+                    }
                 }
                 // The client acts on these itself, and nothing here asked for them.
                 is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit

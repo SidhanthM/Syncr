@@ -23,14 +23,12 @@ func padChecks() throws {
     try check(scrolled.minY == 900 && scrolled.width == first.width, "an unpinned frame starts in the scrolled view (\(scrolled))")
     let zoomed = frame.rect(in: CGRect(x: 0, y: 0, width: 1600, height: 1100))
     try check(abs(zoomed.width - 640) < 0.5 && zoomed.maxX <= 1600, "an unpinned frame starts in the zoomed view (\(zoomed))")
-    // A request keeps its centre, takes the pad's shape and is limited to the view and to the smallest width.
-    let asked = frame.sized(CGRect(x: 300, y: 200, width: 900, height: 400), view: view)
+    // A request keeps its centre, takes the pad's shape and is limited to the paper and to the smallest width.
+    let asked = frame.sized(CGRect(x: 300, y: 200, width: 900, height: 400))!
     try check(abs(asked.width - 900) < 1e-6 && abs(asked.midX - 750) < 1e-6 && abs(asked.midY - 400) < 1e-6 && abs(asked.height - 900 / 2.05) < 1e-6, "sized request \(asked)")
-    try check(frame.sized(CGRect(x: 0, y: 0, width: 5, height: 5), view: view).width == PadFrame.minWidth, "smallest frame")
-    let widest = frame.sized(CGRect(x: 0, y: 0, width: 99_999, height: 10), view: view)
-    try check(abs(widest.width - 2602) < 0.5 && widest.minX >= 0 && widest.maxX <= 4800, "largest frame is the usable view (\(widest))")
-    try check(frame.sized(CGRect(x: CGFloat.nan, y: 0, width: CGFloat.infinity, height: 1), view: view) == frame.rect(in: view), "a nonsense request changes nothing")
-    try check(frame.sized(CGRect(x: -900, y: -900, width: 900, height: 400), view: view).origin == .zero, "a request off the paper is pulled on")
+    try check(frame.sized(CGRect(x: 0, y: 0, width: 5, height: 5))?.width == PadFrame.minWidth, "smallest frame")
+    try check(frame.sized(CGRect(x: CGFloat.nan, y: 0, width: CGFloat.infinity, height: 1)) == nil, "a nonsense request changes nothing")
+    try check(frame.sized(CGRect(x: -900, y: -900, width: 900, height: 400))?.origin == .zero, "a request off the paper is pulled on")
     // Pinned, it ignores the view; a request past the view's edge says how far to scroll first.
     frame.pinned = asked
     let placed = frame.rect(in: CGRect(x: 0, y: 900, width: 1600, height: 1100))
@@ -43,10 +41,9 @@ func padChecks() throws {
     // On pages the frame keeps to the paper, not the old 4800-wide canvas: never past a page's right edge.
     var paged = PadFrame(aspect: 1.6)
     paged.paper = CGRect(x: 0, y: 0, width: 1700, height: 2200)
-    let wide = CGRect(x: -300, y: 0, width: 2400, height: 1500)
-    let right = paged.sized(CGRect(x: 9_999, y: 0, width: 600, height: 375), view: wide) // as far right as it may go
+    let right = paged.sized(CGRect(x: 9_999, y: 0, width: 600, height: 375))! // as far right as it may go
     try check(right.maxX <= 1700.5 && right.minX >= 0, "a frame at the right edge stays on the page (\(right))")
-    let pushed = paged.sized(CGRect(x: 1500, y: 100, width: 800, height: 500), view: wide)
+    let pushed = paged.sized(CGRect(x: 1500, y: 100, width: 800, height: 500))!
     try check(pushed.maxX <= 1700.5, "a request past the page's edge is pulled back onto it (\(pushed))")
 
     // Shared vectors (code/shared/link-v1): a page keeps its bounds, a canvas has none.
@@ -56,7 +53,7 @@ func padChecks() throws {
     for c in padRoot["mac_sized"] as! [[String: Any]] {
         var f = PadFrame(aspect: CGFloat(truncating: c["aspect"] as! NSNumber))
         f.unbounded = c["unbounded"] as! Bool
-        let got = f.sized(rect(c["wanted"]), view: rect(c["view"])), want = rect(c["expect"])
+        let got = f.sized(rect(c["wanted"]))!, want = rect(c["expect"])
         try check(abs(got.minX - want.minX) < 0.01 && abs(got.minY - want.minY) < 0.01 && abs(got.width - want.width) < 0.01 && abs(got.height - want.height) < 0.01,
                   "pad vector \(c["name"]!): \(got) vs \(want)")
     }
@@ -123,9 +120,10 @@ func padChecks() throws {
     func offers() -> Int { bt.controls.filter { if case .bluetooth = $0 { true } else { false } }.count }
     bt.session.offerBluetooth()
     try check(offers() == 1, "a service already offered is not offered twice")
-    try check(bt.session.withdrawBluetooth() == service && bt.session.bluetoothService == nil, "turned off: the service is handed back to close")
+    try check(bt.session.withdrawBluetooth() && bt.session.bluetoothService == nil && !bt.session.withdrawBluetooth(), "turned off: there was a service to close, once")
     bt.session.offerBluetooth()
     try check(offers() == 2 && bt.session.bluetoothService == service, "turned on again: offered on the same connection")
+    try check(bt.seals.count == 2 && bt.seals[0] === bt.seals[1], "with the same seal: what it has opened does not open again")
     // The engine races Bluetooth payloads (the core's compact layout) with the other paths and counts what they brought first.
     engine.reset(epoch: 5, key: 11, wait: true)
     func hover5(_ n: UInt32) throws -> Data {

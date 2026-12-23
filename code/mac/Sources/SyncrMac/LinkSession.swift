@@ -92,8 +92,8 @@ package final class LinkSession: @unchecked Sendable {
         /// straight to the live ink inbox, which puts the two paths' frames in order.
         var liveDatagram: (Data, UInt64) -> Void = { _, _ in }
         /// Bluetooth ink v1: at welcome, starts advertising a Bluetooth service for this connection and returns its UUID (nil: no
-        /// Bluetooth carrier, by setting or because it cannot run here). Its payloads go straight to the live ink inbox.
-        var bluetoothOpen: (() -> UUID?)? = nil
+        /// Bluetooth carrier, by setting or because it cannot run here). What the seal opens goes straight to the live ink inbox.
+        var bluetoothOpen: ((InkSeal) -> UUID?)? = nil
         /// Runs a block on the session's executor (for replies from other threads).
         var run: (@escaping @Sendable () -> Void) -> Void
         /// Sends one file chunk and calls back when it has left, so control and preview messages queue behind at most one chunk.
@@ -115,7 +115,7 @@ package final class LinkSession: @unchecked Sendable {
 
         package init(send: @escaping (Data) -> Void, close: @escaping () -> Void, liveReceive: @escaping (Data, UInt64) -> Void,
                      liveReset: @escaping (UInt32, UInt64) -> Void, liveDatagram: @escaping (Data, UInt64) -> Void = { _, _ in },
-                     bluetoothOpen: (() -> UUID?)? = nil, run: @escaping (@escaping @Sendable () -> Void) -> Void,
+                     bluetoothOpen: ((InkSeal) -> UUID?)? = nil, run: @escaping (@escaping @Sendable () -> Void) -> Void,
                      sendBulk: ((Data, @escaping @Sendable () -> Void) -> Void)? = nil, penActive: (() -> Bool)? = nil,
                      files: ((@escaping @Sendable () -> Void) -> Void)? = nil,
                      diskWrite: @escaping @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) },
@@ -186,6 +186,9 @@ package final class LinkSession: @unchecked Sendable {
         var bluetoothService: UUID?
     }
     private let peer = OSAllocatedUnfairLock(initialState: Peer())
+
+    /// Opens this connection's ink by Bluetooth, made with the first offer.
+    private var inkSeal: InkSeal?
 
     private(set) var phase: Phase = .awaitingHello
     private(set) var phoneId: String? {
@@ -258,6 +261,11 @@ package final class LinkSession: @unchecked Sendable {
     /// phone sends: logged once per kind and ignored. Before welcome only hello, code and bye are read.
     private func handle(_ control: LinkControl, at ns: UInt64) {
         if phase != .ready { guard Self.opening(control) else { return } }
+        if config.overBluetooth, Self.syncs(control) {
+            // No copy answers it: the phone says how far its own copy of the shown note goes (`LinkController.phoneHas`).
+            if case .want = control { emit(.message(self, control)) } else { notExpected(control) }
+            return
+        }
         switch control {
         // 1. Handled by the session.
         case .hello(let device, let id, let token, let v): receiveHello(v: Int(v), device: device, phoneId: id, token: token, at: ns)
@@ -280,6 +288,14 @@ package final class LinkSession: @unchecked Sendable {
         case .padMode, .frame, .tool, .path, .history: emit(.message(self, control))
         // 3. Not expected from a phone (the Mac's own messages, or sent in the wrong direction).
         case .welcome, .pairRequest, .paired, .denied, .target, .layout, .udp, .bluetooth, .paper, .pointerState, .strokeAck, .strokesGone: notExpected(control)
+        }
+    }
+
+    /// Note sync, which waits for Wi-Fi: no copy of a note goes by Bluetooth, whoever asks.
+    private static func syncs(_ control: LinkControl) -> Bool {
+        switch control {
+        case .notes, .want, .have, .file, .fileEnd, .fileError: true
+        default: false
         }
     }
 
@@ -342,12 +358,16 @@ package final class LinkSession: @unchecked Sendable {
     /// On the executor, once welcomed: opens a Bluetooth service for this connection and tells the phone. Again when Bluetooth is
     /// turned back on in Settings; the phone takes the newest offer.
     package func offerBluetooth() {
-        guard phase == .ready, config.udpKey != 0, bluetoothService == nil, let service = io.bluetoothOpen?() else { return }
+        guard phase == .ready, config.udpKey != 0, bluetoothService == nil, let phoneId, let token = store.phone(id: phoneId)?.token else { return }
+        // The same one again: a write it has opened stays used.
+        let seal = inkSeal ?? InkSeal(token: token, key: config.udpKey)
+        inkSeal = seal
+        guard let service = io.bluetoothOpen?(seal) else { return }
         bluetoothService = service
         send(.bluetooth(service: service.uuidString.lowercased(), key: String(format: "%016llx", config.udpKey)))
     }
-    /// On the executor: Bluetooth was turned off in Settings. Returns the service to close.
-    package func withdrawBluetooth() -> UUID? { defer { bluetoothService = nil }; return bluetoothService }
+    /// On the executor: Bluetooth was turned off in Settings. Whether there was a service to close.
+    package func withdrawBluetooth() -> Bool { defer { bluetoothService = nil }; return bluetoothService != nil }
 
     private func endPairing() {
         guard pairing != nil else { return }

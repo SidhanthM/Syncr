@@ -3,7 +3,9 @@ import Foundation
 import Network
 
 /// What carries one connection's bytes: TCP over the network, or a Bluetooth channel. Everything happens on the queue given to `start`.
-protocol LinkPipe: AnyObject, Sendable {
+package protocol LinkPipe: AnyObject, Sendable {
+    /// The device it comes from, when the radio says so.
+    var device: UUID? { get }
     /// `ended` is called when the other end is gone, or after `cancel`.
     func start(on queue: DispatchQueue, ended: @escaping @Sendable () -> Void)
     /// The next bytes to arrive, or nil when no more will. One call at a time: not asking slows the sender down.
@@ -14,6 +16,7 @@ protocol LinkPipe: AnyObject, Sendable {
     func finish()
     func cancel()
 }
+extension LinkPipe { package var device: UUID? { nil } }
 
 final class TCPPipe: LinkPipe, @unchecked Sendable {
     private let nw: NWConnection
@@ -56,6 +59,7 @@ final class ChannelPipe: NSObject, LinkPipe, StreamDelegate, @unchecked Sendable
     private var finishing = false, over = false
 
     init(_ channel: CBL2CAPChannel) { self.channel = channel }
+    var device: UUID? { channel.peer?.identifier }
 
     func start(on queue: DispatchQueue, ended: @escaping @Sendable () -> Void) {
         self.ended = ended
@@ -120,28 +124,51 @@ final class ChannelPipe: NSObject, LinkPipe, StreamDelegate, @unchecked Sendable
     }
 }
 
-/// Bluetooth only: what goes over `pipe` is sealed with the pairing (`SealedLink`), and a phone that cannot prove it is paired is cut off.
-final class SealedPipe: LinkPipe, @unchecked Sendable {
+/// The Bluetooth channels whose phone has not proved itself yet, oldest first. Anyone near can open one and say nothing, so a device has one place,
+/// its newest channel's, and with all of them taken the oldest goes: none can keep the phone out.
+package struct ChannelPlaces {
+    package static let most = 8
+    private var held: [(place: UUID, device: UUID?, cut: () -> Void)] = []
+    package init() {}
+    package mutating func take(_ place: UUID, device: UUID?, cut: @escaping () -> Void) {
+        let older = held.firstIndex { $0.device != nil && $0.device == device }
+        if let out = older ?? (held.count < Self.most ? nil : 0) { held.remove(at: out).cut() }
+        held.append((place, device, cut))
+    }
+    package mutating func free(_ place: UUID) { held.removeAll { $0.place == place } }
+}
+
+/// Bluetooth only: what goes over `pipe` is sealed with the pairing (`SealedLink`), and a phone that does not prove it is paired with the first
+/// thing it sends, soon, is cut off.
+package final class SealedPipe: LinkPipe, @unchecked Sendable {
     private let pipe: any LinkPipe
     private var link: SealedLink
-    init(_ pipe: any LinkPipe, link: SealedLink) { self.pipe = pipe; self.link = link }
+    /// Called once: the phone has proved itself, or the pipe ended without that.
+    private var settled: (@Sendable () -> Void)?
+    package init(_ pipe: any LinkPipe, link: SealedLink, settled: @escaping @Sendable () -> Void) { self.pipe = pipe; self.link = link; self.settled = settled }
 
-    func start(on queue: DispatchQueue, ended: @escaping @Sendable () -> Void) { pipe.start(on: queue, ended: ended) }
+    package func start(on queue: DispatchQueue, ended: @escaping @Sendable () -> Void) {
+        pipe.start(on: queue) { [weak self] in self?.settle(); ended() }
+        queue.asyncAfter(deadline: .now() + 3) { [weak self] in self?.cutUnproven() }
+    }
+    /// Its time or its place is up: cut off, unless its phone has proved itself.
+    func cutUnproven() { if settled != nil { cancel() } }
+    private func settle() { settled?(); settled = nil }
 
-    func receive(_ next: @escaping @Sendable (Data?) -> Void) {
+    package func receive(_ next: @escaping @Sendable (Data?) -> Void) {
         pipe.receive { [self] data in
             guard let data else { next(nil); return }
             do {
                 let (plain, reply) = try link.receive(data)
-                if let reply { pipe.send(reply, taken: nil) }
+                if let reply { pipe.send(reply, taken: nil); settle() }
                 if plain.isEmpty { receive(next) } else { next(plain) }
-            } catch { pipe.cancel(); next(nil) }
+            } catch { cancel(); next(nil) }
         }
     }
-    func send(_ data: Data, taken: (@Sendable () -> Void)?) {
+    package func send(_ data: Data, taken: (@Sendable () -> Void)?) {
         guard let sealed = try? link.seal(data) else { return }
         pipe.send(sealed, taken: taken)
     }
-    func finish() { pipe.finish() }
-    func cancel() { pipe.cancel() }
+    package func finish() { pipe.finish() }
+    package func cancel() { settle(); pipe.cancel() }
 }

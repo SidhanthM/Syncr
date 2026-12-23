@@ -3,6 +3,9 @@ package dev.syncr.prototype.tablet
 import dev.syncr.prototype.link.Phase
 import dev.syncr.prototype.link.PointerStatus
 import dev.syncr.prototype.link.StreamTarget
+import dev.syncr.prototype.link.SessionStatus
+import dev.syncr.prototype.link.android.LinkUi
+import dev.syncr.prototype.ui.linkSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -49,5 +52,23 @@ class TabletPolicyTest {
         assertEquals(StreamPadState("", null), trackpadState(PointerStatus(1, true, "Trackpad connected")))
         assertEquals("Asking the Mac…", trackpadState(PointerStatus()).problem)
         assertEquals(StreamPadState("Click Allow on your Mac.", "Click Allow on your Mac.", StreamAction.RETRY_POINTER), trackpadState(PointerStatus(1, false, "Click Allow on your Mac.")))
+    }
+
+    @Test fun bluetoothOnlyThatCannotWorkSaysWhy() {
+        assertNull(radioBlock(LinkRadio.BOTH, allowed = false, on = false))
+        assertNull(radioBlock(LinkRadio.BLUETOOTH, allowed = true, on = true))
+        assertEquals(RadioBlock.NOT_ALLOWED, radioBlock(LinkRadio.BLUETOOTH, allowed = false, on = false))
+        val off = radioBlock(LinkRadio.BLUETOOTH, allowed = true, on = false)!!
+        for (phase in listOf(Phase.IDLE, Phase.CONNECTING)) {
+            val pad = streamPadState(true, true, phase, "Mac", StreamTarget(), LinkRadio.BLUETOOTH, off)
+            assertEquals("Bluetooth is off on this phone.", pad.message)
+            assertEquals(StreamAction.BLUETOOTH_ON, pad.action)
+            val ui = LinkUi(enabled = true, pairedMac = "Mac", radio = LinkRadio.BLUETOOTH, blocked = off,
+                status = SessionStatus(phase, message = "Reconnecting to Mac…"))
+            assertEquals("Bluetooth is off on this phone.", linkSummary(ui))
+        }
+        val refused = streamPadState(true, true, Phase.CONNECTING, "Mac", StreamTarget(), LinkRadio.BLUETOOTH, RadioBlock.NOT_ALLOWED)
+        assertEquals("Syncr isn't allowed to use Bluetooth on this phone.", refused.message)
+        assertEquals(StreamAction.ALLOW_BLUETOOTH, refused.action)
     }
 }

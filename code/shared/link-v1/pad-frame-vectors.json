@@ -1,10 +1,10 @@
 {
- "note": "Pen frame limits (rework-v1 V.1, remaining-v1 V.1). Rects are [x, y, w, h] in canvas units. A page keeps its frame on 0...4800 across and 0 down; a canvas (unbounded) has no edges. The Mac holds the frame to its view; the phone's gesture is held by the paper only. mac_sized: PadFrame.sized(wanted, view) for a pad of the given aspect. phone_gesture: FrameMapping.gesture(area, start, x0, y0, x, y, ratio, unbounded).",
+ "note": "Pen frame limits (rework-v1 V.1, remaining-v1 V.1). Rects are [x, y, w, h] in canvas units. A page keeps its frame on 0...4800 across and 0 down; a canvas (unbounded) has no edges. Both ends hold the frame by the paper only, never by what the Mac's window shows. mac_sized: PadFrame.sized(wanted) for a pad of the given aspect. phone_gesture: FrameMapping.gesture(area, start, x0, y0, x, y, ratio, unbounded).",
  "mac_sized": [
-  {"name": "page keeps its bounds", "aspect": 2.0, "unbounded": false, "view": [4000, 0, 3200, 1600], "wanted": [4100, 100, 900, 450], "expect": [4000, 125, 800, 400]},
-  {"name": "canvas has no edge on the right", "aspect": 2.0, "unbounded": true, "view": [4000, 0, 3200, 1600], "wanted": [4100, 100, 900, 450], "expect": [4100, 100, 900, 450]},
-  {"name": "canvas far left and above", "aspect": 2.0, "unbounded": true, "view": [-8000, -3000, 3200, 1600], "wanted": [-7000, -2500, 800, 400], "expect": [-7000, -2500, 800, 400]},
-  {"name": "canvas is still limited to its view", "aspect": 2.0, "unbounded": true, "view": [-8000, -3000, 3200, 1600], "wanted": [-55399.5, -1900, 99999, 400], "expect": [-7000, -2500, 3200, 1600], "centre": true}
+  {"name": "page keeps its right edge", "aspect": 2.0, "unbounded": false, "wanted": [4100, 100, 900, 450], "expect": [3900, 100, 900, 450]},
+  {"name": "page is as wide as the frame gets", "aspect": 2.0, "unbounded": false, "wanted": [0, 0, 99999, 10], "expect": [0, 0, 4800, 2400]},
+  {"name": "canvas has no edge on the right", "aspect": 2.0, "unbounded": true, "wanted": [4100, 100, 900, 450], "expect": [4100, 100, 900, 450]},
+  {"name": "canvas far left and above", "aspect": 2.0, "unbounded": true, "wanted": [-7000, -2500, 800, 400], "expect": [-7000, -2500, 800, 400]}
  ],
  "phone_gesture": [
   {"name": "page: dragged far right and down stops on the paper's edge", "unbounded": false, "area": [0, 0, 2000, 1000], "start": [1000, 500, 1000, 500], "from": [1000, 500], "to": [90000, 90000], "ratio": 1.0, "expect": [0, 0, 1000, 500]},

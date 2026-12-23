@@ -27,7 +27,7 @@ class TrackpadView(context: Context) : View(context) {
     var outlineColour = Color.TRANSPARENT
     /** Width over height of the Mac screen the pen acts on; the active area takes its shape. Null: the pen does nothing. */
     var aspect: Double? = null
-        set(value) { if (value != field) { releaseAll(); field = value; updateArea() } }
+        set(value) { if (value != field) { field = value; updateArea(); invalidate() } }
     private val response = TrackpadResponse()
     var tuning: TrackpadTuning
         get() = response.tuning
@@ -157,8 +157,8 @@ class TrackpadView(context: Context) : View(context) {
 
     /** The pen's active area: the Mac screen's shape, as large as fits, centred. */
     private fun updateArea() {
-        pen.area = aspect?.takeIf { it > 0 && it.isFinite() && width > 0 && height > 0 }
-            ?.let { TabletMapper.letterbox(PadRect(0.0, 0.0, width.toDouble(), height.toDouble()), it, 1.0) }
+        pen.reshape(aspect?.takeIf { it > 0 && it.isFinite() && width > 0 && height > 0 }
+            ?.let { TabletMapper.letterbox(PadRect(0.0, 0.0, width.toDouble(), height.toDouble()), it, 1.0) }, SystemClock.uptimeMillis())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

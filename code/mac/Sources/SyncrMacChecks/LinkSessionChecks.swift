@@ -819,6 +819,8 @@ func pairingChecks() throws {
         connection.sync { rig.feed(.control(.fileEnd(xfer: 3))) }
         // The end is checked once the files queue has written everything, then the install replies on the connection queue.
         for _ in 0..<200 where rig.installed.isEmpty { filesQueue.sync {}; connection.sync {}; usleep(10_000) }
+        // Nothing of the session's may still be waiting on a queue when the rig goes.
+        for _ in 0..<3 { filesQueue.sync {}; connection.sync {} }
         let a = ages.withLock { $0 }.sorted()
         func at(_ p: Double) -> Double { a.isEmpty ? -1 : a[min(a.count - 1, Int(Double(a.count) * p))] }
         return (at(0.5), at(0.95), a.last ?? -1, a.count, rig.installed.first?.1 == size)

@@ -65,7 +65,7 @@ enum class ActionTone { DEFAULT, DESTRUCTIVE }
 /** A text button with a 48dp target. Disabled actions stay legible (muted, not faded away). */
 @Composable
 fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    tone: ActionTone = ActionTone.DEFAULT, description: String? = null) {
+    tone: ActionTone = ActionTone.DEFAULT, description: String? = null, maxLines: Int = 1) {
     val c = Syncr.colors
     val colour = when {
         !enabled -> c.faint
@@ -77,7 +77,7 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         .clickable(enabled = enabled, role = Role.Button, onClick = act)
         .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
         .padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = colour, maxLines = 1,
+        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = colour, maxLines = maxLines,
             overflow = TextOverflow.Ellipsis)
     }
 }

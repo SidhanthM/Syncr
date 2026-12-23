@@ -174,6 +174,7 @@ class LinkClient(
     /** Bluetooth ink v1: this connection's third carrier, its key, and the payload the core was last told. Link thread. */
     private var carrier: InkCarrier? = null
     private var carrierKey = 0L
+    private var carrierSeal: InkSeal? = null
     private var carrierPayload = 0
     /** The Mac's newest Bluetooth offer on this connection. Link thread. */
     private var bluetoothOffer: LinkEvent.Bluetooth? = null
@@ -291,8 +292,10 @@ class LinkClient(
         val factory = cfg.bluetooth ?: return cfg.log("Mac offers Bluetooth for live ink; off on this phone")
         carrier?.close()
         if (carrierPayload != 0) { carrierPayload = 0; cfg.out.bluetoothPath(carrierKey, 0) }
-        carrier = factory.open(offer.service, cfg.log)
+        val seal = carrierSeal?.takeIf { carrierKey == offer.key } ?: InkSeal(cfg.store.pairing()?.token.orEmpty(), offer.key)
+        carrierSeal = seal
         carrierKey = offer.key
+        carrier = factory.open(offer.service, seal, cfg.log)
         cfg.log(if (carrier != null) "third path: looking for the Mac by Bluetooth" else "third path unavailable; Wi-Fi carries on")
     }
 

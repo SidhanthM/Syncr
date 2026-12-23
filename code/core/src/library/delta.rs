@@ -15,7 +15,9 @@ use super::sync::{Extra, LogRow, apply_row, fill_bytes, log_rows, read_note, tab
 use super::{Note, SyncrLibrary, lock};
 use crate::{
     error::{invalid, io, limit, storage},
-    files, serialised_u32, store, *,
+    files,
+    model::reducer::MarkEffect,
+    serialised_u32, store, *,
 };
 use rusqlite::Connection;
 use std::{
@@ -120,6 +122,65 @@ fn is_newer(id: &OperationId, newest: &OperationId) -> bool {
     id > newest || (id != newest && time(id) == time(newest))
 }
 
+/// Picks, in log order, the operations a peer with `heads` may not have. Whoever has an author's newest operation has what this log holds
+/// before it. What comes after it may still have an older ID, made ahead of its use or by a clock since set back, so its place counts as well.
+fn unknown_to(heads: &[AuthorHead]) -> impl FnMut(&OperationId, &AuthorId) -> bool {
+    let known: HashMap<&AuthorId, &OperationId> =
+        heads.iter().map(|h| (&h.author_id, &h.newest_id)).collect();
+    let mut past: HashSet<AuthorId> = HashSet::new();
+    move |id, author| {
+        let Some(newest) = known.get(author) else {
+            return true;
+        };
+        let newer = past.contains(author) || is_newer(id, newest);
+        if id == *newest {
+            past.insert(author.clone());
+        }
+        newer
+    }
+}
+
+/// Where a peer that has the operations up to `heads` still shows each stroke changed since: as it was before the first change the peer lacks
+/// or, when that change made it, as it was made (the peer may be who drew it).
+pub(super) fn note_stroke_places(
+    library: &SyncrLibrary,
+    note_id: NoteId,
+    heads: &[AuthorHead],
+) -> CoreResult<Vec<StrokePlace>> {
+    let read = |db: &Connection| {
+        let mut statement = db
+            .prepare("SELECT o.id, o.author_id, m.effects FROM operations o LEFT JOIN mark_effects m ON m.operation_id=o.id ORDER BY o.local_sequence")
+            .map_err(storage)?;
+        let mut rows = statement.query([]).map_err(storage)?;
+        let mut unknown = unknown_to(heads);
+        let mut seen = HashSet::new();
+        let mut places = vec![];
+        while let Some(row) = rows.next().map_err(storage)? {
+            if !unknown(&row.get(0).map_err(storage)?, &row.get(1).map_err(storage)?) {
+                continue;
+            }
+            let Some(effects) = row.get::<_, Option<String>>(2).map_err(storage)? else {
+                continue;
+            };
+            for effect in store::parse::<Vec<MarkEffect>>(&effects)? {
+                if seen.insert(effect.mark_id.clone()) {
+                    places.push(StrokePlace {
+                        mark_id: effect.mark_id,
+                        transform: effect.before.unwrap_or(effect.after).transform,
+                    });
+                }
+            }
+        }
+        Ok(places)
+    };
+    read_note(
+        library,
+        note_id,
+        |note| read(lock(&note.runtime)?.db()?),
+        read,
+    )
+}
+
 pub(super) fn export_delta(
     note: &Note,
     heads: Vec<AuthorHead>,
@@ -138,24 +199,9 @@ pub(super) fn export_delta(
         if heads.is_empty() || heads.len() > MAX_HEADS {
             return Ok(DeltaReceipt::unanchored(sequence));
         }
-        let known: HashMap<&AuthorId, &OperationId> =
-            heads.iter().map(|h| (&h.author_id, &h.newest_id)).collect();
-        // Whoever has an author's newest operation has what this log holds before it. What comes after it may still have an older ID, made
-        // ahead of its use or by a clock since set back, so its place counts as well.
-        let mut past: HashSet<AuthorId> = HashSet::new();
-        let rows = log_rows(db)?
-            .into_iter()
-            .filter(|row| {
-                let Some(newest) = known.get(&row.author) else {
-                    return true;
-                };
-                let newer = past.contains(&row.author) || is_newer(&row.id, newest);
-                if row.id == **newest {
-                    past.insert(row.author.clone());
-                }
-                newer
-            })
-            .collect::<Vec<_>>();
+        let mut unknown = unknown_to(&heads);
+        let mut rows = log_rows(db)?;
+        rows.retain(|row| unknown(&row.id, &row.author));
         // Left-out bytes ride along, read from the same database.
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);

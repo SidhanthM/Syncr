@@ -244,9 +244,9 @@ import AppKit
     private var answer: ((String?) -> Void)?
     private var modal = false
 
-    private init(title: String, detail: String?, field: SheetField?, ok: String, role: SheetButton.Role, cancel: String?) {
+    private init(title: String, detail: String?, field: SheetField?, ok: String, role: SheetButton.Role, cancel: String?, onReturn: Bool = true) {
         self.field = field
-        self.ok = SheetButton(ok, role: role, key: "\r")
+        self.ok = SheetButton(ok, role: role, key: onReturn ? "\r" : "")
         var rows: [NSView] = [SheetKit.heading(title)]
         let detailText = detail.map { SheetKit.text($0) }
         if let detailText { rows.append(detailText) }
@@ -269,11 +269,12 @@ import AppKit
         validate()
     }
 
-    /// Asks before going ahead; `done(true)` when the user agreed.
+    /// Asks before going ahead; `done(true)` when the user agreed. `onReturn` false: a dialog the user did not ask for may open while they type,
+    /// and their next Return must not agree to it.
     @discardableResult
     static func confirm(over window: NSWindow?, title: String, detail: String? = nil, ok: String, destructive: Bool = false,
-                        cancel: String = "Cancel", done: @escaping (Bool) -> Void) -> SheetDialog {
-        let d = SheetDialog(title: title, detail: detail, field: nil, ok: ok, role: destructive ? .destructive : .primary, cancel: cancel)
+                        cancel: String = "Cancel", onReturn: Bool = true, done: @escaping (Bool) -> Void) -> SheetDialog {
+        let d = SheetDialog(title: title, detail: detail, field: nil, ok: ok, role: destructive ? .destructive : .primary, cancel: cancel, onReturn: onReturn)
         d.show(over: window) { done($0 != nil) }
         return d
     }

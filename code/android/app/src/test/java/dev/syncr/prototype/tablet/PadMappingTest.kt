@@ -3,6 +3,8 @@ package dev.syncr.prototype.tablet
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.FrameMapping
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** One coordinate space: the pad stands for one rectangle of the note's canvas, in its own shape, and the pen maps through it. */
@@ -39,5 +41,15 @@ class PadMappingTest {
 
     @Test fun withNoRectangleTheAreaIsThePad() {
         assertEquals(pad, padMapper(pad, null, local = false).activeArea)
+    }
+
+    @Test fun anotherShapeThanTheMapperWasMadeForRemaps() {
+        val built = 1600.0 / 1000.0
+        assertFalse(needsRemap(built, CanvasRect(0.0, 0.0, 1600.0, 1000.0)))
+        assertFalse("scrolled and zoomed, same shape", needsRemap(built, CanvasRect(40.0, 90.0, 800.0, 500.0)))
+        assertTrue(needsRemap(built, CanvasRect(0.0, 0.0, 1300.0, 1000.0)))
+        assertTrue(needsRemap(built, null))
+        assertTrue(needsRemap(null, CanvasRect(0.0, 0.0, 1600.0, 1000.0)))
+        assertFalse(needsRemap(null, null))
     }
 }

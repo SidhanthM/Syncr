@@ -56,18 +56,18 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
      * Bluetooth ink v1 B.4: the phone's carrier with the radio stood in for. A development Mac started with
      * `SYNCR_MAC_FAKE_BLUETOOTH=1` reads each loopback datagram on its `fake-bluetooth` port as one Bluetooth payload. Off (payload 0)
      * until a B step turns it on, so the other steps run with Wi-Fi alone; [delayMs] holds each payload back, [dropEvery] drops
-     * every n-th, [wrongKey] spoils the key.
+     * every n-th, [spoiled] changes each on the way.
      */
     private inner class FakeAir : InkCarrierFactory {
         @Volatile var on = false
         @Volatile var delayMs = 0L
         @Volatile var dropEvery = 0
-        @Volatile var wrongKey = false
+        @Volatile var spoiled = false
         @Volatile var offered = 0
         val port: Int? by lazy { macLines().firstNotNullOfOrNull { Regex("link: fake-bluetooth port=(\\d+)").find(it)?.groupValues?.get(1)?.toInt() } }
         private val later = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "join-fake-air").apply { isDaemon = true } }
 
-        override fun open(service: String, log: (String) -> Unit): InkCarrier? {
+        override fun open(service: String, seal: InkSeal, log: (String) -> Unit): InkCarrier? {
             val to = port ?: return null
             val socket = java.net.DatagramSocket()
             val address = java.net.InetSocketAddress("127.0.0.1", to)
@@ -76,9 +76,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean {
                     val n = ++offered
                     if (dropEvery > 0 && n % dropEvery == 0) return true
-                    val copy = bytes.copyOfRange(offset, offset + length)
-                    if (wrongKey) copy[7] = (copy[7].toInt() xor 1).toByte()
-                    val send = Runnable { runCatching { socket.send(java.net.DatagramPacket(copy, copy.size, address)) } }
+                    val write = seal.close(bytes.copyOfRange(offset, offset + length))
+                    if (spoiled) write[7] = (write[7].toInt() xor 1).toByte()
+                    val send = Runnable { runCatching { socket.send(java.net.DatagramPacket(write, write.size, address)) } }
                     if (delayMs > 0) later.schedule(send, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS) else send.run()
                     return true
                 }
@@ -87,7 +87,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
         }
 
-        fun reset() { delayMs = 0; dropEvery = 0; wrongKey = false }
+        fun reset() { delayMs = 0; dropEvery = 0; spoiled = false }
     }
     private val air = FakeAir()
 
@@ -1483,7 +1483,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             step("B3 Bluetooth carrier: payloads with another key are dropped unread (the datagrams off, so only the key keeps them out)") {
                 hitchSetup()
                 switch("datagrams-off", true)
-                try { withAir({ air.wrongKey = true }) { hitchStroke(3, 0) } } finally { switch("datagrams-off", false) }
+                try { withAir({ air.spoiled = true }) { hitchStroke(3, 0) } } finally { switch("datagrams-off", false) }
                 print("JOIN info B3 payloads offered ${air.offered}")
                 val line = hitchReport(1)
                 print("JOIN info B3 ${line.substringAfter("hitch-report ")}")

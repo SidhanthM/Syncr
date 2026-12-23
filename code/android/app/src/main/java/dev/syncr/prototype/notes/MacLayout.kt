@@ -1,7 +1,6 @@
 package dev.syncr.prototype.notes
 
-import dev.syncr.core.LinkMessage
-import dev.syncr.core.layoutTextStamp
+import dev.syncr.core.*
 
 /**
  * Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3), read from its `layout` message, to place the phone's
@@ -32,4 +31,23 @@ internal class MacLayout(val message: LinkMessage.Layout) {
     }
 
     fun card(id: String): Card? = cards[id]
+
+    /**
+     * The page to show for the phone's [copy] of the note (null: it has none). A message with a title came by Bluetooth only, where no sync brings
+     * the copy up to date: the title and the words are then the Mac's, and text and cards the Mac does not name are gone. Else it is [copy].
+     */
+    fun page(copy: NoteCopy?): NoteCopy? {
+        val title = message.title ?: return copy
+        if (copy != null && copy.noteId != noteId) return copy
+        val base = copy?.snapshot ?: NoteSnapshot(noteId, title, null, EntityHead("", null), listOf(SheetView(sheetId, "")), emptyList(), 0u, EventCursor("", 0u),
+            null, null, emptyList(), emptyList(), kind = NoteKind.NOTE)
+        val known = base.textBlocks.associateBy { it.id }
+        val words = message.blocks.map { (known[it.id] ?: unknown(it)).copy(text = it.text.orEmpty(), tombstone = false) }
+        val items = base.companionItems.filter { it.body !is CompanionBody.MarginNote || it.id in cards }
+        return NoteCopy(base.copy(title = title, textBlocks = words, companionItems = items), copy?.samples.orEmpty(), copy?.modifiedAtMs)
+    }
+
+    /** A text block the phone has no copy of. Its size and colour are not known here; its lines are the Mac's. */
+    private fun unknown(b: LayoutBlock) = TextBlockView(b.id, sheetId, "", EntityHead("", null), if (b.free) TextRole.FREE else TextRole.DOCUMENT,
+        b.x.toFloat(), b.tops.firstOrNull()?.toFloat() ?: 0f, Affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0), b.w.toFloat(), "", TextStyle(BrushSize.MEDIUM, InkColour.INK), false)
 }

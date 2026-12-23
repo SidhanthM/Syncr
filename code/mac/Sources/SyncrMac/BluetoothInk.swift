@@ -11,9 +11,9 @@ import os
 /// In the role the B.0 probe chose, the Mac is the peripheral: for each welcomed connection it advertises a service UUID made for
 /// that connection (sent to the phone in the `bluetooth` message, never the pairing token), with one characteristic the phone
 /// writes payloads to without response. Each payload goes straight to the live ink engine with its receive time, from the
-/// Bluetooth queue: no hop to the main thread. The payload carries the connection's key; the core drops one with any other.
-/// No pairing or bonding is asked for. The phone also subscribes to the characteristic (nothing is ever sent on it), which is how the
-/// Mac knows the phone is there while the pen rests: `state`.
+/// Bluetooth queue: no hop to the main thread. No pairing or bonding is asked for, so anyone near can write here: each write is sealed
+/// (`InkSeal`), and one that does not open changes nothing. The phone's first says that it is there while the pen rests (`state`); it also
+/// subscribes to the characteristic (nothing is ever sent on it), which is how the Mac hears that it left.
 ///
 /// With Bluetooth only there is no Wi-Fi connection to hand out such a service, so while phones are paired the Mac also offers one fixed
 /// service (`listen`): it says which L2CAP channel carries the link, and has the same characteristic for that link's live ink.
@@ -58,9 +58,12 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     private struct Offer {
         let service: CBMutableService
         let data: CBMutableCharacteristic
-        let receive: (Data, UInt64) -> Void
+        /// False when the write is not from the phone this is for.
+        let receive: (Data, UInt64) -> Bool
         /// Its service is the link's own, which stays when the connection ends.
         var overLink = false
+        /// The connection it is for: Bluetooth only, the next one uses the same service.
+        let connection: UInt64
     }
 
     private let queue = DispatchQueue(label: "dev.syncr.mac.bluetooth", qos: .userInteractive)
@@ -75,11 +78,10 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     private var link: (service: CBMutableService, ink: CBMutableCharacteristic, channel: CBL2CAPPSM)?
     private var watching = false
     private var lastWriteNs: UInt64 = 0
-    private var lowLatency: Set<UUID> = []
     private var writes = 0
     private var log: (String) -> Void = { _ in }
-    /// The phones subscribed to the current offer.
-    private var subscribed: Set<UUID> = []
+    /// Where the current offer's phone has written from and not left since.
+    private var present: Set<UUID> = []
 
     /// On `queue`: works the state out again and tells it when it changed.
     private func updateState() {
@@ -88,7 +90,7 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
             case .unauthorized: .notAllowed
             case .poweredOff: .radioOff
             case .unsupported: .unavailable
-            default: subscribed.isEmpty ? .waiting : .connected
+            default: present.isEmpty ? .waiting : .connected
             }
         }
         let changed = shown.withLock { old in defer { old = now }; return old != now }
@@ -125,18 +127,18 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     }
 
     /// The live ink of a Bluetooth-only connection: payloads written to the link's own service go to `receive`.
-    func openOverLink(log: @escaping (String) -> Void, receive: @escaping (Data, UInt64) -> Void) -> Bool {
+    func openOverLink(connection: UInt64, log: @escaping (String) -> Void, receive: @escaping (Data, UInt64) -> Bool) -> Bool {
         guard Self.allowedHere, Self.enabled else { return false }
         queue.async { [self] in
             self.log = log
             withdrawCurrent()
             #if SYNCR_HITCH
             if let fake = FakeRadio.shared {
-                offer = Offer(service: CBMutableService(type: CBUUID(nsuuid: Self.linkService), primary: true), data: Self.inkCharacteristic(), receive: receive, overLink: true)
+                offer = Offer(service: CBMutableService(type: CBUUID(nsuuid: Self.linkService), primary: true), data: Self.inkCharacteristic(), receive: receive, overLink: true, connection: connection)
                 fake.route = { [weak self] payload, ns in self?.queue.async { self?.fakeWrite(payload, ns) } }
             }
             #endif
-            if let link { offer = Offer(service: link.service, data: link.ink, receive: receive, overLink: true) }
+            if let link { offer = Offer(service: link.service, data: link.ink, receive: receive, overLink: true, connection: connection) }
             writes = 0
             updateState()
         }
@@ -145,7 +147,7 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
 
     /// Advertises `service` for one connection; every payload written to it goes to `receive` (on the Bluetooth queue). A newer
     /// offer replaces an older one. False when Bluetooth may not run here or is off by setting.
-    func open(service: UUID, log: @escaping (String) -> Void, receive: @escaping (Data, UInt64) -> Void) -> Bool {
+    func open(service: UUID, connection: UInt64, log: @escaping (String) -> Void, receive: @escaping (Data, UInt64) -> Bool) -> Bool {
         guard Self.allowedHere, Self.enabled else { return false }
         queue.async { [self] in
             self.log = log
@@ -153,7 +155,7 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
             let s = CBMutableService(type: CBUUID(nsuuid: service), primary: true)
             s.characteristics = [data]
             withdrawCurrent()
-            offer = Offer(service: s, data: data, receive: receive)
+            offer = Offer(service: s, data: data, receive: receive, connection: connection)
             writes = 0
             defer { updateState() }
             #if SYNCR_HITCH
@@ -165,10 +167,10 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         return true
     }
 
-    /// The connection that advertised `service` ended.
-    func close(service: UUID) {
+    /// `connection` ended. A newer one's offer stays.
+    func close(connection: UInt64) {
         queue.async { [self] in
-            guard offer?.service.uuid == CBUUID(nsuuid: service) else { return }
+            guard offer?.connection == connection else { return }
             log("bluetooth: closed writes=\(writes)")
             withdrawCurrent()
             offer = nil
@@ -177,7 +179,7 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     }
 
     private func withdrawCurrent() {
-        subscribed = []
+        present = []
         guard let manager, let offer else { return }
         manager.stopAdvertising()
         if added, !offer.overLink { manager.remove(offer.service) }
@@ -195,7 +197,7 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     private func advertise() {
         guard let manager else { return }
         var wanted: [CBUUID] = []
-        if let offer, added, subscribed.isEmpty { wanted.append(offer.service.uuid) }
+        if let offer, added, present.isEmpty { wanted.append(offer.service.uuid) }
         if let link, offer?.overLink != true { wanted.append(link.service.uuid) }
         guard let next = wanted.first(where: { $0 != advertised }) ?? wanted.first else { manager.stopAdvertising(); return }
         if manager.isAdvertising {
@@ -221,16 +223,15 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
     #if SYNCR_HITCH
     /// The joined test's fake radio: a payload as if the phone had written it (on `queue`).
     private func fakeWrite(_ payload: Data, _ ns: UInt64) {
-        guard let offer else { return }
+        guard let offer, offer.receive(payload, ns) else { return }
         writes += 1
-        offer.receive(payload, ns)
     }
     #endif
 
     // MARK: CBPeripheralManagerDelegate (on `queue`)
 
     package func peripheralManagerDidUpdateState(_ m: CBPeripheralManager) {
-        if m.state != .poweredOn { subscribed = []; link = nil }
+        if m.state != .poweredOn { present = []; link = nil }
         defer { updateState() }
         switch m.state {
         case .poweredOn:
@@ -269,20 +270,10 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         if let error { log("bluetooth: advertising failed: \(error.localizedDescription)") }
     }
 
-    /// Of the current offer, not of one just withdrawn.
-    private func isOffered(_ c: CBCharacteristic) -> Bool {
-        guard let offer else { return false }
-        return c === offer.data || c.service?.uuid == offer.service.uuid
-    }
-
-    package func peripheralManager(_ m: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
-        guard isOffered(characteristic) else { return }
-        subscribed.insert(central.identifier)
-        log("bluetooth: phone connected"); updateState()
-    }
-
     package func peripheralManager(_ m: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
-        guard isOffered(characteristic), subscribed.remove(central.identifier) != nil else { return }
+        // Of the current offer, not of one just withdrawn.
+        guard let offer, characteristic === offer.data || characteristic.service?.uuid == offer.service.uuid,
+              present.remove(central.identifier) != nil else { return }
         log("bluetooth: phone gone"); updateState()
     }
 
@@ -290,15 +281,14 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         let ns = monotonicNs()
         guard let offer else { return }
         for r in requests where r.characteristic.uuid == Self.characteristic {
-            guard let value = r.value else { continue }
-            if lowLatency.insert(r.central.identifier).inserted {
+            guard let value = r.value, offer.receive(value, ns) else { continue }
+            if present.insert(r.central.identifier).inserted {
                 m.setDesiredConnectionLatency(.low, for: r.central)
-                log("bluetooth: phone writing, payload up to \(r.central.maximumUpdateValueLength)")
+                log("bluetooth: phone connected, payload up to \(r.central.maximumUpdateValueLength)"); updateState()
             }
             if m.isAdvertising { m.stopAdvertising() }
             lastWriteNs = ns
             writes += 1
-            offer.receive(value, ns)
         }
     }
 }

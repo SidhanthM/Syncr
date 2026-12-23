@@ -171,4 +171,25 @@ class TrackpadGestureTest {
         scrolling(sent, g, 1200); g.up(listOf(p(0, 10f, 10f)), 1260); g.up(emptyList(), 1265)
         assertEquals(listOf(PointerInput(click = 2)), sent)
     }
+
+    @Test fun anotherScreenShapeLetsGoOnlyATouchingPen() {
+        val sent = mutableListOf<PointerInput>(); val g = TrackpadGesture(4f, 300, sent::add)
+        val pen = TrackpadPen(sent::add).also { it.onArrive = g::cancel }
+        pen.reshape(PadRect(0.0, 0.0, 100.0, 100.0), 0)
+        // A finger is moving the cursor when it crosses to a display of another shape.
+        g.down(listOf(p(0, 10f, 10f)), 1000)
+        g.move(listOf(p(0, 30f, 10f)))
+        pen.reshape(PadRect(0.0, 0.0, 160.0, 90.0), 1050)
+        g.move(listOf(p(0, 50f, 10f)))
+        assertEquals(listOf(PointerInput(dx = 20.0), PointerInput(dx = 20.0)), sent)
+        g.up(emptyList(), 1400)
+        sent.clear()
+        pen.hover(80f, 45f)
+        pen.reshape(PadRect(0.0, 0.0, 100.0, 100.0), 2000)
+        assertTrue("a hovering pen stays", pen.near && sent.size == 1)
+        pen.down(50f, 50f)
+        pen.reshape(PadRect(0.0, 0.0, 160.0, 90.0), 2100)
+        assertEquals(0, sent.last().buttons)
+        assertFalse(pen.near)
+    }
 }

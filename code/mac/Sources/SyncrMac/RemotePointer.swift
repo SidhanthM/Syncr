@@ -50,20 +50,21 @@ package final class ScrollEmitter {
 }
 
 /// Which phones may take Trackpad control up again without the consent sheet: only one whose approved session ended because the
-/// link dropped (not because the phone or the owner turned it off), only for `window` seconds after that, and once. Pure, so it is
+/// link dropped (not because the phone or the owner turned it off), only for `window` seconds after that, and once. What was allowed over
+/// Bluetooth, which is sealed, does not carry over to Wi-Fi, which is not. Pure, so it is
 /// checked without a screen. The Mac still requires Accessibility, and every button is released when the session ends.
 package struct PointerResume {
     package static let window: Double = 30
-    private var until: [String: Double] = [:]
+    private var until: [String: (limit: Double, sealed: Bool)] = [:]
     package init() {}
 
-    package mutating func dropped(phone: String, at now: Double) { until[phone] = now + Self.window }
+    package mutating func dropped(phone: String, sealed: Bool, at now: Double) { until[phone] = (now + Self.window, sealed) }
     package mutating func forget(phone: String) { until[phone] = nil }
     package mutating func forgetAll() { until = [:] }
     /// True once for a phone that dropped less than `window` seconds ago.
-    package mutating func take(phone: String, at now: Double) -> Bool {
-        guard let limit = until.removeValue(forKey: phone) else { return false }
-        return now <= limit
+    package mutating func take(phone: String, sealed: Bool, at now: Double) -> Bool {
+        guard let last = until.removeValue(forKey: phone) else { return false }
+        return now <= last.limit && (sealed || !last.sealed)
     }
 }
 
@@ -93,7 +94,7 @@ package struct PointerResume {
         if owner === session { report(session, true, "Trackpad connected", aspect: injector.penAspect()); return }
         if pending === session { return }
         // The link dropped under an approved session a moment ago and the same phone is back: no sheet, buttons all released.
-        if owner == nil, pending == nil, let id = session.phoneId, resume.take(phone: id, at: CACurrentMediaTime()), AXIsProcessTrusted() {
+        if owner == nil, pending == nil, let id = session.phoneId, resume.take(phone: id, sealed: session.config.overBluetooth, at: CACurrentMediaTime()), AXIsProcessTrusted() {
             grant(session); return
         }
         guard owner == nil && pending == nil else { report(session, false, "Another phone controls the Mac."); return }
@@ -117,7 +118,7 @@ package struct PointerResume {
         consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
                                       detail: "Its pen and fingers will move the cursor, click, draw and scroll in any app. It cannot type. "
                                           + (session.config.overBluetooth ? "" : "Wi-Fi is not encrypted here, so use a network you trust. ") + "Leaving Trackpad or disconnecting stops it.",
-                                      ok: "Allow", cancel: "Not now", done: finish)
+                                      ok: "Allow", cancel: "Not now", onReturn: false, done: finish)
     }
 
     #if SYNCR_DEBUG_CONTROL
@@ -164,7 +165,7 @@ package struct PointerResume {
     /// Ends the session and releases every button and scroll. `resumable`: the link dropped under it, so the same phone may take it
     /// up again for a short while without asking.
     func stop(_ session: LinkSession, resumable: Bool = false) {
-        if resumable, owner === session, let id = session.phoneId { resume.dropped(phone: id, at: CACurrentMediaTime()) }
+        if resumable, owner === session, let id = session.phoneId { resume.dropped(phone: id, sealed: session.config.overBluetooth, at: CACurrentMediaTime()) }
         if pending === session {
             pending = nil; consentID = UUID()
             let open = consent

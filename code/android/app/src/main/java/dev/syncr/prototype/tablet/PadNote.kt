@@ -83,7 +83,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /** The strokes the copy's sketches draw, which the eraser takes like any other. */
     val sketchStrokeIds: Set<String> get() = scene.sketchStrokeIds
 
-    /** The note this layer holds a copy of, or null. */
+    /** The note this layer shows, from the phone's copy or by the Mac's words alone, or null. */
     val noteId: String? get() = shown?.noteId
 
     /**
@@ -115,14 +115,16 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     /**
      * Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads.
      * [mac] is where the Mac put the text lines and cards of the sheet it shows: the text is set by it where the copy's words are the Mac's,
-     * and laid out as the notes screen does elsewhere (and wholly, until a layout comes).
+     * and laid out as the notes screen does elsewhere (and wholly, until a layout comes). By Bluetooth only it brings the words too
+     * ([MacLayout.page]), also of a note the phone has no copy of.
      */
     fun show(copy: NoteCopy?, night: Boolean, mac: MacLayout? = shownMac) {
         this.night = night
         shownMac = mac
-        val snapshot = copy?.snapshot
+        val page = if (mac == null) copy else mac.page(copy)
+        val snapshot = page?.snapshot
         if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk() }
-        shown = copy
+        shown = page
         if (snapshot == null) {
             contentDark = night
             scene.load(NotesState()); text.show(null, night); dry.show(emptyList(), night)
@@ -132,8 +134,8 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         val canvas = snapshot.kind == dev.syncr.core.NoteKind.CANVAS
         text.canvasMode = canvas
         if (canvas && canvasMode == null) canvasMode = CanvasMode(context)
-        scene.load(NotesState(snapshot = snapshot, samples = copy.samples))
-        val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, copy.modifiedAtMs)
+        scene.load(NotesState(snapshot = snapshot, samples = page.samples))
+        val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, page.modifiedAtMs)
         text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
         dry.show(scene.previews, contentDark)
     }

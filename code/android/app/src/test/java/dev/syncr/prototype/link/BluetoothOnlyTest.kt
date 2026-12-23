@@ -41,13 +41,14 @@ class BluetoothOnlyTest {
         store.save(Pairing(MAC_ID, "Fake Mac", token))
         notes.notes += NoteMeta(note, 3, "On the phone")
         notes.contents[note] = ByteArray(1_000)
+        notes.headsOf[note] = mapOf("me" to "op9")
         val carrier = object : InkCarrier {
             override val payload = 512
             override fun offer(bytes: ByteArray, offset: Int, length: Int): Boolean { offers += bytes.copyOfRange(offset, offset + length); return true }
             override val status = "fake"
             override fun close() = Unit
         }
-        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, CorePreviewOut(), feed, { }, ids = pool, transport = transport, bluetooth = { _, _ -> carrier })
+        val config = ClientConfig("Test phone", store, notes, Clock.SYSTEM, temp, CorePreviewOut(), feed, { }, ids = pool, transport = transport, bluetooth = { _, _, _ -> carrier })
         client = LinkClient(config, { p -> Endpoint.bluetooth(p) }, { events += it })
         client.notesChanged(notes.notes)
         client.start()
@@ -70,6 +71,9 @@ class BluetoothOnlyTest {
         assertTrue(mac.await { mac.controls.contains(LinkMessage.Pad(true)) })
         mac.send(testTarget(note, sheet, true))
         assertTrue(mac.await { events.any { it is LinkEvent.Target && it.target.usable } })
+        val said = LinkMessage.Want(listOf(note), mapOf(note to mapOf("me" to "op9")))
+        assertTrue("the Mac hears how far this phone's copy goes", mac.await { mac.controls.contains(said) })
+        mac.send(testTarget(note, sheet, true))
 
         val pen = StreamPen(feed, pool, { StreamTarget(note, sheet, true) }, { brush })
         assertTrue(pen.down(100f, 100f, .5f, 0f, 0f, 1000, false, false)); pen.flush()
@@ -89,6 +93,7 @@ class BluetoothOnlyTest {
         mac.send(LinkMessage.StrokesGone(listOf(pen.lastStrokeId!!)))
         assertTrue("told what is gone", mac.await { events.any { it is LinkEvent.Gone && it.ids == setOf(pen.lastStrokeId!!) } })
         assertTrue(mac.controls.none { it is LinkMessage.Notes || it is LinkMessage.File })
+        assertEquals("said once for a note", 1, mac.controls.count { it is LinkMessage.Want })
     }
 
     @Test fun aStopIsTakenWhileTheMacIsStillLookedFor() {

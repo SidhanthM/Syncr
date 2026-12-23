@@ -697,31 +697,33 @@ import SyncrCore
     /// What the pad needs to place the phone's text where this view has it (native pad v1 N.3): per text block (the document's, then each free
     /// one shown) the UTF-16 start and the fragment top of every visual line, where the first glyph sits and the column's width, with a stamp
     /// of the text laid out; and every companion card's rectangle by item ID. Lines beyond `lines` in all, and cards beyond `cards`, are left
-    /// out (the phone lays those out itself). Nil with no note text on screen.
-    package func padLayout(lines budget: Int, cards cardBudget: Int) -> (scale: Double, blocks: [LayoutBlock], cards: [LayoutCard])? {
+    /// out (the phone lays those out itself). Nil with nothing to place, unless the note has no typed text at all.
+    package func padLayout(lines budget: Int, cards cardBudget: Int) -> PadLayout? {
         guard let drawing = model.drawing else { return nil }
         var blocks: [LayoutBlock] = []
         var left = budget
-        func block(_ id: String, _ editor: DocumentEditor, origin: CGPoint, width: CGFloat) {
+        func block(_ id: String, _ editor: DocumentEditor, origin: CGPoint, width: CGFloat, free: Bool) {
             let found = editor.visualLines(origin: origin, limit: left)
             guard let first = found.first else { return }
             left -= found.count
-            blocks.append(LayoutBlock(id: id, stamp: layoutTextStamp(text: editor.textView.string), x: Double(first.x), w: Double(width),
-                                      starts: found.map { UInt32(clamping: $0.chars.location) }, tops: found.map { Double($0.rect.minY) }))
+            let text = editor.textView.string
+            blocks.append(LayoutBlock(id: id, stamp: layoutTextStamp(text: text), x: Double(first.x), w: Double(width),
+                                      starts: found.map { UInt32(clamping: $0.chars.location) }, tops: found.map { Double($0.rect.minY) }, text: text, free: free))
         }
         if documentVisible, let doc = drawing.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) {
-            block(doc.id, documentEditor, origin: .zero, width: documentEditor.textWidth)
+            block(doc.id, documentEditor, origin: .zero, width: documentEditor.textWidth, free: false)
         }
         let free = drawing.shownFreeBlocks
         if free.count == freeEditors.count {
-            for (b, e) in zip(free, freeEditors) where left > 0 && blocks.count < Int(wireLimits().maxLayoutBlocks) { block(b.id, e.editor, origin: CGPoint(x: e.x, y: e.y), width: e.width) }
+            for (b, e) in zip(free, freeEditors) where left > 0 && blocks.count < Int(wireLimits().maxLayoutBlocks) { block(b.id, e.editor, origin: CGPoint(x: e.x, y: e.y), width: e.width, free: true) }
         }
         var placed: [LayoutCard] = []
         for (id, _, x, y, w, h) in cards.identified where placed.count < cardBudget && w > 0 && h > 0 {
             if let id { placed.append(LayoutCard(id: id, x: Double(x), y: Double(y), w: Double(w), h: Double(h))) }
         }
-        guard !blocks.isEmpty || !placed.isEmpty else { return nil }
-        return (Double(AppPreferences.shared.textScale), blocks, placed)
+        let whole = drawing.textBlocks.allSatisfy { b in b.tombstone || b.text.isEmpty || blocks.contains { $0.id == b.id } }
+        guard !blocks.isEmpty || !placed.isEmpty || whole else { return nil }
+        return PadLayout(scale: Double(AppPreferences.shared.textScale), blocks: blocks, cards: placed, title: whole ? drawing.title : nil)
     }
 
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.

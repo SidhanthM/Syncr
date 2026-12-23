@@ -38,3 +38,9 @@ class TabletMapper(val bounds: PadRect, aspectW: Double, aspectH: Double, startA
  */
 fun padMapper(bounds: PadRect, rect: CanvasRect?, local: Boolean) =
     if (rect != null) TabletMapper(bounds, rect.w, rect.h, startAligned = local) else TabletMapper(bounds, bounds.width, bounds.height)
+
+/** Whether a mapper made for [built] (width over height; null: none) would stretch [rect] and has to be made again. */
+fun needsRemap(built: Double?, rect: CanvasRect?): Boolean {
+    val now = rect?.let { it.w / it.h }
+    return if (built == null || now == null) built != now else kotlin.math.abs(built - now) > 0.001
+}

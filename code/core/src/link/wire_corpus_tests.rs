@@ -243,6 +243,8 @@ fn block(id: &str, stamp: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
         w: 1400.06,
         starts: starts.to_vec(),
         tops: tops.to_vec(),
+        text: None,
+        free: false,
     }
 }
 
@@ -263,7 +265,22 @@ fn layout(scale: f64, blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkM
         scale,
         blocks,
         cards,
+        title: None,
     }
+}
+
+/// A layout with a title and these words, the first block's the page's own and the others' free boxes'.
+fn worded(words: Vec<Option<&str>>) -> LinkMessage {
+    let blocks = words.iter().enumerate().map(|(i, text)| LayoutBlock {
+        text: text.map(s),
+        free: i > 0,
+        ..block("B1", HEX16, &[0], &[1.0])
+    });
+    let mut m = layout(1.0, blocks.collect(), vec![]);
+    if let LinkMessage::Layout { title, .. } = &mut m {
+        *title = Some(s("T \"1\""));
+    }
+    m
 }
 
 fn info() -> TargetInfo {
@@ -528,6 +545,7 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
             ),
         ),
         ("layout.bare", layout(1.0, vec![], vec![])),
+        ("layout.words", worded(vec![Some(ESCAPES), Some("")])),
         (
             "padmode.local",
             M::PadMode {
@@ -836,6 +854,7 @@ fn layout_edges() -> Vec<(&'static str, LinkMessage)> {
                 ..good()
             }),
         ),
+        ("title_without_words", worded(vec![Some("a"), None])),
         ("scale_out_of_range", layout(9.0, vec![], vec![])),
         (
             "scale_overflows_in_rounding",

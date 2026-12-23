@@ -121,6 +121,8 @@ final class LinkServer: @unchecked Sendable {
     private var counter = 0
     /// Open connections; the listener's own limit is not released reliably, so this one is (16 at most).
     private let live = OSAllocatedUnfairLock(initialState: 0)
+    /// On the listener queue.
+    private var unproven = ChannelPlaces()
     /// Called on the listener queue with the port once it is listening.
     var onListening: (@Sendable (UInt16) -> Void)?
     var onFailed: (@Sendable (String) -> Void)?
@@ -167,12 +169,19 @@ final class LinkServer: @unchecked Sendable {
         listener.start(queue: queue)
     }
 
-    /// A phone came by a Bluetooth channel (Bluetooth only). Any thread.
-    func accept(_ pipe: any LinkPipe) { queue.async { self.take(pipe, bluetooth: true) } }
+    /// A phone came by a Bluetooth channel (Bluetooth only); `tokens`: the pairings it may hold. Any thread.
+    func accept(_ pipe: any LinkPipe, tokens: @escaping () -> [String]) {
+        queue.async { [self] in
+            let place = UUID()
+            let sealed = SealedPipe(pipe, link: SealedLink(tokens: tokens)) { [weak self] in self?.queue.async { self?.unproven.free(place) } }
+            guard let connection = take(sealed, bluetooth: true) else { return }
+            unproven.take(place, device: pipe.device) { connection.queue.async { sealed.cutUnproven() } }
+        }
+    }
 
-    /// On the listener queue: a session of its own for a new connection.
-    private func take(_ pipe: any LinkPipe, bluetooth: Bool = false) {
-        guard let make = makeSession, live.withLock({ $0 < 16 }) else { pipe.cancel(); return }
+    /// On the listener queue: a session of its own for a new connection, nil when there are too many.
+    @discardableResult private func take(_ pipe: any LinkPipe, bluetooth: Bool = false) -> LinkConnection? {
+        guard let make = makeSession, live.withLock({ $0 < 16 }) else { pipe.cancel(); return nil }
         live.withLock { $0 += 1 }
         counter += 1
         let connection = LinkConnection(pipe, label: "\(counter)")
@@ -194,6 +203,7 @@ final class LinkServer: @unchecked Sendable {
             }
             connection.start()
         }
+        return connection
     }
 
     /// A failure here only means there is no second path. `datagrams` and `flows` belong to `udpQueue`.

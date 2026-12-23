@@ -58,17 +58,21 @@ import SyncrCheckKit
 /// Link K.3: after a drop an approved Trackpad session may be taken up again, once, by the same phone, for a short while.
 func pointerResumeChecks() throws {
     var resume = PointerResume()
-    try check(!resume.take(phone: "A", at: 0), "a phone that never dropped under an approved session asks for consent")
-    resume.dropped(phone: "A", at: 100)
-    try check(!resume.take(phone: "B", at: 101), "another phone is not covered")
-    try check(resume.take(phone: "A", at: 110), "the same phone, ten seconds later, takes it up again")
-    try check(!resume.take(phone: "A", at: 111), "and only once")
-    resume.dropped(phone: "A", at: 200)
-    try check(!resume.take(phone: "A", at: 200 + PointerResume.window + 1), "after the window it asks again")
-    resume.dropped(phone: "A", at: 300); resume.forget(phone: "A")
-    try check(!resume.take(phone: "A", at: 301), "a phone that turned Trackpad off or was forgotten is not resumed")
-    resume.dropped(phone: "A", at: 400); resume.forgetAll()
-    try check(!resume.take(phone: "A", at: 401), "turning the link off forgets every resume")
+    try check(!resume.take(phone: "A", sealed: false, at: 0), "a phone that never dropped under an approved session asks for consent")
+    resume.dropped(phone: "A", sealed: false, at: 100)
+    try check(!resume.take(phone: "B", sealed: false, at: 101), "another phone is not covered")
+    try check(resume.take(phone: "A", sealed: false, at: 110), "the same phone, ten seconds later, takes it up again")
+    try check(!resume.take(phone: "A", sealed: false, at: 111), "and only once")
+    resume.dropped(phone: "A", sealed: false, at: 200)
+    try check(!resume.take(phone: "A", sealed: false, at: 200 + PointerResume.window + 1), "after the window it asks again")
+    resume.dropped(phone: "A", sealed: false, at: 300); resume.forget(phone: "A")
+    try check(!resume.take(phone: "A", sealed: false, at: 301), "a phone that turned Trackpad off or was forgotten is not resumed")
+    resume.dropped(phone: "A", sealed: false, at: 400); resume.forgetAll()
+    try check(!resume.take(phone: "A", sealed: false, at: 401), "turning the link off forgets every resume")
+    resume.dropped(phone: "A", sealed: true, at: 500)
+    try check(!resume.take(phone: "A", sealed: false, at: 501), "allowed over Bluetooth, asked again over Wi-Fi")
+    resume.dropped(phone: "A", sealed: false, at: 600)
+    try check(resume.take(phone: "A", sealed: true, at: 601), "allowed over Wi-Fi, still allowed over Bluetooth")
 }
 
 /// Deepen-link-v2 H.1: the debug pointer recorder keeps the stage times, counts late and dropped packets and sequence gaps, and a normal

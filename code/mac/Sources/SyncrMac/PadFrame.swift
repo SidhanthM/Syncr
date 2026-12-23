@@ -13,7 +13,7 @@ package struct PadFrame: Equatable, Sendable {
     package var aspect: CGFloat
     /// Where the frame is pinned, in canvas units; nil until it has been shown once.
     package var pinned: CGRect?
-    /// A canvas has no edges: the frame is limited to the visible view only. A page keeps 0...4800 across and 0 down.
+    /// A canvas has no edges. A page keeps 0...4800 across and 0 down.
     package var unbounded = false
     /// The note's paper (its pages' bounds) in canvas units: the frame stays inside it across and below its top. Nil: the old
     /// 0...4800 across and 0 down.
@@ -49,14 +49,14 @@ package struct PadFrame: Equatable, Sendable {
         return CGRect(x: u.minX + (u.width - w) / 2, y: u.minY, width: w, height: h)
     }
 
-    /// The size the phone's request gets in this view, keeping its centre.
-    package func sized(_ wanted: CGRect, view: CGRect) -> CGRect {
-        guard wanted.width.isFinite, wanted.midX.isFinite, wanted.midY.isFinite else { return rect(in: view) }
-        let w = width(in: usable(view), wanted: wanted.width), h = w / aspect
-        if unbounded { return CGRect(x: wanted.midX - w / 2, y: wanted.midY - h / 2, width: w, height: h) }
-        let edges = Self.across(paper)
-        let x = min(max(edges.lowerBound, wanted.midX - w / 2), max(edges.lowerBound, edges.upperBound - w))
-        return CGRect(x: x, y: max(paper?.minY ?? 0, wanted.midY - h / 2), width: w, height: h)
+    /// What the phone's request gets, keeping its centre; nil for nonsense. Only the paper limits it: how far the Mac is zoomed in must not
+    /// resize the frame.
+    package func sized(_ wanted: CGRect) -> CGRect? {
+        guard wanted.width.isFinite, wanted.midX.isFinite, wanted.midY.isFinite else { return nil }
+        let edges = unbounded ? -1e7...1e7 : Self.across(paper), most = edges.upperBound - edges.lowerBound
+        let w = max(min(Self.minWidth, most), min(most, wanted.width)), h = w / aspect
+        let x = wanted.midX - w / 2, y = wanted.midY - h / 2
+        return CGRect(x: min(max(edges.lowerBound, x), edges.upperBound - w), y: unbounded ? y : max(paper?.minY ?? 0, y), width: w, height: h)
     }
 
     /// How far the view has to scroll, in canvas units, for `rect` to be inside it. A frame larger than the view cannot be: the view then

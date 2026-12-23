@@ -3,6 +3,8 @@ package dev.syncr.prototype
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.distinctUntilChanged
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.os.Build
@@ -64,7 +66,9 @@ import dev.syncr.prototype.tablet.TabletSetupPanel
 import dev.syncr.prototype.tablet.TabletUiState
 import dev.syncr.prototype.tablet.streamPadState
 import dev.syncr.prototype.tablet.trackpadState
+import dev.syncr.prototype.ui.NearbyRefusedDialog
 import dev.syncr.prototype.ui.SharedTools
+import dev.syncr.prototype.ui.nearbyRationale
 import dev.syncr.prototype.ui.linkPath
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.SyncrTheme
@@ -94,12 +98,16 @@ class PointerActivity : ComponentActivity() {
     /** Local: the frame width of last time is asked for once per connection, when the Mac first says where the frame is. */
     private var frameRestored = false
     private val streamState get() = if (settings.trackpad && linkUi.connected) trackpadState(linkUi.pointer) else streamPadState(linkUi.enabled, linkUi.pairedMac != null,
-        linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target, linkUi.radio.takeIf { BleInkCarriers.supported })
+        linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target, linkUi.radio.takeIf { BleInkCarriers.supported }, linkUi.blocked)
 
-    /** What to connect by once "Nearby devices" is allowed. */
+    /** What to connect by once "Nearby devices" is allowed; null for the pad's own first ask, which says nothing when refused. */
     private var wantedRadio: LinkRadio? = null
+    /** Android could still ask when the question went out (see [NearbyRefusedDialog]). */
+    private var couldAsk = false
+    private var nearbyRefused by mutableStateOf(false)
     private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it }) link.setRadio(wantedRadio ?: linkUi.radio) // the open connection takes it up
+        else if (wantedRadio != null && !couldAsk && !nearbyRationale()) nearbyRefused = true
         wantedRadio = null
     }
 
@@ -137,7 +145,7 @@ class PointerActivity : ComponentActivity() {
         pad.onFrameRequest = { frame -> link.requestFrame(frame); settings.frameWidth = frame.w.toFloat() }
         pad.onPadShape = { aspect -> if (aspect != padAspect) { padAspect = aspect; pushPadWish() } }
         // Two fingers tapped undo on the Mac, three redo, as in a note (the connection must carry the tool bar's messages).
-        pad.onHistory = { redo -> if (toolsOn) link.sendHistory(redo) }
+        pad.onHistory = { redo -> if (toolsOn && (redo || AppPreferencesStore.state(this).value.twoFingerUndo)) link.sendHistory(redo) }
         refreshCaption()
         // Bluetooth ink is on by default but needs "Nearby devices": the first time the pad opens is when it is wanted.
         if (linkUi.radio != LinkRadio.WIFI && !settings.askedNearby && BleInkCarriers.supported && !BleInkCarriers.granted(this)) {
@@ -212,8 +220,11 @@ class PointerActivity : ComponentActivity() {
                     PadCurrentTool(dimmed = ui.trackpad, Modifier.align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.End + WindowInsetsSides.Top)).padding(top = 14.dp, end = 14.dp))
                     if (!panelOpen && !macLinkOpen) {
-                        StreamPadStatus(streamState, Modifier.align(Alignment.TopCenter).padding(top = 8.dp), ::streamAction)
+                        StreamPadStatus(streamState, Modifier.align(Alignment.TopCenter)
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                            .padding(top = 8.dp), ::streamAction)
                     }
+                    if (nearbyRefused) NearbyRefusedDialog { nearbyRefused = false; hideSystemBars() }
                     if (panelOpen) TabletSetupPanel(ui, setupActions)
                     if (macLinkOpen) TabletMacLinkSettings { macLinkOpen = false; syncPadInput(); hideSystemBars() }
                 }
@@ -303,9 +314,11 @@ class PointerActivity : ComponentActivity() {
         when (action) {
             StreamAction.ENABLE -> link.setEnabled(true)
             StreamAction.PAIR -> { macLinkOpen = true; syncPadInput() }
-            StreamAction.BLUETOOTH -> if (BleInkCarriers.granted(this)) link.setRadio(LinkRadio.BLUETOOTH)
-                else { wantedRadio = LinkRadio.BLUETOOTH; askNearby.launch(BleInkCarriers.permissions) }
-            StreamAction.RETRY_POINTER -> { link.pointerOpened(false); link.pointerOpened(true) }
+            StreamAction.BLUETOOTH, StreamAction.ALLOW_BLUETOOTH -> if (BleInkCarriers.granted(this)) link.setRadio(LinkRadio.BLUETOOTH)
+                else { wantedRadio = LinkRadio.BLUETOOTH; couldAsk = nearbyRationale(); askNearby.launch(BleInkCarriers.permissions) }
+            // Offered only once "Nearby devices" is allowed, which the request needs.
+            StreamAction.BLUETOOTH_ON -> runCatching { startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+            StreamAction.RETRY_POINTER -> link.pointerAgain()
         }
     }
 

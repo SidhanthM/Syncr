@@ -90,6 +90,8 @@ class LinkSession internal constructor(
     private var sentToken: String? = null
     private var pendingToken: String? = null
     private var macName: String? = null
+    /** Bluetooth only: the note the Mac shows, which it was told how far this phone's copy of goes. */
+    private var shown: String? = null
 
     fun start() {
         // A stored token goes only to the Mac it was issued by; a Mac that is not known yet gets a chance to say so.
@@ -141,6 +143,7 @@ class LinkSession internal constructor(
             // 2. Handed to the app.
             is LinkMessage.Target -> if (phase == Phase.CONNECTED) {
                 val t = c.info
+                if (target.bluetooth && t?.note != shown) { shown = t?.note; shown?.let(sync::tellHeads) }
                 if (t == null) events(LinkEvent.Target(StreamTarget()))
                 else {
                     val frame = t.frame?.toCanvas()
@@ -233,7 +236,11 @@ class LinkSession internal constructor(
             if (w.pad) { sendPadWish(w); sendTool(w, force = true) }
         } else if (w.pad && t.padWish != w.padWish) sendPadWish(w)
         if (t.tool != w.tool) sendTool(w, force = false)
-        if (pointerStatus.version == 1 && w.pointer != pointerTold) { scheduler.sendControl(LinkMessage.PointerMode(1, w.pointer)); pointerTold = w.pointer }
+        if (pointerStatus.version == 1) {
+            val again = w.pointer && t.pointerAsks != w.pointerAsks
+            if (again) scheduler.sendControl(LinkMessage.PointerMode(1, false))
+            if (again || w.pointer != pointerTold) { scheduler.sendControl(LinkMessage.PointerMode(1, w.pointer)); pointerTold = w.pointer }
+        }
         told = w
     }
 

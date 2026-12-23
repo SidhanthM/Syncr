@@ -50,6 +50,7 @@ class BluetoothCarrierTest {
     private val statuses = CopyOnWriteArrayList<SessionStatus>()
     private val logs = CopyOnWriteArrayList<String>()
     private val services = CopyOnWriteArrayList<String>()
+    private val seals = CopyOnWriteArrayList<InkSeal>()
     private val carrier = FakeCarrier()
     private lateinit var client: LinkClient
     private val brush = Brush(BrushFamily.PEN, BrushSize.SMALL, InkColour.INK)
@@ -87,7 +88,7 @@ class BluetoothCarrierTest {
     }
 
     @Test fun theMacsOfferOpensTheCarrierAndEachFrameIsOfferedOnce() {
-        start { s, _ -> services += s; carrier }
+        start { s, _, _ -> services += s; carrier }
         mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
         assertTrue("opened", mac.await { services.isNotEmpty() })
         assertEquals(service, services.single())
@@ -125,7 +126,7 @@ class BluetoothCarrierTest {
     @Test fun aNewOfferOrTheSwitchReplacesTheCarrierOnTheOpenConnection() {
         val opened = CopyOnWriteArrayList<FakeCarrier>()
         var on = true
-        start { s, _ -> services += s; if (on) FakeCarrier().also { it.payload = 512; opened += it } else null }
+        start { s, seal, _ -> services += s; seals += seal; if (on) FakeCarrier().also { it.payload = 512; opened += it } else null }
         mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
         assertTrue(mac.await { logs.any { it.startsWith("third path on") } })
         val second = "5c1d7e4f-0a1b-4c2d-9e3f-53796e637202"
@@ -145,6 +146,7 @@ class BluetoothCarrierTest {
         client.bluetoothChanged()
         assertTrue(mac.await { opened.size == 3 })
         assertEquals("the same connection's newest offer", listOf(service, second, second, second), services.toList())
+        assertEquals("one seal for the connection's key, whose count never starts over", 1, seals.toSet().size)
         stroke(40f)
         assertTrue("and it carries ink again", mac.await { opened[2].offers.size == 5 })
     }
@@ -181,7 +183,7 @@ class BluetoothCarrierTest {
 
     /** What the core hands over packs into writes the core reads back as the frames written to the connection. */
     @Test fun packedWritesOfTheCoresPayloadsReadBackAsTheFramesWritten() {
-        start { _, _ -> carrier }
+        start { _, _, _ -> carrier }
         mac.send(LinkMessage.Bluetooth(service, "%016x".format(key)))
         carrier.payload = 512
         assertTrue(mac.await { logs.any { it == "third path on: preview frames also go by Bluetooth, payload 512" } })

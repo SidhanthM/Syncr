@@ -37,6 +37,7 @@ import SyncrCheckKit
     Check("link.target", "link") { try targetChecks() },
     Check("link.coalescer", "link") { try coalescerChecks() },
     Check("link.layout-publisher", "link") { try layoutPublisherChecks() },
+    Check("link.layout-words", "link") { try layoutWordsChecks() },
     Check("link.pad", "link") { try padChecks() },
     Check("link.paper", "link") { try paperLinkChecks() },
     Check("link.tools", "link") { try toolsChecks() },

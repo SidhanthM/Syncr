@@ -244,4 +244,19 @@ class WishReplayTest {
         c.pointer(false); c.pointer(true) // Retry
         assertTrue("Retry turns it on", mac.await(3_000) { mac.controls.drop(before).contains(LinkMessage.PointerMode(1, true)) })
     }
+
+    @Test fun everyAskAgainReachesTheMacAsOffThenOn() {
+        val mac = FakeMac().also { macs += it }
+        val c = client(mac)
+        c.pointer(true)
+        mac.send(LinkMessage.PointerState(1, true, "ready"))
+        assertTrue("pointer mode on", mac.await { LinkMessage.PointerMode(1, true) in mac.controls })
+        repeat(20) { tap ->
+            val before = mac.controls.size
+            c.wishes.pointerAgain()
+            fun said() = mac.controls.drop(before).filterIsInstance<LinkMessage.PointerMode>()
+            assertTrue("tap $tap reached the Mac", mac.await(3_000) { said().size >= 2 })
+            assertEquals(listOf(LinkMessage.PointerMode(1, false), LinkMessage.PointerMode(1, true)), said())
+        }
+    }
 }

@@ -110,6 +110,15 @@ extension LibraryModel {
         }
     }
 
+    /// Where a phone that holds the note's operations up to `heads` still shows the strokes changed since, read on the worker queue.
+    func strokePlaces(_ id: String, since heads: [String: String], completion: @escaping @MainActor ([StrokePlace]) -> Void) {
+        guard let library else { return }
+        worker.async {
+            guard let places = try? library.noteStrokePlaces(noteId: id, heads: heads.map { AuthorHead(authorId: $0.key, newestId: $0.value) }) else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { completion(places) } }
+        }
+    }
+
     /// Every live note (archived included) as the Mac announces it to a phone.
     func syncAnnouncements(only: Set<String>? = nil, completion: @escaping @MainActor ([NoteAnnounce]) -> Void) {
         inTurn { [self] in

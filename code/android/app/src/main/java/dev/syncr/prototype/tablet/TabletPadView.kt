@@ -87,6 +87,8 @@ class TabletPadView(
     }
 
     private var mapper: TabletMapper? = null
+    /** The shape (width over height) of the rectangle [mapper] was made for. */
+    private var mapperShape: Double? = null
     val activeArea: PadRect? get() = mapper?.activeArea
 
     /** Reads the pen's samples out of each event, with the note's own sampler; per-gesture state lives in its fields. */
@@ -219,13 +221,10 @@ class TabletPadView(
 
     /** The Mac's target, with its pen frame and visible view. */
     fun setTarget(next: StreamTarget) {
-        val shape = mapRect()?.let { it.w / it.h }
         val note = target.noteId
         target = next
         if (next.noteId != note) { eraseHide.noteChanged(next.noteId); syncKept() }
-        val now = mapRect()?.let { it.w / it.h }
-        // The area follows the rectangle's shape; never change the mapping under a stroke (it keeps its own frame anyway).
-        if (shape != now && (shape == null || now == null || kotlin.math.abs(shape - now) > 0.001)) { if (penId == -1) rebuildMapper() }
+        takeShape()
         trackCopy()
         invalidate()
     }
@@ -246,7 +245,7 @@ class TabletPadView(
     }
 
     /** The Mac told the pad where it put its text lines and cards (or took that back: null): the note's text is set by it where the words agree. */
-    internal fun setMacLayout(mac: MacLayout?) { noteLayer.show(copy, noteLayer.night, mac); invalidate() }
+    internal fun setMacLayout(mac: MacLayout?) { noteLayer.show(copy, noteLayer.night, mac); syncKept(); invalidate() }
 
     /** The theme the note is shown in changed (the phone's appearance setting). */
     fun setNight(night: Boolean) { noteLayer.show(copy, night); syncKept(); invalidate() }
@@ -310,6 +309,9 @@ class TabletPadView(
     /** The rectangle the mapper takes its shape from: the Mac's answer, not the frame asked for. */
     private fun mapRect(): CanvasRect? = if (localWanted) target.frame else target.view
 
+    /** The area follows the rectangle's shape, never under a stroke: a change that came with the pen down is taken when it lifts. */
+    private fun takeShape() { if (penId == -1 && needsRemap(mapperShape, mapRect())) rebuildMapper() }
+
     private fun rebuildMapper() {
         if (width == 0 || height == 0) return
         unit = height / 238f
@@ -318,7 +320,9 @@ class TabletPadView(
         if (bounds.width <= 0 || bounds.height <= 0) return
         // One scale, in the rectangle's own shape. In Local mode that is the pen frame's, which the Mac made the pad's own shape, so the
         // area fills the pad; in Whole view it is centred. With no rectangle yet the area is the pad, and the pen writes nothing.
-        val m = padMapper(bounds, mapRect(), localWanted)
+        val of = mapRect()
+        val m = padMapper(bounds, of, localWanted)
+        mapperShape = of?.let { it.w / it.h }
         onPadShape(bounds.width / bounds.height)
         mapper = m
         onMapperChanged(m)
@@ -403,11 +407,12 @@ class TabletPadView(
     /** Pen lifted: the stroke is committed, or dropped when the pointer was canceled. */
     private fun penUp(e: MotionEvent, canceled: Boolean) {
         lastPenUp = SystemClock.uptimeMillis()
-        if (gestureTool != PenTool.INK) { pathUp(canceled); penId = -1; return }
+        if (gestureTool != PenTool.INK) { pathUp(canceled); penId = -1; takeShape(); return }
         val pen = stream
         val whole = if (pen == null) false else if (canceled) { pen.cancel(); false } else pen.up()
         finishWet(if (whole) e else null)
         penId = -1
+        takeShape()
     }
 
     /** Drops the stroke in progress and stops any gesture. Called on cancel, pause, focus loss, More and panel open. */
@@ -420,6 +425,7 @@ class TabletPadView(
                 finishWet(null)
             }
             penId = -1
+            takeShape()
         }
         endFrameGesture()
     }
@@ -669,17 +675,22 @@ class TabletPadView(
         val source = rect
         if (t.noteId == null || source == null || source.w <= 0 || source.h <= 0) return
         noteBounds.set(a.left.toFloat(), a.top.toFloat(), a.right.toFloat(), a.bottom.toFloat())
-        noteLayer.draw(canvas, noteBounds, source, hasCopy())
+        noteLayer.draw(canvas, noteBounds, source, noteLayer.noteId == t.noteId)
     }
 
-    /** One quiet line, top left, once the target note has had no copy here for a second. */
+    /** One quiet line over the connection's, once the target note has had no copy here for a second. */
     private fun drawCatchingUp(canvas: Canvas, a: PadRect) {
         if (copyMissingSince == 0L || SystemClock.uptimeMillis() - copyMissingSince < CATCHING_UP_MS) return
+        val hint = when {
+            !overBluetooth -> "catching up"
+            noteLayer.noteId == target.noteId -> "typed words and what you write show here"
+            else -> "only what you write shows here"
+        }
         captionPaint.textSize = u(8.5f, 10f, 13f)
         val edge = u(8f, 8f, 14f)
-        val x = a.left.toFloat() + edge; val y = a.top.toFloat() + edge + captionPaint.textSize
+        val x = a.right.toFloat() - edge - captionPaint.measureText(hint); val y = a.bottom.toFloat() - edge - captionPaint.textSize * 1.5f
         captionPaint.color = PaperColours.muted(darkUnder(x, y))
-        canvas.drawText(if (overBluetooth) "not on this phone yet: only what you write shows here" else "catching up", x, y, captionPaint)
+        canvas.drawText(hint, x, y, captionPaint)
     }
 
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK

@@ -4,7 +4,7 @@
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap
 )]
-use crate::{AuthorId, OperationId};
+use crate::{Affine, AuthorId, MarkId, OperationId};
 
 /// Identity of a note's operation set: equal sets give equal digests whatever the log order.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
@@ -58,6 +58,13 @@ impl DeltaReceipt {
 pub struct AuthorHead {
     pub author_id: AuthorId,
     pub newest_id: OperationId,
+}
+
+/// Where a stroke is on another device.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct StrokePlace {
+    pub mark_id: MarkId,
+    pub transform: Affine,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]

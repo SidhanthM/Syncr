@@ -321,6 +321,11 @@ pub struct LayoutBlock {
     pub w: f64,
     pub starts: Vec<u32>,
     pub tops: Vec<f64>,
+    /// The block's words, and whether it is a free text box and not the page's own text: in a message with a `title` only.
+    #[uniffi(default = None)]
+    pub text: Option<String>,
+    #[uniffi(default = false)]
+    pub free: bool,
 }
 
 /// A card (margin note, answer card) as the Mac placed it, in canvas units.
@@ -446,12 +451,15 @@ pub enum LinkMessage {
     },
     /// Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
     /// phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
+    /// `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
+    /// with its words, for the pad to show in place of its own copy's.
     Layout {
         note: String,
         sheet: String,
         scale: f64,
         blocks: Vec<LayoutBlock>,
         cards: Vec<LayoutCard>,
+        title: Option<String>,
     },
     /// Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
     PadMode {
@@ -641,6 +649,12 @@ impl Serialize for LayoutBlock {
         m.serialize_entry("x", &Num(tenth(self.x)))?;
         m.serialize_entry("w", &Num(tenth(self.w)))?;
         m.serialize_entry("l", &lines)?;
+        if let Some(text) = &self.text {
+            m.serialize_entry("text", text)?;
+        }
+        if self.free {
+            m.serialize_entry("free", &true)?;
+        }
         m.end()
     }
 }
@@ -750,12 +764,14 @@ impl Serialize for LinkMessage {
                 scale,
                 blocks,
                 cards,
+                title,
             } => {
                 let scale = Num((scale * 1000.0).round() / 1000.0);
                 put!("t": "layout", "note": note, "sheet": sheet, "scale": scale, "blocks": blocks);
                 if !cards.is_empty() {
                     put!("cards": cards);
                 }
+                some!("title": title);
             }
             M::PadMode { local, aspect } => {
                 put!("t": "padmode", "local": local, "aspect": Num(*aspect))
@@ -823,7 +839,14 @@ impl Serialize for LinkMessage {
 
 /// Why a `layout` cannot be written, if it cannot: a block or card that would be wrong (starts that do not rise, tops that
 /// fall, a count over its limit) makes the whole message an error rather than a wrong one.
-fn check_layout(blocks: &[LayoutBlock], cards: &[LayoutCard]) -> Result<(), &'static str> {
+fn check_layout(
+    blocks: &[LayoutBlock],
+    cards: &[LayoutCard],
+    title: Option<&String>,
+) -> Result<(), &'static str> {
+    if title.is_some() && blocks.iter().any(|b| b.text.is_none()) {
+        return Err("a layout with a title brings every block's words");
+    }
     let lines: usize = blocks.iter().map(|b| b.starts.len()).sum();
     if blocks.len() > MAX_LAYOUT_BLOCKS
         || lines > MAX_LAYOUT_LINES
@@ -877,8 +900,14 @@ fn unwritable(why: &str) -> CoreError {
 }
 
 fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
-    if let LinkMessage::Layout { blocks, cards, .. } = message {
-        check_layout(blocks, cards).map_err(unwritable)?;
+    if let LinkMessage::Layout {
+        blocks,
+        cards,
+        title,
+        ..
+    } = message
+    {
+        check_layout(blocks, cards, title.as_ref()).map_err(unwritable)?;
     }
     let mut out = Vec::with_capacity(256);
     if prefix {
@@ -1466,6 +1495,7 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
         None => 1.0,
         Some(v) => float_of(v).filter(|s| (0.25..=4.0).contains(s))?,
     };
+    let title = m.opt_string("title", MAX_STRING).ok()?;
     let Value::Array(raw) = m.get("blocks")? else {
         return None;
     };
@@ -1512,6 +1542,10 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
         if w <= 0.0 || x.abs() > RECT_BOUND || w > RECT_BOUND {
             return None;
         }
+        let text = b.opt_string("text", MAX_MESSAGE).ok()?;
+        if title.is_some() && text.is_none() {
+            return None;
+        }
         blocks.push(LayoutBlock {
             id: b.id("id").ok()?,
             stamp: b.hex("stamp", 16).ok()?,
@@ -1519,6 +1553,8 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
             w,
             starts,
             tops,
+            text,
+            free: b.flag("free"),
         });
     }
     let mut cards = Vec::new();
@@ -1555,6 +1591,7 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
         scale,
         blocks,
         cards,
+        title,
     })
 }
 

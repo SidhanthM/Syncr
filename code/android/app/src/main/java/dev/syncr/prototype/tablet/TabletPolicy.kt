@@ -13,15 +13,32 @@ fun tabletFrameGestureAllowed(penDown: Boolean, eventTime: Long, lastPenUp: Long
 
 enum class StreamAction(val label: String) {
     ENABLE("Turn on the Mac link"), PAIR("Open Mac link settings"), BLUETOOTH("Use Bluetooth"), RETRY_POINTER("Ask again"),
+    BLUETOOTH_ON("Turn on Bluetooth"), ALLOW_BLUETOOTH("Allow Bluetooth"),
+}
+
+/** Why Bluetooth only cannot work on this phone now, in words, and what the pad offers to do about it. */
+enum class RadioBlock(val words: String, val action: StreamAction) {
+    OFF("Bluetooth is off on this phone.", StreamAction.BLUETOOTH_ON),
+    NOT_ALLOWED("Syncr isn't allowed to use Bluetooth on this phone.", StreamAction.ALLOW_BLUETOOTH),
+}
+
+/** Null when the chosen way can work. Only Bluetooth only depends on it; not allowed comes first, as Android needs that to turn it on. */
+fun radioBlock(radio: LinkRadio, allowed: Boolean, on: Boolean): RadioBlock? = when {
+    radio != LinkRadio.BLUETOOTH -> null
+    !allowed -> RadioBlock.NOT_ALLOWED
+    !on -> RadioBlock.OFF
+    else -> null
 }
 
 data class StreamPadState(val message: String, val problem: String?, val action: StreamAction? = null)
 
 /** One message and at most one useful action for the pad; [problem] is also the sheet's row. [radio]: null where this phone has no Bluetooth to offer. */
-fun streamPadState(enabled: Boolean, paired: Boolean, phase: Phase, mac: String?, target: StreamTarget, radio: LinkRadio? = null): StreamPadState = when {
+fun streamPadState(enabled: Boolean, paired: Boolean, phase: Phase, mac: String?, target: StreamTarget, radio: LinkRadio? = null,
+    blocked: RadioBlock? = null): StreamPadState = when {
     !enabled -> StreamPadState("Mac link is off", "Mac link is off", StreamAction.ENABLE)
     phase == Phase.NEEDS_CODE || (!paired && phase != Phase.CONNECTED) ->
         StreamPadState("Pair your Mac in Mac link settings", "Mac is not paired", StreamAction.PAIR)
+    phase != Phase.CONNECTED && blocked != null -> StreamPadState(blocked.words, "Mac is not connected", blocked.action)
     phase != Phase.CONNECTED && radio == LinkRadio.BLUETOOTH ->
         StreamPadState("Looking for ${mac ?: "your Mac"} by Bluetooth. Keep the phone near it, with Syncr open there.", "Mac is not connected", StreamAction.PAIR)
     phase != Phase.CONNECTED ->
