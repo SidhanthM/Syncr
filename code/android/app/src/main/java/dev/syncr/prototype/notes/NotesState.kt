@@ -116,6 +116,8 @@ data class NotesState(
     val samples: Map<String, SampleChannels> = emptyMap(),
     val pending: List<PendingEdit> = emptyList(),
     val creation: CreateNoteRequest? = null,
+    /** Edits the core refused for good, taken out of the queue so later writing saves; kept for the recovery export. */
+    val setAside: List<Command> = emptyList(),
     /** A note that was asked for and refused because it has fixed pages (decision 57); shown as a message. */
     val refused: RefusedNote? = null,
     val authorId: String? = null,
@@ -125,6 +127,9 @@ data class NotesState(
     val recoveryExported: Boolean = false,
 ) {
     val unsaved get() = pending.isNotEmpty() || creation != null
+
+    /** Unsaved, or set aside and not yet exported: leaving the note would lose it. */
+    val atRisk get() = unsaved || setAside.isNotEmpty()
 }
 
 /** Everything needed to recover unsaved work by hand; see [writeRecovery]. */

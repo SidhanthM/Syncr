@@ -14,13 +14,15 @@ import java.io.File
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 
 const val SEND_BUFFER_BYTES = 128 * 1024
 
-/** Opens the byte stream. TCP today; the TLS design of `pairing-security.md` slots in here later. */
+/** Opens the byte stream: TCP, or for [Endpoint.bluetooth] a sealed Bluetooth channel. Blocks; interrupted when the attempt is given up. */
 fun interface Transport {
     fun connect(endpoint: Endpoint, timeoutMs: Int): Socket
 
@@ -390,7 +392,7 @@ class LinkClient(
                 openCarrier(event)
             }
             is LinkEvent.Log -> cfg.log(event.line)
-            is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout, LinkEvent.Paper,
+            is LinkEvent.Pointer, is LinkEvent.Tool, is LinkEvent.Layout, LinkEvent.Paper, is LinkEvent.Gone,
             is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered -> listener(event)
         }
     }
@@ -442,13 +444,17 @@ class LinkClient(
     private fun idle(ms: Long) {
         val until = cfg.clock.nowNs() + ms * 1_000_000
         while (running && chosen.get() == null && !kicked) {
-            drainInbox()
-            gate.tick()
-            if (cfg.delivery.welcomed) { cfg.ids?.topUp(); pump.pump() }
             val left = until - cfg.clock.nowNs()
             if (left <= 0) return
-            LockSupport.parkNanos(minOf(left, 100_000_000L))
+            idleStep(left)
         }
+    }
+
+    private fun idleStep(ns: Long = Long.MAX_VALUE) {
+        drainInbox()
+        gate.tick()
+        if (cfg.delivery.welcomed) { cfg.ids?.topUp(); pump.pump() }
+        LockSupport.parkNanos(minOf(ns, 100_000_000L))
     }
 
     private fun drainInbox() {
@@ -488,6 +494,26 @@ class LinkClient(
         override fun available(): Int = inner.available()
     }
 
+    /**
+     * The transport's connect, on a thread of its own: finding the Mac by Bluetooth takes seconds, and meanwhile the pen is heard and a
+     * stop or another choice of Mac is taken at once.
+     */
+    private fun open(endpoint: Endpoint): Socket {
+        val opened = CompletableFuture<Socket>()
+        val opener = Thread({
+            try {
+                val s = cfg.transport.connect(endpoint, cfg.connectTimeoutMs)
+                if (!opened.complete(s)) s.close()
+            } catch (e: Exception) { opened.completeExceptionally(e) }
+            wake.run()
+        }, "syncr-link-open").apply { isDaemon = true; start() }
+        while (!opened.isDone) {
+            if ((!running || chosen.get() != null) && opened.completeExceptionally(IOException("Stopped looking."))) opener.interrupt()
+            else idleStep()
+        }
+        return try { opened.get() } catch (e: ExecutionException) { throw e.cause as? IOException ?: IOException(e.cause) }
+    }
+
     /** Runs one connection to its end. True when it got as far as `welcome`. */
     private fun connectOnce(endpoint: Endpoint): Boolean {
         closeReason = null
@@ -495,11 +521,11 @@ class LinkClient(
         closing = false
         welcomed = false
         cause = ""
-        status(SessionStatus(Phase.CONNECTING, endpoint.name, message = "Connecting to $endpoint…"))
+        status(SessionStatus(Phase.CONNECTING, endpoint.name, message = if (endpoint.bluetooth) "Looking for $endpoint…" else "Connecting to $endpoint…"))
         val s = try {
-            cfg.transport.connect(endpoint, cfg.connectTimeoutMs)
+            open(endpoint)
         } catch (e: IOException) {
-            closeReason = "Couldn't reach $endpoint."
+            closeReason = if (endpoint.bluetooth) e.message else "Couldn't reach $endpoint."
             cfg.log("disconnect cause=connect ${e.javaClass.simpleName} to $endpoint")
             return false
         }
@@ -508,6 +534,7 @@ class LinkClient(
         val scheduler = SendScheduler(cfg.out, pump, cfg.clock)
         scheduler.wake = wake
         scheduler.log = cfg.log
+        if (endpoint.bluetooth) scheduler.pointerGapNs = BLUETOOTH_POINTER_GAP_NS
         pump.reset()
         val sync = SyncEngine(cfg.source, scheduler, this, cfg.clock, cfg.tempDir, cfg.log, { id, seq -> listener(LinkEvent.Delivered(id, seq)) }, { ids -> listener(LinkEvent.Wanted(ids)) }, disk = cfg.disk, files = files, applier = applier, memory = cfg.syncMemory)
         currentSync = sync
@@ -560,7 +587,7 @@ class LinkClient(
                 val message = scheduler.poll()
                 if (message == null) {
                     cfg.ids?.topUp()
-                    LockSupport.parkNanos(50_000_000L)
+                    LockSupport.parkNanos(if (scheduler.holdNs > 0) scheduler.holdNs else 50_000_000L)
                     if (PenTrace.enabled) PenTrace.wokeNs = cfg.clock.nowNs()
                     parked = true
                     continue
@@ -576,6 +603,8 @@ class LinkClient(
                     val took = carrier?.offer(message.bytes, message.streamLen + message.datagramLen, message.bluetoothLen) == true
                     if (tap != null) { bt = if (took) 1 else 2; bt1 = cfg.clock.nowNs() }
                 }
+                // Bluetooth only: a live frame goes by the carrier alone. The stream shares its radio, and the stroke's commit brings the rest.
+                if (endpoint.bluetooth && message.body != 0) { pump.onFrameWritten(message.body, message.queuedPreview); continue }
                 // Every array the scheduler hands out is new, so the queue keeps it as it is; only the holder is reused. The scheduler took it
                 // only with room in its lane, so this never waits.
                 stream.put(
@@ -746,6 +775,9 @@ class LinkClient(
     /** A note is on its way in either direction: the link has something to lose. */
     private fun hasTransfer(sync: SyncEngine?): Boolean = currentScheduler?.file != null || sync?.transferring == true || sync?.receiver?.receiving == true
 }
+
+/** One trackpad packet a Bluetooth connection interval (11.25 to 15 ms). */
+private const val BLUETOOTH_POINTER_GAP_NS = 11_000_000L
 
 /** At a stop, how long the stream's queue may take to go out before `pad` off is written. */
 private const val STOP_FLUSH_MS = 200L

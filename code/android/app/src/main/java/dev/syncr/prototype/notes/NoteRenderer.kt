@@ -136,7 +136,7 @@ internal class NoteRenderer(
                 // The visible part of the canvas, to skip strokes wholly off screen.
                 dry.previews.forEach { drawStroke(this, it, m.scale, overlay) }
                 scene.strokeHandoffs.forEach { handoff ->
-                    if (dry.previews.none { it.id == handoff.id }) drawStroke(this, handoff, m.scale, overlay)
+                    if (!dry.has(handoff.id)) drawStroke(this, handoff, m.scale, overlay)
                 }
                 drawSketches(this, m.scale, overlay)
             }
@@ -198,7 +198,7 @@ internal class NoteRenderer(
             if (seen != null) for (k in 0 until seen.size) previews.getOrNull(seen[k])?.let { drawStroke(canvas, it, m.scale, overlay) }
             else previews.forEach { drawStroke(canvas, it, m.scale, overlay) }
             scene.strokeHandoffs.forEach { handoff ->
-                if (previews.none { it.id == handoff.id }) drawStroke(canvas, handoff, m.scale, overlay)
+                if (!dry.has(handoff.id)) drawStroke(canvas, handoff, m.scale, overlay)
             }
             drawSketches(canvas, m.scale, overlay)
         }

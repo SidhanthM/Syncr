@@ -53,6 +53,8 @@ class BleInkCarrier(
     private val log: (String) -> Unit,
     /** What the app shows, whenever it changes (any thread). */
     private val onState: (BluetoothInk) -> Unit = {},
+    /** Bluetooth only: the Mac the link runs to, so there is nothing to look for. */
+    private val known: BluetoothDevice? = null,
 ) : InkCarrier {
     private val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val thread = HandlerThread("syncr-bluetooth").apply { start() }
@@ -179,7 +181,9 @@ class BleInkCarrier(
 
     private fun scan() {
         if (closed) return
-        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner ?: run { report("Bluetooth is off", BluetoothInk.RADIO_OFF); return }
+        if (known != null) return found(known)
+        val scanner = adapter?.takeIf { it.isEnabled }?.bluetoothLeScanner
+        if (scanner == null) { report("Bluetooth is off", BluetoothInk.RADIO_OFF); handler.postDelayed({ scan() }, 10_000); return }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(service)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         scanner.startScan(listOf(filter), settings, scanCallback)
@@ -308,18 +312,17 @@ object BleInkCarriers {
     /** Phones before Android 13 lack the write call the carrier uses; they stay on Wi-Fi. */
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 33
 
-    fun factory(context: Context, enabled: () -> Boolean, onState: (BluetoothInk) -> Unit): InkCarrierFactory = InkCarrierFactory { service, log ->
+    fun factory(context: Context, enabled: () -> Boolean, known: () -> BluetoothDevice?, onState: (BluetoothInk) -> Unit): InkCarrierFactory = InkCarrierFactory { service, log ->
         val blocked = when {
             !enabled() -> BluetoothInk.OFF
             !supported -> BluetoothInk.UNSUPPORTED
             !granted(context) -> BluetoothInk.NOT_ALLOWED
-            context.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true -> BluetoothInk.RADIO_OFF
             else -> null
         }
         when {
             blocked != null -> { log("bluetooth: $blocked, Wi-Fi only"); onState(blocked); null }
             Build.VERSION.SDK_INT >= 33 -> runCatching { UUID.fromString(service) }.getOrNull()?.let { uuid ->
-                BleInkCarrier(context.applicationContext, uuid, log, onState)
+                BleInkCarrier(context.applicationContext, uuid, log, onState, known())
             }
             else -> null
         }

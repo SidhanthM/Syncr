@@ -430,11 +430,19 @@ import SyncrCore
         }
     }
     package func documentView() { mover.documentView() }
+    /// The line a caret at `offset` sits on, in the text view's own space. At the very end that is the last line, or the empty one after a final newline.
+    package static func caretLine(in view: NSTextView, at offset: Int) -> CGRect? {
+        guard offset <= view.string.utf16.count, let manager = view.layoutManager, manager.numberOfGlyphs > 0 else { return nil }
+        guard offset == view.string.utf16.count else {
+            return manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: offset), effectiveRange: nil)
+        }
+        let last = manager.numberOfGlyphs - 1
+        manager.ensureLayout(forGlyphRange: NSRange(location: last, length: 1))
+        return manager.extraLineFragmentRect.isEmpty ? manager.lineFragmentRect(forGlyphAt: last, effectiveRange: nil) : manager.extraLineFragmentRect
+    }
     private func ensureTextVisible(_ offset: Int) {
-        let view = documentEditor.textView
-        guard offset < view.string.utf16.count, let manager = view.layoutManager else { return }
-        let glyph = manager.glyphIndexForCharacter(at: offset)
-        let rect = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).offsetBy(dx: 100, dy: 260)
+        guard let line = Self.caretLine(in: documentEditor.textView, at: offset) else { return }
+        let rect = line.offsetBy(dx: 100, dy: 260)
         mover.keepVisible(rect, visibleHeight: CGFloat(viewport.visibleSize(textLayer.bounds.size).y))
     }
     package func revealText(_ offset: Int) {

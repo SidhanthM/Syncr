@@ -2,15 +2,15 @@ import Foundation
 import Network
 import os
 
-// The thin Network.framework shell around `LinkSession`: a TCP listener with Bonjour, and one
-// connection object per phone with its own high-priority serial queue. Bytes in go to the frame
+// The thin shell around `LinkSession`: a TCP listener with Bonjour, and one connection object per phone, over TCP or a Bluetooth channel
+// (`LinkPipe`), with its own high-priority serial queue. Bytes in go to the frame
 // decoder and from there to the session; live frames reach `LiveInk.receive` from this queue
 // without a hop through the main thread. Datagrams of the second path go from the datagram queue
 // straight to the live ink inbox. No protocol decisions are made here.
 
 final class LinkConnection: @unchecked Sendable {
     let queue: DispatchQueue
-    private let nw: NWConnection
+    private let pipe: any LinkPipe
     private var decoder = LinkFrameDecoder()
     private var timer: DispatchSourceTimer?
     private var closing = false
@@ -20,20 +20,13 @@ final class LinkConnection: @unchecked Sendable {
     var onEnded: (@Sendable () -> Void)?
     private var reported = false
 
-    init(_ nw: NWConnection, label: String) {
-        self.nw = nw
+    init(_ pipe: any LinkPipe, label: String) {
+        self.pipe = pipe
         queue = DispatchQueue(label: "dev.syncr.mac.link.\(label)", qos: .userInteractive)
     }
 
     func start() {
-        nw.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            switch state {
-            case .failed, .cancelled: self.ended()
-            default: break
-            }
-        }
-        nw.start(queue: queue)
+        pipe.start(on: queue) { [weak self] in self?.ended() }
         session.start(atNs: monotonicNs())
         let t = DispatchSource.makeTimerSource(queue: queue)
         let pass = Double(LinkLimits.timings.watchPassMs) / 1000
@@ -45,33 +38,31 @@ final class LinkConnection: @unchecked Sendable {
     }
 
     private func receiveLoop() {
-        nw.receive(minimumIncompleteLength: 1, maximumLength: LinkLimits.maxMessage + 4) { [weak self] data, _, complete, error in
+        pipe.receive { [weak self] data in
             guard let self, !self.closing else { return }
-            if let data, !data.isEmpty {
-                PenProbe.stall("read")
-                // Any byte is life, even a piece of a message still arriving. A trackpad packet's age starts at this read.
-                let readNs = monotonicNs()
-                self.session.pointerReadNs = readNs
-                self.session.noteInbound(at: readNs)
-                self.decoder.append(data)
-                do {
-                    while let frame = try self.decoder.next() {
-                        let skipped = self.decoder.takeSkipped()
-                        if skipped > 0 { self.session.noteSkippedEntries(skipped) }
-                        self.session.receive(frame, at: monotonicNs())
-                        if self.closing { return }
-                    }
-                } catch {
-                    self.session.protocolError(error)
-                    return
+            guard let data else { self.ended(); return }
+            PenProbe.stall("read")
+            // Any byte is life, even a piece of a message still arriving. A trackpad packet's age starts at this read.
+            let readNs = monotonicNs()
+            self.session.pointerReadNs = readNs
+            self.session.noteInbound(at: readNs)
+            self.decoder.append(data)
+            do {
+                while let frame = try self.decoder.next() {
+                    let skipped = self.decoder.takeSkipped()
+                    if skipped > 0 { self.session.noteSkippedEntries(skipped) }
+                    self.session.receive(frame, at: monotonicNs())
+                    if self.closing { return }
                 }
+            } catch {
+                self.session.protocolError(error)
+                return
             }
-            if complete || error != nil { self.ended(); return }
             self.receiveWhenDiskCatchesUp()
         }
     }
 
-    /// A slow disk is behind on an incoming file: stop reading (TCP slows the phone down) until it catches up.
+    /// A slow disk is behind on an incoming file: stop reading (the pipe slows the phone down) until it catches up.
     private func receiveWhenDiskCatchesUp() {
         guard !closing else { return }
         if session.fileBacklog > LinkSession.maxFileBacklog {
@@ -84,31 +75,30 @@ final class LinkConnection: @unchecked Sendable {
     /// Queued behind everything already sent, so a final `bye` goes out first.
     func send(_ framed: Data) {
         guard !closing else { return }
-        nw.send(content: framed, completion: .contentProcessed { _ in })
+        pipe.send(framed, taken: nil)
     }
 
     /// A file chunk: `done` runs on the connection's queue once the socket has taken it, so the next control or preview
     /// message queues behind at most one chunk.
     func sendBulk(_ framed: Data, done: @escaping @Sendable () -> Void) {
         guard !closing else { return }
-        nw.send(content: framed, completion: .contentProcessed { [queue] _ in queue.async { done() } })
+        pipe.send(framed) { [queue] in queue.async { done() } }
     }
 
     func close() {
         guard !closing else { return }
         closing = true
         timer?.cancel(); timer = nil
-        let nw = nw
-        nw.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in nw.cancel() })
-        // A peer that never reads must not keep the socket forever.
-        queue.asyncAfter(deadline: .now() + 2) { nw.cancel() }
+        pipe.finish()
+        // A peer that never reads must not keep the pipe forever.
+        queue.asyncAfter(deadline: .now() + 2) { [pipe] in pipe.cancel() }
     }
 
     private func ended() {
         closing = true
         timer?.cancel(); timer = nil
         // A connection the peer closed must still be cancelled: the listener's connection limit counts it until then.
-        nw.cancel()
+        pipe.cancel()
         if !reported { reported = true; onEnded?() }
         session.connectionClosed()
     }
@@ -134,8 +124,9 @@ final class LinkServer: @unchecked Sendable {
     /// Called on the listener queue with the port once it is listening.
     var onListening: (@Sendable (UInt16) -> Void)?
     var onFailed: (@Sendable (String) -> Void)?
-    /// Builds the session for a new connection (on the connection's queue). The connection is started afterwards.
-    var makeSession: (@Sendable (LinkConnection) -> LinkSession)?
+    /// Builds the session for a new connection (on the connection's queue), `bluetooth` when that is all it has. The connection is started
+    /// afterwards.
+    var makeSession: (@Sendable (LinkConnection, _ bluetooth: Bool) -> LinkSession)?
 
     // The datagram path for preview frames: the same port number over UDP. Each datagram starts with a session's key.
     private var datagrams: NWListener?
@@ -171,32 +162,38 @@ final class LinkServer: @unchecked Sendable {
             default: break
             }
         }
-        listener.newConnectionHandler = { [weak self] nw in
-            guard let self, let make = self.makeSession, self.live.withLock({ $0 < 16 }) else { nw.cancel(); return }
-            self.live.withLock { $0 += 1 }
-            self.counter += 1
-            let connection = LinkConnection(nw, label: "\(self.counter)")
-            let routes = self.routes
-            let key = OSAllocatedUnfairLock(initialState: UInt64(0))
-            connection.onEnded = { [live = self.live] in
-                live.withLock { $0 -= 1 }
-                let k = key.withLock { $0 }
-                if k != 0 { routes.withLock { $0[k] = nil } }
-            }
-            connection.queue.async {
-                let session = make(connection)
-                connection.session = session
-                let k = session.config.udpKey
-                if k != 0, session.config.udpPort != nil {
-                    key.withLock { $0 = k }
-                    // No hop to the connection's queue: the datagram goes to the live ink inbox from here.
-                    routes.withLock { $0[k] = { [weak session] datagram, ns in session?.receiveDatagram(datagram, at: ns) } }
-                }
-                connection.start()
-            }
-        }
+        listener.newConnectionHandler = { [weak self] nw in if let self { self.take(TCPPipe(nw)) } else { nw.cancel() } }
         self.listener = listener
         listener.start(queue: queue)
+    }
+
+    /// A phone came by a Bluetooth channel (Bluetooth only). Any thread.
+    func accept(_ pipe: any LinkPipe) { queue.async { self.take(pipe, bluetooth: true) } }
+
+    /// On the listener queue: a session of its own for a new connection.
+    private func take(_ pipe: any LinkPipe, bluetooth: Bool = false) {
+        guard let make = makeSession, live.withLock({ $0 < 16 }) else { pipe.cancel(); return }
+        live.withLock { $0 += 1 }
+        counter += 1
+        let connection = LinkConnection(pipe, label: "\(counter)")
+        let routes = routes
+        let key = OSAllocatedUnfairLock(initialState: UInt64(0))
+        connection.onEnded = { [live] in
+            live.withLock { $0 -= 1 }
+            let k = key.withLock { $0 }
+            if k != 0 { routes.withLock { $0[k] = nil } }
+        }
+        connection.queue.async {
+            let session = make(connection, bluetooth)
+            connection.session = session
+            let k = session.config.udpKey
+            if k != 0, session.config.udpPort != nil {
+                key.withLock { $0 = k }
+                // No hop to the connection's queue: the datagram goes to the live ink inbox from here.
+                routes.withLock { $0[k] = { [weak session] datagram, ns in session?.receiveDatagram(datagram, at: ns) } }
+            }
+            connection.start()
+        }
     }
 
     /// A failure here only means there is no second path. `datagrams` and `flows` belong to `udpQueue`.

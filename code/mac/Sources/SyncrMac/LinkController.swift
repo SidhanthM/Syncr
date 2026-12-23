@@ -105,6 +105,31 @@ package final class LinkRegistry<Session: AnyObject> {
     package var isEmpty: Bool { byPhone.isEmpty }
 }
 
+/// Bluetooth only: no copies of a note go back to the phone, so it is told which strokes of the shown note are no longer where it shows them
+/// (undone, erased or moved), all of them each time. It shows each where it first was while the note was on screen here.
+package struct PhoneSight {
+    private var places: [String: [String: Affine]] = [:]
+    private var told: (note: String, gone: Set<String>)?
+    /// More would not fit one message; the newest are kept, which are what the phone is likeliest to be showing.
+    static let most = 2_000
+    package init() {}
+
+    /// A phone connected and has been told nothing. `synced`: this link brings it copies, so what it showed before no longer counts.
+    package mutating func connected(synced: Bool) { told = nil; if synced { places = [:] } }
+
+    /// What to tell the phone now that `note` holds `strokes`; nil when it knows.
+    package mutating func gone(note: String, strokes: [DrawStroke]) -> [String]? {
+        var now: [String: Affine] = [:]
+        for s in strokes { if let id = s.markId { now[id] = s.transform } }
+        let shown = places[note, default: [:]].merging(now) { first, _ in first }
+        places[note] = shown
+        let gone = Set(shown.filter { now[$0.key] != $0.value }.keys)
+        if let told, told.note == note, told.gone == gone { return nil }
+        told = (note, gone)
+        return Array(gone.sorted().suffix(Self.most))
+    }
+}
+
 extension LinkController: MacPadHost {
     package var padVisibleRect: CGRect { live.visibleRect() }
     package var padPageBottom: CGFloat { live.pageBottom() }
@@ -221,6 +246,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     func debugDisarmPointer() { remotePointer.stopAll() }
     #endif
     private var server: LinkServer?
+    private var sight = PhoneSight()
     private var pairingSession: LinkSession?
     private var pendingFollow: String?
     private var latestClock = ClockSync()
@@ -307,6 +333,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     func setBluetooth(_ on: Bool) {
         guard on != BluetoothInk.enabled else { return }
         BluetoothInk.enabled = on
+        listenBluetooth()
+        // With Bluetooth off nothing is left for a phone that has no Wi-Fi link.
+        if !on { for s in registry.sessions where s.config.overBluetooth { s.onExecutor { s.close(bye: "bluetooth off") } } }
         for s in registry.sessions {
             s.onExecutor {
                 if on { s.offerBluetooth() } else if let service = s.withdrawBluetooth() { BluetoothInk.shared.close(service: service) }
@@ -348,19 +377,21 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let server = LinkServer(config: .init(port: options.port, loopbackOnly: options.loopbackOnly, advertise: options.advertise,
                                               macName: name, macId: macId))
         let bridge = bridge, store = store, engine = live.engine, staging = stagingDir, epochs = epochs, memory = syncMemory, injector = remotePointer.injector
-        server.makeSession = { [weak server] connection in
+        server.makeSession = { [weak server] connection, bluetooth in
             let epoch = epochs.withLock { n -> UInt32 in n &+= 1; if n == 0 { n = 1 }; return n }
             // Incoming note bytes are written and hashed here, never on the queue that reads live frames.
             let files = DispatchQueue(label: "dev.syncr.mac.link.files.\(epoch)", qos: .userInitiated)
             let io = LinkSession.IO(
                 send: { connection.send($0) }, close: { connection.close() },
                 liveReceive: { engine.receive($0, at: $1) },
-                liveReset: { engine.reset(epoch: $0, key: $1, wait: true) },
+                liveReset: { engine.reset(epoch: $0, key: $1, wait: true, bluetoothOnly: bluetooth) },
                 liveDatagram: { engine.receive(datagram: $0, at: $1) },
                 bluetoothOpen: { [weak self] in
-                    let service = UUID()
                     let log: (String) -> Void = { line in self?.log("link: " + line) }
-                    return BluetoothInk.shared.open(service: service, log: log, receive: { engine.receive(bluetooth: $0, at: $1) }) ? service : nil
+                    let receive: (Data, UInt64) -> Void = { engine.receive(bluetooth: $0, at: $1) }
+                    if bluetooth { return BluetoothInk.shared.openOverLink(log: log, receive: receive) ? BluetoothInk.linkService : nil }
+                    let service = UUID()
+                    return BluetoothInk.shared.open(service: service, log: log, receive: receive) ? service : nil
                 },
                 run: { block in connection.queue.async(execute: block) },
                 sendBulk: { connection.sendBulk($0, done: $1) },
@@ -369,8 +400,10 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 files: { files.async(execute: $0) },
                 // Trackpad packets go from the connection's queue to the injector: no hop to the main thread (deepen-link-v2 T.2).
                 pointer: { injector.receive($1, from: $0) })
-            let session = LinkSession(config: .init(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
-                                                    udpPort: server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory), store: store, io: io)
+            var config = LinkSession.Config(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
+                                            udpPort: bluetooth ? nil : server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory)
+            config.overBluetooth = bluetooth
+            let session = LinkSession(config: config, store: store, io: io)
             session.events = { [bridge] in bridge.receive($0) }
             bridge.track(session)
             return session
@@ -383,7 +416,16 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
         self.server = server
         do { try server.start() } catch { self.server = nil; listenFailed(error.localizedDescription) }
+        listenBluetooth()
         onStatus?()
+    }
+
+    /// Bluetooth only: while the link is on, a phone paired with this Mac can also come by a Bluetooth channel, sealed with its pairing.
+    private func listenBluetooth() {
+        guard let server, hasPairedPhones else { BluetoothInk.shared.listen(nil); return }
+        BluetoothInk.shared.listen(log: { [weak self] in self?.log("link: " + $0) }) { [weak server, store] pipe in
+            server?.accept(SealedPipe(pipe, link: SealedLink(tokens: { store.all.map(\.token) })))
+        }
     }
 
     private func listening(_ port: UInt16) {
@@ -396,14 +438,14 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     private func listenFailed(_ message: String) {
-        failure = message; server?.stop(); server = nil; port = nil
+        failure = message; server?.stop(); server = nil; port = nil; listenBluetooth()
         log("link: listen-failed reason=\(message)")
         onStatus?()
     }
 
     private func stopServer(bye: String) {
         remotePointer.stopAll()
-        server?.stop(); server = nil; port = nil
+        server?.stop(); server = nil; port = nil; listenBluetooth()
         for s in bridge.sessions { let s = s; s.onExecutor { s.close(bye: bye) } }
         pairingSession = nil; setPairing(nil)
         endMirror()
@@ -427,7 +469,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         case .starting: "Phone link: starting"
         case .waiting: "Phone link: waiting for phone"
         case .pairing(let phone): "Phone link: pairing with \(phone)"
-        case .connected(let phone): "Phone link: \(phone) connected · \(Self.path(bluetooth))"
+        case .connected(let phone): "Phone link: \(phone) connected · \(path)"
         case .failed: "Phone link: could not listen"
         }
     }
@@ -437,26 +479,30 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         switch status {
         case .off: "Off"
         case .starting: "Starting"
-        case .waiting: "Waiting for your phone on this Wi-Fi network"
+        case .waiting: bluetooth == nil ? "Waiting for your phone on this Wi-Fi" : "Waiting for your phone, on this Wi-Fi or near by Bluetooth"
         case .pairing(let phone): "Pairing with \(phone)"
-        case .connected(let phone): "\(phone) is connected · \(Self.path(bluetooth))"
+        case .connected(let phone): "\(phone) is connected · \(path)"
         case .failed(let why): "Could not start: \(why)"
         }
     }
 
-    /// The radios live ink uses now, in words.
-    package nonisolated static func path(_ bluetooth: BluetoothInk.State?) -> String { bluetooth == .connected ? "Wi-Fi + Bluetooth" : "Wi-Fi only" }
+    private var path: String { Self.path(bluetooth, only: registry.sessions.first?.config.overBluetooth == true) }
+
+    /// What the link runs over now, in words.
+    package nonisolated static func path(_ bluetooth: BluetoothInk.State?, only: Bool = false) -> String {
+        only ? "Bluetooth only" : bluetooth == .connected ? "Wi-Fi and Bluetooth" : "Wi-Fi"
+    }
 
     /// What the Bluetooth switch's row says about it.
     package nonisolated static func bluetoothText(_ state: BluetoothInk.State?) -> String {
         switch state {
-        case nil: "Off: your phone's ink comes by Wi-Fi only, and stops when Wi-Fi pauses."
-        case .idle: "Carries ink beside Wi-Fi, so a Wi-Fi pause doesn't hold it up. Starts when your phone connects."
-        case .waiting: "Waiting for your phone. Check that Bluetooth for live ink is on in Syncr's settings there."
-        case .connected: "Connected: ink comes by Wi-Fi and Bluetooth, whichever is first."
-        case .notAllowed: "macOS has not allowed Syncr to use Bluetooth, so ink comes by Wi-Fi only."
-        case .radioOff: "Bluetooth is off on this Mac, so ink comes by Wi-Fi only."
-        case .unavailable: "This Mac cannot use Bluetooth for ink, so it comes by Wi-Fi only."
+        case nil: "Off: your phone connects by Wi-Fi only, and its ink waits when Wi-Fi stalls."
+        case .idle: "Keeps ink moving when Wi-Fi stalls, and lets your phone write here with no Wi-Fi at all."
+        case .waiting: "Waiting for your phone's Bluetooth. See Connect by in Syncr's settings there."
+        case .connected: "Connected: your phone's ink also comes by Bluetooth."
+        case .notAllowed: "macOS has not allowed Syncr to use Bluetooth, so your phone connects by Wi-Fi only."
+        case .radioOff: "Bluetooth is off on this Mac, so your phone connects by Wi-Fi only."
+        case .unavailable: "This Mac cannot use Bluetooth for this, so your phone connects by Wi-Fi only."
         }
     }
 
@@ -489,6 +535,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         store.forget(id: phoneId)
         if let s = registry.byPhone[phoneId] { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
         for s in bridge.sessions where s.phoneId == phoneId { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
+        listenBluetooth()
         onStatus?()
     }
 
@@ -545,7 +592,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     fileprivate func welcomed(_ session: LinkSession) {
         guard let id = session.phoneId else { return }
-        if justHidden === session { justHidden = nil; onPaired?(session.phoneName) }
+        if justHidden === session { justHidden = nil; onPaired?(session.phoneName); listenBluetooth() }
         if let old = registry.register(phoneId: id, session) {
             remotePointer.stop(old, resumable: true)
             let old = old
@@ -558,6 +605,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         publisher.reset()
         layoutOut.reset()
         publishTarget()
+        sight.connected(synced: !session.config.overBluetooth)
+        tellGone()
         announced[ObjectIdentifier(session)] = nil
         paperChanged()
         onStatus?()
@@ -622,7 +671,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     /// What to ask the phone for: every announced note whose operation set differs from the Mac's.
     fileprivate func want(for notes: [NoteAnnounce], from session: LinkSession, reply: @escaping @Sendable ([String]) -> Void) {
-        let refused = Set(model.deleted.map(\.id))
+        let refused = model.gone
         let ids = notes.map(\.id).filter { model.liveIds.contains($0) }
         // (Operation sets whose copy gained nothing are left out by the session's plan, which remembers them.)
         model.syncDigests(ids) { [self] digests in
@@ -684,12 +733,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// The full notes list to a phone, once per connection, without the notes in its Recently deleted.
+    /// The full notes list to a phone, once per connection. (The session's plan leaves out the notes the phone deleted.)
     private func announceAll(to session: LinkSession) {
         let key = ObjectIdentifier(session)
         guard announced[key] == nil else { return }
         announced[key] = true
-        model.syncAnnouncements(excluding: session.peerTrash) { [self] list in
+        model.syncAnnouncements { [self] list in
             log("link: announce-all count=\(list.count)")
             let s = session
             s.onExecutor { s.announce(list, all: true) }
@@ -727,12 +776,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         let key = ObjectIdentifier(s)
         for id in pushed { log("link: push id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))") }
         guard !ids.isEmpty, announced[key] != nil else { return }
-        model.syncAnnouncements(only: ids, excluding: []) { [self] list in
+        model.syncAnnouncements(only: ids) { [self] list in
             // The session's plan tells the phone only what it has not been told (a digest that differs, a sequence not gone backwards).
-            let listed = list.filter { !s.peerTrash.contains($0.id) }
-            guard !listed.isEmpty else { return }
-            log("link: announce ids=\(listed.map(\.id).joined(separator: ","))")
-            s.onExecutor { s.announce(listed) }
+            guard !list.isEmpty else { return }
+            log("link: announce ids=\(list.map(\.id).joined(separator: ","))")
+            s.onExecutor { s.announce(list) }
         }
     }
 
@@ -774,8 +822,16 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     /// Call when the shown note, its writability, the shown note or the viewport may have changed.
     package func stateChanged() {
-        pad.noteKindChanged(); live.syncTarget(); publishTarget()
+        pad.noteKindChanged(); live.syncTarget(); publishTarget(); tellGone()
         if padOn { onStatus?() }
+    }
+
+    private func tellGone() {
+        let phones = registry.sessions.filter(\.config.overBluetooth)
+        guard !phones.isEmpty, !model.loading, let id = workspace.active, model.shownNote == id, let drawing = model.drawing,
+              let gone = sight.gone(note: id, strokes: drawing.strokes) else { return }
+        log("link: strokes-gone note=\(id) count=\(gone.count)")
+        for s in phones { s.onExecutor { s.send(.strokesGone(ids: gone)) } }
     }
 
     /// Only while a phone is connected: nothing is recorded or logged for an empty room.
@@ -811,7 +867,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
             let size = (try? encodeLinkMessage(message: message).count) ?? 0
             log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) bytes=\(size)")
         }
-        for s in registry.sessions { let s = s; s.onExecutor { s.send(message) } }
+        // By Bluetooth only the phone sets its own, older copy of the text; the Mac's lines would not fit it.
+        for s in registry.sessions where !s.config.overBluetooth { s.onExecutor { s.send(message) } }
     }
 
     #if SYNCR_DEBUG_CONTROL

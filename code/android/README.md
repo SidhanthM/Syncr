@@ -2,7 +2,7 @@
 
 Offline-first handwriting and typed notes for the phone (S Pen first), plus **Tablet mode**: **Pen** writes into the Mac's note;
 **Trackpad** controls the Mac cursor with fingers. Both use the paired Wi-Fi Mac link; live ink can also go by
-Bluetooth LE as an extra path (Settings > Mac link, "Bluetooth for live ink", on by default). Kotlin + Compose, AndroidX Ink 1.0.0 for
+Bluetooth LE as an extra path, or the only one (Settings > Mac link, "Connect by"). Kotlin + Compose, AndroidX Ink 1.0.0 for
 rendering, and the Rust core (`../core`) for all storage, history and validation through generated
 UniFFI/JNA bindings (`../core/generated/kotlin`, `../core/generated/jniLibs`, arm64-v8a only).
 
@@ -189,7 +189,7 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
 **Permissions.** `INTERNET` (TCP and NSD), `ACCESS_WIFI_STATE` (precaution for NSD; not known to be required), `ACCESS_NETWORK_STATE`
 (to reconnect when Wi-Fi comes back) and `WAKE_LOCK` (the Wi-Fi lock) are normal permissions with no prompt. Bluetooth ink adds
 `BLUETOOTH` and `BLUETOOTH_ADMIN` (up to Android 11), `BLUETOOTH_SCAN` (`neverForLocation`) and `BLUETOOTH_CONNECT`; turning on
-"Bluetooth for live ink", or the first time Tablet mode opens, asks for "Nearby devices", and Bluetooth ink needs Android 13. Not added: `CHANGE_WIFI_MULTICAST_STATE`
+a way with Bluetooth in "Connect by", or the first time Tablet mode opens, asks for "Nearby devices", and Bluetooth ink needs Android 13. Not added: `CHANGE_WIFI_MULTICAST_STATE`
 (`NsdManager` does not need a `MulticastLock`). Newer Android releases are adding a runtime "local network" permission; this app
 targets 36 and does not request it.
 
@@ -253,10 +253,10 @@ The recovery export writes text mutations as well as stroke ones.
 - Commands and IDs are allocated once and retried or exported unchanged; a lost reply is resolved by
   `lookup`, never by a second submit. History captures target and dependencies from one snapshot.
 - One eraser, selection or recolour gesture is one atomic Marks command (max 1,024 strokes).
-- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard.
+- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard. An edit the core refuses for good is taken out of the queue with the edits that name it, so later writing still saves; what it held waits in `NotesState.setAside` for the recovery export (a refused Undo or Redo is dropped).
   `closeNote` must succeed before the handle is released; on failure nothing is dropped.
 - Library tasks (move/rename/archive/delete/restore/purge) run only with no note open, and are
-  retained until they complete. Recently deleted is purged after 30 days on library load.
+  retained until they complete. Recently deleted is purged after 30 days on library load, and only what an earlier load on an earlier day had already found past its date (a wrong clock deletes nothing on its own).
 - Limits: 100,000 samples per stroke, 64 drafts / 500,000 queued samples. Hitting one cancels the
   whole gesture; it is never truncated.
 

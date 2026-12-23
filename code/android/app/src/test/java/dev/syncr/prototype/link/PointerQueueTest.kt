@@ -59,6 +59,23 @@ class PointerQueueTest {
         assertEquals(1, gate.expired)
     }
 
+    @Test fun byBluetoothOnlyPacketsKeepAGapAndWhatWaitsIsMerged() {
+        scheduler.pointerGapNs = 11_000_000
+        scheduler.queuePointer(PointerInput(dx = 1.0))
+        assertEquals(1.0, pointers(sent()).single().dx, 0.0)
+        clock.now += 4
+        scheduler.queuePointer(PointerInput(dx = 2.0))
+        assertTrue("too soon", sent().isEmpty())
+        assertEquals("and the link thread knows for how long", 7_000_000L, scheduler.holdNs)
+        clock.now += 4
+        scheduler.queuePointer(PointerInput(dx = 3.0))
+        clock.now += 3
+        assertEquals("both moves in one packet", 5.0, pointers(sent()).single().dx, 0.0)
+        assertEquals(0L, scheduler.holdNs)
+        scheduler.sendControl(LinkMessage.Ping(1, 1))
+        assertEquals("nothing else waits for it", 1, sent().size)
+    }
+
     @Test fun theRuleSendsNoOffWhenPointerModeWasNotOn() {
         gate.open = false
         scheduler.queuePointer(PointerInput(click = 1))

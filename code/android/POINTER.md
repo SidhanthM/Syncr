@@ -1,6 +1,6 @@
-# Tablet mode: Pen and Trackpad over Wi-Fi
+# Tablet mode: Pen and Trackpad
 
-Both modes use the existing **Mac link** pairing. Bluetooth/HID is not used. The existing TCP link is **not encrypted**; use Trackpad only on trusted Wi-Fi. Pairing is not protection against an on-path attacker who can capture its token. `PointerActivity.kt` retains its old name for existing entry points.
+Both modes use the existing **Mac link** pairing, over Wi-Fi or by **Bluetooth only** (below). Bluetooth/HID is not used. The TCP link is **not encrypted**; use Trackpad only on trusted Wi-Fi. Pairing is not protection against an on-path attacker who can capture its token. `PointerActivity.kt` retains its old name for existing entry points.
 
 ## Open and configure
 
@@ -9,6 +9,15 @@ Both modes use the existing **Mac link** pairing. Bluetooth/HID is not used. The
 3. Settings → **Orientation** offers **Landscape**, **Portrait**, or **Auto**. Mode, orientation, trail length and the Pen view choice persist locally.
 
 The pad is black and immersive. Rotation cancels active gestures before remapping; no ongoing stroke or drag is stretched into a new orientation. Pen's Local frame now accepts portrait aspect ratios down to 0.25. Whole view is centred in the pad in the shape of the Mac window's view, so the note is never squashed.
+
+## Bluetooth only
+
+Settings → Mac link → **Connect by** (or **Use Bluetooth** on the pad when the Mac is not found): the same link with no network, for a phone already paired over Wi-Fi. Needs Android 13 and "Nearby devices".
+
+- **One way.** Strokes, the Eraser, Undo and the pointer go to the Mac; no copy of a note goes either way (`LinkSession.syncs`). A stroke is saved in the Mac's note by the same commit and answer as over Wi-Fi, and waits in the outbox while the radio is gone. Back on Wi-Fi the note syncs as always.
+- **The channel** (`link/android/BleLink.kt`). The Mac advertises one fixed service; a characteristic says which L2CAP channel carries the link, which then runs over it unchanged. Bluetooth LE is not bonded, so the stream is sealed with the pairing (`SealedStream`, vectors in `code/shared/link-v1/sealed-vectors.json`): each end proves it holds the token without sending it, and every record is encrypted. A Mac that cannot is passed over.
+- **Live ink** goes only by the Bluetooth carrier's writes, never on the stream, which shares the radio; a frame that is lost is made good by the stroke's commit. Trackpad packets keep 11 ms apart, one a connection interval, and what waits is merged.
+- **What the pad shows.** The phone's copy does not change meanwhile, so the pad keeps drawing its own strokes (`PadInkHandover`, 4,000 at most, for the app's run) and leaves out what the Mac says is no longer where the pad has it (`strokes_gone`: undone, erased or moved). A note this phone has no copy of shows only what is written on it here, and says so.
 
 ## Pen
 

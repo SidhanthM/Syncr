@@ -176,7 +176,10 @@ import SyncrCheckKit
         s = try storedSnapshot(model, id)
         try check(s.textBlocks[1].transform.tx == 100 && s.textBlocks[1].transform.ty == 150, "free handle move uses core transform")
         try save(notebook.document(note: id, block: free), "")
-        try check(try storedSnapshot(model, id).textBlocks[1].tombstone, "empty free text deleted")
+        try check(!(try storedSnapshot(model, id).textBlocks[1].tombstone), "an emptied free box stays while it is being typed in")
+        notebook.deleteEmptyFree(note: id, block: free)
+        drained = false; model.drainNotebookWork { drained = true }; try pump("emptied free left") { drained }
+        try check(try storedSnapshot(model, id).textBlocks[1].tombstone, "empty free text deleted when left")
         notebook.addFree(note: id, x: 3400, y: 100)
         drained = false; model.drainNotebookWork { drained = true }; try pump("empty free add") { drained }
         let emptyFree = try storedSnapshot(model, id).textBlocks.last!
@@ -219,6 +222,66 @@ import SyncrCheckKit
 }
 
 /// Latency-v1 T.2: text is committed every ~150 ms while typing, but one undo takes back the whole run and one redo restores it.
+/// A sync merges a phone edit into the stored text; the Mac's buffer has not seen it, and a key is pressed (finding 2).
+@MainActor func notebookMergeChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-notebook-merge-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    TextSession.runGap = 0; defer { TextSession.runGap = 0.3 }
+    let model = LibraryModel(folder: dir), workspace = Workspace(model: model)
+    let notebook = NotebookController(model: model, workspace: workspace)
+    let id = try workspace.newNote(); try model.open(id: id)
+    let doc = notebook.document(note: id)
+    let start = "🦉 one two three"
+    try save(doc, start)
+    // The phone's edit goes straight to the stored text, as a merge does.
+    func phone(_ at: Int, _ insert: String) throws {
+        var done = false
+        model.editNote(id: id, work: { handle in
+            let mark = try handle.snapshot().textBlocks.first { $0.role == .document && !$0.tombstone }!
+            _ = try handle.submit(command: NotebookController.command(mark.head, .spliceText(markId: mark.id, base: NotebookController.base(mark.head), offset: UInt32(at), delete: 0, insert: insert)))
+        }, completion: { _ in done = true })
+        try pump("phone edit") { done }
+    }
+    func stored() throws -> String { try storedSnapshot(model, id).textBlocks[0].text }
+    let emoji = "🦉".utf8.count
+    // Phone at the start, Mac types in the middle; phone in the middle, Mac at the end; phone at the end, Mac at the start.
+    try phone(0, "A "); try save(doc, "🦉 one X two three")
+    try check(try stored() == "A 🦉 one X two three" && doc.text == "A 🦉 one X two three", "phone edit at the start survives a key in the middle: \(try stored())")
+    try phone(emoji + 2 + 3 + 1, " P"); try save(doc, doc.text + "!")
+    try check(try stored().hasSuffix("two three!") && (try stored()).contains(" P") && doc.text == (try stored()), "phone edit in the middle survives a key at the end: \(try stored())")
+    let before = try stored()
+    try phone(before.utf8.count, " Z"); try save(doc, "> " + doc.text)
+    try check(try stored() == "> " + before + " Z" && doc.text == (try stored()), "phone edit at the end survives a key at the start: \(try stored())")
+    // Overlap: the phone changed the same place; both texts stay.
+    let base = doc.text, at = base.utf8.count - 1
+    try phone(at, "PHONE")
+    try save(doc, String(base.dropLast()) + "MAC")
+    try check(try stored().contains("PHONE") && (try stored()).contains("MAC"), "overlapping edits keep both texts: \(try stored())")
+    print("Notebook merge checks: OK")
+}
+
+/// Undo from the window goes to the box that was typed in, so one press takes back its whole run (finding 10).
+@MainActor func notebookFreeUndoChecks() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-notebook-free-undo-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let model = LibraryModel(folder: dir), workspace = Workspace(model: model)
+    let notebook = NotebookController(model: model, workspace: workspace)
+    let id = try workspace.newNote(); try model.open(id: id)
+    try save(notebook.document(note: id), "document")
+    notebook.addFree(note: id, x: 400, y: 300)
+    var drained = false; model.drainNotebookWork { drained = true }; try pump("free add") { drained }
+    let free = try storedSnapshot(model, id).textBlocks.first { $0.role == .free }!
+    let box = notebook.document(note: id, block: free)
+    for text in ["a", "ab", "abc"] { try save(box, text) }
+    var undone = false
+    notebook.onHistory = { undone = true }
+    notebook.undoStep(note: id, redo: false); try pump("undo in the box") { undone }
+    func freeText() throws -> String { try storedSnapshot(model, id).textBlocks.first { $0.id == free.id }!.text }
+    try check(try freeText() == "", "one undo takes back the whole run typed in a free box (\(try freeText()))")
+    undone = false; notebook.undoStep(note: id, redo: true); try pump("redo in the box") { undone }
+    try check(try freeText() == "abc", "and one redo brings it back (\(try freeText()))")
+}
+
 @MainActor func notebookRunChecks() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-notebook-run-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -300,6 +363,16 @@ import SyncrCheckKit
     var undone = false; notebook.onHistory = { undone = true }; notebook.history(note: source.id, redo: false)
     try pump("undo rename rewrite") { undone }
     try check(try storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "rewrite has ordinary core undo")
+    // Two notes titled "Target": links open the first, so renaming the second leaves them alone.
+    renamed = nil; notebook.rename(target.id, to: "Target") { renamed = $0 }
+    try pump("rename back") { renamed != nil }
+    let twin = try model.createNote(title: "Target", notebook: nil)
+    notebook.refreshIndex(force: true)
+    try pump("index with twin") { model.notebookIndex.notes.count == model.notes.count && model.notebookIndex.resolve("Target")?.id == target.id }
+    try check(model.notebookIndex.resolve("Target")?.id == target.id, "links to the title open the first note")
+    renamed = nil; notebook.rename(twin, to: "Budget") { renamed = $0 }
+    try pump("rename twin") { renamed != nil }
+    try check(renamed == true && storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "renaming the other note of a title keeps links to the first")
     try notebook.openLink("Missing")
     try check(workspace.title(of: workspace.active!) == "Missing", "missing wikilink creates and opens")
     workspace.selectNotebook("Vault")
@@ -328,6 +401,8 @@ import SyncrCheckKit
 
 @MainActor let notebookCoreSuite: [Check] = [
     Check("notebook.core-n1") { try notebookCoreN1Checks() },
+    Check("notebook.merge") { try notebookMergeChecks() },
+    Check("notebook.free-undo") { try notebookFreeUndoChecks() },
     Check("notebook.run") { try notebookRunChecks() },
     Check("notebook.index-incremental") { try incrementalIndexChecks() },
     Check("notebook.core-n2-n3") { try notebookCoreN2N3Checks() },

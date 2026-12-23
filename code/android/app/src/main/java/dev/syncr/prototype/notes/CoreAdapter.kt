@@ -25,6 +25,8 @@ interface LibraryAccess {
     /** Moves a closed note to Recently deleted (core refuses with NoteLocked while it is open). Idempotent. */
     fun deleteNote(id: String)
     fun listDeletedNotes(): List<DeletedNoteSummary>
+    /** Every note deleted here, whether still in Recently deleted or gone for good. */
+    fun goneNotes(): List<String> = listDeletedNotes().map { it.id }
     /** Back into the library; idempotent once restored. */
     fun restoreNote(id: String)
     /** Permanent; only for notes in Recently deleted. */
@@ -76,6 +78,7 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun renameNotebook(oldName: String, newName: String) = handle.renameNotebook(oldName, newName)
         override fun deleteNote(id: String) = handle.deleteNote(id)
         override fun listDeletedNotes() = handle.listDeletedNotes()
+        override fun goneNotes() = handle.goneNotes()
         override fun restoreNote(id: String) = handle.restoreNote(id)
         override fun purgeNote(id: String) = handle.purgeNote(id)
         override fun purgeDeletedOlderThan(cutoffMs: Long) = handle.purgeDeletedOlderThan(cutoffMs)
@@ -133,6 +136,12 @@ internal object ReadyIds {
     private val worker = Executors.newSingleThreadExecutor { work -> Thread(work, "syncr-ids").apply { isDaemon = true } }
 
     fun warm() = worker.execute(pool::topUp)
+
+    /**
+     * An ID made now. Operations take these: sync reads the newest ID per author as "has everything before it", so an operation
+     * with an ID made before another one's is never sent. Marks' own IDs may come from [next].
+     */
+    fun fresh(): String = newId()
 
     /** A pool drained faster than it refills (a large paste) makes the rest on the calling thread: an ID touches no storage. */
     fun next(): String = (pool.poll() ?: newId()).also { warm() }

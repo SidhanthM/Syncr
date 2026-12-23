@@ -44,6 +44,7 @@ import dev.syncr.prototype.link.android.BleInkCarriers
 import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.link.android.LinkUi
 import dev.syncr.prototype.notes.InkPreferencesStore
+import dev.syncr.prototype.tablet.LinkRadio
 import dev.syncr.prototype.tablet.LinkStatus
 import dev.syncr.prototype.notes.MacLayout
 import dev.syncr.prototype.tablet.PadNoteFeed
@@ -99,10 +100,13 @@ class PointerActivity : ComponentActivity() {
             if (linkUi.pointer.ready) null else linkUi.pointer.message,
             if (!linkUi.pointer.ready && linkUi.pointer.version == 1) StreamAction.RETRY_POINTER else null)
     } else streamPadState(linkUi.enabled, linkUi.pairedMac != null,
-        linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target)
+        linkUi.status.phase, linkUi.status.macName ?: linkUi.pairedMac, linkUi.target, linkUi.radio.takeIf { BleInkCarriers.supported })
 
-    private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        link.setBluetoothInk(settings.bluetoothInk) // the open connection takes the answer up
+    /** What to connect by once "Nearby devices" is allowed. */
+    private var wantedRadio: LinkRadio? = null
+    private val askNearby = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.all { it }) link.setRadio(wantedRadio ?: linkUi.radio) // the open connection takes it up
+        wantedRadio = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,7 +146,7 @@ class PointerActivity : ComponentActivity() {
         pad.onHistory = { redo -> if (toolsOn) link.sendHistory(redo) }
         refreshCaption()
         // Bluetooth ink is on by default but needs "Nearby devices": the first time the pad opens is when it is wanted.
-        if (settings.bluetoothInk && !settings.askedNearby && BleInkCarriers.supported && !BleInkCarriers.granted(this)) {
+        if (linkUi.radio != LinkRadio.WIFI && !settings.askedNearby && BleInkCarriers.supported && !BleInkCarriers.granted(this)) {
             settings.askedNearby = true
             askNearby.launch(BleInkCarriers.permissions)
         }
@@ -170,7 +174,7 @@ class PointerActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 link.state.collect { next ->
                     if (next.connected && !linkUi.connected) { pad.linkReset(); frameRestored = false }
-                    pad.setConnected(next.connected)
+                    pad.setLink(next.connected, next.overBluetooth, next.gone)
                     linkUi = next
                     syncTools()
                     pad.setTarget(next.target)
@@ -306,6 +310,8 @@ class PointerActivity : ComponentActivity() {
         when (action) {
             StreamAction.ENABLE -> link.setEnabled(true)
             StreamAction.PAIR -> { macLinkOpen = true; syncPadInput() }
+            StreamAction.BLUETOOTH -> if (BleInkCarriers.granted(this)) link.setRadio(LinkRadio.BLUETOOTH)
+                else { wantedRadio = LinkRadio.BLUETOOTH; askNearby.launch(BleInkCarriers.permissions) }
             StreamAction.RETRY_POINTER -> { link.pointerOpened(false); link.pointerOpened(true) }
         }
     }
@@ -350,9 +356,10 @@ class PointerActivity : ComponentActivity() {
     private fun refreshCaption() {
         val mac = linkUi.status.macName.takeIf { linkUi.connected }
         val problem = streamState.problem
-        ui = ui.copy(host = mac, problem = problem, streamEnabled = linkUi.enabled,
-            streamSummary = listOfNotNull(streamState.message, linkPath(linkUi)?.let { "Live ink: $it" }).joinToString(". "))
-        pad.setCaption(ui.caption, ui.link, LinkStatus.caption(mac, problem))
+        val path = linkPath(linkUi)
+        ui = ui.copy(host = mac, path = path, problem = problem, streamEnabled = linkUi.enabled,
+            streamSummary = listOfNotNull(streamState.message, path?.let { "Over $it" }).joinToString(". "))
+        pad.setCaption(ui.caption, ui.link, LinkStatus.caption(mac, problem, path))
     }
 
     override fun onResume() {

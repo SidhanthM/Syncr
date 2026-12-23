@@ -158,6 +158,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package private(set) var notes: [NoteSummary] = []
     private(set) var notebooks: [NotebookSummary] = []
     package private(set) var deleted: [DeletedNoteSummary] = []
+    /// Every note deleted here, gone for good included: sync never asks for one or takes it back.
+    package private(set) var gone: Set<String> = []
     /// IDs of notes created on this Mac. An imported copy of one the library no longer holds is refused (`admit`).
     package private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
@@ -169,6 +171,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
     package private(set) var shownSnapshot: NoteSnapshot?
     package private(set) var loading = false
+    /// A reload in place is reading the shown note: its drawing is not the note's yet and must not be remembered.
+    private var reloading = false
     /// Bumped whenever the shown note is (re)opened or cleared; a live commit written under an older
     /// generation is already part of whatever reload followed it.
     package private(set) var generation = 0
@@ -224,15 +228,17 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     /// The library's lists. Reading them opens every note file: hundreds of milliseconds on a large library, so sync reads
     /// them on the worker and hands them to `adopt` (remaining-v1 L.5: an incoming merge must not stall the main thread).
-    struct Listing: Sendable { var notes: [NoteSummary]; var notebooks: [NotebookSummary]; var deleted: [DeletedNoteSummary] }
+    struct Listing: Sendable { var notes: [NoteSummary]; var notebooks: [NotebookSummary]; var deleted: [DeletedNoteSummary]; var gone: Set<String> = [] }
     nonisolated static func listing(_ library: SyncrLibrary) throws -> Listing {
-        Listing(notes: try library.listNotes(), notebooks: try library.listNotebooks(), deleted: try library.listDeletedNotes())
+        Listing(notes: try library.listNotes(), notebooks: try library.listNotebooks(), deleted: try library.listDeletedNotes(),
+                gone: Set(try library.goneNotes()))
     }
     func adopt(_ listing: Listing) {
         liveIds = Set(listing.notes.map(\.id))
         notes = listing.notes.filter { !$0.archived }
         notebooks = listing.notebooks
         deleted = listing.deleted
+        gone = listing.gone
         error = nil
         if !drawingCache.isEmpty {
             let seqs = Dictionary(listing.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: { a, _ in a })
@@ -339,7 +345,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Metadata command on a note: base and dependency are the note's current metadata head.
     private func submitMetadata(_ id: String, _ body: (Base) -> CommandBody) throws {
         let library = try requireLibrary()
-        cancelLoad(); worker.sync {}
+        let resume = pauseLoad(); defer { resume?() }
         let note = try library.openNote(noteId: id)
         defer { try? note.closeNote() }
         let head = try note.snapshot().metadataHead
@@ -362,7 +368,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Imported copies may be deleted from this Mac; the phone's original is not touched.
     package func deleteNote(id: String) throws {
         let library = try requireLibrary()
-        cancelLoad(); worker.sync {}
+        let resume = pauseLoad(); defer { resume?() }
         try library.deleteNote(noteId: id)
         try refresh()
     }
@@ -393,7 +399,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !new.isEmpty else { throw ViewerError.badName }
         let affected = members(of: old).map(\.id)
-        cancelLoad(); worker.sync {}
+        let resume = pauseLoad(); defer { resume?() }
         try requireLibrary().renameNotebook(oldName: old, newName: new)
         try refresh()
         affected.forEach { onCommit?($0) }
@@ -410,7 +416,19 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Stop showing the current note.
     package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
 
-    func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false }
+    func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false; reloading = false }
+
+    /// Stops reads of the notes so a command can run alone. The returned call starts again whatever was cut short for the shown note
+    /// (a load or a reload), if the note is still there.
+    private func pauseLoad() -> (() -> Void)? {
+        let id = shownNote, wasLoading = loading, wasReloading = reloading
+        cancelLoad(); worker.sync {}
+        guard let id, wasLoading || wasReloading else { return nil }
+        return { [self] in
+            guard shownNote == id, notes.contains(where: { $0.id == id }) else { return }
+            if wasLoading { openAsync(id: id) } else { reloadInPlace(id: id) }
+        }
+    }
 
     /// The shown note has fixed pages: nothing is drawn and the note view says so. Open, `openAsync` and a reload all end here.
     private func refuse(_ id: String) { refusedNote = id; drawing = nil; shownSnapshot = nil; error = nil; loading = false }
@@ -514,6 +532,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
         guard let library, shownNote == id, refusedNote != id else { return }
         cancelLoad()
+        // The drawing about to be replaced may already be cached under the newer sequence number (the edit was published first).
+        invalidateDrawingCache(id); reloading = true
         let started = generation
         let token = LoadToken(); loadToken = token
         // A merge of text (or anything but ink) leaves the strokes as they were: their meshes are kept, not rebuilt from samples.
@@ -533,6 +553,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self, !token.cancelled, self.generation == started, self.shownNote == id else { return }
+                self.reloading = false
                 switch built {
                 case .success(let b):
                     // A page restored by an undo or a merge makes the note a fixed-pages one again: refused, as on open.
@@ -611,14 +632,14 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         readNote(id: id, work: { try $0.snapshot() }, completion: completion)
     }
 
-    func publishText(_ snapshot: NoteSnapshot) {
+    package func publishText(_ snapshot: NoteSnapshot) {
         if shownNote == snapshot.noteId {
             drawing?.textBlocks = snapshot.textBlocks
             drawing?.canvas = CanvasState(snapshot: snapshot)
             shownSnapshot = snapshot
         }
         if let i = notes.firstIndex(where: { $0.id == snapshot.noteId }) { notes[i].localSequence = snapshot.localSequence }
-        if shownNote == snapshot.noteId, let drawing, !loading {
+        if shownNote == snapshot.noteId, let drawing, !loading, !reloading {
             rememberDrawing(id: snapshot.noteId, snapshot: snapshot, drawing: drawing)
         } else {
             invalidateDrawingCache(snapshot.noteId)

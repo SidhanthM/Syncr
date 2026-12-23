@@ -85,19 +85,19 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             runCatching { access.noteSyncDigest(id) }.getOrNull()?.let { id to NoteDigest(it.digest, it.operationCount.toLong()) }
         }.toMap()
 
-        @Synchronized override fun trash(): List<String> = access.listDeletedNotes().map { it.id }
+        @Synchronized override fun trash(): List<String> = access.goneNotes()
 
         // ---- delta sync, straight on the core like the app's repository does it ----
 
         @Synchronized override fun heads(id: String): Map<String, String>? =
             runCatching { access.noteSyncHeads(id) }.getOrNull()?.associate { it.authorId to it.newestId }
 
-        @Synchronized override fun exportDelta(id: String, base: Map<String, String>, dest: File): Long? {
+        @Synchronized override fun exportDelta(id: String, base: Map<String, String>, dest: File): DeltaExport? {
             dest.delete()
             val note = access.openNote(id)
             return try {
                 val receipt = note.exportDelta(base.map { dev.syncr.core.AuthorHead(it.key, it.value) }, dest.absolutePath)
-                if (receipt.anchored) receipt.exportedLocalSequence.toLong() else null
+                if (receipt.anchored) DeltaExport(receipt.exportedLocalSequence.toLong(), receipt.operations.toInt()) else null
             } finally { note.closeDurably() }
         }
 

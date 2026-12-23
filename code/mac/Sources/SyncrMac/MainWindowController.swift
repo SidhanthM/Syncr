@@ -16,6 +16,8 @@ import SyncrCore
     private let detail: NoteDetailView
     private lazy var companion = CompanionController(model: model, workspace: workspace, notebook: notebook, detail: detail)
     private var displayedDocument: String?
+    /// The note the title field was last filled for: a title edit ends after the active note has moved on.
+    private var titleNote: String?
     private var documentRevision = ""
     private var freeRevision = ""
     private var pendingReveal: (String, Int)?
@@ -116,7 +118,7 @@ import SyncrCore
                       self.window.attachedSheet == nil else { return false }
                 if self.settingsWindow.isShown { return self.settingsKey(event) }
                 if event.keyCode == 53, self.detail.companionPage.leaveLasso() { return true }
-                guard let command = self.hotkeys.command(for: event) else { return false }
+                guard let command = self.hotkeys.command(for: event), !command.yieldsToText(self.window.firstResponder) else { return false }
                 if command.padTool != nil { return self.phone.toolKey(command, event, in: self.window) }
                 guard self.workspace.availableCommands().contains(command) else { return false }
                 if !event.isARepeat || [.zoomIn, .zoomOut].contains(command) { self.run(command) }
@@ -178,7 +180,7 @@ import SyncrCore
         notebook.onError = { [weak self] in self?.fail($0) }
         detail.documentEditor.onFind = { [weak self] in self?.findInEditor() }
         detail.documentEditor.onRename = { [weak self] title in
-            guard let self, let id = self.workspace.active else { return }
+            guard let self, let id = self.titleNote else { return }
             self.notebook.rename(id, to: title)
         }
         detail.onColumnSettled = { [weak self] in self?.companion.refreshPresentation() }
@@ -218,7 +220,7 @@ import SyncrCore
         let width = CGFloat(block?.width ?? 1600)
         let docRevision = "\(id)|\(show)|\(model.isWritable(id))|\(title)|\(width)|\(block?.id ?? "")|\(block?.head.operationId ?? "")"
         if opening || docRevision != documentRevision {
-            documentRevision = docRevision
+            documentRevision = docRevision; titleNote = id
             detail.showDocument(show ? notebook.document(note: id, block: block) : nil, title: title, width: width, opening: opening)
             if opening { detail.openedNote = id }
             showSaveState(notebook.status(note: id))

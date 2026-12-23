@@ -228,6 +228,8 @@ class NotesFixture : NoteSource {
     /** Delta sync: what [heads] answers, what [exportDelta] writes (a note absent here has no delta), and what [applyDelta] says. */
     val headsOf = HashMap<String, Map<String, String>>()
     val deltas = HashMap<String, ByteArray>()
+    /** Notes whose new operations carry older IDs than the newest known one: the heads do not show them. */
+    val behind = HashSet<String>()
     val exportedDeltas = ArrayList<Pair<String, Map<String, String>>>()
     var deltaOutcome: CopyOutcome = CopyOutcome.Applied(1, NoteDigest("0".repeat(64), 1), "delta")
     val deltasApplied = ArrayList<Pair<String, Long>>()
@@ -240,11 +242,11 @@ class NotesFixture : NoteSource {
     override fun list() = notes.toList()
     override fun heads(id: String) = headsOf[id]
     override fun digests(ids: List<String>): Map<String, NoteDigest> = ids.mapNotNull { id -> digestsOf[id]?.let { id to it } }.toMap()
-    override fun exportDelta(id: String, base: Map<String, String>, dest: File): Long? {
+    override fun exportDelta(id: String, base: Map<String, String>, dest: File): DeltaExport? {
         exportedDeltas += id to base
         val bytes = deltas[id] ?: return null
         dest.writeBytes(bytes)
-        return notes.first { it.id == id }.seq
+        return DeltaExport(notes.first { it.id == id }.seq, if (headsOf[id] == base && id !in behind) 0 else 1)
     }
     override fun applyDelta(id: String, file: File): CopyOutcome { deltasApplied += id to file.length(); return deltaOutcome }
     override fun applyCopy(id: String, file: File): CopyOutcome { copiesApplied += id; return CopyOutcome.Applied(1, NoteDigest("1".repeat(64), 2), "merged") }
@@ -277,6 +279,7 @@ class SessionHarness(
     val logs = ArrayList<String>()
     val pointerStatuses = ArrayList<PointerStatus>()
     val datagramOffers = ArrayList<LinkEvent.Datagrams>()
+    val gone = ArrayList<Set<String>>()
     /** What the app wants: changes reach the session at once, as the client's inbox would hand them over. */
     val wishes = LinkWishes()
     val session = LinkSession("Test phone", store, endpoint, scheduler, sync, pump, feed, clock, latency, source, ::event, wishes = wishes)
@@ -295,6 +298,7 @@ class SessionHarness(
             is LinkEvent.Log -> logs += event.line
             is LinkEvent.Pointer -> pointerStatuses += event.status
             is LinkEvent.Datagrams -> datagramOffers += event
+            is LinkEvent.Gone -> gone += event.ids
             is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout, LinkEvent.Paper -> Unit
         }
     }

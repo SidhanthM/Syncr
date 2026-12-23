@@ -30,7 +30,7 @@ class ClosureGuard(private val vm: NotesViewModel) {
     /** Leave the note now if nothing is unsaved; otherwise ask, and run [after] only once leaving succeeds. */
     fun close(state: NotesState, after: () -> Unit) {
         leaving = after
-        if (state.unsaved) guardOpen = true
+        if (state.atRisk) guardOpen = true
         else vm.run { if (repo.leave()) { after(); leaving = null } }
     }
 

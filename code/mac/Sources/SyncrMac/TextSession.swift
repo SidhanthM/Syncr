@@ -88,6 +88,8 @@ enum StrictTimer {
         }
     }
     private func finish(_ ok: Bool) { let callbacks = waiters; waiters = []; callbacks.forEach { $0(ok) } }
+    /// Whether the step to take back (or put back) is the newest typing run of this session.
+    func holds(target: String, redo: Bool) -> Bool { (redo ? redoRuns.last : runs.last { !$0.isEmpty })?.contains(target) ?? false }
     package func history(redo: Bool) {
         flush { [weak self] ok in
             guard let self, ok else { return }

@@ -28,9 +28,9 @@ class TabletMappingTest {
     }
 
     @Test fun captionsNameWifiStream() {
-        assertEquals("Sid's MacBook Air · Stream · Wi-Fi", LinkStatus.padCaption("Sid's MacBook Air", null))
-        assertEquals("Not connected · Stream · Wi-Fi", LinkStatus.padCaption(null, null))
-        assertEquals("Mac is off · Stream · Wi-Fi", LinkStatus.padCaption("Mac", "Mac is off"))
-        assertEquals("Tablet mode pad. Stream over Wi-Fi. Writing into the note open on Mac. Whole note view.", LinkStatus.caption("Mac", null))
+        assertEquals("Sid's MacBook Air · Wi-Fi", LinkStatus.padCaption("Sid's MacBook Air", null, "Wi-Fi"))
+        assertEquals("Not connected", LinkStatus.padCaption(null, null, null))
+        assertEquals("Mac is off", LinkStatus.padCaption("Mac", "Mac is off", "Wi-Fi"))
+        assertEquals("Tablet mode pad. Writing into the note open on Mac, over Bluetooth only.", LinkStatus.caption("Mac", null, "Bluetooth only"))
     }
 }

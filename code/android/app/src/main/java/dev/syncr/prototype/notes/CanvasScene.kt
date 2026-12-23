@@ -52,6 +52,7 @@ internal class CanvasScene {
         private set
 
     private val handedOffStrokes = mutableListOf<InkPreview>()
+    private val handedOffIds = HashSet<String>()
     private var handedOffErases = emptySet<String>()
     private var handedOffTransforms = emptyMap<String, Affine>()
 
@@ -113,7 +114,11 @@ internal class CanvasScene {
         for (sketch in sketchInk.values) if (hitBounds.containsKey(sketch.channels)) live[sketch.channels] = hitBounds[sketch.channels]
         hitBounds = live
         // Drop each handoff once the new state represents it.
-        handedOffStrokes.removeAll { handoff -> previews.any { it.id == handoff.id } }
+        if (handedOffStrokes.isNotEmpty()) {
+            val shown = previews.mapTo(HashSet()) { it.id }
+            handedOffStrokes.removeAll { it.id in shown }
+            handedOffIds.removeAll(shown)
+        }
         val tombstoned = snapshot?.strokes.orEmpty().filter { it.tombstone }.map { it.id }
         handedOffErases = handedOffErases - (pendingHidden + tombstoned)
         handedOffTransforms = handedOffTransforms.filter { (id, affine) -> storedTransform(id) != affine }
@@ -123,14 +128,14 @@ internal class CanvasScene {
 
     fun clearHandoffs() {
         revision++
-        handedOffStrokes.clear()
+        handedOffStrokes.clear(); handedOffIds.clear()
         handedOffErases = emptySet()
         handedOffTransforms = emptyMap()
     }
 
     fun handOffStroke(preview: InkPreview) {
         revision++
-        handedOffStrokes += preview
+        handedOffStrokes += preview; handedOffIds += preview.id
     }
 
     fun handOffErase(ids: Set<String>) {
@@ -146,7 +151,7 @@ internal class CanvasScene {
         }
     }
 
-    fun hasStrokeHandoff(id: String): Boolean = handedOffStrokes.any { it.id == id }
+    fun hasStrokeHandoff(id: String): Boolean = id in handedOffIds
 
     fun stroke(id: String): StrokeView? = strokes[id]
 

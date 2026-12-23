@@ -115,7 +115,8 @@ package struct PointerResume {
             self.grant(session)
         }
         consent = SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Allow \(session.phoneName) to control the pointer?",
-                                      detail: "This paired phone's pen and fingers will move the cursor, click, draw and scroll in any Mac app over Wi-Fi. No keyboard access. Use only on trusted Wi-Fi: the existing Mac link is not encrypted. Leaving Trackpad or disconnecting stops control.",
+                                      detail: "Its pen and fingers will move the cursor, click, draw and scroll in any app. It cannot type. "
+                                          + (session.config.overBluetooth ? "" : "Wi-Fi is not encrypted here, so use a network you trust. ") + "Leaving Trackpad or disconnecting stops it.",
                                       ok: "Allow", cancel: "Not now", done: finish)
     }
 

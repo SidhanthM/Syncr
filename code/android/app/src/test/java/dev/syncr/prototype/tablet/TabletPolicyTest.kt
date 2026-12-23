@@ -18,10 +18,13 @@ class TabletPolicyTest {
         assertEquals(StreamAction.PAIR, streamPadState(true, true, Phase.NEEDS_CODE, "Mac", ready).action)
     }
 
-    @Test fun disconnectedPairedPadOffersTheMacLinkSettings() {
+    @Test fun disconnectedPairedPadOffersBluetoothThenTheMacLinkSettings() {
         for (phase in listOf(Phase.IDLE, Phase.CONNECTING)) {
-            assertEquals(StreamPadState("Waiting for M2mac. Is the Syncr Mac app running?", "Mac is not connected", StreamAction.PAIR),
-                streamPadState(true, true, phase, "M2mac", ready))
+            fun action(radio: LinkRadio?) = streamPadState(true, true, phase, "M2mac", ready, radio).also { assertEquals("Mac is not connected", it.problem) }.action
+            assertEquals(StreamAction.BLUETOOTH, action(LinkRadio.BOTH))
+            assertEquals(StreamAction.BLUETOOTH, action(LinkRadio.WIFI))
+            assertEquals("already by Bluetooth", StreamAction.PAIR, action(LinkRadio.BLUETOOTH))
+            assertEquals("a phone without it", StreamAction.PAIR, action(null))
         }
     }
 
@@ -37,7 +40,7 @@ class TabletPolicyTest {
         assertEquals("M2mac · Ink is saved in the Mac's note", state.message)
         assertNull(state.problem)
         assertNull(state.action)
-        assertEquals("M2mac · Stream · Wi-Fi", LinkStatus.padCaption("M2mac", state.problem))
+        assertEquals("M2mac · Wi-Fi", LinkStatus.padCaption("M2mac", state.problem, "Wi-Fi"))
     }
 
     private val ready = StreamTarget("note", "sheet", true)

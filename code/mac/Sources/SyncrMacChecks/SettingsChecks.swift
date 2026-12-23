@@ -98,7 +98,8 @@ import SyncrMacKit
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
 
     let states: [BluetoothInk.State?] = [nil, .idle, .waiting, .connected, .notAllowed, .radioOff, .unavailable]
-    try check(states.filter { LinkController.path($0) == "Wi-Fi + Bluetooth" } == [.connected], "only a phone that is there by Bluetooth counts as Bluetooth")
+    try check(states.filter { LinkController.path($0) == "Wi-Fi and Bluetooth" } == [.connected], "only a phone that is there by Bluetooth counts as Bluetooth")
+    try check(states.allSatisfy { LinkController.path($0, only: true) == "Bluetooth only" }, "a phone with no Wi-Fi link is on Bluetooth only")
     try check(Set(states.map(LinkController.bluetoothText)).count == states.count, "each Bluetooth state says something of its own")
     let refused = ConnectionState(enabled: true, link: "", bluetooth: .notAllowed, trackpadAllowed: false)
     let fine = ConnectionState(enabled: true, link: "", bluetooth: .connected, trackpadAllowed: true)

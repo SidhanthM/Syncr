@@ -58,6 +58,20 @@ import SyncrMacKit
     editor.debugSetText("typed 🦉")
     memory.writable = false; editor.show(document: memory, title: "Locked", width: 1600); editor.debugSetText("refused")
     try check(!editor.textView.isEditable && memory.text == "typed 🦉", "read-only no edits")
+    let long = NSTextView(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+    long.string = "one\ntwo\nthree"
+    let lastLine = NoteDetailView.caretLine(in: long, at: 13), firstLine = NoteDetailView.caretLine(in: long, at: 0)
+    try check(lastLine != nil && firstLine != nil && lastLine!.minY > firstLine!.minY, "a caret at the very end has a line to keep in view")
+    long.string = "one\ntwo\n"
+    try check((NoteDetailView.caretLine(in: long, at: 8)?.minY ?? 0) > (NoteDetailView.caretLine(in: long, at: 4)?.minY ?? 1), "after a final newline the caret's line is the empty one below")
+    memory.writable = true; editor.show(document: memory, title: "Title", width: 1600)
+    var renamed: [String] = []
+    editor.onRename = { renamed.append($0) }
+    let endTitle = Notification(name: NSControl.textDidEndEditingNotification)
+    editor.controlTextDidEndEditing(endTitle)
+    try check(renamed.isEmpty, "leaving a title untouched renames nothing")
+    editor.title.stringValue = "Renamed"; editor.controlTextDidEndEditing(endTitle); editor.controlTextDidEndEditing(endTitle)
+    try check(renamed == ["Renamed"], "a changed title renames once")
     let session = TextSession(text: "old", writable: true)
     var writes: [String] = [], callbacks: [@MainActor (Result<Void, Error>) -> Void] = []
     session.save = { text, done in writes.append(text); callbacks.append(done) }

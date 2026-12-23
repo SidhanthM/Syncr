@@ -608,7 +608,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     // ---- Lifecycle ----
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        cancelGesture()
+        // A keyboard sliding away changes only the height, frame after frame; a stroke under the pen keeps the mapping it started with.
+        if (w != oldw || activePointer == -1) cancelGesture()
         viewport.resize(w, h, oldw)
         placeInitialView()
         if (typer.input.active) post { typer.input.ensureCaretVisible() }

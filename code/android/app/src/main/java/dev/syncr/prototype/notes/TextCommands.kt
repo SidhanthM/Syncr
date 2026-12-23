@@ -21,7 +21,14 @@ internal object TextCommands {
         return TextDraft(note.noteId, block?.id, block?.head?.operationId, block?.text.orEmpty())
     }
 
-    fun save(note: NoteSnapshot, draft: TextDraft, text: String, id: () -> String): Command? {
+    /** [text] as the core takes it: `\r\n` and `\r` become `\n`, NUL goes. The core refuses the others for good. */
+    fun plain(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').replace("\u0000", "")
+
+    /** Whether a refusal of [save] means the stored text is not the one the field started from, rather than another problem. */
+    fun isConflict(message: String?) = message != null && (message.startsWith("This text changed") || message.startsWith("Text arrived"))
+
+    fun save(note: NoteSnapshot, draft: TextDraft, rawText: String, id: () -> String): Command? {
+        val text = plain(rawText)
         require(note.noteId == draft.noteId) { "The open note changed. Your draft was kept." }
         require(text.toByteArray().size <= 1_000_000) { "Text is too large (1 MB maximum)." }
         if (draft.blockId == null && draft.place != null) {
@@ -89,12 +96,46 @@ internal object TextCommands {
     fun reply(note: NoteSnapshot, threadId: String, question: String, answer: String, id: () -> String): Command {
         val root = note.companionItems.firstOrNull { it.id == threadId && !it.tombstone }
         require(root != null) { "This thread was removed while the answer was being written. Copy the answer or ask again." }
-        require(question.isNotBlank() && answer.isNotBlank() && answer.toByteArray().size <= MAX_ANSWER_BYTES)
-        val next = note.companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == threadId }
-            .maxOfOrNull { it.order + 1u } ?: 0u
+        require(question.isNotBlank() && answer.isNotBlank())
+        val next = nextOrder(note, threadId)
         return Command(id(), listOf(root.head.operationId), CommandBody.CompanionMarks(listOf(
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next, MessageWho.YOU, clipAskText(question), emptyList())),
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next + 1u, MessageWho.COMPANION, answer, emptyList())))))
+            CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, next, MessageWho.YOU, clipAskText(question), emptyList()))) +
+            answerMessages(threadId, next + 1u, pieces(answer), id)))
+    }
+
+    /** The rest of a long answer, as more of the companion's messages at the end of thread [threadId]. */
+    fun more(note: NoteSnapshot, threadId: String, rest: List<String>, id: () -> String): Command {
+        val root = note.companionItems.firstOrNull { it.id == threadId && !it.tombstone }
+        require(root != null) { "This thread was removed while the answer was being written. Copy the answer or ask again." }
+        return Command(id(), listOf(root.head.operationId), CommandBody.CompanionMarks(answerMessages(threadId, nextOrder(note, threadId), rest, id)))
+    }
+
+    private fun nextOrder(note: NoteSnapshot, threadId: String) =
+        note.companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == threadId }.maxOfOrNull { it.order + 1u } ?: 0u
+
+    private fun answerMessages(threadId: String, first: UInt, parts: List<String>, id: () -> String) = parts.mapIndexed { i, part ->
+        CompanionMutation(id(), Base.Absent, false, CompanionBody.ThreadMessage(threadId, first + i.toUInt(), MessageWho.COMPANION, part, emptyList()))
+    }
+
+    /**
+     * [answer] in pieces a thread message can hold (the core stores [MAX_ANSWER_BYTES] at most), cut at a line end where there is
+     * one in the second half of a piece, and never inside a character. An answer that fits is one piece.
+     */
+    fun pieces(answer: String): List<String> {
+        val out = mutableListOf<String>()
+        var rest = answer.trim()
+        while (rest.isNotEmpty()) {
+            var bytes = 0; var end = 0
+            while (end < rest.length) {
+                val cp = rest.codePointAt(end); val size = String(Character.toChars(cp)).toByteArray().size
+                if (bytes + size > MAX_ANSWER_BYTES) break
+                bytes += size; end += Character.charCount(cp)
+            }
+            if (end < rest.length) rest.lastIndexOf('\n', end - 1).takeIf { it > end / 2 }?.let { end = it }
+            out += rest.substring(0, end).trim()
+            rest = rest.substring(end).trim()
+        }
+        return out.filter { it.isNotEmpty() }
     }
 
     /** The most bytes a thread message holds, the core's limit. */

@@ -124,10 +124,8 @@ class TabletPadView(
     /** The pen Stream writes with ([LinkController.penBrush]); the wet stroke is drawn with it. Null: no wet stroke. */
     var penBrush: (() -> Brush)? = null
 
-    /** Who draws the pen's own stroke: the wet layer, the pad's kept dry ink, or the copy. */
-    private val handover = PadInkHandover<PadKeptInk>()
     /** The note under the pen: the phone's own copy, drawn by the notes screen's renderer. */
-    private val noteLayer: PadNoteLayer = PadNoteLayer(context, ::invalidate, hidden = { id -> handover.hidesCopy(id) || eraseHide.hides(id) })
+    private val noteLayer: PadNoteLayer = PadNoteLayer(context, ::invalidate, hidden = { id -> handover.hidesCopy(id) || eraseHide.hides(id) || id in gone })
     /** The strokes the Eraser has touched in the gesture, hidden until the Mac's erase reaches the copy (or the bound passes). */
     private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.let { it.liveStrokeIds + noteLayer.sketchStrokeIds }.orEmpty() })
     /** The Eraser's pad pixels in the shown note's canvas units, frozen at pen-down like the path's own mapping; null: nothing is hidden. */
@@ -141,6 +139,9 @@ class TabletPadView(
     private val wetSamples = MeasuredGesture(SheetMapping(1f, 0f, 0f))
     private val expire = Runnable { val now = SystemClock.uptimeMillis(); handover.tick(now); eraseHide.tick(now); syncKept(); invalidate() }
     private var copy: NoteCopy? = null
+    /** The link is up and brings the phone's copies up to date (not by Bluetooth only). */
+    private var syncing = false
+    private var overBluetooth = false
     private val noteBounds = RectF()
     /** When the target note was first seen with no copy on the phone (uptime ms); 0 while there is one, or no target. */
     private var copyMissingSince = 0L
@@ -235,6 +236,7 @@ class TabletPadView(
      */
     fun setCopy(next: NoteCopy?, night: Boolean) {
         copy = next
+        if (syncing) gone = emptySet() // the copy says it now
         noteLayer.show(next, night)
         if (next != null) handover.copy(next.strokeIds)
         eraseHide.copy()
@@ -252,8 +254,16 @@ class TabletPadView(
     /** The Mac refused stroke [id] (its reason is logged by the link): it leaves the pad. */
     fun strokeRefused(id: String) { handover.refused(id); syncKept(); invalidate() }
 
-    /** The link to the Mac is up or down: a kept stroke's wait for the copy only counts while it is up. */
-    fun setConnected(up: Boolean) { handover.linkChanged(up, SystemClock.uptimeMillis()); syncKept() }
+    /**
+     * The link to the Mac is up or down. A kept stroke's wait for the copy only counts while the link brings copies: by [bluetooth] only it
+     * brings none, and instead [goneNow] lists the shown note's strokes that the Mac no longer has where the pad shows them.
+     */
+    fun setLink(up: Boolean, bluetooth: Boolean, goneNow: Set<String>?) {
+        syncing = up && !bluetooth
+        overBluetooth = up && bluetooth
+        if (goneNow != null) gone = goneNow
+        handover.linkChanged(syncing, SystemClock.uptimeMillis()); syncKept(); invalidate()
+    }
 
     /** The note layer draws exactly the kept strokes of the target note; the next expiry is scheduled. */
     private fun syncKept() {
@@ -669,7 +679,7 @@ class TabletPadView(
         val edge = u(8f, 8f, 14f)
         val x = a.left.toFloat() + edge; val y = a.top.toFloat() + edge + captionPaint.textSize
         captionPaint.color = PaperColours.muted(darkUnder(x, y))
-        canvas.drawText("catching up", x, y, captionPaint)
+        canvas.drawText(if (overBluetooth) "not on this phone yet: only what you write shows here" else "catching up", x, y, captionPaint)
     }
 
     private fun gestureOrToolIsPath() = if (penId != -1) gestureTool != PenTool.INK else penTool != PenTool.INK
@@ -683,7 +693,7 @@ class TabletPadView(
     }
 
     /**
-     * One line inside the area's bottom-right corner, e.g. "Mac · Stream · Wi-Fi". Its colour is the link's state (there is
+     * One line inside the area's bottom-right corner, e.g. "Mac · Wi-Fi". Its colour is the link's state (there is
      * no separate dot): green = connected, red = not connected, amber with the problem named in the words = needs attention.
      */
     private fun drawCaption(canvas: Canvas, a: PadRect) {
@@ -706,6 +716,14 @@ class TabletPadView(
     private fun darkUnder(x: Float, y: Float) = noteLayer.night || target.noteId == null || !noteBounds.contains(x, y)
 
     companion object {
+        /**
+         * Who draws the pen's own stroke: the wet layer, the pad's kept dry ink, or the copy. It outlives the view, so a pad opened again still
+         * shows what the copy does not have yet (by Bluetooth only, everything written since the last Wi-Fi). Main thread.
+         */
+        private val handover = PadInkHandover<PadKeptInk>()
+        /** Strokes the pad leaves out though it holds them: undone, erased or moved on the Mac since the last copy. */
+        private var gone = emptySet<String>()
+
         /** How long the asked-for frame stays on the pad after a gesture, for the Mac's answer to arrive. */
         private const val ASKED_HOLD_MS = 450L
         /** The wet stroke is drawn only while the active area has the pen frame's shape to within this (it always has, outside a resize). */

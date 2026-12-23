@@ -341,6 +341,16 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     board.clearContents(); board.setString("https://a.b/c", forType: .string)
     view.paste(nil)
     try check(view.string == "see https://a.b/c", "T15: with nothing selected the address is pasted as it is (from the same pasteboard)")
+    // Text wins over a picture unless the board holds an image file.
+    let png = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!.representation(using: .png, properties: [:])!
+    board.clearContents(); board.setData(png, forType: .png)
+    try check(NoteImages.pasted(board) == png, "paste: a picture alone is a picture")
+    board.clearContents(); board.setData(png, forType: .png); board.setString("a\tb", forType: .string)
+    try check(NoteImages.pasted(board) == nil, "paste: cells with a picture are the text")
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+    try png.write(to: file); defer { try? FileManager.default.removeItem(at: file) }
+    board.clearContents(); board.writeObjects([file as NSURL]); board.setString(file.lastPathComponent, forType: .string)
+    try check(NoteImages.pasted(board) == png, "paste: an image file is the picture even with its name beside it")
 }
 
 /// The panel under a pointer: hover, click, scroll past eight rows, and flipping above near the bottom.

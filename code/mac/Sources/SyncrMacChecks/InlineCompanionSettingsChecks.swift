@@ -297,8 +297,8 @@ import SyncrMacKit
     let joined = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi + Bluetooth", bluetooth: .connected, trackpadAllowed: true)
     settings.showConnection(waiting)
     settings.show(page: .connection); content.layoutSubtreeIfNeeded()
-    let radio = try find(SettingsSwitch.self, "Bluetooth for live ink", in: content)
-    let unblock = try find(NSButton.self, "Open System Settings for Bluetooth for live ink", in: content)
+    let radio = try find(SettingsSwitch.self, "Bluetooth", in: content)
+    let unblock = try find(NSButton.self, "Open System Settings for Bluetooth", in: content)
     let card = settings.overlay.panelFrame
     try check(radio.state == .on && !unblock.isHiddenOrHasHiddenAncestor, "blocked by macOS: still on, with the way to System Settings")
     try check(card.maxX - radio.convert(radio.bounds, to: settings.overlay).maxX < 60 && radio.frame.width == radio.intrinsicContentSize.width,

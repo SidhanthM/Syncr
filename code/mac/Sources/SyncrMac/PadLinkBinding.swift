@@ -82,7 +82,7 @@ import SyncrCore
     /// The pad's Undo or Redo, or the bar's: one step on the note the pad is writing into.
     private func history(redo: Bool) {
         guard let id = workspace.active, workspace.activeIsWritable else { return }
-        detail.flushText(); notebook.document(note: id).history(redo: redo)
+        notebook.undoStep(note: id, redo: redo)
         refreshHistory()
     }
 

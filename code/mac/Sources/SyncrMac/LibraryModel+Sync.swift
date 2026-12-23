@@ -110,11 +110,11 @@ extension LibraryModel {
         }
     }
 
-    /// Every live note (archived included) as the Mac announces it to a v1 phone, minus `excluding`.
-    func syncAnnouncements(only: Set<String>? = nil, excluding: Set<String>, completion: @escaping @MainActor ([NoteAnnounce]) -> Void) {
+    /// Every live note (archived included) as the Mac announces it to a phone.
+    func syncAnnouncements(only: Set<String>? = nil, completion: @escaping @MainActor ([NoteAnnounce]) -> Void) {
         inTurn { [self] in
             let wanted = await onWorker { library -> [NoteSummary] in
-                ((try? library.listNotes()) ?? []).filter { !excluding.contains($0.id) && only?.contains($0.id) != false }
+                ((try? library.listNotes()) ?? []).filter { only?.contains($0.id) != false }
             } ?? []
             let out = await readEach(wanted) { library, n -> NoteAnnounce? in
                 guard let d = try? library.noteSyncDigest(noteId: n.id) else { return nil }
@@ -128,7 +128,7 @@ extension LibraryModel {
     /// into the Mac's. `completion` runs on the main thread after the library was read again.
     func syncIncoming(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
-        if deleted.contains(where: { $0.id == noteId }) { completion(.failure(SyncError.deletedNote)); return }
+        if gone.contains(noteId) { completion(.failure(SyncError.deletedNote)); return }
         let finish = syncFinish(library, noteId: noteId, completion: completion)
         if liveIds.contains(noteId) {
             let conflicts = conflictsFolder
@@ -156,7 +156,7 @@ extension LibraryModel {
     /// never installs. `short` in the result means ask the phone for the whole note.
     package func syncIncomingDelta(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
-        if deleted.contains(where: { $0.id == noteId }) { completion(.failure(SyncError.deletedNote)); return }
+        if gone.contains(noteId) { completion(.failure(SyncError.deletedNote)); return }
         guard liveIds.contains(noteId) else { completion(.failure(SyncError.unavailable)); return }
         let conflicts = conflictsFolder
         let finish = syncFinish(library, noteId: noteId, completion: completion)

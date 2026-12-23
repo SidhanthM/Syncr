@@ -5,14 +5,18 @@ import androidx.core.content.edit
 
 enum class TabletOrientation { LANDSCAPE, PORTRAIT, AUTO }
 
-/** Wi-Fi Pen/Trackpad choices, persisted locally in SharedPreferences. */
+/** What carries the link to the Mac: Wi-Fi with Bluetooth beside it for live ink, Wi-Fi alone, or Bluetooth alone (no network, no note sync). */
+enum class LinkRadio { BOTH, WIFI, BLUETOOTH }
+
+/** Pen/Trackpad choices, persisted locally in SharedPreferences. */
 class TabletSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tablet_mode", Context.MODE_PRIVATE)
 
-    /** Bluetooth ink v1: live ink also goes by Bluetooth LE. On until turned off. Set it through `LinkController.setBluetoothInk`. */
-    var bluetoothInk: Boolean
-        get() = prefs.getBoolean(KEY_BLUETOOTH, true)
-        set(value) = prefs.edit { putBoolean(KEY_BLUETOOTH, value) }
+    /** Set it through `LinkController.setRadio`. Until chosen, the switch it replaced ("Bluetooth for live ink") says. */
+    var radio: LinkRadio
+        get() = runCatching { LinkRadio.valueOf(prefs.getString("radio", null).orEmpty()) }
+            .getOrElse { if (prefs.getBoolean("bluetooth_ink", true)) LinkRadio.BOTH else LinkRadio.WIFI }
+        set(value) = prefs.edit { putString("radio", value.name) }
 
     /** Tablet mode has asked for "Nearby devices" once; after that only the switch in Settings asks. */
     var askedNearby: Boolean
@@ -68,7 +72,6 @@ class TabletSettings(context: Context) {
         private const val KEY_SCROLL_ACCELERATION = "scroll_acceleration"
         private const val KEY_TRAIL = "trail_ms"
         private const val KEY_LOCAL = "stream_local"
-        private const val KEY_BLUETOOTH = "bluetooth_ink"
         private const val KEY_FRAME_W = "frame_width"
     }
 }

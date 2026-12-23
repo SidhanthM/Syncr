@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.notes.writeRecovery
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -19,6 +20,10 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     /** The repository stays; only the note this screen had open is closed. */
     override fun onCleared() { repository.screenGone() }
     fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
+    /** Like [run], for work that may be stopped. */
+    fun launch(block: suspend () -> Unit): Job = viewModelScope.launch { block() }
+    /** The ask a sheet is showing; it lives here so a turn of the phone does not end it. */
+    internal val askRun = AskRun()
     fun export(uri: Uri) = run {
         repository.exportRecovery { data ->
             val output = applicationResolver().openOutputStream(uri, "wt") ?: error("Destination could not be opened")

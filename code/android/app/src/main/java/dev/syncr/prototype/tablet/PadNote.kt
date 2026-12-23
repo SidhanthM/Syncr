@@ -93,9 +93,11 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     fun setKept(next: List<PadKeptInk>) {
         kept = next
         val handed = scene.strokeHandoffs
-        if (next.size == handed.size && next.indices.all { next[it].preview.id == handed[it].id }) return
-        scene.clearHandoffs()
-        for (k in next) {
+        // Usually the pen has just finished one more: only that one is handed over.
+        val grown = next.size >= handed.size && handed.indices.all { next[it].preview.id == handed[it].id }
+        if (grown && next.size == handed.size) return
+        if (!grown) scene.clearHandoffs()
+        for (k in next.drop(handed.size)) {
             scene.handOffStroke(k.preview)
             val ink = k.stroke
             if (ink != null && k.dark == contentDark) dry.adoptWetStroke(k.preview, k.dark, ink)

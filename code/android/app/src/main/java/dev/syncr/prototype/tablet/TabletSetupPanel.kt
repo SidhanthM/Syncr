@@ -28,8 +28,9 @@ import kotlin.math.roundToInt
 
 /** Everything the buttons, caption and setup sheet show; owned by the activity. */
 data class TabletUiState(
-    /** The connected Mac's name; null when not connected. */
+    /** The connected Mac's name, and what the link runs over ("Wi-Fi"); null when not connected. */
     val host: String? = null,
+    val path: String? = null,
     /** The active area in the pad's pixels. */
     val area: PadRect? = null,
     val trailMs: Long = TabletSettings.TRAIL_DEFAULT_MS,
@@ -46,7 +47,7 @@ data class TabletUiState(
     val tuning: TrackpadTuning = TrackpadTuning(),
 ) {
     val link: LinkState get() = LinkStatus.state(host != null, problem)
-    val caption: String get() = LinkStatus.padCaption(host, problem)
+    val caption: String get() = LinkStatus.padCaption(host, problem, path)
 }
 
 class TabletSetupActions(

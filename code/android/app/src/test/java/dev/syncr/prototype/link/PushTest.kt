@@ -108,12 +108,22 @@ class PushTest {
         val sent = h.collect()
         assertNull("no echo", sent.file)
         assertTrue(sent.controls.none { it is LinkMessage.Notes })
-        assertTrue(h.source.exportedDeltas.none { it.second == mac })
         // A key typed afterwards goes as a delta from the Mac's heads.
         h.source.headsOf["a"] = mac + ("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRTA")
         h.sync.update(listOf(NoteMeta("a", 7, "A"))); h.loop.runPosted()
         assertTrue(h.collect().file!!.delta)
         assertEquals("a" to mac, h.source.exportedDeltas.last())
+        h.cleanup()
+    }
+
+    @Test fun aChangeWhoseIdIsOlderThanTheNewestIsStillPushed() {
+        // An ask takes its ID when it is stored; ink written after it may carry one made earlier, so the newest ID does not move.
+        val h = connected()
+        h.teachHeads()
+        h.source.headsOf["a"] = exported
+        h.source.behind += "a"
+        h.sync.update(listOf(NoteMeta("a", 6, "A"))); h.loop.runPosted()
+        assertTrue(h.collect().file!!.delta)
         h.cleanup()
     }
 

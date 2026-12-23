@@ -11,8 +11,8 @@ package dev.syncr.prototype.tablet
  *
  * It leaves the pad when the copy holds it (matched by ID, erased or not: the copy draws it from then on, in the same frame), when
  * the Mac refuses it, or at the bound: [boundMs] of connected time since pen-up, the clock starting again
- * whenever the link goes down or comes back (nothing can confirm a stroke while the link is down, and a returning link re-sends
- * what is kept), or when more than [cap] are kept (the oldest goes). While the wet layer still holds a stroke the copy already has,
+ * whenever the link goes down or comes back (nothing can confirm a stroke while the link is down or runs by Bluetooth only, which brings
+ * no copies, and a returning link re-sends what is kept), or when more than [cap] are kept (the oldest goes). While the wet layer still holds a stroke the copy already has,
  * the copy's stroke is hidden ([hidesCopy]) until the layer lets it go.
  */
 internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private val cap: Int = CAP) {
@@ -82,7 +82,7 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
         if (e.stage == Stage.KEPT) entries.remove(id) else e.gone = true
     }
 
-    /** The link went up or down: the bound's clock starts again for every finished stroke, and runs only while [up]. */
+    /** A link that brings copies went up or down: the bound's clock starts again for every finished stroke, and runs only while [up]. */
     fun linkChanged(up: Boolean, now: Long) {
         connected = up
         for (e in entries.values) if (e.stage != Stage.WET) e.since = now
@@ -120,7 +120,7 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
          * of them, so only a stroke the Mac will never confirm reaches it.
          */
         const val BOUND_MS = 120_000L
-        /** At most this many kept strokes (minutes of writing through a long drop); the oldest goes first. */
-        const val CAP = 200
+        /** At most this many kept strokes (an hour of writing by Bluetooth only); the oldest goes first. */
+        const val CAP = 4_000
     }
 }

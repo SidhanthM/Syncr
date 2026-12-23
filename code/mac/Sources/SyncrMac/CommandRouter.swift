@@ -154,7 +154,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         if let field = host.fieldEditor {
             if redo { field.undoManager?.redo() } else { field.undoManager?.undo() }
         } else if let id = workspace.active {
-            host.noteView.flushText(); notebook.document(note: id).history(redo: redo)
+            host.noteView.flushText(); notebook.undoStep(note: id, redo: redo)
         }
     }
 

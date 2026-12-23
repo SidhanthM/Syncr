@@ -23,6 +23,8 @@ sealed interface LinkEvent {
     data class Layout(val layout: LinkMessage.Layout) : LinkEvent
     /** The Mac said whether its page is dark, and the store has it (themes-v1). */
     data object Paper : LinkEvent
+    /** Bluetooth only: the strokes of the shown note that are not where this phone last saw them, all of them each time. */
+    data class Gone(val ids: Set<String>) : LinkEvent
 
     // For the client alone: it acts on these and does not pass them on.
     /** The session is over on the Mac's say-so or ours. [fatal]: reconnecting cannot help until the user acts. */
@@ -49,7 +51,8 @@ sealed interface LinkEvent {
  *
  * hello, then either `welcome` (token accepted) or `pair`, a four-digit [submitCode], `paired` and `welcome`. After
  * welcome: the manifest, ping every 2 s, and what the app wants ([wishes]: `viewing`, `pad`, `padmode`, `tool`, `frame`,
- * `pointermode`), all of it at welcome and what changed after ([wishesChanged]).
+ * `pointermode`), all of it at welcome and what changed after ([wishesChanged]). Over Bluetooth only there is no note sync: strokes go to
+ * the Mac, and this phone's copy of a note waits for Wi-Fi.
  */
 class LinkSession internal constructor(
     private val device: String,
@@ -72,6 +75,7 @@ class LinkSession internal constructor(
 
     @Volatile var phase = Phase.CONNECTING
         private set
+    private val syncs get() = phase == Phase.CONNECTED && !target.bluetooth
 
     /** What this connection's Mac was told of [wishes] (pointer mode aside); null until welcome. */
     private var told: Wishes? = null
@@ -127,12 +131,12 @@ class LinkSession internal constructor(
             // The reader's read time when it handed the ping over; the send time is filled in when the pong is written (SendScheduler).
             is LinkMessage.Ping -> scheduler.sendControl(pong(c, if (readNs != 0L) readNs else clock.nowNs(), clock.nowNs()))
             is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toDouble())?.let { latency.roundTrip.add((it * 1000).toLong()) }
-            is LinkMessage.Want -> if (phase == Phase.CONNECTED) sync.onWant(c.ids, c.base)
-            is LinkMessage.Have -> if (phase == Phase.CONNECTED) sync.onHave(c.id, c.seq, c.digest)
-            is LinkMessage.Notes -> if (phase == Phase.CONNECTED) sync.receiver.onNotes(c.notes)
-            is LinkMessage.File -> if (phase == Phase.CONNECTED) sync.receiver.onFile(c.offer)
-            is LinkMessage.FileEnd -> if (phase == Phase.CONNECTED) sync.receiver.onFileEnd(c.xfer)
-            is LinkMessage.FileError -> if (phase == Phase.CONNECTED) sync.onFileError(c.xfer, c.id, c.reason)
+            is LinkMessage.Want -> if (syncs) sync.onWant(c.ids, c.base)
+            is LinkMessage.Have -> if (syncs) sync.onHave(c.id, c.seq, c.digest)
+            is LinkMessage.Notes -> if (syncs) sync.receiver.onNotes(c.notes)
+            is LinkMessage.File -> if (syncs) sync.receiver.onFile(c.offer)
+            is LinkMessage.FileEnd -> if (syncs) sync.receiver.onFileEnd(c.xfer)
+            is LinkMessage.FileError -> if (syncs) sync.onFileError(c.xfer, c.id, c.reason)
             is LinkMessage.StrokeAck -> if (phase == Phase.CONNECTED) pump.onAck(c.id, c.ok, c.why)
             // 2. Handed to the app.
             is LinkMessage.Target -> if (phase == Phase.CONNECTED) {
@@ -146,6 +150,8 @@ class LinkSession internal constructor(
                 }
             }
             is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))
+            // Only a link with no note sync has to say it.
+            is LinkMessage.StrokesGone -> if (!target.bluetooth) notExpected(c) else if (phase == Phase.CONNECTED) events(LinkEvent.Gone(c.ids.toHashSet()))
             is LinkMessage.Paper -> if (phase == Phase.CONNECTED) { store.savePaper(c.dark); events(LinkEvent.Paper) }
             is LinkMessage.Udp -> if (phase == Phase.CONNECTED) {
                 events(LinkEvent.Datagrams(c.port, java.lang.Long.parseUnsignedLong(c.key, 16)))
@@ -166,9 +172,7 @@ class LinkSession internal constructor(
             }
             // 3. Not expected from a Mac (a phone's own messages, or sent in the wrong direction): a confused or hostile one is not trusted.
             is LinkMessage.Hello, is LinkMessage.Code, is LinkMessage.Viewing, is LinkMessage.Pad, is LinkMessage.PadMode, is LinkMessage.Frame,
-            is LinkMessage.Path, is LinkMessage.History, is LinkMessage.PointerMode, is LinkMessage.Pointer,
-            // Bluetooth-only: a Wi-Fi link has note sync, so the phone never needs to be told which strokes are gone.
-            is LinkMessage.StrokesGone -> notExpected(c)
+            is LinkMessage.Path, is LinkMessage.History, is LinkMessage.PointerMode, is LinkMessage.Pointer -> notExpected(c)
         }
     }
 
@@ -199,7 +203,7 @@ class LinkSession internal constructor(
         feed.enabled = true
         watch.welcome(clock.nowMs().toULong())
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
-        sync.welcome(source.list())
+        if (!target.bluetooth) sync.welcome(source.list())
         // Everything the app wants, in the order the Mac reads it; pointer mode waits for the Mac's `pointerstate`.
         val w = wishes.now
         pointerTold = false
@@ -267,11 +271,11 @@ class LinkSession internal constructor(
 
     /** A file chunk from the Mac (a note it sends the phone). */
     fun onFileChunk(message: ByteArray) {
-        if (phase == Phase.CONNECTED) sync.receiver.onChunk(message)
+        if (syncs) sync.receiver.onChunk(message)
     }
 
     /** The app's notes changed. */
-    fun notesChanged(notes: List<NoteMeta>) = sync.update(notes)
+    fun notesChanged(notes: List<NoteMeta>) { if (!target.bluetooth) sync.update(notes) }
 
     /** The tool state the app holds: sent when it differs from what the Mac holds, and first when the pad opens. */
     private fun sendTool(w: Wishes, force: Boolean) {

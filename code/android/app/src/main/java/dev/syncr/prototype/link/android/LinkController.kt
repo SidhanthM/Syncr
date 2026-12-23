@@ -25,6 +25,7 @@ import dev.syncr.core.PadToolMessage
 import dev.syncr.core.StrokeOutbox
 import dev.syncr.core.newId
 import dev.syncr.prototype.link.CanvasMirror
+import dev.syncr.prototype.tablet.LinkRadio
 import dev.syncr.prototype.tablet.PadTools
 import dev.syncr.prototype.tablet.TabletSettings
 import dev.syncr.prototype.ui.SharedTools
@@ -35,6 +36,7 @@ import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.link.PadWish
 import dev.syncr.prototype.link.LinkWishes
 import dev.syncr.prototype.link.ClientConfig
+import dev.syncr.prototype.link.DeltaExport
 import dev.syncr.prototype.link.LinkEvent
 import dev.syncr.prototype.link.Clock
 import dev.syncr.prototype.link.CorePreviewOut
@@ -95,6 +97,11 @@ data class LinkUi(
     val pairing: PairingTarget? = null,
     /** Bluetooth ink v1: the third carrier's state for this connection; null when the Mac has not offered it. */
     val bluetooth: BluetoothInk? = null,
+    /** What the person chose to connect by, and whether the last connection was the Bluetooth-only one (no note sync on it). */
+    val radio: LinkRadio = LinkRadio.BOTH,
+    val overBluetooth: Boolean = false,
+    /** Bluetooth only: strokes of the shown note that are not where this phone last saw them ([LinkEvent.Gone]); null on Wi-Fi, where the copy says. */
+    val gone: Set<String>? = null,
 ) {
     val connected get() = status.phase == Phase.CONNECTED
 }
@@ -114,8 +121,9 @@ data class PairingTarget(val name: String, val endpoint: Endpoint? = null, val p
 class LinkController private constructor(private val app: Application) {
     private val prefs = app.getSharedPreferences("syncr-link", Context.MODE_PRIVATE)
     private val store = PrefsPairingStore(prefs)
+    private val tablet = TabletSettings(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val ui = MutableStateFlow(LinkUi(enabled = prefs.getBoolean(ENABLED, LinkPolicy.ENABLED_BY_DEFAULT), pairedMac = store.pairing()?.macName, macPaperDark = store.paper()))
+    private val ui = MutableStateFlow(LinkUi(enabled = prefs.getBoolean(ENABLED, LinkPolicy.ENABLED_BY_DEFAULT), pairedMac = store.pairing()?.macName, macPaperDark = store.paper(), radio = tablet.radio))
     val state: StateFlow<LinkUi> = ui.asStateFlow()
 
     private val layoutFlow = MutableStateFlow<LinkMessage.Layout?>(null)
@@ -281,10 +289,22 @@ class LinkController private constructor(private val app: Application) {
         return null
     }
 
-    /** Settings turned Bluetooth ink on or off, or the phone allowed it: the open connection takes it up at once. */
-    fun setBluetoothInk(on: Boolean) {
-        TabletSettings(app).bluetoothInk = on
-        client?.bluetoothChanged()
+    /** What to connect by was chosen, or the phone allowed Bluetooth: the open connection takes it up at once, or is made again the other way. */
+    @Synchronized
+    fun setRadio(radio: LinkRadio) {
+        val before = ui.value.radio
+        tablet.radio = radio
+        ui.update { it.copy(radio = radio) }
+        if ((radio == LinkRadio.BLUETOOTH) != (before == LinkRadio.BLUETOOTH)) { stopClient(); reconcile() } else client?.bluetoothChanged()
+    }
+
+    private val bleLink by lazy { if (Build.VERSION.SDK_INT >= 33) BleLink(app) { Log.i(TAG, it) } else null }
+
+    /** Link side: the sealed Bluetooth channel to the paired Mac. The reasons it cannot be are the owner's to read. */
+    private fun openBluetooth(): java.net.Socket {
+        val token = store.pairing()?.token ?: throw java.io.IOException("Pair this phone with your Mac over Wi-Fi first.")
+        if (!BleInkCarriers.granted(app)) throw java.io.IOException("Syncr isn't allowed to use Bluetooth on this phone.")
+        return (bleLink ?: throw java.io.IOException("Connecting by Bluetooth needs Android 13.")).connect(token, BLUETOOTH_CONNECT_MS)
     }
 
     fun submitCode(code: String) = client?.submitCode(code)
@@ -431,9 +451,9 @@ class LinkController private constructor(private val app: Application) {
                 runBlocking { notes.syncDigests(ids) }.mapValues { NoteDigest(it.value.digest, it.value.operationCount.toLong()) }
             override fun heads(id: String): Map<String, String>? = runBlocking { notes.syncHeads(id) }
             override fun editing(id: String): Boolean = notes.state.value.let { it.unsaved && it.snapshot?.noteId == id }
-            override fun exportDelta(id: String, base: Map<String, String>, dest: File): Long? {
+            override fun exportDelta(id: String, base: Map<String, String>, dest: File): DeltaExport? {
                 dest.delete()
-                return runBlocking { notes.exportDelta(id, base, dest.absolutePath) }
+                return runBlocking { notes.exportDelta(id, base, dest.absolutePath) }?.let { DeltaExport(it.exportedLocalSequence.toLong(), it.operations.toInt()) }
             }
             override fun applyDelta(id: String, file: File): CopyOutcome {
                 return try {
@@ -455,8 +475,10 @@ class LinkController private constructor(private val app: Application) {
         }
         val config = ClientConfig(
             device = deviceName(), store = store, source = source, clock = Clock.SYSTEM, tempDir = dir, out = out, feed = feed,
-            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery, transport = TunedTcp, syncMemory = syncMemory, wishes = wishes,
-            bluetooth = BleInkCarriers.factory(app, { TabletSettings(app).bluetoothInk }) { state -> ui.update { it.copy(bluetooth = state) } },
+            log = { Log.i(TAG, it) }, ids = ids, latencyContext = ::radioContext, delivery = delivery,
+            transport = { endpoint, timeoutMs -> if (endpoint.bluetooth) openBluetooth() else TunedTcp.connect(endpoint, timeoutMs) },
+            syncMemory = syncMemory, wishes = wishes,
+            bluetooth = BleInkCarriers.factory(app, { ui.value.radio != LinkRadio.WIFI }, { bleLink?.device }) { state -> ui.update { it.copy(bluetooth = state) } },
         )
         lateinit var self: LinkClient
         val listener: (LinkEvent) -> Unit = { event ->
@@ -483,7 +505,12 @@ class LinkController private constructor(private val app: Application) {
                 LinkEvent.Paper -> if (client === self) ui.update { it.copy(macPaperDark = store.paper()) }
                 is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)
-                is LinkEvent.Connected -> store.saveEndpoint(event.endpoint.host, event.endpoint.port)
+                is LinkEvent.Gone -> if (client === self) ui.update { it.copy(gone = event.ids) }
+                is LinkEvent.Connected -> {
+                    val bluetooth = event.endpoint.bluetooth
+                    if (!bluetooth) store.saveEndpoint(event.endpoint.host, event.endpoint.port)
+                    if (client === self) ui.update { it.copy(overBluetooth = bluetooth, gone = if (bluetooth) it.gone else null) }
+                }
                 // The client acts on these itself, and nothing here asked for them.
                 is LinkEvent.Close, is LinkEvent.Datagrams, is LinkEvent.Bluetooth, is LinkEvent.Log, is LinkEvent.Wanted, is LinkEvent.Delivered -> Unit
             }
@@ -504,8 +531,9 @@ class LinkController private constructor(private val app: Application) {
         ui.update { it.copy(status = SessionStatus(), found = emptyList(), target = target, pointer = PointerStatus()) }
     }
 
-    /** Where the paired Mac is: seen by discovery, or the address of the last good connection. */
+    /** Where the paired Mac is: near, with Bluetooth only; else seen by discovery, or the address of the last good connection. */
     private fun endpointFor(pairing: dev.syncr.prototype.link.Pairing): Endpoint? {
+        if (ui.value.radio == LinkRadio.BLUETOOTH) return Endpoint.bluetooth(pairing)
         ui.value.found.firstOrNull { it.macId == pairing.macId }?.let { return it.endpoint }
         return store.lastEndpoint()?.let { (host, port) -> Endpoint(host, port, pairing.macName, pairing.macId) }
     }
@@ -513,7 +541,7 @@ class LinkController private constructor(private val app: Application) {
     /** The low-latency Wi-Fi lock is held only while a session is connected and the app is in front. */
     @Synchronized
     private fun updateWifiLock() {
-        val want = LinkPolicy.wantsWifiLock(foreground, ui.value.connected)
+        val want = LinkPolicy.wantsWifiLock(foreground, ui.value.connected && !ui.value.overBluetooth)
         if (want && wifiLock == null) {
             val wifi = app.applicationContext.getSystemService(WifiManager::class.java) ?: return
             val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
@@ -566,6 +594,8 @@ class LinkController private constructor(private val app: Application) {
 
     companion object {
         const val TAG = "SyncrLink"
+        /** Looking for the Mac by Bluetooth, connecting and proving the pairing, all together. */
+        private const val BLUETOOTH_CONNECT_MS = 10_000
         private const val ENABLED = "enabled"
         private const val BRUSH_FAMILY = "brush_family"
         private const val BRUSH_SIZE = "brush_size"

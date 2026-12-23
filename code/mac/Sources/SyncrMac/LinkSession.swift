@@ -34,7 +34,7 @@ package enum LinkEvent: Sendable {
     case needsCode(LinkSession, phoneName: String, code: String)
     case codeEnded(LinkSession)
     case welcomed(LinkSession)
-    /// The phone's note list. Reply with the IDs to fetch. (Its Recently deleted is by then in `session.peerTrash`.)
+    /// The phone's note list. Reply with the IDs to fetch.
     case notes(LinkSession, [NoteAnnounce], reply: @Sendable ([String]) -> Void)
     /// The phone wants this note. Stage a copy of it, or just the operations newer than `base` (the newest operation the phone
     /// holds per author) when that is smaller, and reply.
@@ -68,6 +68,8 @@ package final class LinkSession: @unchecked Sendable {
         /// Where this connection's preview frames may also arrive as datagrams, and the key they start with. nil: none.
         var udpPort: UInt16? = nil
         var udpKey: UInt64 = 0
+        /// The phone came by Bluetooth only: strokes come in, and no copies of notes go either way.
+        package var overBluetooth = false
         /// What note sync remembers across connections (operation sets whose copy gained nothing); the app shares one.
         var memory = SyncMemory()
         package init(macName: String, macId: String, epoch: UInt32,
@@ -181,7 +183,6 @@ package final class LinkSession: @unchecked Sendable {
     private struct Peer: Sendable {
         var phoneId: String?
         var name = "Phone"
-        var trash: Set<String> = []
         var bluetoothService: UUID?
     }
     private let peer = OSAllocatedUnfairLock(initialState: Peer())
@@ -213,11 +214,6 @@ package final class LinkSession: @unchecked Sendable {
     /// A pad or pointer session is open: a quiet link is then caught in seconds, not tens of seconds.
     private var padOpen = false
     private var pointerOpen = false
-    /// The phone's Recently deleted, from its last `notes` message.
-    private(set) var peerTrash: Set<String> {
-        get { peer.withLock { $0.trash } }
-        set { peer.withLock { $0.trash = newValue } }
-    }
     private var outgoing: Outgoing?
     private var staged: [UInt64: Staged] = [:]
     private var chunkInFlight = false
@@ -491,7 +487,6 @@ package final class LinkSession: @unchecked Sendable {
     // The phone's notes.
 
     private func receiveNotes(_ list: [NoteAnnounce], trash: [String]?) {
-        if let trash { peerTrash = Set(trash) }
         run(plan.peerNotes(notes: list, trash: trash))
     }
 

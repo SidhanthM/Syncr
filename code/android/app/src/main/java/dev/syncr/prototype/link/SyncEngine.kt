@@ -298,19 +298,19 @@ internal class SyncEngine(
                 tempDir.mkdirs()
                 // Read first: a save during the export makes this older than the file, which is safe, never newer.
                 val heads: Map<String, String> = try { source.heads(a.id).orEmpty() } catch (e: Exception) { emptyMap() }
-                val base = a.base
-                if (a.pushed && base != null && heads.isNotEmpty() && heads == base) {
-                    // A push of nothing: the Mac already holds every operation (this note changed only by merging the Mac's own).
+                file.delete() // exportDelta refuses an existing file, like exportCopy
+                val delta = a.base?.let { source.exportDelta(a.id, it, file) }?.takeIf { file.isFile }
+                if (a.pushed && delta?.operations == 0) {
+                    // A push of nothing: the Mac already holds every operation (this note changed only by merging the Mac's own). The newest
+                    // IDs alone would not say so: an operation can carry an older ID than one made before it.
                     result = ExportResult.Nothing
                 } else {
-                    var asDelta = false
-                    file.delete() // exportDelta refuses an existing file, like exportCopy
-                    var seq = base?.let { source.exportDelta(a.id, it, file) }
-                    if (seq != null && file.isFile) asDelta = true else { file.delete(); seq = source.exportCopy(a.id, file) }
+                    if (delta == null) file.delete()
+                    val seq = delta?.seq ?: source.exportCopy(a.id, file)
                     if (seq != null && file.isFile) {
                         val size = file.length()
                         val chunks = (size + SendScheduler.CHUNK_BYTES - 1) / SendScheduler.CHUNK_BYTES
-                        result = ExportResult.Ready(seq.toULong(), size.toULong(), sha256(file), chunks.toULong(), asDelta, heads.takeIf { it.isNotEmpty() }, null)
+                        result = ExportResult.Ready(seq.toULong(), size.toULong(), sha256(file), chunks.toULong(), delta != null, heads.takeIf { it.isNotEmpty() }, null)
                     }
                 }
             } catch (e: Exception) {

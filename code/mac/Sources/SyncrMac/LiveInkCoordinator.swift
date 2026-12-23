@@ -153,7 +153,7 @@ package enum StrokeAnswer: Equatable, Sendable {
     private func refusalWhy(for noteId: String) -> String? {
         if model.library == nil { return nil } // unavailable: the write fails and the answer is "later"
         if model.isWritable(noteId) { return nil }
-        if model.deleted.contains(where: { $0.id == noteId }) { return "gone" }
+        if model.gone.contains(noteId) { return "gone" }
         // A read-only copy is one the Mac shows without owning it in its library; anything else is not a note here.
         return workspace.active == noteId ? "readonly" : "gone"
     }

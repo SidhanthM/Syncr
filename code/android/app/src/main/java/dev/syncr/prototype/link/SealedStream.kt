@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /** The Mac at the other end does not hold this phone's pairing: another Mac, or one that has forgotten this phone. */
-class NotPairedException : IOException("not the paired Mac")
+class NotPairedException : IOException("The Mac nearby is not the one this phone is paired with.")
 
 /**
  * The phone's end of a link that goes by Bluetooth (Bluetooth only): sealed with the pairing. Bluetooth LE without bonding can be read by

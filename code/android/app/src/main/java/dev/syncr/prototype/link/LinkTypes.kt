@@ -23,8 +23,12 @@ fun interface Clock {
 }
 
 /** Where the Mac listens. [macId] is known when it came from discovery (TXT `id`). */
-data class Endpoint(val host: String, val port: Int, val name: String? = null, val macId: String? = null) {
-    override fun toString() = "$host:$port"
+data class Endpoint(val host: String, val port: Int, val name: String? = null, val macId: String? = null, /** Bluetooth only: no address, the paired Mac is found by its service. */ val bluetooth: Boolean = false) {
+    override fun toString() = if (bluetooth) "${name ?: "the Mac"} by Bluetooth" else "$host:$port"
+
+    companion object {
+        fun bluetooth(pairing: Pairing) = Endpoint("", 0, pairing.macName, pairing.macId, bluetooth = true)
+    }
 }
 
 /** What pairing leaves on the phone: the Mac's ID and name, and the token it issued. */
@@ -74,11 +78,10 @@ interface NoteSource {
     fun heads(id: String): Map<String, String>? = null
 
     /**
-     * Delta sync: writes into [dest] only the operations of [id] that a peer holding [base] (author to newest ID) lacks. The
-     * exported sequence, or null when a delta cannot or should not be used (unknown note, no common ground, no smaller than
-     * a copy): the caller sends a whole copy then. Blocking.
+     * Delta sync: writes into [dest] only the operations of [id] that a peer holding [base] (author to newest ID) lacks. Null when a delta
+     * cannot or should not be used (unknown note, no common ground, no smaller than a copy): the caller sends a whole copy then. Blocking.
      */
-    fun exportDelta(id: String, base: Map<String, String>, dest: File): Long? = null
+    fun exportDelta(id: String, base: Map<String, String>, dest: File): DeltaExport? = null
 
     /**
      * Delta sync: merges the verified delta [file] for note [id]. [CopyOutcome.Applied.how] is `delta` when it applied
@@ -87,6 +90,9 @@ interface NoteSource {
      */
     fun applyDelta(id: String, file: File): CopyOutcome = CopyOutcome.Refused("not supported")
 }
+
+/** A delta as written: the note's sequence when it was, and how many operations it holds. */
+data class DeltaExport(val seq: Long, val operations: Int)
 
 /** A note's operation set: how many operations and the SHA-256 hex over their sorted IDs. */
 data class NoteDigest(val digest: String, val ops: Long)

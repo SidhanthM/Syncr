@@ -193,6 +193,16 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     /** When the last pointer packet was written ([Clock.nowNs]); 0 for never. */
     @Volatile private var pointerAt = 0L
 
+    /**
+     * Bluetooth only: at least this long between two trackpad packets. The radio carries about one a connection interval; more would queue in
+     * the phone's stack and arrive late, while what waits here is merged. 0: none.
+     */
+    var pointerGapNs = 0L
+    private var pointerSentNs = 0L
+    /** After a [poll] that held a trackpad packet back for the gap: how long until it may go. 0 otherwise. */
+    var holdNs = 0L
+        private set
+
     /** True while pointer motion is flowing: a large transfer's next chunk waits, as it does for the pen. */
     fun pointerActive(now: Long = clock.nowNs()) = pointerAt != 0L && now - pointerAt < INPUT_GRACE_NS
 
@@ -240,8 +250,13 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
      */
     fun poll(): Outgoing? {
         lastControl = null
+        holdNs = 0
         while (true) {
             val peeked = control.peek() ?: break
+            if (peeked.pointer != null && pointerGapNs > 0) {
+                holdNs = (pointerSentNs + pointerGapNs - clock.nowNs()).coerceAtLeast(0)
+                if (holdNs > 0) { pump.pump(); return null }
+            }
             // Nothing behind a message that waits overtakes it. The pen's ring is still drained into the core, where frames have no number yet.
             if (!room(if (peeked.pointer == null) StreamWriter.Lane.CONTROL else StreamWriter.Lane.ALONE)) { pump.pump(); return null }
             val head = control.poll() ?: break
@@ -253,7 +268,7 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
                 lastControl = c
                 return outgoing.message(c.encode(), restamp = if (c is LinkMessage.Pong && c.nowUs != null) ({ restamp(c).encode() }) else null)
             }
-            pointerPacket(head, input)?.let { lastControl = it; return outgoing.message(PointerWire.encode(it), alone = true) }
+            pointerPacket(head, input)?.let { lastControl = it; pointerSentNs = clock.nowNs(); return outgoing.message(PointerWire.encode(it), alone = true) }
             if (lastControl != null) return outgoing.message(lastControl!!.encode()) // the queue rule's `pointermode` off
         }
         pump.pump()

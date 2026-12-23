@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.Layout
 import android.text.Selection
@@ -120,6 +121,11 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         field.setTextColor(painter.colour(Tok.INK))
         field.highlightColor = (PaperColours.accent(night) and 0x00ffffff) or 0x55000000
         field.contentDescription = "Note text"
+        // A paste can hold carriage returns, which the core refuses for good; the field never holds them.
+        field.filters = arrayOf(InputFilter { source, start, end, _, _, _ ->
+            val chunk = source.subSequence(start, end).toString()
+            TextCommands.plain(chunk).takeIf { it != chunk }
+        })
         field.setText(text)
         field.setSelection(0)
         history = EditHistory(TextSel(text, 0))

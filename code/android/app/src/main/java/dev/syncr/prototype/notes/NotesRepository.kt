@@ -6,6 +6,7 @@ import dev.syncr.core.CommandBody
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
+import dev.syncr.core.DeltaReceipt
 import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSummary
 import dev.syncr.core.documentFileName
@@ -45,12 +46,14 @@ class NotesRepository(
     io: CoroutineDispatcher = Dispatchers.IO,
     thumbnailDir: File? = null,
     now: () -> Long = System::currentTimeMillis,
-    private val id: () -> String = ReadyIds::next,
+    /** Which notes the last load found past their date (see [LibraryOperations.purgeExpired]). */
+    expiredSeen: File? = File(File(root).parentFile, "syncr-expired-seen"),
+    private val id: () -> String = ReadyIds::fresh,
 ) {
     private val session = CoreSession(root, core, io)
     private val editor = OpenNoteEditor(session, core, id)
     private val drafts = DraftQueue(session, core, editor, id)
-    private val library = LibraryOperations(session, core, thumbnailDir, now)
+    private val library = LibraryOperations(session, core, thumbnailDir, now, expiredSeen)
     private val sync = SyncOperations(session, editor)
 
     val state: StateFlow<NotesState> = session.state
@@ -217,7 +220,7 @@ class NotesRepository(
      */
     suspend fun saveAsk(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span?, question: String,
         answer: String) {
-        val asked = question.trim().ifEmpty { dev.syncr.prototype.companion.PhoneCompanion.DEFAULT_QUESTION }
+        val asked = TextCommands.plain(question.trim()).ifEmpty { dev.syncr.prototype.companion.PhoneCompanion.DEFAULT_QUESTION }
         var d = draft
         var start = span?.start ?: 0; var end = span?.end ?: 0
         if (span == null) {
@@ -227,8 +230,17 @@ class NotesRepository(
             start = text.length - asked.length; end = text.length
         }
         check(answer.isNotBlank()) { "The answer was empty. Nothing was saved." }
-        if (editor.stageContent(d.noteId) { TextCommands.ask(it, d, start, end, asked, answer, id).command }) retry()
+        val parts = TextCommands.pieces(answer); val thread = id()
+        if (editor.stageContent(d.noteId) { TextCommands.ask(it, d, start, end, asked, parts.first(), id, thread).command }) retry()
         check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
+        storeMore(d.noteId, thread, parts.drop(1))
+    }
+
+    /** What a long answer holds beyond the first message, saved after it as more messages of the thread. */
+    private suspend fun storeMore(noteId: String, thread: String, rest: List<String>) {
+        if (rest.isEmpty()) return
+        if (editor.stageContent(noteId) { TextCommands.more(it, thread, rest, id) }) retry()
+        check(!state.value.unsaved) { state.value.error ?: "The rest of the answer is queued but not yet saved." }
     }
 
     /** Saves an answered reply at the end of its thread. */
@@ -286,9 +298,11 @@ class NotesRepository(
             check(state.value.snapshot?.noteId == live.noteId) { "The note was closed before the answer arrived. Nothing was saved." }
             val fresh = textDraft(live.blockId)
             val start = checkNotNull(nearest(fresh.text, live.passage, live.start)) { "The passage changed while the answer was being written. Nothing was saved." }
-            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, words, id, live.key).command }) {
+            val parts = TextCommands.pieces(words)
+            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, parts.first(), id, live.key).command }) {
                 retry()
                 check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
+                storeMore(live.noteId, live.key, parts.drop(1))
             } else message("The answer was not kept: this note is in read mode.")
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message(e.message ?: "The request did not complete. Nothing was saved.") }
@@ -478,7 +492,7 @@ class NotesRepository(
         try {
             session.work {
                 val current = session.current
-                if (current.unsaved && !discard && !current.recoveryExported) return@work
+                if (current.atRisk && !discard && !current.recoveryExported) return@work
                 // The card comes from the durable snapshot only, never from drafts, and needs no extra FFI.
                 val closing = current.snapshot
                 val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it)) }
@@ -491,6 +505,7 @@ class NotesRepository(
                         samples = emptyMap(),
                         pending = emptyList(),
                         creation = null,
+                        setAside = emptyList(),
                         error = null,
                         recoveryExported = false,
                     )
@@ -597,19 +612,19 @@ class NotesRepository(
      * Delta sync: writes the operations a peer holding [base] lacks into [path], through the open handle or a side handle
      * like [exportCopy]. The exported sequence, or null when no delta should be sent (no common ground, not smaller than a copy).
      */
-    suspend fun exportDelta(noteId: String, base: Map<String, String>, path: String): Long? {
-        var sequence: Long? = null
+    suspend fun exportDelta(noteId: String, base: Map<String, String>, path: String): DeltaReceipt? {
+        var delta: DeltaReceipt? = null
         session.background {
             val open = session.note?.takeIf { session.current.snapshot?.noteId == noteId }
             val handle = open ?: session.openSide(noteId)
             try {
                 val receipt = handle.exportDelta(base.map { AuthorHead(it.key, it.value) }, path)
-                if (receipt.anchored) sequence = receipt.exportedLocalSequence.toLong()
+                if (receipt.anchored) delta = receipt
             } finally {
                 if (open == null) session.closeSide()
             }
         }
-        return sequence
+        return delta
     }
 
     /** Delta sync: merges the Mac's delta for [noteId]. Waits a few seconds for the open note's own saves first, like [applyCopy]. */
@@ -653,10 +668,10 @@ class NotesRepository(
         return copy
     }
 
-    /** Link v1: IDs in Recently deleted, read from the core. */
+    /** Link v1: IDs of the notes this phone deleted, gone for good included: the Mac's copy of one is not asked for. */
     suspend fun trashIds(): List<String> {
         var ids = emptyList<String>()
-        session.background { ids = session.library().listDeletedNotes().map { it.id } }
+        session.background { ids = session.library().goneNotes() }
         return ids
     }
 

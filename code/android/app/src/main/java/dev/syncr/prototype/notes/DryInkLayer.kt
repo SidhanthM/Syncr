@@ -39,7 +39,11 @@ internal class DryInkLayer(
 
     /** The strokes the cache is built for, in drawing order. */
     var previews = emptyList<InkPreview>()
-        private set
+        private set(value) { field = value; ids = value.mapTo(HashSet()) { it.id } }
+    private var ids = emptySet<String>()
+
+    /** Whether [previews] has the stroke [id]. */
+    fun has(id: String) = id in ids
 
     var dark = false
         private set
@@ -88,7 +92,7 @@ internal class DryInkLayer(
 
     /** Keeps a finished wet stroke as this preview's dry ink until the cache has it. */
     fun adoptWetStroke(preview: InkPreview, dark: Boolean, stroke: Stroke) {
-        val wanted = previews.any { it.id == preview.id } || isHandedOff(preview.id)
+        val wanted = has(preview.id) || isHandedOff(preview.id)
         if (cache[preview.id]?.preview != preview && wanted) extra[preview.id] = CachedInk(preview, dark, stroke)
     }
 
