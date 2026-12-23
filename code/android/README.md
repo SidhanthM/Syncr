@@ -252,10 +252,10 @@ The recovery export writes text mutations as well as stroke ones.
 - Commands and IDs are allocated once and retried or exported unchanged; a lost reply is resolved by
   `lookup`, never by a second submit. History captures target and dependencies from one snapshot.
 - One eraser, selection or recolour gesture is one atomic Marks command (max 1,024 strokes).
-- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard.
+- Leaving a note with unsaved work needs Retry, an exported recovery file, or a confirmed Discard. An edit the core refuses for good is taken out of the queue with the edits that name it, so later writing still saves; what it held waits in `NotesState.setAside` for the recovery export (a refused Undo or Redo is dropped).
   `closeNote` must succeed before the handle is released; on failure nothing is dropped.
 - Library tasks (move/rename/archive/delete/restore/purge) run only with no note open, and are
-  retained until they complete. Recently deleted is purged after 30 days on library load.
+  retained until they complete. Recently deleted is purged after 30 days on library load, and only what an earlier load on an earlier day had already found past its date (a wrong clock deletes nothing on its own).
 - Limits: 100,000 samples per stroke, 64 drafts / 500,000 queued samples. Hitting one cancels the
   whole gesture; it is never truncated.
 

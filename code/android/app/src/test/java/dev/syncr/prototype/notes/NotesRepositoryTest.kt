@@ -7,6 +7,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.CountDownLatch
@@ -31,6 +32,8 @@ class NotesRepositoryTest {
         val fixed = mutableSetOf<String>()
         private var opened = ""
         var failSubmit: Exception? = null
+        /** Refuses just the commands it answers for. */
+        var refuse: ((Command) -> Exception?)? = null
         var failSnapshot: Exception? = null
         var failClose = false
         var failCreation = false
@@ -105,7 +108,7 @@ class NotesRepositoryTest {
             return if (opened in fixed) current.copy(pages = listOf(PageView("sheet", 1600f, 2262.9f, false, false, EntityHead("page", null), null, EntityHead("style", null)))) else current }
         override fun samples(id: String): ByteArray { worker(); sampleReads++; return byteArrayOf(1) }
         override fun submit(command: Command): Receipt {
-            worker(); commands += command; failSubmit?.let { throw it }
+            worker(); commands += command; failSubmit?.let { throw it }; refuse?.invoke(command)?.let { throw it }
             val receipt = Receipt(command.operationId, 2u, EventCursor("stream", 2u), false)
             recorded[command.operationId] = receipt
             afterSubmit?.invoke()
@@ -252,7 +255,7 @@ class NotesRepositoryTest {
                 undoDependencies = if (redo) listOf("wrong-undo-head") else heads,
                 redoDependencies = if (redo) heads else listOf("wrong-redo-head"))
             val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
-            fake.failSubmit = CoreException.StaleBase("Ink changed", false); repo.history(redo)
+            fake.failSubmit = CoreException.StorageIo("Disk busy", true); repo.history(redo)
             val original = fake.commands.single()
             assertEquals(if (redo) CommandBody.Redo("redo-target") else CommandBody.Undo("undo-target"), original.body)
             assertEquals(listOf("a-affected", "z-affected"), original.dependencies)
@@ -268,6 +271,52 @@ class NotesRepositoryTest {
             fake.failSubmit = null; repo.retry()
             assertSame(original, fake.commands.last()); assertFalse(repo.state.value.unsaved)
         }
+    }
+    @Test fun aRefusedUndoIsDroppedAndInkWrittenAfterItIsSaved() = runTest {
+        val fake = Fake(); fake.current = snapshot(undo = "target", undoDependencies = listOf("head"))
+        val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
+        fake.failSubmit = CoreException.StorageIo("Disk busy", true); repo.history(false)
+        assertTrue(repo.stageStroke(preview("later")))
+        fake.failSubmit = null
+        fake.refuse = { if (it.body is CommandBody.Undo) CoreException.StaleBase("Ink changed", false) else null }
+        fake.afterSubmit = { fake.current = snapshot(2u) }; repo.retry()
+        assertEquals(1, fake.commands.count { it.body is CommandBody.Marks })
+        assertTrue(fake.commands.last().body is CommandBody.Marks)
+        assertFalse(repo.state.value.unsaved); assertTrue(repo.state.value.setAside.isEmpty())
+        assertEquals("Could not undo that. Nothing changed.", repo.state.value.error)
+    }
+    @Test fun aRefusedEditIsSetAsideWithWhatNamesItAndKeptForExport() = runTest {
+        // Text the core will not take, a stale edit after a merge, a move over the size limit.
+        for (refusal in listOf(CoreException.InvalidText("Text must not contain NUL or carriage returns", false),
+            CoreException.StaleBase("Ink changed", false), CoreException.ResourceLimit("Too many strokes", false))) {
+            val fake = Fake(); fake.current = snapshot(strokes = listOf(stroke("a", "a-head")))
+            val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
+            fake.failSubmit = CoreException.StorageIo("Disk busy", true)
+            assertTrue(repo.stageStroke(preview("first")))
+            assertTrue(repo.stageStroke(preview("second")))
+            val first = repo.state.value.pending.first().id
+            repo.retry()
+            // A delete of the first stroke names its operation; a delete of "a" and a new stroke do not.
+            assertTrue(repo.stageMarks(MarkEdit.Delete(setOf("first"))))
+            val dependent = repo.state.value.pending.last().id
+            fake.failSubmit = null
+            fake.refuse = { if (it.operationId == first) refusal else null }
+            fake.afterSubmit = { fake.current = snapshot(2u) }; repo.retry()
+            assertFalse(repo.state.value.unsaved)
+            assertEquals(listOf(first, dependent), repo.state.value.setAside.map { it.operationId })
+            assertTrue(fake.commands.any { it.body is CommandBody.Marks && it.operationId !in listOf(first, dependent) })
+            assertTrue(repo.state.value.error!!.startsWith("One change could not be saved and was set aside."))
+            // The note cannot be left without the owner exporting or discarding what was set aside, and export hands it over.
+            assertFalse(repo.leave())
+            repo.exportRecovery { assertEquals(listOf(first, dependent), it.commands.map { c -> c.operationId }) }
+            assertTrue(repo.state.value.setAside.isEmpty()); assertTrue(repo.leave())
+        }
+    }
+    @Test fun aRetryableFailureStillStopsTheQueue() = runTest {
+        val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
+        assertTrue(repo.stageStroke(preview("one"))); assertTrue(repo.stageStroke(preview("two")))
+        fake.failSubmit = CoreException.StorageFull("Storage is full", true); repo.retry()
+        assertEquals(2, repo.state.value.pending.size); assertTrue(repo.state.value.setAside.isEmpty())
     }
     @Test fun absentHistoryTargetStagesNothing() = runTest {
         val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
@@ -618,24 +667,32 @@ class NotesRepositoryTest {
             assertFalse("note" in repo.state.value.thumbnails)
         } finally { dir.deleteRecursively() }
     }
-    @Test fun libraryLoadPurgesOnlyNotesDeletedOver30DaysAgoAndTheirThumbnails() = runTest {
+    @Test fun libraryLoadPurgesOnlyNotesAnEarlierLoadOnAnEarlierDayFoundPastTheirDateAndTheirThumbnails() = runTest {
         val dir = java.nio.file.Files.createTempDirectory("thumbs").toFile()
         try {
             val fake = Fake(); var ids = 0
-            val repo = NotesRepository("/unused", fake, StandardTestDispatcher(testScheduler), thumbnailDir = dir, now = { fake.clock }) { "id-${++ids}" }
+            val seen = File(dir, "expired-seen")
+            val repo = NotesRepository("/unused", fake, StandardTestDispatcher(testScheduler), thumbnailDir = dir, now = { fake.clock }, expiredSeen = seen) { "id-${++ids}" }
             ThumbnailCache.write(dir, "note", thumbnail(1u)); ThumbnailCache.write(dir, "old", thumbnail(1u))
             ThumbnailCache.write(dir, "GONE", thumbnail(1u)) // orphan from an interrupted purge
             val day = 24L * 60 * 60 * 1000
             fake.deleted["note"] = fake.clock - 31 * day
             fake.deleted["old"] = fake.clock - 29 * day
+            // One reading of the clock deletes nothing, however far ahead it is.
+            repo.loadLibrary(); repo.loadLibrary()
+            assertTrue(fake.purged.isEmpty()); assertEquals(setOf("note", "old"), repo.state.value.deleted.map { it.id }.toSet())
+            assertNotNull(ThumbnailCache.read(dir, "note", 1u))
+            // The next day, "note" was already past its date at the earlier load, and "old" is past it only now.
+            fake.clock += day + 1
             repo.loadLibrary()
-            assertEquals(listOf("purgeOlderThan:${fake.clock - 30 * day}"), fake.trashCalls)
             assertEquals(listOf("note"), fake.purged); assertEquals(listOf("old"), repo.state.value.deleted.map { it.id })
             assertNull(ThumbnailCache.read(dir, "note", 1u)); assertNull(ThumbnailCache.read(dir, "GONE", 1u))
             assertNotNull(ThumbnailCache.read(dir, "old", 1u))
-            repo.loadLibrary(); assertEquals(1, fake.trashCalls.size) // nothing expired: no core call
+            // A clock set back finds nothing past its date, so the record empties and a later wrong clock starts again.
+            fake.clock -= 10 * day; repo.loadLibrary()
+            assertEquals(listOf("note"), fake.purged)
             // A purge failure is housekeeping: no error, the expired note simply stays listed.
-            fake.clock += 2 * day; fake.failPurge = CoreException.StorageIo("disk", true)
+            fake.clock += 40 * day; repo.loadLibrary(); fake.clock += 2 * day; fake.failPurge = CoreException.StorageIo("disk", true)
             repo.loadLibrary()
             assertNull(repo.state.value.error); assertEquals(listOf("old"), repo.state.value.deleted.map { it.id })
             assertNotNull(ThumbnailCache.read(dir, "old", 1u))

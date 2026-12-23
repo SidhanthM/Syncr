@@ -53,10 +53,17 @@ internal object TypingThrottle {
     }
 }
 
-private val draftSaver = listSaver<TextDraft, String>(
-    save = { listOf(it.noteId, it.blockId.orEmpty(), it.head.orEmpty(), it.text) + (it.place?.let { p -> listOf(p.sheetId, p.x.toString(), p.y.toString(), p.width.toString(), p.blockId) } ?: emptyList()) },
-    restore = { TextDraft(it[0], it[1].ifEmpty { null }, it[2].ifEmpty { null }, it[3],
-        if (it.size >= 9) FreePlace(it[4], it[5].toFloat(), it[6].toFloat(), it[7].toFloat(), it[8]) else null) })
+/**
+ * Keeps which text a field is on, not the words: they and the head are read from the note again when the screen comes back, so a
+ * turn of the phone neither brings back old words nor makes a false conflict, and a long text stays out of the saved state.
+ */
+internal fun draftSaver(repo: NotesRepository) = listSaver<TextDraft, String>(
+    save = { listOf(it.noteId, it.blockId.orEmpty()) + (it.place?.let { p -> listOf(p.sheetId, p.x.toString(), p.y.toString(), p.width.toString(), p.blockId) } ?: emptyList()) },
+    restore = { v ->
+        val place = if (v.size >= 7) FreePlace(v[2], v[3].toFloat(), v[4].toFloat(), v[5].toFloat(), v[6]) else null
+        // Null (start again) when another note is open now or the text is gone.
+        runCatching { repo.state.value.snapshot?.takeIf { s -> s.noteId == v[0] }?.let { repo.textDraft(v[1].ifEmpty { null }, place) } }.getOrNull()
+    })
 
 /**
  * Typing on the page, Obsidian-style (editor-v2 §3 to §5.3): the field lives in [canvas]; this holds what is around
@@ -73,15 +80,18 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     /** Hears how to store what is typed, for the Ask pill, and null when this editor goes. */
     onFlusher: ((suspend () -> Boolean)?) -> Unit = {}, dismiss: () -> Unit) {
     val context = LocalContext.current
-    val initial = rememberSaveable(saver = draftSaver) { repo.textDraft(block, canvas?.takeFreePlace()) }
+    val initial = rememberSaveable(saver = remember(repo) { draftSaver(repo) }) { repo.textDraft(block, canvas?.takeFreePlace()) }
     var draft by remember { mutableStateOf(initial) }
     var state by remember { mutableStateOf(TextSel(initial.text, 0)) }
     var canUndo by remember { mutableStateOf(false) }
     var canRedo by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var conflict by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
-    var passage by remember { mutableStateOf<TextDraft?>(null) }
+    // Saved: the ask sheet comes back after a turn of the phone, on the passage as the note holds it now.
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var passage by remember { mutableStateOf(initial.takeIf { asking }) }
+    var askFrom by rememberSaveable { mutableIntStateOf(0) }
+    var askTo by rememberSaveable { mutableIntStateOf(0) }
     var tick by remember { mutableIntStateOf(0) }
     var wikiClosed by remember { mutableStateOf<Int?>(null) }
     val menu = remember { SlashMenu() }
@@ -115,7 +125,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             dev.syncr.prototype.link.TextTrace.store((t1 - t0) / 1000, (t2 - t1) / 1000, (System.nanoTime() - t0) / 1000)
             true
         } catch (e: CancellationException) { throw e }
-        catch (e: IllegalArgumentException) { conflict = e.message?.startsWith("Wait for") != true; error = e.message.orEmpty(); false }
+        catch (e: IllegalArgumentException) { conflict = TextCommands.isConflict(e.message); error = e.message.orEmpty(); false }
         catch (e: Exception) { error = e.message ?: "Could not save. Your text is still here."; false }
     }
     suspend fun flush(): Boolean = store(canvas?.currentText()?.text ?: draft.text)
@@ -137,8 +147,8 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             val last = canvas?.currentText()?.text
             val addedLine = canvas?.startedOnNewLine == true
             canvas?.endTextEditing()
-            val stopped = conflict
-            if (last != null && !stopped) afterwards { storeLast(repo, saving, { draft }, last, addedLine) }
+            if (last != null && !conflict) afterwards { storeLast(context, repo, saving, { draft }, last, addedLine) }
+            else if (last != null && last != draft.text) keepWords(context, repo, last)
         }
     }
     EditorDebugHooks(repo, canvas, initial.noteId) { draft }
@@ -162,13 +172,13 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val rows = when { slash != null -> slashRows(slash.rows); wiki != null -> titles.map { PanelRow("[[", it, "") }; else -> emptyList() }
     val selected = slash?.selected ?: 0
 
-    var askSketch by remember { mutableStateOf(false) }
+    var askSketch by rememberSaveable { mutableStateOf(false) }
     fun startAsk(sketch: Boolean = false) {
         askSketch = sketch
         scope.launch {
             val ok = flush()
             if (!ok) return@launch
-            passage = repo.textDraft(draft.blockId, draft.place); asking = true
+            passage = repo.textDraft(draft.blockId, draft.place); askFrom = state.lo; askTo = state.hi; asking = true
         }
     }
     fun pick(index: Int) {
@@ -224,7 +234,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         when (back) {
             BackStep.CLOSE_MENU -> if (slash != null) { menu.escape(); tick++ } else if (wiki != null) wikiClosed = wiki.start
             BackStep.HIDE_KEYBOARD -> hideKeyboard()
-            else -> if (!conflict) finish()
+            else -> if (conflict) dismiss() else finish()
         }
     }
 
@@ -263,7 +273,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     }
     if (asking) passage?.let { saved ->
         val title = repo.state.value.snapshot?.title.orEmpty()
-        AskCompanion(repo, title, saved, state.lo, state.hi,
+        AskCompanion(repo, title, saved, askFrom, askTo,
             dismiss = { asking = false }, saved = { asking = false; dismiss() }, initialSketch = askSketch) { span, question, model ->
             // Where it goes is read from the page now, while this editor is still up.
             val target = saved.blockId?.let { canvas?.sketchTarget(it, saved.text.substring(span.start, span.end), span.start) }
@@ -273,6 +283,12 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     }
 }
 
+/** Words that cannot be stored over another device's: put on the clipboard, and said, so they are never only on a closed field. */
+private fun keepWords(context: android.content.Context, repo: NotesRepository, text: String) {
+    copyText(context, text)
+    repo.message("This text changed on another device, so your last words were not saved over it. They are on your clipboard.")
+}
+
 /** Waits for the repository to finish with what is already staged: it takes one edit at a time. */
 private suspend fun NotesRepository.settle() { withTimeoutOrNull(5000) { state.first { !it.unsaved && !it.busy } } }
 
@@ -280,7 +296,7 @@ private suspend fun NotesRepository.settle() { withTimeoutOrNull(5000) { state.f
  * The last words of an editing session, stored once its composition is gone: it writes no Compose state, and says on the banner
  * what it could not store. [draft] is read after any save still running has finished. Never over another device's newer words.
  */
-private suspend fun storeLast(repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean) = saving.withLock {
+private suspend fun storeLast(context: android.content.Context, repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean) = saving.withLock {
     try {
         repo.settle()
         val mine = draft()
@@ -288,7 +304,7 @@ private suspend fun storeLast(repo: NotesRepository, saving: Mutex, draft: () ->
         if (text == mine.text || (addedLine && text == mine.text + "\n") || repo.state.value.snapshot?.noteId != mine.noteId) return@withLock
         val current = repo.textDraft(mine.blockId, mine.place)
         if (current.text == text) return@withLock
-        if (current.text != mine.text) repo.message("This text changed on another device, so your last words were not saved over it.")
+        if (current.text != mine.text) keepWords(context, repo, text)
         else repo.saveText(current, text)
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { repo.message(e.message ?: "The last words typed could not be saved.") }
@@ -304,7 +320,7 @@ internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: St
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     // Capture the destination revision before interaction so sync cannot silently overwrite text.
-    val destination = rememberSaveable(saver = draftSaver) { repo.textDraft() }
+    val destination = rememberSaveable(saver = remember(repo) { draftSaver(repo) }) { repo.textDraft() }
     fun run(action: suspend () -> Unit) {
         busy = true; error = ""
         scope.launch { try { action(); dismiss() } catch (e: CancellationException) { throw e }

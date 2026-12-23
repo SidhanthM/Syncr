@@ -134,6 +134,12 @@ internal object ReadyIds {
 
     fun warm() = worker.execute(pool::topUp)
 
+    /**
+     * An ID made now. Operations take these: sync reads the newest ID per author as "has everything before it", so an operation
+     * with an ID made before another one's is never sent. Marks' own IDs may come from [next].
+     */
+    fun fresh(): String = newId()
+
     /** A pool drained faster than it refills (a large paste) makes the rest on the calling thread: an ID touches no storage. */
     fun next(): String = (pool.poll() ?: newId()).also { warm() }
 }

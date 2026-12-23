@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -12,6 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
@@ -41,18 +44,24 @@ fun rememberDocumentFiles(vm: NotesViewModel, onOpen: (String) -> Unit): Documen
     val repo = vm.repository
     val staging = remember { StagedFiles(File(context.cacheDir, "shared")) }
     val open by rememberUpdatedState(onOpen)
-    var saving by remember { mutableStateOf<StagedDocument?>(null) }
+    // Saved: the picker can outlast this screen (a turn of the phone), and the copy waiting for it must still be found.
+    var saving by rememberSaveable(stateSaver = Saver<StagedDocument?, List<String>>(
+        save = { it?.let { d -> listOf(d.file.path, d.name, d.mime) } },
+        restore = { StagedDocument(File(it[0]), it[1], it[2]) })) { mutableStateOf<StagedDocument?>(null) }
 
     fun importFrom(uri: Uri) = vm.run {
         staging.sweep(StagedFiles.KEEP_MS)
-        val copy = staging.newCopy("incoming.syncr-import")
+        var copy: File? = null
+        // The copy's folder is made inside the try: with storage full that fails, and must be said, not crash.
         val read = try {
+            val made = staging.newCopy("incoming.syncr-import").also { copy = it }
             withContext(Dispatchers.IO) {
-                context.contentResolver.openInputStream(uri)?.use { input -> copy.outputStream().use { input.copyTo(it) } } != null
+                context.contentResolver.openInputStream(uri)?.use { input -> made.outputStream().use { input.copyTo(it) } } != null
             }
         } catch (_: Exception) { false }
-        val id = if (read) repo.importDocument(copy.absolutePath) else { repo.showProblem(PROBLEM_READ); null }
-        staging.discard(copy)
+        val made = copy
+        val id = if (read && made != null) repo.importDocument(made.absolutePath) else { repo.showProblem(PROBLEM_READ); null }
+        copy?.let(staging::discard)
         if (id != null) open(id)
     }
 
@@ -61,16 +70,21 @@ fun rememberDocumentFiles(vm: NotesViewModel, onOpen: (String) -> Unit): Documen
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val staged = saving
         saving = null
-        if (staged != null) vm.run {
+        if (uri != null || staged != null) vm.run {
             if (uri != null) {
-                val written = try {
+                val file = staged?.file?.takeIf { it.exists() }
+                val written = file != null && try {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri, "wt")?.use { out -> staged.file.inputStream().use { it.copyTo(out) } } != null
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { out -> file.inputStream().use { it.copyTo(out) } } != null
                     }
                 } catch (_: Exception) { false }
-                if (!written) repo.showProblem("Couldn't save the copy there. Nothing was saved.")
+                if (!written) {
+                    // The picker already made the file: leave no empty one that looks like a backup.
+                    withContext(Dispatchers.IO) { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }
+                    repo.showProblem("Couldn't save the copy there. Nothing was saved.")
+                }
             }
-            staging.discard(staged.file)
+            staged?.let { staging.discard(it.file) }
         }
     }
 
