@@ -1,14 +1,44 @@
 package dev.syncr.prototype.ui
 
-/** Canned ink items for the debug hook and its test, the same bytes as the Mac's `CannedSketch`. */
+/** Canned drawings in the companion's line language, for the debug hook and its test. */
 internal object CannedSketch {
-    const val GRAPH = """{"frame":"graph","skeleton":{"shape":"tree","nodes":["f(3)","f(2)","f(1)","f(1)","f(0)"],"edges":[[0,1],[0,2],[1,3],[1,4]]},"steps":[{"show":["n0"],"caption":"Start at f(3)."},{"show":["e0","n1","e1","n2"],"caption":"It asks for f(2) and f(1)."},{"show":["e2","n3","e3","n4"],"caption":"f(2) asks again."}],"callouts":[{"kind":"brace","of":["n3","n4"],"label":"base cases","step":3}]}"""
-    const val TABLE = """{"frame":"grid","skeleton":{"cols":3,"rows":3,"cells":["","stack","queue","takes","newest","oldest","used for","undo","printing"]},"steps":[{"show":["n1","n2"],"caption":"Two ways to hold things that are waiting."},{"show":["n3","n4","n5"],"caption":"They differ only in which one comes out next."},{"show":["n6","n7","n8"],"caption":"That one difference decides what each is good for."}],"callouts":[]}"""
-    const val SEQUENCE = """{"frame":"grid","skeleton":{"lanes":["browser","server","database"],"messages":[{"from":0,"to":1,"label":"password"},{"from":1,"to":2,"label":"find user"},{"from":2,"to":1,"label":"stored hash"},{"from":1,"to":1,"label":"compare"},{"from":1,"to":0,"label":"session"}]},"steps":[{"show":["n0","n1","e0"],"caption":"The browser sends the password to the server."},{"show":["n2","e1","e2"],"caption":"The server fetches what it stored, never the password itself."},{"show":["e3","e4"],"caption":"If they match, a session comes back."}],"callouts":[]}"""
-    const val AXES = """{"frame":"axes","skeleton":{"x":"items n","y":"work","curves":[{"kind":"line","params":[0,0.35],"points":[]},{"kind":"parabola","params":[0,0,0.95],"points":[]}],"points":[{"x":0.37,"y":0.13,"label":"cross"}],"regions":[{"x0":0.37,"x1":1,"under":1,"label":"too slow"}]},"steps":[{"show":["c0"],"caption":"Linear work grows in step with the input."},{"show":["c1","n0"],"caption":"Quadratic work starts lower, then overtakes it."},{"show":["r0"],"caption":"Past that point the quadratic method costs more every time."}],"callouts":[{"kind":"note","of":["c0"],"label":"n","step":1},{"kind":"note","of":["c1"],"label":"n^2","step":2}]}"""
-    const val MARKS = """{"frame":"canvas_anchor","skeleton":{"marks":[1,2]},"steps":[{"show":["m1"],"caption":"Start here."},{"show":["m2"],"caption":"This one is the slip."}],"callouts":[{"kind":"circle","of":["m1"],"label":"","step":1},{"kind":"strike","of":["m2"],"label":"","step":2},{"kind":"note","of":["m2"],"label":"4","step":2}]}"""
-    /** A chain with no nodes: the core refuses it, which is how "answer in words" reads. */
-    const val REFUSED = """{"frame":"graph","skeleton":{"shape":"chain","nodes":[],"edges":[]},"steps":[],"callouts":[]}"""
+    /** A tree told in three stages. */
+    val TREE = """
+        SAY Start at f(3).
+        T 500 40 28 f(3)
+        O 500 40 62 34
+        SAY It asks for f(2) and f(1).
+        L 468 72 330 160
+        L 532 72 670 160
+        T 320 200 28 f(2)
+        T 680 200 28 f(1)
+        SAY f(2) asks again.
+        C 300 240 280 260 250 290 240 320
+        L 340 240 400 320
+        T 230 360 28 f(1)
+        T 410 360 28 f(0)
+    """.trimIndent()
+    /** A picture of a thing: curves, an oval and a dot, one stage. */
+    val KITE = """
+        SAY A kite on its string.
+        L 500 20 700 200 500 420 300 200 500 20
+        L 500 20 500 420
+        C 500 420 560 480 480 520 540 560 600 600 500 620 520 700
+        O 500 200 12 12
+        D 520 705
+    """.trimIndent()
+    /** Marks on two tagged clusters of handwriting. */
+    val MARKS = """
+        SAY Start here.
+        AT 1
+        O 30 45 45 60
+        SAY This one is the slip.
+        AT 2
+        L 0 100 60 100
+        T 30 -60 34 4
+    """.trimIndent()
+    /** Nothing to draw: the core refuses it, which is how "answer in words" reads. */
+    const val REFUSED = "NONE"
 
-    fun of(name: String?) = when (name) { "table" -> TABLE; "sequence" -> SEQUENCE; "axes" -> AXES; "marks" -> MARKS; "refused" -> REFUSED; else -> GRAPH }
+    fun of(name: String?) = when (name) { "thing" -> KITE; "marks" -> MARKS; "refused" -> REFUSED; else -> TREE }
 }

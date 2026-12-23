@@ -20,22 +20,17 @@ internal object SubscriptionProtocol {
     fun random(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
     fun challenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
 
-    /** The lowest reasoning effort the model takes (companion ink v1 §4); the phone's list has not been read live. */
-    fun inkEffort(model: String): String = if ("luna" in model || "terra" in model) "none" else "low"
-
     /**
-     * The body of a sketch request. The frozen prompt leads as a `developer` message (so it can be cached), and the schema
-     * goes in as the core's own bytes: a re-encoder may not keep its keys in the item's order, so it is spliced, not parsed.
-     * [png] is the tagged crop of a sketch over handwriting.
+     * The body of a sketch request. The one prompt leads as a `developer` message (so it can be cached); a drawing may
+     * think briefly. [png] is the tagged crop of a sketch over handwriting.
      */
-    fun sketchBody(model: String, prompt: String, schema: String, input: String, png: ByteArray? = null): String {
+    fun sketchBody(model: String, prompt: String, input: String, png: ByteArray? = null): String {
         val content: Any = if (png == null) input else JSONArray().put(JSONObject().put("type", "input_text").put("text", input))
             .put(JSONObject().put("type", "input_image").put("image_url", "data:image/png;base64," + Base64.getEncoder().encodeToString(png)))
-        val body = JSONObject().put("model", model).put("store", false).put("stream", true)
-            .put("reasoning", JSONObject().put("effort", inkEffort(model)))
+        return JSONObject().put("model", model).put("store", false).put("stream", true)
+            .put("reasoning", JSONObject().put("effort", "low"))
             .put("input", JSONArray().put(JSONObject().put("role", "developer").put("content", prompt))
                 .put(JSONObject().put("role", "user").put("content", content))).toString()
-        return body.dropLast(1) + ",\"text\":{\"format\":{\"type\":\"json_schema\",\"name\":\"ink_item\",\"strict\":true,\"schema\":" + schema + "}}}"
     }
 
     fun identity(token: String, jwks: String, client: String, nonce: String?, subject: String? = null, now: Long = System.currentTimeMillis()): Pair<String, String> {

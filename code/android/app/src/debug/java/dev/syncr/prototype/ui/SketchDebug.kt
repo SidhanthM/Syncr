@@ -10,8 +10,8 @@ import kotlinx.coroutines.delay
 
 /**
  * Emulator-only (the gate of [debugHooksAllowed]):
- * `adb shell am broadcast -a dev.syncr.prototype.DEBUG_SKETCH [--es do refused|table|sequence|axes|marks]`
- * draws a canned ink item, fed a few bytes at a time: a graph under the open note's last paragraph, or the named frame
+ * `adb shell am broadcast -a dev.syncr.prototype.DEBUG_SKETCH [--es do refused|tree|thing|marks]`
+ * draws a canned drawing, fed a few bytes at a time: a tree under the open note's last paragraph, or a thing (a kite)
  * there; `marks` goes on handwriting already chosen with the AI Lasso or the ring; `refused` feeds one the core refuses.
  * `--ei pens 1|2|3` sets how many pens draw this and every later sketch until the app restarts; 0 goes back to the core's.
  */

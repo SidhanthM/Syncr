@@ -17,10 +17,16 @@ import java.nio.file.Files
 
 /** A sketch through the repository against the real Rust core (opt-in -PsyncrNativeHost=true). */
 class SketchHostTest {
-    private val item = """{"frame":"graph",
-        "skeleton":{"shape":"tree","nodes":["f(3)","f(2)","f(1)"],"edges":[[0,1],[0,2]]},
-        "steps":[{"show":["n0"],"caption":"Start at f(3)."},{"show":["e0","n1","e1","n2"],"caption":"It asks twice."}],
-        "callouts":[]}""".toByteArray()
+    private val item = """
+        SAY Start at f(3).
+        T 500 40 28 f(3)
+        O 500 40 62 34
+        SAY It asks twice.
+        L 468 72 330 160
+        L 532 72 670 160
+        T 320 200 28 f(2)
+        T 680 200 28 f(1)
+    """.trimIndent().toByteArray()
     private val passage = "The call tree of f(3)."
 
     private fun withNote(block: suspend CoroutineScope.(NotesRepository, SketchTarget) -> Unit) = runBlocking {
@@ -61,8 +67,23 @@ class SketchHostTest {
         assertTrue("parametric sketches add zero raw strokes to s.strokes", note.strokes.isEmpty())
         assertEquals(2, note.companionItems.size) // its anchor and its parametric record
         val sketch = note.companionItems.mapNotNull { it.body as? CompanionBody.Sketch }.single()
-        assertTrue(sketch.itemJson.isNotEmpty())
-        assertEquals(listOf("Start at f(3).", "It asks twice."), sketch.captions)
+        assertTrue(sketch.lines.isNotEmpty())
+        assertEquals(listOf("Start at f(3).", "It asks twice."), dev.syncr.core.synthesizeSketch(sketch, 0f, 0f).captions)
+    }
+
+    @Test fun wordsAskedUnderAnOlderSketchSendItsLines() = withNote { repo, target ->
+        assertEquals("", repo.earlierLines(target))
+        draw(repo, target)
+        val lines = repo.state.value.snapshot!!.companionItems.mapNotNull { it.body as? CompanionBody.Sketch }.single().lines
+        val earlier = repo.earlierLines(target)
+        assertEquals(lines, earlier)
+        fun message(words: String) = dev.syncr.prototype.companion.PhoneCompanion.sketchInput("Sketch", passage,
+            dev.syncr.prototype.companion.PhoneCompanion.Span(0, passage.length), words, target.request(), earlier)
+        assertTrue("Earlier drawing in this note (data):\n${lines.trim()}" in message("bigger letters"))
+        assertFalse("nothing asked, nothing earlier", "Earlier drawing" in message(""))
+        // Marks on handwriting are never a change of a drawing.
+        val crop = TaggedCrop(target.noteId, target.sheetId, Bounds(0f, 0f, 200f, 80f), 100f, 1400f, emptyList(), emptyList(), emptyMap(), ByteArray(0))
+        assertEquals("", repo.earlierLines(SketchTarget.over(crop)))
     }
 
     @Test fun parametricSketchReplaysRemovesAndExplodesIntoEditableInk() = withNote { repo, target ->
@@ -198,10 +219,7 @@ class SketchHostTest {
     }
 
     @Test fun aSketchOfMoreThan1024StrokesIsMovedAndErasedWhole() = withNote { repo, target ->
-        val label = "#".repeat(18)
-        val heavy = """{"frame":"graph","skeleton":{"shape":"layers","nodes":[${List(9) { "\"$label\"" }.joinToString()}],
-            "edges":[${List(12) { """{"from":${it % 8},"to":${it % 8 + 1},"curved":false,"label":"$label"}""" }.joinToString()}]},
-            "steps":[{"show":[${List(9) { "\"n$it\"" }.joinToString()}],"caption":""}],"callouts":[]}""".toByteArray()
+        val heavy = List(20) { "T 500 ${40 + it * 60} 28 ${"#".repeat(18)}" }.joinToString("\n").toByteArray()
         draw(repo, target, heavy)
         val scene = CanvasScene()
         scene.load(repo.state.value)
@@ -277,15 +295,13 @@ class SketchHostTest {
         assertEquals(0 to 0, repo.live()); assertNotNull(repo.state.value.error)
 
         var asked: String? = null
-        repo.drawSketch(target, feeding("""{"frame":"graph","skeleton":{"shape":"chain","nodes":[],"edges":[]},"steps":[],"callouts":[]}""".toByteArray()),
+        repo.drawSketch(target, feeding("NONE".toByteArray()),
             inWords = { asked = it; assertTrue("the pen waits", repo.sketch.value!!.strokes.isEmpty()) })
         assertNotNull(asked); assertNull(repo.sketch.value); assertEquals(0 to 0, repo.live())
 
-        // A stream cut short is refused cleanly at finish, leaving nothing staged or saved.
+        // An answer that ends before it has drawn anything is refused at finish, leaving nothing staged or saved.
         asked = null
-        repo.drawSketch(target, { feed ->
-            feed(item.copyOf(item.size - 20))
-        }, inWords = {
+        repo.drawSketch(target, { feed -> feed("SAY Start at f(3).\n".toByteArray()) }, inWords = {
             asked = it
             assertTrue("refusal leaves no staged strokes", repo.sketch.value!!.strokes.isEmpty())
         })

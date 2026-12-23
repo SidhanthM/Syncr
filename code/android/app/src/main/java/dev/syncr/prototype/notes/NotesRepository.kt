@@ -4,6 +4,7 @@ import android.content.Context
 import dev.syncr.core.AuthorHead
 import dev.syncr.core.CommandBody
 import dev.syncr.core.CompanionBody
+import dev.syncr.core.earlierSketch
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.DeltaReceipt
@@ -325,7 +326,7 @@ class NotesRepository(
 
     // ---- Sketches ----
 
-    private class SketchRun(val key: String, val job: Job, val again: suspend (String) -> Unit,
+    private class SketchRun(val key: String, val job: Job, val again: suspend (String, String) -> Unit, val earlier: String,
         val played: CompletableDeferred<Unit> = CompletableDeferred()) {
         /** A redirect came too late: said once the sketch is in the note. */
         @Volatile var tooLate = false
@@ -337,18 +338,19 @@ class NotesRepository(
     @Volatile private var run: SketchRun? = null
 
     /**
-     * Draws one sketch. [source] hands over the ink item's bytes as they arrive and returns when the stream ended whole;
-     * the pen plays the strokes as they are made; once the item is whole and has been played ([sketchPlayed]) it is
-     * stored by one companion command. A cancel or a failure leaves nothing in the note. When the core refuses the item,
+     * Draws one sketch. [source] hands over the drawing's bytes as they arrive and returns when the stream ended whole;
+     * the pen plays the strokes as they are made; once the drawing is whole and has been played ([sketchPlayed]) it is
+     * stored by one companion command. A cancel or a failure leaves nothing in the note. When the core refuses the drawing,
      * [inWords] answers instead, with the pen still waiting at the passage. [again] starts this sketch over with what
-     * the owner typed under Change… ([redirectSketch]).
+     * the owner typed under Change… ([redirectSketch]) and the lines it is a change of: the ones drawn so far, or
+     * [earlier], the ones this sketch was asked over.
      */
     suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {},
-        again: suspend (String) -> Unit = {}) = coroutineScope {
+        again: suspend (String, String) -> Unit = { _, _ -> }, earlier: String = "") = coroutineScope {
         if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
         cancelSketch()
         InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
-            val mine = SketchRun(draft.key, coroutineContext.job, again)
+            val mine = SketchRun(draft.key, coroutineContext.job, again, earlier)
             run = mine
             playing.value = draft.sketch
             fun publish() = playing.update { if (it?.key == draft.key) draft.sketch.copy(held = it.held) else it }
@@ -402,9 +404,16 @@ class NotesRepository(
         val live = run ?: return
         // Not said now: a message would end the wait for the save, and could cover its failure.
         if (playing.value?.storing == true) { live.tooLate = true; return }
+        // A caption alone is no drawing yet.
+        val drawn = playing.value?.takeIf { it.strokes.isNotEmpty() }?.lines.orEmpty()
         cancelSketch()
-        live.again(instruction)
+        live.again(instruction, drawn.ifEmpty { live.earlier })
     }
+
+    /** The lines of the sketch above [target]'s passage, so that "bigger ears" has something to change; none for marks. */
+    fun earlierLines(target: SketchTarget): String = state.value.snapshot
+        ?.takeIf { target.marks == null && it.noteId == target.noteId }
+        ?.let { earlierSketch(it.companionItems, target.blockId, target.end) }.orEmpty()
 
     /** The owner's Stop. Nothing once the sketch is being stored: cancelling then could leave its command unsaved. */
     fun stopSketch() { if (playing.value?.storing != true) cancelSketch() }
@@ -424,12 +433,11 @@ class NotesRepository(
         val item = note.companionItems.firstOrNull { it.id == sketchId && !it.tombstone } ?: return
         val body = item.body as? CompanionBody.Sketch ?: return
         val sheetId = note.sheets.firstOrNull()?.id ?: ""
-        val strokes = SketchCommands.replay(body, sheetId, decode = core::decode)
+        val (strokes, captions) = SketchCommands.replay(body, sheetId, decode = core::decode) ?: return
         if (strokes.isEmpty()) return
         val first = strokes.first().ink.channels
-        playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, body.captions,
-            complete = true, replayOf = sketchId,
-            frame = runCatching { org.json.JSONObject(body.itemJson).getString("frame") }.getOrDefault(""))
+        playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, captions,
+            complete = true, replayOf = sketchId)
     }
 
     /** Removes a sketch as one undoable step. */

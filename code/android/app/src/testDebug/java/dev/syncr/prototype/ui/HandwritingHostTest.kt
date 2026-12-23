@@ -16,7 +16,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.nio.file.Files
 
-/** The new frames and marks on handwriting through the repository and the real core (opt-in -PsyncrNativeHost=true). */
+/** The canned drawings and marks on handwriting through the repository and the real core (opt-in -PsyncrNativeHost=true). */
 class HandwritingHostTest {
     private val pen = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 
@@ -63,13 +63,13 @@ class HandwritingHostTest {
 
     private suspend fun crop(repo: NotesRepository, hand: HandInk) = taggedCrop(hand, repo.companionAuthor(), { _, _, _ -> byteArrayOf(1) })!!
 
-    @Test fun theNewFramesPlayStoreReplayAndRemove() = withNote { repo ->
-        for ((name, item) in listOf("table" to CannedSketch.TABLE, "sequence" to CannedSketch.SEQUENCE, "axes" to CannedSketch.AXES)) {
+    @Test fun theCannedDrawingsPlayStoreReplayAndRemove() = withNote { repo ->
+        for ((name, item) in listOf("tree" to CannedSketch.TREE, "thing" to CannedSketch.KITE)) {
             val block = repo.note().textBlocks.single()
             draw(repo, SketchTarget(repo.note().noteId, block.sheetId, block.id, block.text, 0, block.text.length.toUInt(), 100f, 1400f, 340f), item)
             assertNull(name, repo.state.value.error)
             val record = repo.note().companionItems.single { !it.tombstone && it.body is CompanionBody.Sketch }
-            assertFalse(name, sketchPinned(record.body))
+            assertFalse(name, (record.body as CompanionBody.Sketch).pinned)
             assertEquals(name, 0, repo.live().first) // parametric: zero raw strokes in s.strokes
             repo.replaySketch(record.id)
             assertTrue(name, repo.sketch.value!!.strokes.isNotEmpty())
@@ -90,12 +90,11 @@ class HandwritingHostTest {
         assertNull(repo.state.value.error)
         val items = repo.note().companionItems.filter { !it.tombstone }
         val record = items.single { it.body is CompanionBody.Sketch }
-        assertTrue(sketchPinned(record.body))
+        assertTrue((record.body as CompanionBody.Sketch).pinned)
         val anchor = (items.mapNotNull { it.body as? CompanionBody.Anchor }.single().target as AnchorTarget.Canvas)
         assertEquals(180.0, anchor.x, 0.01)
         assertEquals("owner strokes only in s.strokes", 6, repo.live().first)
         val synth = synthesizeSketch(record.body, 0f, 0f)
-        assertTrue(synth.pinned)
         assertTrue(synth.strokes.isNotEmpty())
         // The owner's strokes are as they were, and no text makes room for pinned marks.
         assertTrue(before.all { (id, head) -> repo.note().strokes.single { it.id == id }.head.operationId == head })
@@ -114,8 +113,8 @@ class HandwritingHostTest {
                 "data: " + org.json.JSONObject().put("type", "response.output_text.delta").put("delta", piece) + "\n\n"
             } + "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
             server.enqueue(okhttp3.mockwebserver.MockResponse().setChunkedBody(events, 64))
-            val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkMarksPrompt().bytes.decodeToString(), inkMarksSchema().bytes.decodeToString(),
-                PhoneCompanion.marksInput("", "", null, crop.clusters.map { it.number.toInt() }, ""), crop.png)
+            val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkPrompt(),
+                PhoneCompanion.sketchInput("", "", null, "", SketchTarget.over(crop).request()), crop.png)
             val request = okhttp3.Request.Builder().url(server.url("/responses")).post(body.toByteArray().toRequestBody()).build()
             val job = launch {
                 repo.drawSketch(SketchTarget.over(crop), source = { feed ->
@@ -125,10 +124,10 @@ class HandwritingHostTest {
             repo.sketchPlayed(repo.sketch.filterNotNull().first { it.complete }.key)
             job.join()
             val sent = server.takeRequest().body.readUtf8()
-            assertTrue("data:image/png;base64,AQ==" in sent && "Tagged clusters: m1, m2" in sent)
+            assertTrue("data:image/png;base64,AQ==" in sent && "Marks (width by height at x,y): 1: " in sent)
         }
         assertNull(repo.state.value.error)
-        assertTrue(sketchPinned(repo.note().companionItems.single { it.body is CompanionBody.Sketch }.body))
+        assertTrue((repo.note().companionItems.single { it.body is CompanionBody.Sketch }.body as CompanionBody.Sketch).pinned)
     }
 
     @Test fun aMarkedStrokeChangedWhileDrawingStoresNothing() = withNote { repo ->
@@ -180,15 +179,16 @@ class HandwritingHostTest {
         assertEquals(listOf(Bounds(0f, 0f, 90f, 150f), Bounds(0f, 400f, 10f, 440f)), blocks)
     }
 
-    @Test fun theRequestCarriesThePictureTheClusterLineAndTheFrozenBytes() {
-        val input = PhoneCompanion.marksInput("Algebra", "2x = 10\nnext", PhoneCompanion.Span(0, 7), listOf(1, 2, 3), PhoneCompanion.MARK_INSTRUCTION)
-        assertTrue("Passage (data):\n2x = 10\n" in input)
-        assertTrue("\nTagged clusters: m1, m2, m3\nUser request: Explain this: mark what matters, and what is wrong if anything is." in input)
-        assertEquals("Tagged clusters: m1", PhoneCompanion.marksInput("", "", null, listOf(1), ""))
-        val schema = inkSchema().bytes.decodeToString()
-        val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkPrompt().bytes.decodeToString(), schema, input, byteArrayOf(1, 2, 3))
-        assertTrue(schema in body)
-        val content = org.json.JSONObject(body).getJSONArray("input").getJSONObject(1).getJSONArray("content")
+    @Test fun theRequestCarriesThePictureWhereTheMarksAreAndThePrompt() = withNote { repo ->
+        val request = SketchTarget.over(crop(repo, write(repo))).request()
+        val input = PhoneCompanion.sketchInput("Algebra", "2x = 10\nnext", PhoneCompanion.Span(0, 7), PhoneCompanion.MARK_INSTRUCTION, request)
+        assertTrue(input, "Passage (data):\n2x = 10\n" in input)
+        assertTrue(input, "Marks (width by height at x,y): 1: " in input)
+        assertTrue(input, "\nUser request: Explain this: mark what matters, and what is wrong if anything is." in input)
+        val body = SubscriptionProtocol.sketchBody("gpt-6-luna", inkPrompt(), input, byteArrayOf(1, 2, 3))
+        val messages = org.json.JSONObject(body).getJSONArray("input")
+        assertEquals(inkPrompt(), messages.getJSONObject(0).getString("content"))
+        val content = messages.getJSONObject(1).getJSONArray("content")
         assertEquals("input_text", content.getJSONObject(0).getString("type"))
         assertEquals(input, content.getJSONObject(0).getString("text"))
         assertEquals("input_image", content.getJSONObject(1).getString("type"))

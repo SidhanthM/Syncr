@@ -10,6 +10,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import dev.syncr.core.CompanionBody
+import dev.syncr.core.NoteKind
 import java.util.IdentityHashMap
 
 /**
@@ -34,6 +35,8 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private var told = false
     private var stored = emptyList<Pair<String, CompanionBody.Sketch>>()
     private var captions = emptyList<Caption>()
+    /** The text column of a page; a canvas has none. */
+    private var column: ClosedFloatingPointRange<Float>? = null
     private var boundsCache = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
 
     /** Where the plan strip of a new sketch stands, as last drawn: under the passage, then under the drawing. */
@@ -82,6 +85,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     /** The note or text layout changed: rebuild caption boxes directly from [scene.sketches]. */
     fun show(note: dev.syncr.core.NoteSnapshot?) {
         stored = note?.companionItems.orEmpty().mapNotNull { item -> (item.body as? CompanionBody.Sketch)?.takeIf { !item.tombstone }?.let { item.id to it } }
+        column = (MacMetrics.TEXT_X..LegacyPage.PHONE_COLUMN - MacMetrics.TEXT_X).takeIf { note?.kind != NoteKind.CANVAS }
         if (scene.sketches.isEmpty()) { captions = emptyList(); boundsCache.clear(); return }
         captions = scene.sketches.map { s ->
             val place = scene.sketchPlaceOf(s)
@@ -112,7 +116,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         // A gap (the pen, the app in the background) is not made up for: the hand goes on from where it stopped.
         val stopped = penBusy || playing.held
         val step = if (!reduced && !stopped && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
-        if (!reduced) playback.advance(playing.strokes, step.toFloat(), playing.frame, playing.held)
+        if (!reduced) playback.advance(playing.strokes, step.toFloat(), playing.held)
         lastFrame = if (stopped) 0L else now
 
         val playOffset = if (playing.replayOf != null) {
@@ -189,7 +193,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             if (layouts.size > 64) layouts.clear()
             StaticLayout.Builder.obtain(words, 0, words.length, text, room.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
         }
-        val left = (under.left + under.right) / 2 - width / 2
+        val left = captionLeft(under, width, column)
         val top = under.bottom + CAPTION_GAP
         canvas.save()
         canvas.translate(left + CardControl.PITCH, top)
@@ -215,10 +219,10 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     }
 
     private companion object {
-        const val CAPTION_SIZE = 50f
-        /** Wide enough that the core's longest caption is two lines, which the room kept under a sketch holds. */
-        const val CAPTION_WIDTH = 1300f
-        const val CAPTION_GAP = 12f
+        const val CAPTION_SIZE = 44f
+        /** The text column's, as on the Mac: the core's longest caption is then two lines, which the room kept under a sketch holds. */
+        const val CAPTION_WIDTH = 1400f
+        const val CAPTION_GAP = 28f
         const val MAX_FRAME_MS = 50L
         const val UNDERLINE_S = 1f
     }

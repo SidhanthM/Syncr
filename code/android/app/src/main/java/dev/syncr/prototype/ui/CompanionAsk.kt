@@ -95,8 +95,8 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
         check(models.isNotEmpty()) { "This account has no models Syncr can use. Sign in with another one." }
         // Keep the remembered model while the account still offers it; else the first the account lists.
         choose(models.firstOrNull { it.id == model?.id } ?: models.first())
-        // Sketches go to a fast model when the account lists one.
-        inkModel = models.firstOrNull { it.id == inkModel?.id } ?: models.firstOrNull { "luna" in it.id } ?: models.firstOrNull { "terra" in it.id } ?: model
+        // A chosen sketch model the account no longer lists is forgotten: the answering model draws.
+        inkModel = models.firstOrNull { it.id == inkModel?.id }
         client.inkModel = inkModel
     }
     fun run(message: String, action: suspend () -> Unit) {
@@ -136,10 +136,12 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
                 if (models.isEmpty()) run("Loading models…") { loadModels(); choosing = true } else choosing = !choosing
             }
             if (choosing) models.forEach { m -> SettingsOption(m.name, selected = m.id == model?.id) { choose(m); choosing = false } }
-            MenuRow("Sketch model", inkModel?.name ?: "The fastest your account has", enabled = !busy) {
+            MenuRow("Sketch model", inkModel?.name ?: "Same as for answers", enabled = !busy) {
                 if (models.isEmpty()) run("Loading models…") { loadModels(); choosingInk = true } else choosingInk = !choosingInk
             }
-            if (choosingInk) models.forEach { m -> SettingsOption(m.name, selected = m.id == inkModel?.id) { inkModel = m; client.inkModel = m; choosingInk = false } }
+            if (choosingInk) (listOf(null) + models).forEach { m ->
+                SettingsOption(m?.name ?: "Same as for answers", selected = m?.id == inkModel?.id) { inkModel = m; client.inkModel = m; choosingInk = false }
+            }
             Row {
                 TextAction("Usage and limits", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } })
                 TextAction("Sign out", {
@@ -336,36 +338,41 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
 }
 
 /**
- * One sketch on the phone's own sign-in: the ink model draws it; if the core refuses the item, the passage is answered in
+ * One sketch on the phone's own sign-in: the sketch model draws it; if the core refuses the drawing, the passage is answered in
  * words by the answering model, saved under it like any ask. Run in a scope that outlives the sheet.
  */
 internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
-    passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model) {
+    passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model,
+    /** A redirect's lines; a new ask takes those of the sketch above the passage. */
+    redirected: String? = null) {
+    val earlier = redirected ?: repo.earlierLines(target)
     repo.drawSketch(target, source = { feed ->
-        client.sketch((client.inkModel ?: answering).id, PhoneCompanion.sketchInput(title, draft.text, passage, question)) { feed(it.toByteArray()) }
+        val input = PhoneCompanion.sketchInput(title, draft.text, passage, question, target.request(), earlier)
+        client.sketch((client.inkModel ?: answering).id, input) { feed(it.toByteArray()) }
     }, inWords = {
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
         repo.saveAskFound(draft, passage, question, words)
-    }, again = { askForSketch(repo, client, target, title, draft, passage, it, answering) })
+    }, again = { words, lines -> askForSketch(repo, client, target, title, draft, passage, words, answering, lines) }, earlier = earlier)
 }
 
 /**
- * Marks on handwriting on the phone's own sign-in: the tagged crop and its clusters go to the ink model, and what it names
- * is marked on the owner's strokes. If the core refuses the item, typed words caught with the writing are answered in words.
+ * Marks on handwriting on the phone's own sign-in: the tagged crop and its clusters go to the sketch model, and what it names
+ * is marked on the owner's strokes. If the core refuses the drawing, typed words caught with the writing are answered in words.
  */
 internal suspend fun markHandwriting(repo: NotesRepository, client: SubscriptionClient, crop: TaggedCrop, title: String, draft: TextDraft?,
     passage: PhoneCompanion.Span?, instruction: String, answering: SubscriptionClient.Model) {
-    repo.drawSketch(SketchTarget.over(crop), source = { feed ->
-        val input = PhoneCompanion.marksInput(title, draft?.text.orEmpty(), passage, crop.clusters.map { it.number.toInt() }, instruction)
+    val target = SketchTarget.over(crop)
+    repo.drawSketch(target, source = { feed ->
+        val input = PhoneCompanion.sketchInput(title, draft?.text.orEmpty(), passage, instruction, target.request())
         client.sketch((client.inkModel ?: answering).id, input, crop.png) { feed(it.toByteArray()) }
     }, inWords = {
         answerRefusedMarks(repo, title, draft, passage, instruction) { client.ask(answering.id, it) }
-    }, again = { markHandwriting(repo, client, crop, title, draft, passage, it, answering) })
+    }, again = { words, _ -> markHandwriting(repo, client, crop, title, draft, passage, words, answering) })
 }
 
 /**
- * A marks item the core refused: typed words caught with the writing are answered in words and saved as an ask of them
+ * Marks the core refused: typed words caught with the writing are answered in words and saved as an ask of them
  * (Sketch asks nothing of its own, so it asks what Ask would); handwriting alone only says so.
  */
 internal suspend fun answerRefusedMarks(repo: NotesRepository, title: String, draft: TextDraft?, passage: PhoneCompanion.Span?,

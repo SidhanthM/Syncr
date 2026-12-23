@@ -2,6 +2,7 @@ package dev.syncr.prototype.companion
 
 import dev.syncr.core.CoreException
 import dev.syncr.core.SketchQueryInput
+import dev.syncr.core.SketchRequest
 import dev.syncr.core.buildSketchPromptText
 import dev.syncr.core.companionWords
 
@@ -27,20 +28,14 @@ Answer the question directly, about the passage when one is given. At most about
     data class Span(val start: Int, val end: Int)
 
     /**
-     * The user message of a sketch ask, built by the core so the phone and the Mac send the same words: the note's title,
-     * the headings over the passage, the paragraph before it, its own paragraph, the passage and any question.
+     * The user message of a drawing, built by the core so the phone and the Mac send the same words, for the [request]
+     * that places it: under [passage] with the title, the headings over it and its paragraph, or on handwriting beside its
+     * picture, where [passage] is any typed text caught with it. [earlier] is the lines of a drawing the words may change.
      */
-    fun sketchInput(title: String, text: String, passage: Span, question: String): String =
-        marksInput(title, text, passage, emptyList(), question)
-
-    /**
-     * The words of a sketch over handwriting, beside its picture: the typed passage caught with it, if any, the picture's
-     * numbered clusters and what was asked.
-     */
-    fun marksInput(title: String, text: String, passage: Span?, clusters: List<Int>, instruction: String): String = try {
+    fun sketchInput(title: String, text: String, passage: Span?, instruction: String, request: SketchRequest, earlier: String = ""): String = try {
         buildSketchPromptText(SketchQueryInput(title, text,
             passage?.let { utf8Offset(text, it.start) } ?: 0u, passage?.let { utf8Offset(text, it.end) } ?: 0u,
-            clusters.map { it.toUInt() }, instruction))
+            instruction, earlier), request)
     } catch (_: CoreException.InvalidInput) {
         error("Write or select a passage to sketch first.")
     }

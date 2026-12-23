@@ -72,44 +72,24 @@ class SketchPenHostTest {
         assertTrue(pen.finished(sketch))
     }
 
-    /** What is shown, in order, as a three-part drawing with a step each arrives in 16-byte pieces. [parts] are its strokes' parts. */
-    private fun captions(vararg parts: Int): List<String> {
-        val steps = listOf("ONE", "TWO", "THREE").mapIndexed { i, c -> """{"show":["p$i"],"caption":"$c"}""" }.joinToString()
-        val strokes = parts.joinToString { """{"part":$it,"pts":[10,${20 + 30 * it},90,${20 + 30 * it}]}""" }
-        val item = """{"frame":"freehand","skeleton":{"parts":["a","b","c"]},"steps":[$steps],"strokes":[$strokes]}"""
+    @Test fun aStagesCaptionIsShownWhenThePenBeginsItNotWhenItArrives() {
+        val item = listOf("ONE", "TWO", "THREE").mapIndexed { i, c -> "SAY $c\nL 10 ${20 + 30 * i} 900 ${20 + 30 * i}\n" }.joinToString("")
         val target = SketchTarget("n", "s", "b", "words", 0, 5u, 100f, 1400f, 340f)
-        return InkDraft(target, "k", "01J00000000000000000000000", 1u, ::decodeSamples).use { draft ->
+        InkDraft(target, "k", "01J00000000000000000000000", 1u, ::decodeSamples).use { draft ->
+            item.toByteArray().toList().chunked(16).forEach { draft.feed(it.toByteArray()) }
+            draft.finish()
+            assertEquals(listOf("ONE", "TWO", "THREE"), draft.sketch.captions)
             val pen = PenPlayback(3)
             val shown = ArrayList<String>()
-            fun frame() {
+            var frames = 0
+            do {
                 pen.advance(draft.sketch.strokes, 16f)
                 pen.caption(draft.sketch)?.let { if (it != shown.lastOrNull()) shown += it }
-            }
-            item.toByteArray().toList().chunked(16).forEach { draft.feed(it.toByteArray()); frame() }
-            draft.finish()
-            var frames = 0
-            do frame() while (!pen.allDone(draft.sketch.strokes) && ++frames < 10_000)
+                if (frames == 0) assertEquals("all have arrived, one has begun", listOf("ONE"), shown)
+            } while (!pen.allDone(draft.sketch.strokes) && ++frames < 10_000)
             assertTrue(pen.allDone(draft.sketch.strokes))
-            shown
+            assertEquals(listOf("ONE", "TWO", "THREE"), shown)
         }
-    }
-
-    @Test fun captionsGoByStepNumberWhateverOrderTheStepsArriveIn() {
-        assertEquals("in order", listOf("ONE", "TWO", "THREE"), captions(0, 1, 2))
-        assertEquals("step 2 first", listOf("TWO", "THREE"), captions(1, 0, 2))
-        assertEquals("step 3 first", listOf("THREE"), captions(2, 0, 1))
-        assertEquals("step 2 draws nothing", listOf("ONE", "THREE"), captions(0, 2))
-        assertEquals("step 1 draws nothing", listOf("TWO", "THREE"), captions(1, 2))
-    }
-
-    @Test fun aStepWithoutItsCaptionShowsTheLastOne() {
-        val strokes = listOf(PenStroke(ink("a", 0f), 0, 1), PenStroke(ink("b", 100f), 0, 2))
-        val sketch = PlayingSketch("k", "n", 0f to 0f, strokes, listOf("one", null))
-        val pen = PenPlayback(1)
-        pen.advance(strokes, 50f)
-        assertEquals("one", pen.caption(sketch))
-        pen.advance(strokes, 100f)
-        assertEquals("one", pen.caption(sketch))
     }
 
     @Test fun theTipWaitsAtTheAnchorAndAStrokeArrivingLateStartsWhenItArrives() {
@@ -122,6 +102,18 @@ class SketchPenHostTest {
         pen.advance(late, 20f)
         assertEquals(1, pen.partials(late).size)
         assertFalse(pen.done(late, 0))
+    }
+
+    @Test fun aCaptionStaysInTheColumnUnderADrawingAtItsEdge() {
+        val column = 100f..1500f
+        fun left(from: Float, to: Float, width: Float = 1300f, inside: ClosedFloatingPointRange<Float>? = column) =
+            captionLeft(Bounds(from, 0f, to, 100f), width, inside)
+        assertEquals("under its middle", 150f, left(700f, 900f))
+        assertEquals("a narrow sum at the left", 100f, left(130f, 400f))
+        assertEquals("and at the right", 200f, left(1400f, 1500f))
+        assertEquals("wider than the column", 80f, left(80f, 1510f, width = 1430f))
+        assertEquals("marks beside the text", 1450f, left(2000f, 2200f))
+        assertEquals("a canvas has no column", -385f, left(130f, 400f, inside = null))
     }
 
     @Test fun reducedMotionHasTheWholeSketchAtOnce() {

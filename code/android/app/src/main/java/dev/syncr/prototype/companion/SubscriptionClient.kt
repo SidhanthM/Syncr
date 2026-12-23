@@ -5,10 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.util.Log
-import dev.syncr.core.inkMarksPrompt
-import dev.syncr.core.inkMarksSchema
 import dev.syncr.core.inkPrompt
-import dev.syncr.core.inkSchema
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -168,12 +165,10 @@ class SubscriptionClient private constructor(context: Context) {
         return responses(model, payload.toString(), onText = onText)
     }
 
-    /** A sketch on the signed-in plan: [onDelta] gets the ink item's text as it streams. Throws when the stream did not finish. */
+    /** A sketch on the signed-in plan: [onDelta] gets the drawing's lines as they stream. Throws when the stream did not finish. */
     suspend fun sketch(model: String, input: String, png: ByteArray? = null, onDelta: (String) -> Unit) {
         require(input.isNotBlank() && input.toByteArray().size <= 120_000 && (png == null || png.size <= 2_000_000)) { "That is too much to send. Choose a shorter passage." }
-        val prompt = (if (png != null) inkMarksPrompt() else inkPrompt()).bytes.decodeToString()
-        val schema = (if (png != null) inkMarksSchema() else inkSchema()).bytes.decodeToString()
-        responses(model, SubscriptionProtocol.sketchBody(model, prompt, schema, input, png), onDelta = onDelta)
+        responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt(), input, png), onDelta = onDelta)
     }
 
     private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null): String {
@@ -195,10 +190,11 @@ class SubscriptionClient private constructor(context: Context) {
     var model: Model?
         get() = prefs.getString("model", null)?.let { id -> Model(id, prefs.getString("model_name", null) ?: id) }
         set(value) { prefs.edit().putString("model", value?.id).putString("model_name", value?.name).apply() }
-    /** The model sketches are asked of: the faster one, picked beside the answering model. */
+    /** The model the person picked for sketches; null has the answering model draw. */
     var inkModel: Model?
-        get() = prefs.getString("ink_model", null)?.let { id -> Model(id, prefs.getString("ink_model_name", null) ?: id) }
-        set(value) { prefs.edit().putString("ink_model", value?.id).putString("ink_model_name", value?.name).apply() }
+        // Not "ink_model": older builds saved a pick of their own there.
+        get() = prefs.getString("sketch_model", null)?.let { id -> Model(id, prefs.getString("sketch_model_name", null) ?: id) }
+        set(value) { prefs.edit().putString("sketch_model", value?.id).putString("sketch_model_name", value?.name).apply() }
     private val prefs get() = context.getSharedPreferences("companion", Context.MODE_PRIVATE)
     private fun form(values: Map<String, String>) = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
     private suspend fun postForm(endpoint: String, values: Map<String, String>): JSONObject = JSONObject(exchange(
