@@ -218,6 +218,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         let fm = FileManager.default
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         library = try openLibrary(rootPath: folder.path)
+        try library?.beginSession() // undo does not reach back past a quit
         owned = Self.loadOwned(appFolder)
         try refresh()
     }

@@ -13,9 +13,13 @@ App ID `dev.syncr.prototype`, minSdk 26, target/compile SDK 36, JVM 17.
 Two sets of colours, and every colour the app draws comes from one of them. The **theme** (`ui/theme/ThemeStore.kt`, blended by the
 core's `theme_palette`) colours what surrounds a note; the **paper** (`PaperColours`, generated from `../shared/paper.json`) is the
 page and everything drawn straight on it, dark or light. The exceptions are pen ink, shadows and the Tablet pad's black ground.
-Settings > Appearance has Colour mode, a dark and a light theme, Add for one of your own from Syncr's, the editor for it (one
-file each in `filesDir/themes/`, copied and pasted as text; `ui/ThemePreview.kt` draws the theme being edited, and a tap on a
-part finds its colour), Paper: Automatic (the paired Mac's, else the theme's), Light or Dark, and Home shows: Cards or List.
+Settings is one page (`ui/SettingsSheet.kt`), with Find. Under Appearance: Colour mode, a dark and a light theme (each row opens
+its page, with Add for one of your own from Syncr's and the editor for it: one file each in `filesDir/themes/`, copied and
+pasted as text; `ui/ThemePreview.kt` draws the theme being edited, and a tap on a part finds its colour), Paper: Automatic (the
+paired Mac's, else the theme's), Light or Dark, and Home shows: Cards or List.
+
+A worded button is known by its edge (`ui/PenEdge.kt`): dots, or the pen's line for the one you probably want, red when it
+takes something away. `TextAction`, `PrimaryAction`, `OutlinedAction` and `Chip` draw it.
 
 ## Commands
 
@@ -97,7 +101,7 @@ What to look for in the Perfetto UI:
 | `notes/CardControl.kt` | The glyph controls drawn on the page (threads, margin cards, sketch captions) and which one a finger means. Finger only, so the pen writes over them; each is also a TalkBack button. By the Mac's rule, from stored data only: an ask's answer sits under its passage unless Pinned or a Challenge; any other margin note stays in the margin with its replies as one card. Pin and dismiss are written by whoever wrote the note. Folding is this device's (`NoteViewStore`). |
 | `notes/Passage.kt`, `ui/CompanionPill.kt` | A passage chosen on the page and the pill beside it (Ask, Sketch, Challenge). Ask and Challenge stream their thread onto the page (`NotesRepository.askInPlace`), stored only when whole; nothing of it is laid out while the pen is down. The ask sheet stays for a typed question (typing bar, `/ask`) and replies. |
 | AI Lasso and gutter ring | The AI Lasso is the lasso with `ToolState.ai` set (bar and fan; the Tablet pad has none): its loop chooses the words inside it (`lassoPassage`) instead of selecting. The ring stands beside the caret's paragraph, or the one under a hovering pen, and chooses the whole of it. Either opens the pill. |
-| `notes/Handwriting.kt`, `CropPicture.kt` | Marks on handwriting: the AI Lasso (or the ring beside a hovered block of writing) copies the strokes, and the core's clusters and a tagged picture (always the light page) are made off the main thread as the pill opens. Ask or Sketch sends it to the sketch model (`PhoneCompanion.sketchInput`; the answering model unless one was picked in Settings); the marks are stored hung from that place on the canvas, only if the clustered strokes have not changed. Sketch strokes are never taken for the owner's writing. |
+| `notes/Handwriting.kt`, `CropPicture.kt` | Marks on handwriting: the AI Lasso (or the ring beside a hovered block of writing) copies the strokes, and the core's clusters and a tagged picture (always the light page) are made off the main thread as the pill opens. Ask or Sketch sends it to the model (`PhoneCompanion.sketchInput`; the one in Settings > Model, which also answers); the marks are stored hung from that place on the canvas, only if the clustered strokes have not changed. Sketch strokes are never taken for the owner's writing. |
 | `notes/CanvasInputs.kt` | What `NoteCanvasView.update` last rebuilt from, so a recomposition with nothing new does no work. Anything else `update` comes to depend on goes in it, or calls `forget`. |
 | `notes/NoteRenderer.kt` | Draws a note's open-page paper, text (margin notes) and dry ink for a `NoteFrame` (mapping, size, layout), with no input, editing state or View; the editing view's pen, selection and field state reach it through `NoteOverlay`. |
 | `notes/NoteTitle.kt` | The title band's words (the note's title or date, its notebook and when it was edited), shared by the notes screen and the pad. |

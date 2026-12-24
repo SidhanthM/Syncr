@@ -3,6 +3,13 @@ package dev.syncr.prototype.tablet
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.view.ViewConfiguration
+import dev.syncr.core.Affine
+import dev.syncr.prototype.notes.Bounds
+import dev.syncr.prototype.notes.CanvasSelection
+import dev.syncr.prototype.notes.MarkEdit
+import dev.syncr.prototype.notes.SelectionPaint
+import dev.syncr.prototype.notes.compose
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.link.CanvasRect
 import dev.syncr.prototype.notes.CanvasScene
@@ -71,6 +78,12 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     private var kept = emptyList<PadKeptInk>()
     private val overlay = object : NoteOverlay {
         override fun hidden(id: String): Boolean = this@PadNoteLayer.hidden(id)
+        // A drag in progress, exactly as the notes screen shows its own.
+        override val inkMoving: Boolean get() = selection.gesture != null
+        override val moving: Set<String> get() = if (selection.gesture != null) selection.ids else emptySet()
+        override val movingBy: Affine? get() = selection.gesture
+        override fun placed(id: String, affine: Affine): Affine =
+            selection.gesture?.takeIf { id in selection.ids }?.let { compose(it, affine) } ?: affine
     }
 
     /** The theme the pad shows the note in (the phone's, decision 42). */
@@ -82,6 +95,67 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
 
     /** The strokes the copy's sketches draw, which the eraser takes like any other. */
     val sketchStrokeIds: Set<String> get() = scene.sketchStrokeIds
+
+    /**
+     * What the Mac has selected, held by the notes screen's own selection, so the box, its handles and a drag behave and draw as there.
+     * A drag edits nothing here: the Mac makes the edit from the pen's path, and until its copy syncs back the pad holds the strokes
+     * where the pen left them.
+     */
+    private val selection = CanvasSelection(scene, density, slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+        onMarks = { it is MarkEdit.Transform }, onCount = {}, words = ::textRects, onSnap = { onSnap() })
+    private val selectionPaint = SelectionPaint(density, PaperPalette.accent(false))
+    var accent: Int
+        get() = selectionPaint.accent
+        set(value) { selectionPaint.accent = value }
+    var onSnap: () -> Unit = {}
+    private var chosenNote: String? = null
+    private var chosen = emptySet<String>()
+    /** Where the copy had each moved stroke when the pen let go; empty: nothing is held. */
+    private var held = emptyMap<String, Affine>()
+    /** The note's place on the pad as last drawn, which the pen is measured in. */
+    private val drawn = RectF()
+    private var drawnStretch = 1f
+
+    fun select(note: String?, ids: Set<String>) {
+        if (note == chosenNote && ids == chosen) return
+        chosenNote = note; chosen = ids
+        selection.cancelGesture()
+        dropHold()
+    }
+
+    /** The pen at pad pixel ([x], [y]): true when it takes hold of the box or one of its handles. */
+    fun grab(x: Float, y: Float): Boolean = selection.beginGesture(x - drawn.left, (y - drawn.top) / drawnStretch, frame.mapping)
+
+    fun drag(x: Float, y: Float) = selection.updateGesture(x - drawn.left, (y - drawn.top) / drawnStretch)
+
+    fun cancelDrag() = selection.cancelGesture()
+
+    /** Pen up: true when something moved and is now held until the Mac's move arrives or [dropHold]. */
+    fun drop(): Boolean {
+        // shortcut: two drags before the first one syncs show the first place for the moment between the two syncs.
+        val before = chosen.filter { scene.ink(it) != null }.associateWith { scene.storedTransform(it) } + held
+        selection.commitGesture()
+        if (before.none { (id, at) -> scene.transformOf(id) != at }) return false
+        held = before
+        return true
+    }
+
+    /** Draws the selected strokes where the copy has them. */
+    fun dropHold() {
+        scene.releaseTransforms(held.keys)
+        held = emptyMap()
+        refit()
+        invalidate()
+    }
+
+    /** The box fits what is shown now; nothing when the Mac's selection is another note's. */
+    private fun refit() {
+        if (selection.gesture == null) selection.adopt(if (chosenNote == noteId) chosen else emptySet())
+    }
+
+    private fun textRects(): Map<String, Bounds> = buildMap {
+        for (block in scene.liveTexts()) text.bounds(block.id)?.let { put(block.id, Bounds(it.left, it.top, it.right, it.bottom)) }
+    }
 
     /** The note this layer shows, from the phone's copy or by the Mac's words alone, or null. */
     val noteId: String? get() = shown?.noteId
@@ -96,7 +170,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         // Usually the pen has just finished one more: only that one is handed over.
         val grown = next.size >= handed.size && handed.indices.all { next[it].preview.id == handed[it].id }
         if (grown && next.size == handed.size) return
-        if (!grown) scene.clearHandoffs()
+        if (!grown) scene.clearStrokeHandoffs()
         for (k in next.drop(handed.size)) {
             scene.handOffStroke(k.preview)
             val ink = k.stroke
@@ -123,11 +197,12 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         shownMac = mac
         val page = if (mac == null) copy else mac.page(copy)
         val snapshot = page?.snapshot
-        if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk() }
+        if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk(); held = emptyMap(); selection.cancelGesture() }
         shown = page
         if (snapshot == null) {
             contentDark = night
             scene.load(NotesState()); text.show(null, night); dry.show(emptyList(), night)
+            refit()
             return
         }
         contentDark = night
@@ -138,6 +213,8 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, page.modifiedAtMs)
         text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
         dry.show(scene.previews, contentDark)
+        if (held.isNotEmpty() && scene.releaseArrivedTransforms(held)) held = emptyMap()
+        refit()
     }
 
     /**
@@ -158,6 +235,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         if (abs(stretch - 1f) > 1e-3f) canvas.scale(1f, stretch)
         if (bare) { drawKeptBare(canvas, source, kx); canvas.restore(); return }
         frame.mapping = SheetMapping(kx, -source.x.toFloat() * kx, -source.y.toFloat() * kx)
+        drawn.set(dest); drawnStretch = stretch
         frame.width = ceil(dest.width()).toInt(); frame.height = ceil(dest.height() / stretch).toInt()
         frame.density = density; frame.dark = night
         frame.background(shown?.snapshot)
@@ -165,6 +243,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         frame.canvasMode = mode
         mode?.sync(scene, text.boxes(), text.version)
         renderer.draw(canvas, frame, overlay)
+        selection.frame(frame.mapping)?.let { selectionPaint.draw(canvas, it, contentDark) }
         canvas.restore()
     }
 

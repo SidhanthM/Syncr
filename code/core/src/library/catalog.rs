@@ -112,6 +112,8 @@ pub(super) struct Catalog {
     notes: BTreeMap<NoteId, (Weak<Note>, u64)>,
     /// What was last read of each closed file, kept while its stamp stays and nothing is pending beside it.
     read: HashMap<PathBuf, (Stamp, Published)>,
+    /// Set by `begin_session`: each author's steps in a note when it was first opened since.
+    began: Option<HashMap<NoteId, BTreeMap<AuthorId, u64>>>,
 }
 
 /// A catalog transaction rolls back when its panic unwinds, the handle map only caches weak references that
@@ -124,7 +126,12 @@ impl Catalog {
             db,
             notes: BTreeMap::new(),
             read: HashMap::new(),
+            began: None,
         }
+    }
+
+    pub(super) fn begin_session(&mut self) {
+        self.began = Some(HashMap::new());
     }
 
     /// The open handle for `note_id`, if one is live. A closed or released handle is not.
@@ -401,10 +408,19 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreRes
     let inode = std::fs::metadata(&path).map_err(io)?.ino();
     // A projection behind the log (a close that was not due, or a kill between stores) is caught up in memory. Opening stores nothing:
     // it is stored when it is due, as after any commit. What the scan has just read is not parsed again.
-    let (state, lag) = match loaded {
+    let (mut state, lag) = match loaded {
         Some((at, state, lag)) if at == path => (state, lag),
         _ => store::load_counting(&db)?,
     };
+    if let Some(began) = &mut catalog.began {
+        let began = began.entry(note_id.clone()).or_insert_with(|| {
+            let steps = state.histories.iter().map(|(a, h)| (a.clone(), h.steps));
+            steps.collect()
+        });
+        for (author, history) in &mut state.histories {
+            history.closed = began.get(author).copied().unwrap_or(0);
+        }
+    }
     // What is made here from now on comes after all this author has in the note, also what came under an ID from a faster clock.
     let mine = state.histories.get(&library.author);
     if let Some(newest) = mine.and_then(|h| h.expected.values().max()) {

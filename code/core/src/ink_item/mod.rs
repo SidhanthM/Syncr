@@ -25,11 +25,12 @@ pub use wait::{SketchWaitInput, SketchWaitView, sketch_wait_view};
 
 use crate::{
     Brush, BrushFamily, BrushSize, CANVAS_PHONE_COLUMN, CompanionBody, CoreResult, InkColour,
-    MarkId, Oklch, PenFeel, encode_samples, error::invalid, new_id,
+    MarkId, Oklch, PenFeel, PenLook, encode_samples, error::invalid, new_id,
 };
 use geometry::{P, Rect, distance};
 use lines::{Element, Line};
 use std::{
+    collections::BTreeSet,
     fmt::Write as _,
     sync::{Arc, Mutex},
 };
@@ -40,6 +41,14 @@ const ACCENT: Oklch = Oklch {
     c: 0.0699,
     h: 18.87,
 };
+/// The one quiet grey, for a line marked SOFT.
+const SOFT: Oklch = Oklch {
+    l: 0.56,
+    c: 0.008,
+    h: 85.0,
+};
+/// The first line of a kept drawing made with the fine pen. One without it was made before, and is penned as it was.
+const FINE_PEN: &str = "PEN FINE\n";
 /// How wide the page of a drawing is, where the column allows it.
 const PAGE: f64 = 1000.0;
 /// The margins the apps give a note's text inside the phone's column.
@@ -48,7 +57,7 @@ const TEXT_MARGINS: f64 = 200.0;
 const BELOW_ANCHOR: f32 = 40.0;
 /// The room for a drawing grows by this much at a time, so the text under it moves now and then, not all the time.
 const ROOM_STEP: f64 = 120.0;
-/// Writing smaller than this is drawn with the finest pen.
+/// Before the fine pen, only writing smaller than this was drawn with the finest pen.
 const FINE: f64 = 22.0;
 /// The most a model may send, and the most pen travel one drawing may take: some twenty times a full one of each.
 const MAX_BYTES: usize = 32 * 1024;
@@ -194,14 +203,19 @@ impl Page {
 struct Drawing {
     elements: Vec<Element>,
     says: Vec<(usize, String)>,
+    /// The elements drawn in the quiet grey.
+    soft: BTreeSet<usize>,
 }
 
 impl Drawing {
     fn read(text: &str) -> Self {
         let (mut drawing, mut pen) = (Self::default(), None);
         for line in text.lines() {
+            let (soft, line) = lines::soft(line);
             match lines::read(line, [0.0, 0.0], &mut pen) {
-                Some(Line::Draw(elements)) => drawing.elements.extend(elements),
+                Some(Line::Draw(elements)) => {
+                    elements.into_iter().for_each(|e| drawing.push(e, soft));
+                }
                 Some(Line::Say(caption)) => drawing.says.push((drawing.elements.len(), caption)),
                 Some(Line::At(_)) | None => {}
             }
@@ -209,14 +223,31 @@ impl Drawing {
         drawing
     }
 
+    fn push(&mut self, element: Element, soft: bool) {
+        if soft {
+            self.soft.insert(self.elements.len());
+        }
+        self.elements.push(element);
+    }
+
+    /// Element `index` as its line.
+    fn line(&self, index: usize) -> String {
+        let soft = if self.soft.contains(&index) {
+            "SOFT "
+        } else {
+            ""
+        };
+        format!("{soft}{}", self.elements[index])
+    }
+
     fn text(&self) -> String {
         let mut out = String::new();
         let mut says = self.says.iter().peekable();
-        for (i, element) in self.elements.iter().enumerate() {
+        for i in 0..self.elements.len() {
             while let Some((_, caption)) = says.next_if(|(at, _)| *at <= i) {
                 let _ = writeln!(out, "SAY {caption}");
             }
-            let _ = writeln!(out, "{element}");
+            let _ = writeln!(out, "{}", self.line(i));
         }
         for (_, caption) in says {
             let _ = writeln!(out, "SAY {caption}");
@@ -246,6 +277,8 @@ struct Hands {
     origin: P,
     /// Marks on handwriting: one hand, a fine pen, the accent.
     marks: bool,
+    /// The fine pen for everything, straight lines even. Off only for a drawing kept before it.
+    fine_pen: bool,
     /// Something has been written.
     words: bool,
     strokes: u32,
@@ -257,11 +290,12 @@ struct Hands {
 }
 
 impl Hands {
-    fn new(seed: u32, origin: P, marks: bool) -> Self {
+    fn new(seed: u32, origin: P, marks: bool, fine_pen: bool) -> Self {
         Self {
             seed,
             origin,
             marks,
+            fine_pen,
             words: false,
             strokes: 0,
             elements: 0,
@@ -279,7 +313,12 @@ impl Hands {
 
     /// The strokes of the next element. Several hands draw a picture at once; from the first word on there is something
     /// to follow, and one hand does it all in order.
-    fn draw(&mut self, element: &Element, step: u32) -> Result<Vec<SketchStroke>, String> {
+    fn draw(
+        &mut self,
+        element: &Element,
+        step: u32,
+        soft: bool,
+    ) -> Result<Vec<SketchStroke>, String> {
         let (fine, lettering, smooth, paths) = match element {
             Element::Writing { at, size, text } => {
                 let (width, lines) = glyphs::write(text, *size);
@@ -307,13 +346,18 @@ impl Hands {
         } else {
             self.elements % pen::PENS
         };
-        let size = if fine || self.marks {
+        let size = if fine || self.marks || self.fine_pen {
             BrushSize::Small
         } else {
             BrushSize::Medium
         };
         let mut brush = Brush::plain(BrushFamily::Pen, size, InkColour::Ink);
-        brush.custom_ink = self.marks.then_some(ACCENT);
+        brush.custom_ink = if soft {
+            Some(SOFT)
+        } else {
+            self.marks.then_some(ACCENT)
+        };
+        brush.look = (self.fine_pen && element.straight()).then_some(PenLook::Fineliner);
         // The pen has already shaped each path, so the mesh adds no smoothing (its 20 ms default spans a whole letter
         // at the quick hand), and letters get no mesh taper, which is as long as they are.
         brush.feel = Some(PenFeel {
@@ -399,7 +443,7 @@ impl Draft {
             .map(|r| rect(r).moved([-origin[0], -origin[1]]))
             .collect();
         Self {
-            hands: Hands::new(request.seed, origin, marks),
+            hands: Hands::new(request.seed, origin, marks, true),
             request,
             page,
             origin,
@@ -434,7 +478,8 @@ impl Draft {
     fn read_line(&mut self, events: &mut Vec<SketchEvent>) -> Result<(), String> {
         let bytes = std::mem::take(&mut self.line);
         let line = String::from_utf8_lossy(&bytes);
-        let elements = match lines::read(&line, self.from.unwrap_or_default(), &mut self.pen) {
+        let (soft, line) = lines::soft(&line);
+        let elements = match lines::read(line, self.from.unwrap_or_default(), &mut self.pen) {
             Some(Line::Say(caption)) => {
                 let at = self.drawing.elements.len();
                 self.drawing.says.push((at, caption.clone()));
@@ -470,12 +515,13 @@ impl Draft {
                 let bounds = sketch_rect(page.moved(self.origin));
                 events.push(SketchEvent::Room { bounds });
             }
-            let step = self.drawing.step(self.drawing.elements.len());
+            let at = self.drawing.elements.len();
+            let strokes = self.hands.draw(&element, self.drawing.step(at), soft)?;
+            self.drawing.push(element, soft);
             events.push(SketchEvent::Drawn {
-                line: element.to_string(),
-                strokes: self.hands.draw(&element, step)?,
+                line: self.drawing.line(at),
+                strokes,
             });
-            self.drawing.elements.push(element);
         }
         Ok(())
     }
@@ -511,7 +557,7 @@ impl Draft {
         events.push(SketchEvent::Done {
             record: CompanionBody::Sketch {
                 anchor_id: self.request.anchor_id.clone(),
-                lines: self.drawing.text(),
+                lines: format!("{FINE_PEN}{}", self.drawing.text()),
                 seed: self.request.seed,
                 offset_x: self.page.offset.0,
                 offset_y: self.page.offset.1,
@@ -620,12 +666,12 @@ pub fn synthesize_sketch(
         .reduce(Rect::union)
         .ok_or_else(|| invalid("The sketch draws nothing"))?;
     let mut bounds = sketch_rect(whole.moved(corner));
-    let mut hands = Hands::new(seed, corner, pinned);
+    let mut hands = Hands::new(seed, corner, pinned, lines.starts_with(FINE_PEN));
     let mut strokes = vec![];
     for (i, element) in drawing.elements.iter().enumerate() {
         strokes.extend(
             hands
-                .draw(element, drawing.step(i))
+                .draw(element, drawing.step(i), drawing.soft.contains(&i))
                 .map_err(|e| invalid(&e))?,
         );
     }

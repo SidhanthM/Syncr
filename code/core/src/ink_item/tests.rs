@@ -100,7 +100,9 @@ fn record(events: &[SketchEvent]) -> CompanionBody {
 }
 fn lines_of(record: &CompanionBody) -> &str {
     match record {
-        CompanionBody::Sketch { lines, .. } => lines,
+        CompanionBody::Sketch { lines, .. } => lines
+            .strip_prefix(FINE_PEN)
+            .expect("a new drawing is kept as the fine pen's"),
         other => panic!("{other:?}"),
     }
 }
@@ -220,17 +222,69 @@ fn three_hands_draw_a_picture_and_one_draws_all_from_the_first_word_on() {
     );
     let marks = run_with(marking(), MARKS, 64);
     assert!(one(&marks));
-    for (events, size, ink) in [
-        (&marks, BrushSize::Small, Some(ACCENT)),
-        (&run(TREE, 64), BrushSize::Medium, None),
-    ] {
+    for (events, ink) in [(&marks, Some(ACCENT)), (&run(TREE, 64), None)] {
         for s in strokes(events) {
-            assert_eq!((s.brush.size, s.brush.custom_ink), (size.clone(), ink));
+            assert_eq!((s.brush.size, s.brush.custom_ink), (BrushSize::Small, ink));
         }
     }
-    // Small writing takes the finest pen.
-    let small = strokes(&run("T 100 40 18 small", 64));
-    assert_eq!(small[0].brush.size, BrushSize::Small);
+}
+
+/// The flows sheet of the design, three drawings.
+const SHEET: [&str; 3] = [
+    include_str!("../../fixtures/flows/login.txt"),
+    include_str!("../../fixtures/flows/a-tangle.txt"),
+    include_str!("../../fixtures/flows/not-a-flow.txt"),
+];
+
+#[test]
+fn the_sheet_is_drawn_with_one_fine_pen_even_straight_lines_and_one_quiet_grey() {
+    for lines in SHEET {
+        let events = run(lines, 64);
+        let mut drawn = 0;
+        for event in &events {
+            let SketchEvent::Drawn { line, strokes } = event else {
+                continue;
+            };
+            drawn += 1;
+            let (soft, rest) = lines::soft(line);
+            // Straight: an `L` line, or a `C` line that went on straight and has no curve.
+            let straight = rest.starts_with('L');
+            for s in strokes {
+                assert_eq!(s.brush.size, BrushSize::Small, "{line}");
+                assert_eq!(s.brush.custom_ink, soft.then_some(SOFT), "{line}");
+                let look = straight.then_some(PenLook::Fineliner);
+                assert_eq!(s.brush.look, look, "{line}");
+            }
+        }
+        // Every line but the captions is drawn, and the grey stays in what is kept.
+        let asked: Vec<&str> = lines.lines().filter(|l| !l.starts_with("SAY")).collect();
+        let soft = |l: &&str| l.starts_with("SOFT ");
+        let kept = record(&events);
+        assert_eq!(drawn, asked.len());
+        assert_eq!(
+            lines_of(&kept).lines().filter(soft).count(),
+            asked.iter().filter(|l| soft(l)).count()
+        );
+        // The record draws the same ink again.
+        let again = synth_at(&kept, request().column_x, request().anchor_y);
+        let looks =
+            |all: &[SketchStroke]| (all.iter().map(|s| s.brush.clone())).collect::<Vec<_>>();
+        assert_eq!(looks(&again.strokes), looks(&strokes(&events)));
+    }
+}
+
+#[test]
+fn a_drawing_kept_before_the_fine_pen_keeps_its_ink() {
+    let mut body = record(&run(TREE, 64));
+    let CompanionBody::Sketch { lines, .. } = &mut body else {
+        panic!()
+    };
+    *lines = lines.strip_prefix(FINE_PEN).unwrap().to_owned() + "T 100 900 18 small\n";
+    let strokes = synth_at(&body, 0.0, 0.0).strokes;
+    let (small, rest) = strokes.split_last().unwrap();
+    assert!(rest.iter().any(|s| s.brush.size == BrushSize::Medium));
+    assert!(strokes.iter().all(|s| s.brush.look.is_none()));
+    assert_eq!(small.brush.size, BrushSize::Small);
 }
 
 #[test]

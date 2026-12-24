@@ -110,7 +110,7 @@ private fun NameDialog(heading: String, fieldLabel: String, initial: String, pro
     val save = { if (issue == null) onSave(value.text.trim()) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     SyncrDialog(onDismiss, title = heading,
-        confirm = { TextAction("Save", save, enabled = issue == null) },
+        confirm = { PrimaryAction("Save", enabled = issue == null, onClick = save) },
         dismiss = { TextAction("Cancel", onDismiss) }) {
         val exit = LocalDialogExit.current
         Column {

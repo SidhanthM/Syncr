@@ -218,6 +218,12 @@ impl SyncrLibrary {
     pub fn author_id(&self) -> AuthorId {
         self.author.clone()
     }
+    /// Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
+    /// stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+    pub fn begin_session(&self) -> CoreResult<()> {
+        lock(&self.catalog)?.begin_session();
+        Ok(())
+    }
     pub fn list_notes(&self) -> CoreResult<Vec<NoteSummary>> {
         catalog::list_notes(self)
     }

@@ -1,14 +1,14 @@
 package dev.syncr.prototype.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,12 +30,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -62,49 +62,57 @@ fun Hairline(modifier: Modifier = Modifier, color: Color = Syncr.colors.dots) {
 /** How strongly a [TextAction] speaks. */
 enum class ActionTone { DEFAULT, DESTRUCTIVE }
 
-/** A text button with a 48dp target. Disabled actions stay legible (muted, not faded away). */
+/** Every worded button: the drawn pill in a 48dp touch box. Pressed, its dots close into a line. */
+@Composable
+private fun EdgeButton(text: String, edge: Edge, onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true,
+    tone: ActionTone = ActionTone.DEFAULT, description: String? = null, maxLines: Int = 1) {
+    val act = rememberDialogAction(onClick)
+    val press = remember { MutableInteractionSource() }
+    Box(modifier.clickable(interactionSource = press, indication = null, enabled = enabled, role = Role.Button, onClick = act)
+        .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+        .touchRoom(), contentAlignment = Alignment.Center) {
+        EdgePill(text, edge, press, enabled, tone, maxLines, main = edge == Edge.LINE)
+    }
+}
+
+/** The room round a drawn pill that makes it 48dp to touch and parts it from its neighbour. */
+@Composable
+private fun Modifier.touchRoom(): Modifier = padding(horizontal = Space.xs, vertical = (TouchTarget - LocalEdgeSize.current.height) / 2)
+
+@Composable
+private fun EdgePill(text: String, edge: Edge, press: MutableInteractionSource, enabled: Boolean, tone: ActionTone,
+    maxLines: Int, main: Boolean, color: Color = Syncr.colors.ink) {
+    val c = Syncr.colors
+    val size = LocalEdgeSize.current
+    val pressed by press.collectIsPressedAsState()
+    val reduced = Syncr.reducedMotion
+    val closed by animateFloatAsState(if (pressed) 1f else 0f, if (reduced) snap() else Motion.press(pressed, false), label = "edge")
+    val red = tone == ActionTone.DESTRUCTIVE
+    val ring = (if (red) c.destructive else if (edge == Edge.LINE) c.ink else c.muted).let { if (enabled) it else it.copy(alpha = 0.45f) }
+    // The press fill belongs to the drawn pill, not the touch box round it.
+    Box(Modifier.heightIn(min = size.height).penEdge(edge, ring) { closed }.clip(Radius.pill).indication(press, LocalIndication.current)
+        .padding(horizontal = size.side), contentAlignment = Alignment.Center) {
+        Text(text, style = Syncr.type.label.copy(fontSize = size.text, fontWeight = if (main) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (!enabled) c.faint else if (red) c.destructive else color, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center)
+    }
+}
+
+/** A button: its words in a dotted edge. Disabled ones stay legible. */
 @Composable
 fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
-    tone: ActionTone = ActionTone.DEFAULT, description: String? = null, maxLines: Int = 1) {
-    val c = Syncr.colors
-    val colour = when {
-        !enabled -> c.faint
-        tone == ActionTone.DESTRUCTIVE -> c.destructive
-        else -> c.ink
-    }
-    val act = rememberDialogAction(onClick)
-    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill)
-        .clickable(enabled = enabled, role = Role.Button, onClick = act)
-        .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-        .padding(horizontal = Space.m), contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = colour, maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis)
-    }
-}
+    tone: ActionTone = ActionTone.DEFAULT, description: String? = null, maxLines: Int = 1) =
+    EdgeButton(text, Edge.DOTS, onClick, modifier, enabled, tone, description, maxLines)
 
-/** The one filled button of a sheet: the button that goes ahead. */
+/** The one you probably want, in the pen's line: at most one in a group. Red when it takes something away. */
 @Composable
-fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val c = Syncr.colors
-    val act = rememberDialogAction(onClick)
-    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill).background(if (enabled) c.button else c.dots)
-        .clickable(enabled = enabled, role = Role.Button, onClick = act).padding(horizontal = Space.xl),
-        contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold), color = if (enabled) c.buttonText else c.muted, maxLines = 1)
-    }
-}
+fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT,
+    description: String? = null, onClick: () -> Unit) = EdgeButton(text, Edge.LINE, onClick, modifier, enabled, tone, description)
 
-/** An action that looks like a button beside [PrimaryAction]: an outlined pill, 48dp. */
+/** The same button as [TextAction], with its action last. */
 @Composable
-fun OutlinedAction(text: String, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT, onClick: () -> Unit) {
-    val c = Syncr.colors
-    val act = rememberDialogAction(onClick)
-    Box(modifier.heightIn(min = TouchTarget).clip(Radius.pill).background(c.surface1).border(1.dp, c.lineStrong, Radius.pill)
-        .clickable(role = Role.Button, onClick = act).padding(horizontal = Space.l), contentAlignment = Alignment.Center) {
-        Text(text, style = Syncr.type.label.copy(fontWeight = FontWeight.SemiBold),
-            color = if (tone == ActionTone.DESTRUCTIVE) c.destructive else c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
+fun OutlinedAction(text: String, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT, onClick: () -> Unit) =
+    EdgeButton(text, Edge.DOTS, onClick, modifier, tone = tone)
 
 /** A 48dp icon-only button; [label] is spoken. */
 @Composable
@@ -142,43 +150,21 @@ fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, ic
 }
 
 /**
- * A notebook chip (design `.chip`): a pill with a strong hairline; the selected one takes the accent's tint and edge.
- * [quiet] chips (Archived, Recently deleted) drop the outline so they read as secondary places.
- * The visible pill is 32dp tall inside a 48dp target.
+ * A choice that stays chosen: the pen's line when it is. Unchosen, a lone one is a dotted button and one of a [grouped]
+ * row is plain words, because the group has the dots.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: PenArt? = null,
-    description: String? = null, enabled: Boolean = true, quiet: Boolean = false, onLongClickLabel: String? = null,
-    onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true,
+    grouped: Boolean = false, onClick: () -> Unit) {
     val c = Syncr.colors
-    val content = when {
-        selected -> c.ink
-        !enabled -> c.faint
-        quiet -> c.muted
-        else -> c.ink
-    }
-    // The press fill belongs to the visible pill, not the 48dp target around it.
     val press = remember { MutableInteractionSource() }
-    Box(modifier.heightIn(min = TouchTarget)
-        .combinedClickable(interactionSource = press, indication = null, enabled = enabled, role = Role.Tab,
-            onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick)
-        .semantics(mergeDescendants = true) {
-            if (description != null) contentDescription = description
-            this.selected = selected
-        }, contentAlignment = Alignment.Center) {
-        Row(Modifier.heightIn(min = 32.dp).clip(Radius.pill).indication(press, LocalIndication.current)
-            .then(when {
-                selected -> Modifier.background(c.selectedFill, Radius.pill).border(1.dp, c.accent, Radius.pill)
-                quiet -> Modifier
-                else -> Modifier.border(1.dp, c.lineStrong, Radius.pill)
-            })
-            .padding(horizontal = if (icon != null && text.isEmpty()) Space.s else Space.m, vertical = Space.xs),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (icon != null) SyncrIcon(icon, content, size = 18.dp)
-            if (text.isNotEmpty()) Text(text, style = Syncr.type.label, color = content, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.sizeIn(maxWidth = 200.dp))
-        }
+    Box(modifier.selectable(selected, interactionSource = press, indication = null, enabled = enabled,
+            role = if (grouped) Role.RadioButton else Role.Tab, onClick = onClick)
+        .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+        .then(if (grouped) Modifier.padding(vertical = (TouchTarget - LocalEdgeSize.current.height) / 2) else Modifier.touchRoom()),
+        contentAlignment = Alignment.Center) {
+        EdgePill(text, if (selected) Edge.LINE else if (grouped) Edge.NONE else Edge.DOTS, press, enabled, ActionTone.DEFAULT,
+            maxLines = 1, main = false, color = if (grouped && !selected) c.muted else c.ink)
     }
 }
 

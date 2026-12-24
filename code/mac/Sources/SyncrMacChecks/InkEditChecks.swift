@@ -322,8 +322,13 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
     // E.2 select: lasso, box, the box's numbers.
     do {
         let r = try rig([a, far])
+        var told: [[String]] = []
+        r.session.onSelection = { told.append($1) }
         r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)])
         try ok(r.sel == Set(["a"]), "a lasso takes the stroke whose points are mostly inside")
+        r.session.clearSelection()
+        try ok(told.map { r.labels(Set($0)) } == [["a"], []], "the pad is told what is selected, and that nothing is any more")
+        r.gesture(.select, [(0, 0), (100, 0), (100, 100), (0, 100), (0, 0)], id: "g1b")
         let box = r.session.box()!
         let o = r.o
         try ok(near(box.left, 14 + o.x) && near(box.right, 86 + o.x) && near(box.top, 14 + o.y) && near(box.bottom, 86 + o.y), "the box is the content padded 8 pt: 14 to 86 for a 20 to 80 stroke of half-width 2")

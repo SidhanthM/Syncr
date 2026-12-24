@@ -57,6 +57,7 @@ import SyncrMacKit
         try check(SettingsCatalog.results(query).contains { $0.id == .inkInMargins }, "\(query) finds Ink in margins")
     }
     try check(AppPreferenceValues().inkInMargins && decoded.inkInMargins, "ink in margins is on by default")
+    try check(!AppPreferenceValues().keepOnTop && !decoded.keepOnTop, "the window pin is off by default")
     for query in ["line width", "column", "readable", "wide"] {
         try check(SettingsCatalog.results(query).contains { $0.id == .readableLineLength }, "\(query) finds Readable line length")
     }

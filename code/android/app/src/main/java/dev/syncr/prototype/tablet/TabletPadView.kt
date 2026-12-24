@@ -86,6 +86,14 @@ class TabletPadView(
         invalidate()
     }
 
+    /** The chrome theme's accent, for the Lasso's trail. */
+    var accent = PaperColours.accent(true)
+        set(value) { if (value != field) { field = value; noteLayer.accent = value; invalidate() } }
+    /** The Lasso is in Box mode. */
+    var boxLasso: Boolean
+        get() = pathPen.boxed
+        set(value) { if (value != pathPen.boxed) { pathPen.boxed = value; invalidate() } }
+
     private var mapper: TabletMapper? = null
     /** The shape (width over height) of the rectangle [mapper] was made for. */
     private var mapperShape: Double? = null
@@ -128,6 +136,7 @@ class TabletPadView(
 
     /** The note under the pen: the phone's own copy, drawn by the notes screen's renderer. */
     private val noteLayer: PadNoteLayer = PadNoteLayer(context, ::invalidate, hidden = { id -> handover.hidesCopy(id) || eraseHide.hides(id) || id in gone })
+    init { noteLayer.onSnap = { performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK) } }
     /** The strokes the Eraser has touched in the gesture, hidden until the Mac's erase reaches the copy (or the bound passes). */
     private val eraseHide: PadEraseHide = PadEraseHide(sweep = { a, b -> noteLayer.sweep(a, b) }, live = { copy?.takeIf { it.noteId == target.noteId }?.let { it.liveStrokeIds + noteLayer.sketchStrokeIds }.orEmpty() })
     /** The Eraser's pad pixels in the shown note's canvas units, frozen at pen-down like the path's own mapping; null: nothing is hidden. */
@@ -249,6 +258,17 @@ class TabletPadView(
 
     /** The theme the note is shown in changed (the phone's appearance setting). */
     fun setNight(night: Boolean) { noteLayer.show(copy, night); syncKept(); invalidate() }
+
+    /** The pen is dragging the Mac's selection: the box, a handle or the turn. */
+    private var dragging = false
+    private val dropDrag = Runnable { noteLayer.dropHold() }
+
+    /** What the Mac has selected on [note]; empty: nothing. */
+    fun setSelection(note: String?, ids: Set<String>) {
+        noteLayer.select(note, ids)
+        if (ids.isNotEmpty() && penId == -1) pathPen.clearTrail()
+        invalidate()
+    }
 
     /** The Mac refused stroke [id] (its reason is logged by the link): it leaves the pad. */
     fun strokeRefused(id: String) { handover.refused(id); syncKept(); invalidate() }
@@ -462,6 +482,9 @@ class TabletPadView(
         strokeFrame = f
         val send = if (t.usable && f != null) PathTarget(t.noteId!!, t.sheetId!!, { streamX(m, f, it) }, { streamY(m, f, it) }) else null
         pathPen.down(gestureTool, e.getX(i), e.getY(i), send) // the path goes first; the hiding below only reads
+        // On the Mac's selection the pen drags it, ink and box together, and no lasso is drawn.
+        dragging = send != null && gestureTool == PenTool.SELECT && noteLayer.grab(e.getX(i), e.getY(i))
+        pathPen.trail = !dragging
         eraseSource = null
         if (send != null && f != null && gestureTool == PenTool.ERASE && f.w > 0 && f.h > 0 && (noteLayer.noteId == null || noteLayer.noteId == t.noteId)) {
             eraseSource = f
@@ -478,6 +501,7 @@ class TabletPadView(
         pathPen.point(gestureTool, e.getX(i), e.getY(i))
         lastX = e.getX(i); lastY = e.getY(i)
         pathPen.moved()
+        if (dragging) noteLayer.drag(lastX, lastY)
         hideErased(e, i) // after the path is on its way
         invalidate()
     }
@@ -492,6 +516,11 @@ class TabletPadView(
 
     private fun pathUp(canceled: Boolean) {
         pathPen.up(gestureTool, canceled)
+        // What the pen moved stays there until the Mac's move arrives in the copy, or is given up on as a refused erase is.
+        if (dragging) {
+            if (canceled) noteLayer.cancelDrag() else if (noteLayer.drop()) { removeCallbacks(dropDrag); postDelayed(dropDrag, PadEraseHide.BOUND_MS) }
+            dragging = false
+        }
         strokeFrame = null
         if (eraseSource != null) {
             eraseSource = null
@@ -700,7 +729,7 @@ class TabletPadView(
         val down = penId != -1
         val x = if (down) lastX else hoverX; val y = if (down) lastY else hoverY
         val dark = darkUnder(x, y)
-        pathPen.draw(canvas, if (down) gestureTool else penTool, x, y, down, PaperColours.accent(dark), PaperColours.ink(dark), u(2.5f, 2f, 3.5f))
+        pathPen.draw(canvas, if (down) gestureTool else penTool, x, y, down, accent, PaperColours.ink(dark))
     }
 
     /**

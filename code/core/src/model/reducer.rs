@@ -162,6 +162,9 @@ pub(crate) struct History {
     /// Steps ever pushed onto this history; the next pushed step takes `steps + 1`.
     #[serde(default, skip_serializing_if = "no_step")]
     pub steps: u64,
+    /// Steps up to this were made before this library was opened, a session that has ended: undo and redo do not offer them. Never stored.
+    #[serde(skip)]
+    pub closed: u64,
     /// The author's first step order after another author last changed an entity. Their older steps there can never be taken back, not even once
     /// this one is: they would take the other's change with them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -402,6 +405,9 @@ impl State {
         let stack = if redo { &history.redo } else { &history.undo };
         let mut passed: BTreeSet<TargetKey> = BTreeSet::new();
         stack.iter().rev().find_map(|action| {
+            if history.closed > 0 && action.order <= history.closed {
+                return None;
+            }
             let ours = |(key, now): (&TargetKey, &Vec<OperationId>)| {
                 (history.expected.get(key)).is_some_and(|last| now.contains(last))
                     && (history.since.get(key)).is_none_or(|first| action.order >= *first)

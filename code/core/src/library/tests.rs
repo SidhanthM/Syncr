@@ -271,3 +271,24 @@ fn note_retains_library_lock_and_connections_use_full_wal() {
         1
     );
 }
+/// After `begin_session`, no step from before it is offered; without it, undo survives a reopen.
+#[test]
+fn undo_and_redo_end_with_the_session() {
+    let (root, library, request, note) = setup();
+    note.submit(crate::library::failure_tests::large_add(&note, &request))
+        .unwrap();
+    assert!(note.snapshot().unwrap().undo_target.is_some());
+    note.close_note().unwrap();
+    drop(note);
+    // Closing a note does not end the session.
+    let note = library.open_note(request.note_id.clone()).unwrap();
+    assert!(note.snapshot().unwrap().undo_target.is_some());
+    note.close_note().unwrap();
+    drop(note);
+    drop(library);
+    let library = open_library(root.path().to_str().unwrap().into()).unwrap();
+    library.begin_session().unwrap();
+    let note = library.open_note(request.note_id).unwrap();
+    let after = note.snapshot().unwrap();
+    assert_eq!((after.undo_target, after.redo_target), (None, None));
+}

@@ -110,15 +110,14 @@ package enum InkGeometry {
         return inside
     }
 
-    /// The lasso rule: a stroke is taken when at least `threshold` of its points (after its transform) are inside.
-    package static func lassoSelects(_ samples: InkSamples, _ transform: Affine, _ polygon: [Pt], threshold: Float = 0.5) -> Bool {
-        guard samples.count > 0, polygon.count >= 3 else { return false }
-        var inside = 0
-        for i in 0..<samples.count {
-            let p = InkAffine.apply(transform, samples.x[i], samples.y[i])
-            if pointInPolygon(p.x, p.y, polygon) { inside += 1 }
-        }
-        return Float(inside) >= threshold * Float(samples.count)
+    /// The core's lasso rule, one for the phone and the Mac: which of `strokes` (samples and transform) `polygon` takes.
+    static func lassoTakes(_ polygon: [Pt], _ strokes: [(InkSamples, Affine)]) -> [Bool] {
+        SyncrCore.lassoTakes(polygon: polygon.flatMap { [$0.x, $0.y] },
+                             strokes: strokes.map { LassoStroke(x: $0.0.x, y: $0.0.y, transform: $0.1) })
+    }
+
+    package static func lassoSelects(_ samples: InkSamples, _ transform: Affine, _ polygon: [Pt]) -> Bool {
+        lassoTakes(polygon, [(samples, transform)])[0]
     }
 
     static func strokePoints(_ samples: InkSamples, _ transform: Affine) -> [Pt] {

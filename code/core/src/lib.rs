@@ -42,8 +42,9 @@ pub use ink::ink_compact::{
     BluetoothInkFrames, BluetoothInkLayout, bluetooth_ink_layout, decode_bluetooth_ink,
     encode_bluetooth_ink,
 };
-pub use ink::ink_in::{InkEvent, InkIn, InkPath, WetUpdate};
+pub use ink::ink_in::{InkEvent, InkIn, InkPath, WetTip, WetUpdate};
 pub use ink::ink_out::{InkOut, InkSend, InkStroke, StrokeFinish};
+pub use ink::lasso::{LassoStroke, lasso_takes};
 pub use ink::mesh::{
     InkNumbers, MAX_MESH_VERTICES, MESH_RENDERER_VERSION, StrokeMesh, StrokeStyle,
     default_stroke_style, ink_numbers, mesh_renderer_version, stroke_style_min_size,

@@ -21,6 +21,10 @@ import SyncrCompanion
     private let noModels = NSTextField(labelWithString: "")
     private let tokens = NSTextField(), requests = NSTextField()
     private let usage = SettingsUI.label("", size: 11.5, colour: Theme.muted)
+    private var usedToday = 0.0
+    private lazy var limitRing = SettingsDrawing(size: 108, label: "Share of today's limit used") { [weak self] rect, _, _ in
+        SettingsDrawing.meter(self?.usedToday ?? 0, in: rect)
+    }
     private let limitsState = SettingsUI.label("", size: 11.5, colour: Theme.needsYou)
     private let voice = SettingsPicker(label: "Voice")
     private let speed = NSSlider()
@@ -101,6 +105,12 @@ import SyncrCompanion
         guard let meter = source?.settingsMeter else { return }
         usage.stringValue = "Today: \(meter.tokens.formatted()) tokens, \(meter.requests.formatted()) requests"
             + (meter.unmeteredRequests > 0 ? ", \(meter.unmeteredRequests.formatted()) without a token count" : "")
+        // The same two counts that stop the companion (`BudgetMeter.reached`).
+        let limits = source?.preferences
+        usedToday = max(Double(meter.tokens) / Double(max(1, limits?.tokenLimit ?? meter.tokenLimit)),
+                        Double(meter.unmeteredRequests) / Double(max(1, limits?.requestLimit ?? meter.requestLimit)))
+        limitRing.setAccessibilityValue("\(Int((min(1, usedToday) * 100).rounded())) percent")
+        limitRing.needsDisplay = true
     }
     private static let providers = [("codex", "ChatGPT plan (Codex)"), ("claude", "Claude"), ("openai", "OpenAI"), ("pi-ai", "Another sign-in"), ("agent", "Your own agent")]
         .map { SettingsPicker.Item(id: $0.0, title: $0.1) }
@@ -286,7 +296,7 @@ import SyncrCompanion
         addSection(.limits, title: "Daily limit", rows: [
             SettingsUI.row(title: "Tokens", detail: "Syncr stops and asks first once it has used this many in a day.", control: boxes[0], separator: true),
             SettingsUI.row(title: "Requests", detail: "Counted instead when tokens aren’t reported.", control: boxes[1], separator: true),
-            padded([usage, limitsState])
+            padded([horizontal([limitRing, usage, NSView()]), limitsState])
         ])
     }
     private func buildVoice() {
@@ -393,6 +403,7 @@ import SyncrCompanion
         showLimits("")
         var p = source.preferences; p.tokenLimit = tokenLimit; p.requestLimit = requestLimit
         source.savePreferences(p)
+        updateUsage()
     }
     package func controlTextDidEndEditing(_ obj: Notification) { limitsChanged() }
     private func selectVoice(_ value: VoicePreferences) {

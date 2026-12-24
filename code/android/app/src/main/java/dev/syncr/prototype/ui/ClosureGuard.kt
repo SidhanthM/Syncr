@@ -69,8 +69,8 @@ fun GuardDialog(state: NotesState, onStay: () -> Unit, onRetry: () -> Unit, onEx
         DialogButtons {
             TextAction("Discard…", onDiscard, enabled = !state.busy, tone = ActionTone.DESTRUCTIVE,
                 description = "Discard unsaved changes")
-            TextAction("Stay", onStay)
-            if (state.unsaved) TextAction("Retry", onRetry, enabled = !state.busy, description = "Retry saving")
+            if (state.unsaved) TextAction("Stay", onStay) else PrimaryAction("Stay", onClick = onStay)
+            if (state.unsaved) PrimaryAction("Retry", enabled = !state.busy, description = "Retry saving", onClick = onRetry)
             if (state.recoveryExported) TextAction("Leave", onLeaveAfterExport, enabled = !state.busy, description = "Leave the note")
             else TextAction("Export a copy", onExport, enabled = !state.busy)
         }
@@ -90,7 +90,7 @@ fun GuardDialog(state: NotesState, onStay: () -> Unit, onRetry: () -> Unit, onEx
 fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
     SyncrDialog(onKeep, title = "Discard unsaved changes?",
         confirm = { TextAction("Discard and leave", onDiscard, tone = ActionTone.DESTRUCTIVE) },
-        dismiss = { TextAction("Keep changes", onKeep) }) {
+        dismiss = { PrimaryAction("Keep changes", onClick = onKeep) }) {
         DialogText("The strokes and edits that haven't saved will be lost. Everything already saved stays. This can't be undone.")
     }
 }
@@ -98,7 +98,7 @@ fun DiscardDialog(onKeep: () -> Unit, onDiscard: () -> Unit) {
 @Composable
 fun ExportDialog(onCancel: () -> Unit, onChoose: () -> Unit) {
     SyncrDialog(onCancel, title = "Export a copy",
-        confirm = { TextAction("Choose where to save", onChoose) },
+        confirm = { PrimaryAction("Choose where to save", onClick = onChoose) },
         dismiss = { TextAction("Cancel", onCancel) }) {
         Column {
             DialogText("The file holds your handwriting and the changes that haven't saved, plus a backup of the note " +

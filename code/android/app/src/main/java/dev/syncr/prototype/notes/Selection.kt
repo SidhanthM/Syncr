@@ -1,5 +1,7 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.LassoStroke
+import dev.syncr.core.lassoTakes as coreLassoTakes
 import dev.syncr.core.Affine
 import dev.syncr.core.SampleChannels
 import kotlin.math.PI
@@ -52,38 +54,12 @@ fun pointInPolygon(x: Float, y: Float, polygon: List<Pt>): Boolean {
     return inside
 }
 
-/** Lasso rule: a stroke is selected when at least [threshold] of its points (after its transform) are inside. */
-fun lassoSelects(samples: SampleChannels, transform: Affine, polygon: List<Pt>, threshold: Float = 0.5f): Boolean =
-    polygon.size >= 3 && lassoSelects(samples, transform, LassoHit(polygon), threshold)
+/** The core's lasso rule, one for the phone and the Mac: which of [strokes] (samples and transform) [polygon] takes. */
+fun lassoTakes(polygon: List<Pt>, strokes: List<Pair<SampleChannels, Affine>>): List<Boolean> =
+    coreLassoTakes(polygon.flatMap { listOf(it.first, it.second) }, strokes.map { (samples, transform) -> LassoStroke(samples.x, samples.y, transform) })
 
 /**
- * [lassoSelects] against a prepared lasso, without allocating: at most [LassoHit.MAX_TESTS] of the stroke's points are tested, evenly
- * spread (the rule is a share, so a long stroke needs no more), and the test stops as soon as the share is certain either way.
- */
-fun lassoSelects(samples: SampleChannels, transform: Affine, hit: LassoHit, threshold: Float = 0.5f): Boolean {
-    val xs = samples.x; val ys = samples.y
-    val n = xs.size
-    if (n == 0 || hit.isEmpty) return false
-    val step = max(1, n / LassoHit.MAX_TESTS)
-    val tested = (n - 1) / step + 1
-    val need = kotlin.math.ceil(threshold * tested).toInt().coerceAtLeast(1)
-    val a = transform.a; val b = transform.b; val c = transform.c; val d = transform.d; val tx = transform.tx; val ty = transform.ty
-    var inside = 0
-    var seen = 0
-    var i = 0
-    while (i < n) {
-        val sx = xs[i].toDouble(); val sy = ys[i].toDouble()
-        if (hit.contains((a * sx + c * sy + tx).toFloat(), (b * sx + d * sy + ty).toFloat())) inside++
-        seen++
-        if (inside >= need) return true
-        if (inside + (tested - seen) < need) return false
-        i += step
-    }
-    return inside >= need
-}
-
-/**
- * A lasso polygon made ready for many point tests, the selection's hot path: its bounds for a cheap reject, and its edges in flat arrays
+ * A polygon made ready for many point tests (strokes are the core's, [lassoTakes]): its bounds for a cheap reject, and its edges in flat arrays
  * bucketed by horizontal band (a scanline grid), so a point is ray-cast against only the edges that cross its band, not all of them.
  * The answer is [pointInPolygon]'s (even-odd).
  */
@@ -130,11 +106,6 @@ class LassoHit(polygon: List<Pt>) {
             if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
         }
         return inside
-    }
-
-    companion object {
-        /** A stroke's share inside is judged from at most this many of its points. */
-        const val MAX_TESTS = 64
     }
 }
 

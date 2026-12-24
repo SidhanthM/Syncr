@@ -64,6 +64,14 @@ fn tenth(v: f64) -> f64 {
     (v.clamp(-FAR, FAR) * 10.0).round() / 10.0 + 0.0
 }
 
+/// `SOFT` before a line draws it in the quiet grey: whether it has one, and the line without.
+pub(crate) fn soft(line: &str) -> (bool, &str) {
+    match line.trim_start().split_once(char::is_whitespace) {
+        Some(("SOFT", rest)) => (true, rest),
+        _ => (false, line),
+    }
+}
+
 /// Reads one line. `pen` is where the last path ended, and `from` what the numbers are measured from.
 pub(crate) fn read(line: &str, from: P, pen: &mut Option<P>) -> Option<Line> {
     let line = line.trim();

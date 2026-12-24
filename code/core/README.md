@@ -112,7 +112,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 - `SetPageStyle` (Note), `SetCanvasBackground` and `SetWaypoints` (Canvas): each on its own head, outside undo.
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
 - `CompanionMarks` (anchors, margin notes, thread messages) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. An item hangs from another (note, sketch and picture from an anchor, a message from a note, a placed image from its anchor): an edit made here needs that parent live, a merge or replay only needs it to be there, and `snapshot()` reads what hangs from a removed item as removed too. `SetCompanionSettings`: on its own head, outside undo.
-- `Undo`, `Redo`: on the step the snapshot offers (`undo_target`, `redo_target`): the author's newest one whose entities no other author has changed since. A step from before another author's change is out of reach for good, also once the author's steps after that change are undone (`History::since`), and so is an older step on anything that a step out of reach changed. In a projection from a build that did not keep `since`, this counts from the newest step on each entity that another author changed too.
+- `Undo`, `Redo`: on the step the snapshot offers (`undo_target`, `redo_target`): the author's newest one whose entities no other author has changed since. A step from before another author's change is out of reach for good, also once the author's steps after that change are undone (`History::since`), and so is an older step on anything that a step out of reach changed. In a projection from a build that did not keep `since`, this counts from the newest step on each entity that another author changed too. After `SyncrLibrary::begin_session`, steps made before it are not offered either; the log keeps them. The Mac calls it, the phone does not.
 - `CompanionBody::Picture` (SVG) was made by builds before ink. The core still reads, merges and syncs it and never looks at the source; no app shows it, and `submit_agent` adds or changes neither one nor its embed line.
 
 **Rules every caller relies on**
@@ -179,6 +179,9 @@ Published note files are authoritative. A library made by an earlier core also h
 | `C x y x1 y1 x2 y2 x3 y3 …` | A curve: a start, then two control points and an end for each cubic piece |
 | `O x y rx ry` | An oval |
 | `D x y` | A dot |
+| `SOFT` in front of a line | It is drawn in the one quiet grey (`oklch(0.56 0.008 85)`) |
+
+Every line and letter uses the small brush, and a straight line the fineliner, so that it stays even. A record begins with `PEN FINE`; one without was kept before that pen, and `synthesize_sketch` pens it as it was (medium, swelling), so a finished drawing keeps its ink.
 
 One unit is one canvas unit, y goes down, and the page is 1000 across, or as wide as the text column where that is narrower. `lines.rs` reads loosely (commas, quotes, a stray letter inside a line, prose around the drawing) and drops what it cannot read; nothing a model sends is an error by itself.
 

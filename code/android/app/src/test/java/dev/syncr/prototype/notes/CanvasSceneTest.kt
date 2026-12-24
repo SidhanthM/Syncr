@@ -172,4 +172,21 @@ class CanvasSceneTest {
         assertFalse(scene.isHidden("a"))
         assertEquals(IDENTITY, scene.transformOf("a"))
     }
+
+    @Test fun aMoveSavedElsewhereIsHeldUntilTheStateHasTheStrokeSomewhereElse() {
+        val strokes = listOf(stroke("a"))
+        val samples = mapOf("a" to line(0f to 0f))
+        val scene = scene(state(strokes, samples))
+        val before = mapOf("a" to scene.storedTransform("a"))
+        scene.handOffTransform(setOf("a"), translation(1.0, 1.0))
+        scene.load(state(strokes, samples))
+        scene.clearStrokeHandoffs()
+        assertFalse(scene.releaseArrivedTransforms(before))
+        assertEquals(translation(1.0, 1.0), scene.transformOf("a"))
+        // The other side's numbers differ a little from this pad's: any new place releases the hold.
+        val saved = translation(1.25, 1.0)
+        scene.load(state(strokes, samples, pending = listOf(PendingEdit("t", null, transforms = mapOf("a" to saved)))))
+        assertTrue(scene.releaseArrivedTransforms(before))
+        assertEquals(saved, scene.transformOf("a"))
+    }
 }

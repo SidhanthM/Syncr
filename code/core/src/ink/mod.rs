@@ -14,6 +14,7 @@ mod ink_in_tests;
 pub(crate) mod ink_out;
 #[cfg(test)]
 mod ink_out_tests;
+pub(crate) mod lasso;
 pub(crate) mod mesh;
 pub(crate) mod oklch;
 pub(crate) mod preview;

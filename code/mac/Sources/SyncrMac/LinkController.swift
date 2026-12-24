@@ -176,6 +176,12 @@ extension LinkController: MacPadHost {
         for s in registry.sessions { let s = s; s.onExecutor { s.send(.tool(message)) } }
     }
     package func padTargetChanged() { publishTarget() }
+    package func padSelected(note: String?, ids: [String]) {
+        // Letting go is said of the note that was boxed, whichever note is shown by now.
+        guard let note = ids.isEmpty ? selected?.note : note else { return }
+        selected = ids.isEmpty ? nil : (note, ids)
+        for s in registry.sessions { s.onExecutor { s.send(.selection(note: note, ids: ids)) } }
+    }
     package func padLayoutStale() { layoutOut.reset(); wordsOut.reset() }
     package func padStatusChanged() { onStatus?() }
     package func padLog(_ line: String) { log(line) }
@@ -229,6 +235,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     let options: Options
     private let debug: Bool
     package let publisher = TargetPublisher()
+    /// The selection as the pad was last told it, so a pad that opens later is told too.
+    private var selected: (note: String, ids: [String])?
     /// Tells the pad where this Mac's text lines and cards are (native pad v1 N.3).
     let layoutOut = LayoutPublisher()
     /// The same with the words, for a phone on Bluetooth only: more bytes on a slower radio, so less often.
@@ -531,6 +539,11 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
+    /// Which radios are reaching a phone now: a link over each, or for Bluetooth its ink carrier beside Wi-Fi.
+    var radios: (wifi: Bool, bluetooth: Bool) {
+        (registry.sessions.contains { !$0.config.overBluetooth }, registry.sessions.contains { $0.config.overBluetooth } || bluetooth == .connected)
+    }
+
     private var path: String { Self.path(bluetooth, only: registry.sessions.first?.config.overBluetooth == true) }
 
     /// What the link runs over now, in words.
@@ -610,11 +623,15 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         switch message {
         case .viewing(let id): phoneViewing(id)
         case .want(let ids, let base): if let id = ids.first { phoneHas(id, base?[id] ?? [:], session) }
-        case .pad(let on): pad.setOn(on)
+        case .pad(let on):
+            pad.setOn(on)
+            if on, let s = selected { session.onExecutor { session.send(.selection(note: s.note, ids: s.ids)) } }
         case .padMode(let local, let aspect): pad.setMode(local: local, aspect: aspect)
         case .frame(let rect): pad.setFrame(CGRect(rect))
         case .tool(let tool): tools.adopt(tool)
-        case .path(let path): pad.path(path)
+        case .path(let path):
+            pad.path(path)
+            if path.pts.count >= 2 { live.engine.pen(noteId: path.note, x: Float(path.pts[path.pts.count - 2]), y: Float(path.pts[path.pts.count - 1])) }
         case .history(let redo): pad.history(redo: redo)
         case .pointerMode(let version, let on): pointerMode(session, version: Int(version), on: on)
         default: log("link: message not handled by the app")

@@ -308,7 +308,7 @@ class SessionHarness(
             is LinkEvent.Pointer -> pointerStatuses += event.status
             is LinkEvent.Datagrams -> datagramOffers += event
             is LinkEvent.Gone -> gone += event.ids
-            is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout, LinkEvent.Paper -> Unit
+            is LinkEvent.Bluetooth, is LinkEvent.Connected, is LinkEvent.Wanted, is LinkEvent.Delivered, is LinkEvent.Layout, is LinkEvent.Selection, LinkEvent.Paper -> Unit
         }
     }
 

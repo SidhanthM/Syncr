@@ -371,6 +371,8 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
     defer { controller.quit(); controller.window.close() }
     _ = try workspace.newNote()
+    let type = NSMenuItem(); type.representedObject = AppCommand.toggleDrawType.rawValue
+    controller.runMenu(type) // a note opens in Draw, which takes no typing
     func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap { all($0) } }
     let content = controller.window.contentView!
     var shown: MarkdownTextView?

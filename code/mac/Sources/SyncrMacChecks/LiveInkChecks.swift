@@ -587,6 +587,11 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     // A late hover frame during the stroke is ignored.
     try rig.feed([hovers[4]])
     try check(rig.engine.currentFrame.hover == nil, "no hover while the stroke is live")
+    try rig.feed(previewSteps(plan).drop(while: { if case .samples = $0.preview!.body { return false } else { return true } }).prefix(1))
+    let tip = rig.engine.currentFrame.hover
+    try check(tip != nil, "the pen's dot follows the stroke being written")
+    rig.engine.tick(atNs: monotonicNs() + 1_500_000_000); rig.engine.waitIdle()
+    try check(rig.engine.currentFrame.hover == tip, "and stays while the pen rests on the page")
     rig.engine.reset(); rig.engine.waitIdle()
     // Idle: gone after a short time.
     var next = try rig.plan(.pen)

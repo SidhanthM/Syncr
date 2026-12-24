@@ -126,6 +126,8 @@ final class WetEntry {
     private var frozen: [WetPiece] = []
     private var tail: WetPiece?
     var ended = false
+    /// The pen's dot follows this stroke as it is written; not on a note that only mirrors it, where hover shows none either.
+    var showsPen = false
 
     init(id: String, brush: Brush) { self.id = id; self.brush = brush }
 
@@ -282,6 +284,15 @@ package final class LiveInk: @unchecked Sendable {
     /// Offset of the phone's monotonic clock from ours (phone minus Mac, ms), nil when unknown.
     func setClockOffset(_ ms: Double?) { lock.lock(); clockOffsetMs = ms; lock.unlock() }
     package var clockOffset: Double? { lock.lock(); defer { lock.unlock() }; return clockOffsetMs }
+
+    /// The pen is on the page with a tool that sends no ink (the eraser, the lasso): the dot goes where it is.
+    package func pen(noteId: String, x: Float, y: Float) {
+        ingest.async { [self] in
+            guard refusal(for: noteId, hover: true) == nil else { return }
+            hover = (x, y, monotonicNs())
+            publish(times: []); scheduleTick()
+        }
+    }
 
     /// One encoded frame read from the connection and when it arrived (`monotonicNs()` clock).
     package func receive(_ bytes: Data, at ns: UInt64) { enqueue(bytes, ns, path: .stream) }
@@ -529,6 +540,7 @@ package final class LiveInk: @unchecked Sendable {
                     continue
                 }
                 entry.apply(update, device: device); rebuilt = true
+                if entry.showsPen, !entry.ended, let tip = update.tip { hover = (tip.x, tip.y, started) }
                 let work = Int(update.work)
                 lock.lock(); workValue.last = work; workValue.max = max(workValue.max, work); lock.unlock()
             }
@@ -581,6 +593,7 @@ package final class LiveInk: @unchecked Sendable {
                 // A page the Mac has not got yet: the stroke arrives with the sync instead.
                 guard sheetKnown(sheetId) else { ink.wetDrop(strokeId: id); continue }
                 wet[id] = WetEntry(id: id, brush: brush)
+                wet[id]?.showsPen = refusal(for: noteId, hover: true) == nil
                 ink.wetBegin(strokeId: id)
                 order.append(id)
                 PenProbe.strokeStarted(id, readNs: item.ns)
@@ -608,7 +621,10 @@ package final class LiveInk: @unchecked Sendable {
                     default: break
                     }
                 }
-                if wet.removeValue(forKey: id) != nil { order.removeAll { $0 == id }; changed = true }
+                if let gone = wet.removeValue(forKey: id) {
+                    order.removeAll { $0 == id }; changed = true
+                    if gone.showsPen, !gone.ended { hover = nil } // its dot goes with it
+                }
                 PenProbe.strokeDropped(id)
             case .hoverMoved(let noteId, _, let x, let y, _):
                 if wet.values.contains(where: { !$0.ended }) { continue }
@@ -641,7 +657,8 @@ package final class LiveInk: @unchecked Sendable {
         let events = ink.tick(nowMs: ns / 1_000_000)
         var dirty: [String] = [], visible: [UInt64] = []
         apply(events, Item(bytes: Data(), ns: ns), &dirty, &changed, &visible)
-        if let h = hover, ns >= h.ns, ns - h.ns >= Self.hoverIdleNs { hover = nil; changed = true }
+        // A pen held still on the page sends nothing: its dot stays while the stroke is open.
+        if let h = hover, ns >= h.ns, ns - h.ns >= Self.hoverIdleNs, !wet.values.contains(where: { !$0.ended }) { hover = nil; changed = true }
         if changed { publish(times: []) }
         scheduleTick()
     }

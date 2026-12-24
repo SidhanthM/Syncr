@@ -505,6 +505,11 @@ fn compare_with_old(brush: Brush, c: &SampleChannels, batches: &[u32]) {
         frozen.extend(u.frozen.iter().cloned());
         assert_eq!(frozen, old.frozen, "frozen pieces after {} samples", at + n);
         assert_eq!(u.tail, old.tail, "tail after {} samples", at + n);
+        assert_eq!(
+            u.tip.map(|t| (t.x, t.y)),
+            part.x.last().copied().zip(part.y.last().copied()),
+            "the pen is at the newest sample"
+        );
         assert!(r.wet_take().is_empty(), "nothing new: nothing to take");
         at += n;
         k += 1;

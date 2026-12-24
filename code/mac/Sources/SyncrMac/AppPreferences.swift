@@ -26,12 +26,14 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var readableLineLength = true
     /// New ink may go beside the edges of a one-page note; off holds it to the page's width. Ink already out there always shows.
     package var inkInMargins = true
+    /// The title bar's pin: the main window floats above other apps' windows.
+    package var keepOnTop = false
     /// The Settings page that was open last (`SettingsCategory`); nil before the first opening.
     package var settingsPage: String?
     /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, settingsPage }
+    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, keepOnTop, settingsPage }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
@@ -45,6 +47,7 @@ package struct AppPreferenceValues: Codable, Equatable {
         naturalScroll = (try? c.decode(Bool.self, forKey: .naturalScroll)) ?? true
         readableLineLength = (try? c.decode(Bool.self, forKey: .readableLineLength)) ?? true
         inkInMargins = (try? c.decode(Bool.self, forKey: .inkInMargins)) ?? true
+        keepOnTop = (try? c.decode(Bool.self, forKey: .keepOnTop)) ?? false
         settingsPage = try? c.decodeIfPresent(String.self, forKey: .settingsPage)
     }
 }

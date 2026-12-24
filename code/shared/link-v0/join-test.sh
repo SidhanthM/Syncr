@@ -32,7 +32,7 @@ fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 
 echo "== build"
 MAC_BIN="${SYNCR_MAC_BIN:-$MAC/.build/debug/SyncrMac}"
-if [[ -z "${SYNCR_MAC_BIN:-}" ]]; then (cd "$MAC" && swift build 2>&1 | grep -E "error:|Build complete" ) || { echo "FAIL mac build"; exit 1; }; fi
+if [[ -z "${SYNCR_MAC_BIN:-}" ]]; then (cd "$MAC" && swift build --product SyncrMac 2>&1 | grep -E "error:|Build complete" ) || { echo "FAIL mac build"; exit 1; }; fi
 # The probe runs the unit tests' classpath: the app's classes packed as a jar (bundleDebugClassesToRuntimeJar) and the compiled tests. Compiling
 # the tests did not refresh that jar, so after a branch switch the probe ran old classes (NoClassDefFoundError, an empty latency table).
 # `linkProbe` now depends on everything the test task does (code/android/app/build.gradle.kts); the jar is named here too so a checkout

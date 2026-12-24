@@ -75,7 +75,9 @@ import SyncrCheckKit
         Check("art.sticky-title") { try stickyTitleChecks() },
         Check("art.scrollbar", "scrollbar") { try scrollBarChecks() },
         Check("art.code-highlight") { try codeHighlightChecks() },
-        Check("draw-type") { try drawTypeChecks() },
+        Check("draw-type", "draw") { try drawTypeChecks() },
+        Check("draw-mode", "draw") { try drawModeChecks() },
+        Check("draw-mode.cursor-ink", "draw") { try cursorInkChecks() },
     ],
 ].flatMap { $0 }
 

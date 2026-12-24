@@ -64,7 +64,6 @@ import dev.syncr.core.themeFromText
 import dev.syncr.core.themeToText
 import dev.syncr.core.themeWarnings
 import dev.syncr.prototype.notes.diagnostic
-import dev.syncr.prototype.ui.theme.PaperChoice
 import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -77,11 +76,11 @@ private const val NOT_SAVED = "The theme could not be saved. Free some space and
 private const val FULL = "You have ${ThemeFiles.MAX_THEMES} themes. Delete one first."
 
 /**
- * Settings > Appearance: Colour mode, a grid of dark and of light themes with one chosen in each, the editor for a theme of the
- * person's own, the paper, and how Home lists notes. Choosing changes only how this phone looks, never a note.
+ * Settings > Light theme and Dark theme: a grid of that kind with one chosen, and the editor for a theme of the person's own.
+ * Choosing changes only how this phone looks, never a note.
  */
 @Composable
-internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearance) -> Unit) {
+internal fun ThemeSettings(dark: Boolean, appearance: Appearance, onAppearance: (Appearance) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val choices by remember(context) { ThemeStore.state(context) }.collectAsState()
@@ -111,25 +110,20 @@ internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearanc
         return
     }
 
-    SettingsChips("Colour mode", Appearance.entries, appearance, label = { appearanceName(it) }, onSelect = onAppearance)
-    for (dark in listOf(true, false)) {
-        val chosen = choices.theme(dark)
-        SectionLabel(if (dark) "Dark" else "Light")
-        ThemeGrid(choices.ofKind(dark), chosen.id, ::choose)
-        FlowRow(Modifier.fillMaxWidth().padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s),
-            verticalArrangement = Arrangement.spacedBy(Space.s)) {
-            OutlinedAction("Edit ${chosen.name}") {
-                if (choices.custom.any { it.id == chosen.id }) { choose(chosen); editing = chosen.id }
-                else {
-                    // A preset is never changed: Edit opens a copy of it.
-                    val copy = chosen.copy(id = ThemeFiles.freshId(), name = cleanThemeName("${chosen.name} copy"))
-                    add(copy) { editing = copy.id }
-                }
+    val chosen = choices.theme(dark)
+    ThemeGrid(choices.ofKind(dark), chosen.id, ::choose)
+    FlowRow(Modifier.fillMaxWidth().padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        OutlinedAction("Edit ${chosen.name}") {
+            if (choices.custom.any { it.id == chosen.id }) { choose(chosen); editing = chosen.id }
+            else {
+                // A preset is never changed: Edit opens a copy of it.
+                val copy = chosen.copy(id = ThemeFiles.freshId(), name = cleanThemeName("${chosen.name} copy"))
+                add(copy) { editing = copy.id }
             }
-            OutlinedAction("Add custom ${if (dark) "dark" else "light"} theme") {
-                val new = choices.newCustom(dark)
-                add(new) { editing = new.id }
-            }
+        }
+        OutlinedAction("Add custom ${if (dark) "dark" else "light"} theme") {
+            val new = choices.newCustom(dark)
+            add(new) { editing = new.id }
         }
     }
     OutlinedAction("Paste a theme", Modifier.padding(top = Space.l)) {
@@ -140,15 +134,8 @@ internal fun AppearanceSettings(appearance: Appearance, onAppearance: (Appearanc
             .onFailure { problem = diagnostic(it) }
     }
     problem?.let { Text(it, style = Syncr.type.caption, color = c.destructive) }
-    SettingsChoices("Paper", PaperChoice.entries, choices.paper, label = {
-        when (it) { PaperChoice.AUTOMATIC -> "Automatic"; PaperChoice.LIGHT -> "Light"; PaperChoice.DARK -> "Dark" }
-    }, detail = { if (it == PaperChoice.AUTOMATIC) "The same as your Mac's while one is paired, else the theme's" else null }) { ThemeStore.setPaper(context, it) }
-    Text("Tablet mode keeps its black pen pad; its buttons use your dark theme.", style = Syncr.type.caption, color = c.muted,
-        modifier = Modifier.padding(top = Space.s))
-    val app by remember(context) { AppPreferencesStore.state(context) }.collectAsState()
-    SettingsChips("Home shows", listOf(false, true), app.homeList, label = { if (it) "List" else "Cards" }) { list ->
-        AppPreferencesStore.update(context) { it.copy(homeList = list) }
-    }
+    if (dark) Text("Tablet mode keeps its black pen pad; its buttons use your dark theme.", style = Syncr.type.caption,
+        color = c.muted, modifier = Modifier.padding(top = Space.s))
 }
 
 private const val TILES_A_ROW = 3
@@ -234,7 +221,7 @@ internal fun ThemeEditor(theme: Theme, problem: String?, onChange: (Theme) -> Un
     }
     if (asking) SyncrDialog({ asking = false }, "Delete ${theme.name}?",
         confirm = { TextAction("Delete", tone = ActionTone.DESTRUCTIVE, onClick = { asking = false; onDelete() }) },
-        dismiss = { TextAction("Cancel", onClick = { asking = false }) }) { DialogText("This theme is removed from this phone.") }
+        dismiss = { PrimaryAction("Cancel") { asking = false } }) { DialogText("This theme is removed from this phone.") }
 }
 
 /**

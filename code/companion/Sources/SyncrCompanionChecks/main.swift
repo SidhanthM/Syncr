@@ -125,6 +125,22 @@ private func budgetMeterChecks() async throws {
     var meter = BudgetMeter(day: "2026-11-14", tokenLimit: 150)
     meter.record(Usage(input: 120, output: 30), day: "2026-11-14"); try check(meter.tokens == 150 && meter.reached, "exact usage")
     meter.rollover(day: "2026-11-15"); try check(!meter.reached && meter.tokens == 0, "day reset")
+    // Half for what Syncr begins by itself, in both counts.
+    meter = BudgetMeter(day: "d", tokenLimit: 100, requestLimit: 4)
+    meter.record(Usage(input: 49), day: "d", byItself: true); try check(!meter.reached(byItself: true), "under half")
+    meter.record(Usage(input: 1), day: "d", byItself: true)
+    try check(meter.reached(byItself: true) && !meter.reached(byItself: false), "half used: asking still works")
+    meter = BudgetMeter(day: "d", tokenLimit: 100, requestLimit: 4)
+    for _ in 0..<2 { meter.record(Usage(reported: false), day: "d", byItself: true) }
+    try check(meter.reached(byItself: true) && !meter.reached, "half of the requests without a count")
+    meter = BudgetMeter(day: "d", tokenLimit: 100)
+    meter.record(Usage(input: 90), day: "d"); try check(!meter.reached(byItself: true), "what was asked for is not in the half")
+    meter.record(Usage(input: 10), day: "d"); try check(meter.reached(byItself: true), "a whole limit stops both")
+    meter.unlimited = true; try check(!meter.reached && !meter.reached(byItself: true), "unlimited ends both")
+    let again = try JSONDecoder().decode(BudgetMeter.self, from: JSONEncoder().encode(meter))
+    try check(again.unlimited && again.tokens == 100, "round trip")
+    let old = try JSONDecoder().decode(BudgetMeter.self, from: Data(#"{"day":"d","tokenLimit":100,"requestLimit":4,"tokens":70,"requests":3,"unmeteredRequests":1}"#.utf8))
+    try check(!old.unlimited && old.tokens == 70 && old.requests == 3 && old.unmeteredRequests == 1 && old.selfTokens == 0, "a saved meter keeps today's count")
 }
 
 private func claudeCaptureChecks() async throws {

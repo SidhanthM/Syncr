@@ -73,6 +73,8 @@ extension MacPadHost {
     func newPeer() { tools.newPeer(); clear() }
 
     package func setOn(_ on: Bool) {
+        // Opening Tablet mode is picking up the pen: Type gives way to the drawing tool, on both sides.
+        if on, !self.on, tools.tool == .typing { tools.toggleTyping() }
         self.on = on
         host?.padLog("link: pad on=\(on)")
         defer { host?.padStatusChanged() }

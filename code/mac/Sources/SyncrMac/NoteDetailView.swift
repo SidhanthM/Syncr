@@ -84,6 +84,9 @@ import SyncrCore
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
     let inkEdit: InkEditSession
     private let inkOverlay: InkSelectionOverlay
+    /// The cursor's pen, over the text while the note is in Draw mode.
+    private let mouseInk = MouseInkView()
+    package private(set) var drawingMode = false
     /// The pill, the gutter ring and the AI Lasso over the note (companion ink v1, slice 7).
     package let companionPage: CompanionPageOverlay
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
@@ -216,7 +219,7 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, mouseInk, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
@@ -227,6 +230,8 @@ import SyncrCore
             canvas.trailingAnchor.constraint(equalTo: trailingAnchor), canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
             textLayer.topAnchor.constraint(equalTo: canvas.topAnchor), textLayer.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             textLayer.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), textLayer.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
+            mouseInk.topAnchor.constraint(equalTo: canvas.topAnchor), mouseInk.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
+            mouseInk.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), mouseInk.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
             inkOverlay.topAnchor.constraint(equalTo: canvas.topAnchor), inkOverlay.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
             inkOverlay.trailingAnchor.constraint(equalTo: canvas.trailingAnchor), inkOverlay.bottomAnchor.constraint(equalTo: canvas.bottomAnchor),
             companionPage.topAnchor.constraint(equalTo: canvas.topAnchor), companionPage.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
@@ -256,6 +261,7 @@ import SyncrCore
             pairingCard.widthAnchor.constraint(equalToConstant: 340)
         ])
         wireInkEdit()
+        wireMouseInk()
         show(title: nil, readOnly: false)
     }
     package required init?(coder: NSCoder) { fatalError("not used") }
@@ -392,6 +398,7 @@ import SyncrCore
         freeEditors = blocks.map { block in
             let editor = previous.first { $0.editor.represents(block.document) }?.editor ?? DocumentEditor()
             editor.isFree = true
+            editor.locked = drawingMode
             editor.onLayout = { [weak self] in self?.textLaidOut() }
             editor.show(document: block.document, title: "⋮⋮", width: block.width)
             editor.title.isEditable = false
@@ -519,6 +526,7 @@ import SyncrCore
         let visible = viewport.visibleSize(textLayer.bounds.size)
         let scale = textLayer.bounds.width / CGFloat(visible.x)
         inkOverlay.mapping = (CGFloat(viewport.left), CGFloat(viewport.top), scale)
+        mouseInk.refreshCursor()
         func place(_ editor: DocumentEditor, x: CGFloat, y: CGFloat, width: CGFloat) {
             // A canvas block is as tall as its text: at 6400% a 4000-unit view would be a quarter of a million points.
             let height = isCanvas ? max(60, editor.textView.frame.maxY + 40) : max(4000, editor.textView.frame.maxY + 200)
@@ -649,6 +657,74 @@ import SyncrCore
         let others = shown.filter { $0.markId.map(choice.strokes.contains) != true }.map(box)
         let heads = Dictionary(drawn.compactMap { s in s.markId.flatMap { id in s.head.map { (id, $0) } } }, uniquingKeysWith: { a, _ in a })
         return (sheet, choice.box, strokes, drawn, others, heads)
+    }
+
+    // MARK: Draw mode
+
+    package func setDrawing(_ on: Bool) {
+        drawingMode = on
+        mouseInk.isHidden = !on
+        documentEditor.locked = on
+        for free in freeEditors { free.editor.locked = on }
+        mouseInk.refreshCursor()
+    }
+
+    func attach(_ tools: PadTools) { mouseInk.tools = tools }
+
+    private func wireMouseInk() {
+        mouseInk.isHidden = true
+        mouseInk.noteId = { [weak self] in self?.model.shownNote }
+        mouseInk.scale = { [weak self] in
+            guard let self else { return 1 }
+            return self.textLayer.bounds.width / max(1, CGFloat(self.displayedViewport.visibleSize(self.textLayer.bounds.size).x))
+        }
+        mouseInk.origin = { [weak self] in
+            guard let self else { return .zero }
+            return CGPoint(x: CGFloat(self.displayedViewport.left), y: CGFloat(self.displayedViewport.top))
+        }
+        // Companion cards lie in the text layer and keep their clicks; the text itself does not.
+        mouseInk.passes = { [weak self] point in
+            var view = self?.textLayer.hitTest(point)
+            guard view != nil else { return false }
+            while let v = view { if v is DocumentEditor { return false }; view = v.superview }
+            return true
+        }
+        mouseInk.onScroll = { [weak self] in self?.canvas.scrollWheel(with: $0) }
+        mouseInk.onPath = { [weak self] in self?.padPath($0) }
+        mouseInk.onStroke = { [weak self] points, times, brush, done in self?.saveStroke(points, times, brush, done) }
+    }
+
+    /// A stroke the cursor drew, written as the phone's are (`LiveInkCoordinator.commit`), so it undoes and syncs like any other.
+    private func saveStroke(_ points: [CGPoint], _ times: [UInt32], _ brush: Brush, _ done: @escaping @MainActor () -> Void) {
+        guard let note = model.shownNote, let drawing = model.drawing, let sheet = drawing.sheetId else { done(); return }
+        // The phone's rule: a note keeps ink on its page downwards, and across too unless ink in the margins is on.
+        let kept = points.map { p in
+            var p = p
+            if !isCanvas {
+                p.y = max(0, p.y)
+                if !AppPreferences.shared.values.inkInMargins { p.x = min(max(0, p.x), geometry.bounds.maxX) }
+            }
+            return p
+        }
+        let id = newId(), generation = model.generation
+        let samples: Data
+        do {
+            samples = try encodeSamples(channels: SampleChannels(x: kept.map { Float($0.x) }, y: kept.map { Float($0.y) },
+                pressure: Array(repeating: 0.5, count: kept.count), elapsedMs: times, tilt: nil, orientation: nil))
+        } catch { done(); onError?(error); return }
+        model.appendLiveStroke(StrokeCommit(noteId: note, sheetId: sheet, strokeId: id, brush: brush, samples: samples)) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .failure(let error): done(); self.onError?(error)
+            case .success(let write):
+                var mesh: DrawStroke?
+                if case .saved(let made, _) = write { mesh = made }
+                if self.model.install(noteId: note, markId: id, mesh, writtenAt: generation) == .needsReload {
+                    self.model.reloadInPlace(id: note) { _ in done() }
+                } else { done() }
+                self.requestRedraw()
+            }
+        }
     }
 
     /// The pad's `path`, in canvas units already or mapped by the engine.

@@ -1,5 +1,6 @@
 .build/
 Native/libsyncr_core.dylib
+Native/.libsyncr_core.dylib.sha256
 Native/include/syncr_coreFFI.h
 Native/include/module.modulemap
 Sources/SyncrCore/syncr_core.swift

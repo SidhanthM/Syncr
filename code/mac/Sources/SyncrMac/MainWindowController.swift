@@ -130,6 +130,11 @@ import SyncrCore
         titleLeading.onToggleSidebar = { [weak self] in self?.run(.toggleSidebar) }
         titleLeading.onSearch = { [weak self] in self?.run(.searchNotes) }
         detail.more.onClick = { [weak self] in guard let self else { return }; self.moreMenu(at: self.detail.more) }
+        titleTrailing.onPin = { [weak self] in
+            self?.attempt { try AppPreferences.shared.update(quietly: true) { $0.keepOnTop.toggle() } }
+            self?.showPin()
+        }
+        showPin()
         titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
@@ -317,6 +322,13 @@ import SyncrCore
         else { NSApplication.shared.keyWindow?.performClose(sender) }
     }
 
+    private func showPin() {
+        let pinned = AppPreferences.shared.values.keepOnTop
+        window.level = pinned ? .floating : .normal
+        phone.pairWindow?.level = window.level
+        titleTrailing.showPin(pinned)
+    }
+
     private func hotkeysChanged() {
         detail.mode.shortcut = hotkeys.binding(for: .toggleDrawType)?.compact ?? ""
         // Menus and hints reflect the same effective registry used by keyboard dispatch.
@@ -384,6 +396,9 @@ import SyncrCore
     private func showMode() {
         detail.more.isHidden = workspace.active == nil
         detail.mode.show(typing: workspace.active.map { _ in link?.tools.tool == .typing }, readOnly: workspace.active.map { workspace.isReadOnly($0) } ?? false)
+        // The button says what the page takes: in Draw the cursor inks and nothing is typed.
+        detail.setDrawing(workspace.activeIsWritable && link != nil && link?.tools.tool != .typing)
+        phone.syncBar()
     }
 
     package func fail(_ error: Error) {

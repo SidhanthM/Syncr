@@ -261,6 +261,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 onTask = { block, line -> vm.run { try { repo.flipTask(block, line) } catch (e: Exception) { repo.message(e.message ?: "Could not change the box.") } } },
             )
             canvas.minimapColours = dev.syncr.prototype.canvas.MinimapColours(c.surface2.copy(alpha = 0.9f).toArgb(), c.lineStrong.toArgb(), c.muted.toArgb(), c.accent.toArgb())
+            canvas.themeAccent = c.accent.toArgb()
             canvas.update(state, dark)
             canvas.play(sketch)
         })

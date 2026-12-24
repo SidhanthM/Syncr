@@ -126,6 +126,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     guard let folder else { return }
     try fm.createDirectory(at: folder, withIntermediateDirectories: true)
     func editor() -> NSTextView? { descendants(content).compactMap { $0 as? NSTextView }.first { $0.isEditable && !$0.isFieldEditor && !$0.isHiddenOrHasHiddenAncestor } }
+    controller.link?.tools.toggleTyping() // a new note opens in Draw, where nothing can be typed
     try spinMainLoop("the new note's page", timeout: 10) { content.layoutSubtreeIfNeeded(); return editor() != nil }
     editor()?.insertText("## A quiet page\nTyped on the paper, with a [link](https://example.com) and `code`.\n- [ ] a task\n> a quoted line\n", replacementRange: NSRange(location: 0, length: 0))
     for (dark, light) in [("syncr-dark", "syncr-light"), ("gruvbox-dark", "gruvbox-light"), ("catppuccin-mocha", "catppuccin-latte")] {

@@ -190,11 +190,6 @@ class SubscriptionClient private constructor(context: Context) {
     var model: Model?
         get() = prefs.getString("model", null)?.let { id -> Model(id, prefs.getString("model_name", null) ?: id) }
         set(value) { prefs.edit().putString("model", value?.id).putString("model_name", value?.name).apply() }
-    /** The model the person picked for sketches; null has the answering model draw. */
-    var inkModel: Model?
-        // Not "ink_model": older builds saved a pick of their own there.
-        get() = prefs.getString("sketch_model", null)?.let { id -> Model(id, prefs.getString("sketch_model_name", null) ?: id) }
-        set(value) { prefs.edit().putString("sketch_model", value?.id).putString("sketch_model_name", value?.name).apply() }
     private val prefs get() = context.getSharedPreferences("companion", Context.MODE_PRIVATE)
     private fun form(values: Map<String, String>) = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
     private suspend fun postForm(endpoint: String, values: Map<String, String>): JSONObject = JSONObject(exchange(

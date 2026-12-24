@@ -314,7 +314,8 @@ import SyncrCore
             NSColor(srgbRed: CGFloat(rgba.x), green: CGFloat(rgba.y), blue: CGFloat(rgba.z), alpha: CGFloat(rgba.w)).setStroke()
             path.stroke()
         }
-        // The lasso as it is drawn: dashed, in the ink colour.
+        // The lasso and the box it leaves, as the phone draws them: dotted, in the theme's accent.
+        let accent = Theme.accent
         if session.lasso.count > 1 {
             let path = NSBezierPath()
             if session.lassoIsBox, let a = session.lasso.first, let b = session.lasso.last {
@@ -324,28 +325,27 @@ import SyncrCore
                 let pts = session.lasso.map(toView)
                 path.move(to: pts[0])
                 for p in pts.dropFirst() { path.line(to: p) }
-                path.line(to: pts[0])
             }
-            dash(path, width: 1.6, colour: ink)
+            dash(path, width: 1.5, colour: accent)
         }
         guard let frame = session.frame() else { return }
-        for t in frame.texts { dash(polygon(t.map(toView)), width: 1, colour: ink.withAlphaComponent(0.6)) }
-        dash(polygon(frame.quad.map(toView)), width: 1.6, colour: ink)
+        for t in frame.texts { dash(polygon(t.map(toView)), width: 1, colour: accent.withAlphaComponent(0.6)) }
+        dash(polygon(frame.quad.map(toView)), width: 1.5, colour: accent)
         let affine = frame.affine
         let handleFill = Paper.page
         for handle in BoxHandle.grips {
             let p = toView(InkAffine.apply(affine, SelectionBox.point(frame.resting, handle, rotateOffset: frame.rotateOffset)))
-            roundHandle(at: p, radius: 5, fill: handleFill, line: ink)
+            roundHandle(at: p, radius: 5, fill: handleFill, line: accent)
         }
         // The turn handle on its stem above the top edge; a tick when the turn sits on a snap angle.
         let top = toView(InkAffine.apply(affine, SelectionBox.point(frame.resting, .top, rotateOffset: frame.rotateOffset)))
         let turn = toView(InkAffine.apply(affine, SelectionBox.point(frame.resting, .rotate, rotateOffset: frame.rotateOffset)))
         let stem = NSBezierPath(); stem.move(to: top); stem.line(to: turn)
-        ink.withAlphaComponent(0.7).setStroke(); stem.lineWidth = 1; stem.stroke()
-        roundHandle(at: turn, radius: 5.5, fill: handleFill, line: ink)
+        accent.withAlphaComponent(0.7).setStroke(); stem.lineWidth = 1; stem.stroke()
+        roundHandle(at: turn, radius: 5.5, fill: handleFill, line: accent)
         if frame.snapped {
             let tick = NSBezierPath(); tick.move(to: NSPoint(x: turn.x - 9, y: turn.y)); tick.line(to: NSPoint(x: turn.x + 9, y: turn.y))
-            Paper.accent.setStroke(); tick.lineWidth = 2; tick.stroke()
+            accent.setStroke(); tick.lineWidth = 2; tick.stroke()
         }
     }
 
@@ -361,7 +361,7 @@ import SyncrCore
     private func dash(_ path: NSBezierPath, width: CGFloat, colour: NSColor) {
         path.lineWidth = width
         path.lineCapStyle = .round; path.lineJoinStyle = .round
-        path.setLineDash([6, 5], count: 2, phase: 0)
+        path.setLineDash([1.5, 4.5], count: 2, phase: 0)
         colour.setStroke()
         path.stroke()
     }

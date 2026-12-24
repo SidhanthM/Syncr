@@ -60,7 +60,7 @@ internal class ScrollWake {
 }
 
 /**
- * The note's scrollbar (scrollbar v1, the "Whisper" look): a salmon line at rest that opens into a hatched capsule while the
+ * The note's scrollbar (scrollbar v1, the "Whisper" look): a line in the theme's accent at rest that opens into a hatched capsule while the
  * view moves or a finger holds it. A child of the canvas with its own display list, so its fades never redraw the ink.
  */
 @SuppressLint("ViewConstructor")
@@ -76,6 +76,7 @@ internal class ScrollBarView(context: Context, accent: Int) : View(context) {
     private var spreading: ValueAnimator? = null
     private val settle = Runnable { if (!wake.open(SystemClock.uptimeMillis())) open(false) }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+    fun recolour(accent: Int) { paint.color = accent; invalidate() }
     private val capsule = Path()
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }

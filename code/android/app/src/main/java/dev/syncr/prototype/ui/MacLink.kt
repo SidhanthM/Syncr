@@ -124,10 +124,10 @@ internal fun NearbyRefusedDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     SyncrDialog(onDismiss, title = "Allow Bluetooth for Syncr",
         confirm = {
-            TextAction("Open settings", {
+            PrimaryAction("Open settings") {
                 onDismiss()
                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
-            })
+            }
         },
         dismiss = { TextAction("Not now", onDismiss) }) {
         DialogText("Android no longer asks. In Syncr's app settings, open Permissions and allow Nearby devices.")

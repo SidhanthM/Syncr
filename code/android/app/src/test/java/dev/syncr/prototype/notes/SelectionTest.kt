@@ -21,15 +21,6 @@ class SelectionTest {
         assertTrue(pointInPolygon(15f, 30f, u)); assertTrue(pointInPolygon(50f, 85f, u))
         assertFalse(pointInPolygon(1f, 1f, listOf(0f to 0f, 10f to 10f)))
     }
-    @Test fun lassoSelectsStrokesMostlyInsideAfterTheirTransform() {
-        val half = line(10f to 50f, 90f to 50f, 110f to 50f, 190f to 50f) // 2 of 4 inside
-        assertTrue(lassoSelects(half, IDENTITY, square))
-        assertFalse(lassoSelects(line(10f to 50f, 110f to 50f, 150f to 50f), IDENTITY, square))
-        val outside = line(200f to 50f, 250f to 50f)
-        assertFalse(lassoSelects(outside, IDENTITY, square))
-        assertTrue(lassoSelects(outside, translation(-180.0, 0.0), square)) // stored transform moves it inside
-        assertFalse(lassoSelects(line(), IDENTITY, square))
-    }
     @Test fun compositionAppliesInnerFirstAndInversionRoundTrips() {
         val inner = Affine(2.0, 0.0, 0.0, 3.0, 5.0, 7.0)
         val outer = translation(10.0, -4.0)

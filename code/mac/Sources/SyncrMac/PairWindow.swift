@@ -100,6 +100,8 @@ import AppKit
     private let window: NSWindow
     private var model = PairingModel()
     private var timer: Timer?
+    /// Follows the main window's, so a pinned main window cannot hide this one.
+    var level: NSWindow.Level { get { window.level } set { window.level = newValue } }
 
     init(link: LinkController) {
         self.link = link

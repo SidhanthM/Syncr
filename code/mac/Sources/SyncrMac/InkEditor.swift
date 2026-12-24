@@ -77,7 +77,14 @@ package struct ThicknessPreview {
     package var groupHistory: ([String]) -> Void = { _ in }
 
     // MARK: State
-    package private(set) var selection: InkSelectionState? { didSet { if (selection == nil) != (oldValue == nil) { updateMonitors() } } }
+    package private(set) var selection: InkSelectionState? {
+        didSet {
+            if (selection == nil) != (oldValue == nil) { updateMonitors() }
+            if selection?.ids != oldValue?.ids { onSelection(noteId(), selection?.ids.sorted() ?? []) }
+        }
+    }
+    /// What is selected changed (`ids` empty: nothing is): the pad is told.
+    package var onSelection: (_ note: String?, _ ids: [String]) -> Void = { _, _ in }
     /// The lasso in progress, in canvas units, and whether it is a dragged rectangle.
     package private(set) var lasso: [Pt] = []
     package private(set) var lassoIsBox = false
@@ -308,14 +315,15 @@ package struct ThicknessPreview {
         guard let drawing, polygon.count >= 3 else { clearSelection(); return }
         let geometry = drawing.geometry
         let around = InkBounds.of(polygon)!
-        var strokes = Set<String>()
+        var ids: [String] = [], near: [(InkSamples, Affine)] = []
         for s in drawing.inkStrokes {
             guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
                   !geometry.hidden.contains(s.sheetId) else { continue }
             let affine = canvasAffine(s, drawing)
-            guard InkGeometry.intersects(local, affine, around), InkGeometry.lassoSelects(samples, affine, polygon) else { continue }
-            strokes.insert(id)
+            guard InkGeometry.intersects(local, affine, around) else { continue }
+            ids.append(id); near.append((samples, affine))
         }
+        let strokes = Set(zip(ids, InkGeometry.lassoTakes(polygon, near)).filter(\.1).map(\.0))
         let rects = freeTexts()
         var texts = Set<String>()
         for block in drawing.shownFreeBlocks {

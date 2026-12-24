@@ -48,31 +48,37 @@ The app is a native AppKit/Metal executable. The Rust core and companion are lib
 
 ### Everyday launches and updates
 
-To build any changed Swift code and launch again:
+From the checkout root, use the `./syncr` Mac shortcuts (they prepare the core incrementally and skip compiling `SyncrMacChecks`):
 
 ```sh
-swift run --package-path code/mac SyncrMac
+./syncr mac_run                  # Build only SyncrMac and launch
+./syncr mac_update               # Build, incrementally update ~/Applications/Syncr.app, and open it
+./syncr mac_check --settings     # Run a focused check group (--list shows all)
+./syncr mac_sandbox [scenario]   # Launch in a disposable library + settings seeded with a fixture
+                                 # Scenarios: note (default), themes, ink, sketch, canvas, empty
 ```
 
-To launch the existing debug build without rebuilding:
+Or run the existing debug binary directly without rebuilding:
 
 ```sh
 code/mac/.build/debug/SyncrMac
 ```
 
-Quit the running app before rebuilding its native library. After pulling changes to the Rust core or generated bindings, rerun `sh code/mac/prepare.sh` before launching. Swift-only changes do not require that step. If the app reports a missing `libsyncr_core.dylib` or a UniFFI checksum mismatch, prepare the native core again, then rebuild Swift.
+Quit the running app before rebuilding its native library (`./syncr mac_update` quits the bundled copy automatically). `code/mac/prepare.sh` only overwrites generated Swift/header/dylib files when their bytes change, so SwiftPM keeps its incremental build cache warm when Rust is unchanged. If the app reports a missing `libsyncr_core.dylib` or a UniFFI checksum mismatch, rerun `sh code/mac/prepare.sh` and rebuild.
 
 ### Install a local .app for Finder/Dock launches
 
-After the debug build above, create an app wrapper in your user Applications folder:
+After building, create or incrementally update an app wrapper in your user Applications folder:
 
 ```sh
 mkdir -p "$HOME/Applications"
-sh code/mac/bundle.sh "$HOME/Applications/Syncr.app"
+sh code/mac/bundle.sh --update "$HOME/Applications/Syncr.app"
 open "$HOME/Applications/Syncr.app"
 ```
 
-`bundle.sh` copies the debug executable and native dylib and signs the app (run `sh code/mac/signing-identity.sh` once first, so macOS keeps its permissions across rebuilds). It refuses to overwrite an existing path. For a later build, quit Syncr and either use a new `.app` name or move the old app wrapper to the Trash before bundling again. Removing the wrapper does not remove the separate note library.
+Or simply run `./syncr mac_update` to build, update in place, and open `~/Applications/Syncr.app`.
+
+`bundle.sh` copies the debug executable and native dylib and signs the app (run `sh code/mac/signing-identity.sh` once first, so macOS keeps its permissions across rebuilds). Without `--update`, it refuses to overwrite an existing path; with `--update` (debug builds only), it swaps the executable in place, only refreshes `libsyncr_core.dylib` when newer, and skips re-copying `companion-helper/node_modules` unless `package-lock.json` changed. Removing the wrapper does not remove the separate note library.
 
 This is a **local development wrapper**, not a notarized installer or portable distribution. Keep the checkout and its build/resource outputs in place; rebundle after rebuilding to update the executable and native library. Bundling supplies the microphone/speech usage descriptions needed for dictation; macOS will request permission when dictation is used.
 

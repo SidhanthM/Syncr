@@ -7,8 +7,11 @@ package struct ConnectionState: Equatable {
     package var link: String
     package var bluetooth: BluetoothInk.State?
     package var trackpadAllowed: Bool
-    package init(enabled: Bool, link: String, bluetooth: BluetoothInk.State?, trackpadAllowed: Bool) {
+    /// Which radios are reaching a phone now.
+    package var wifi: Bool, bluetoothLive: Bool
+    package init(enabled: Bool, link: String, bluetooth: BluetoothInk.State?, trackpadAllowed: Bool, wifi: Bool = false, bluetoothLive: Bool = false) {
         self.enabled = enabled; self.link = link; self.bluetooth = bluetooth; self.trackpadAllowed = trackpadAllowed
+        self.wifi = wifi; self.bluetoothLive = bluetoothLive
     }
 
     package func detail(_ id: SettingItem.ID) -> String {
@@ -33,6 +36,8 @@ package struct ConnectionState: Equatable {
 @MainActor final class ConnectionRows {
     private struct Row { let view: NSView; let hint: NSTextField; let open: NSView; let toggle: SettingsSwitch? }
     private var rows: [SettingItem.ID: Row] = [:]
+    private var badges: [(name: String, picture: SettingsDrawing, label: NSTextField)] = []
+    private var pairing: SettingsDrawing?
     private let link: () -> LinkController?
     private var active: NSObjectProtocol?
     /// The checks' pictures and row checks: shown in place of the link's own state.
@@ -51,7 +56,8 @@ package struct ConnectionState: Equatable {
         if let shown { return shown }
         let link = link()
         return ConnectionState(enabled: link?.enabled ?? false, link: link?.connectionText ?? "This Mac cannot link a phone.",
-                               bluetooth: link?.bluetooth, trackpadAllowed: AXIsProcessTrusted())
+                               bluetooth: link?.bluetooth, trackpadAllowed: AXIsProcessTrusted(),
+                               wifi: link?.radios.wifi ?? false, bluetoothLive: link?.radios.bluetooth ?? false)
     }
 
     /// Whether macOS still has to allow moving the pointer, the only time its row shows.
@@ -80,13 +86,56 @@ package struct ConnectionState: Equatable {
         control.setHuggingPriority(.required, for: .horizontal)
         let hint = SettingsUI.label("", size: 11.5, colour: Theme.muted)
         let view = SettingsUI.row(title: item.title, hint: hint, control: control, separator: separator)
-        rows[item.id] = Row(view: view, hint: hint, open: open, toggle: toggle)
+        let whole = item.id == .phoneLink ? under(radioBadges(), view) : view
+        rows[item.id] = Row(view: whole, hint: hint, open: open, toggle: toggle)
         refresh()
-        return view
+        return whole
+    }
+
+    /// The phone beside "Pair a phone": its ring closes once a phone is connected.
+    func pairDrawing() -> NSView {
+        let connected = state.wifi || state.bluetoothLive
+        let picture = SettingsDrawing(size: 48, label: "", on: connected) { SettingsDrawing.phone(connected: $1, in: $0, progress: $2) }
+        picture.setAccessibilityElement(false)
+        pairing = picture
+        return picture
+    }
+
+    /// Wi-Fi and Bluetooth, large, above the phone link's row.
+    private func radioBadges() -> NSView {
+        let state = state
+        badges = [("Wi-Fi", PenArtData.art_wifi, state.wifi), ("Bluetooth", PenArtData.art_bluetooth, state.bluetoothLive)].map { name, glyph, on in
+            let picture = SettingsDrawing(size: 92, label: name, on: on) { SettingsDrawing.radio(glyph, connected: $1, in: $0, progress: $2) }
+            return (name, picture, SettingsUI.label(name, size: 12))
+        }
+        let columns = badges.map { badge in
+            let column = NSStackView(views: [badge.picture, badge.label]); column.orientation = .vertical; column.spacing = 6
+            return column
+        }
+        let pair = NSStackView(views: columns); pair.spacing = 56
+        pair.translatesAutoresizingMaskIntoConstraints = false
+        let box = ThemedView(); box.bottomLine = true; box.addSubview(pair)
+        NSLayoutConstraint.activate([
+            pair.centerXAnchor.constraint(equalTo: box.centerXAnchor),
+            pair.topAnchor.constraint(equalTo: box.topAnchor, constant: 18), pair.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -14)
+        ])
+        return box
+    }
+
+    private func under(_ top: NSView, _ row: NSView) -> NSView {
+        let stack = NSStackView(views: [top, row]); stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 0
+        for view in [top, row] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        return stack
     }
 
     func refresh() {
         let state = state
+        for (badge, on) in zip(badges, [state.wifi, state.bluetoothLive]) {
+            badge.picture.on = on
+            badge.picture.setAccessibilityLabel("\(badge.name): \(on ? "connected" : "not connected")")
+            badge.label.textColor = on ? Theme.ink : Theme.muted
+        }
+        pairing?.on = state.wifi || state.bluetoothLive
         for (id, row) in rows {
             let text = state.detail(id)
             if row.hint.stringValue != text { row.hint.stringValue = text }

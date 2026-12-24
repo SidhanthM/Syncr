@@ -1,3 +1,8 @@
+## The day's limit (answers-v1, 2026-12-24)
+
+- `BudgetMeter.unlimited` (off by default; a meter saved without it reads as off and keeps today's count): `reached` is then never true. `CompanionEngine.setLimits(tokens:requests:unlimited:)`.
+- Passes Syncr begins by itself (`.pause`) stop at half of either limit: `reached(byItself:)`, `selfTokens`, `selfUnmetered`, `record(_:day:byItself:)`. It is checked before each request such a pass makes. What is asked for is held to the whole limit only.
+
 ## The drawing language (drawing-language v1, 2026-12-23)
 
 Drawings are lines of the core's drawing language, so nothing is held to a schema and there are no kinds of drawing.

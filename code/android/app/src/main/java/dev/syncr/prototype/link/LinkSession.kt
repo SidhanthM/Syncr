@@ -21,6 +21,8 @@ sealed interface LinkEvent {
     data class Tool(val tool: PadToolMessage) : LinkEvent
     /** Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3). */
     data class Layout(val layout: LinkMessage.Layout) : LinkEvent
+    /** What the Mac has selected on [note]; empty: nothing. */
+    data class Selection(val note: String, val ids: List<String>) : LinkEvent
     /** The Mac said whether its page is dark, and the store has it (themes-v1). */
     data object Paper : LinkEvent
     /** Bluetooth only: the strokes of the shown note that are not where this phone last saw them, all of them each time. */
@@ -158,6 +160,7 @@ class LinkSession internal constructor(
                 }
             }
             is LinkMessage.Layout -> if (phase == Phase.CONNECTED) events(LinkEvent.Layout(c))
+            is LinkMessage.Selection -> if (phase == Phase.CONNECTED) events(LinkEvent.Selection(c.note, c.ids))
             // Only a link with no note sync has to say it.
             is LinkMessage.StrokesGone -> if (!target.bluetooth) notExpected(c) else if (phase == Phase.CONNECTED) events(LinkEvent.Gone(c.ids.toHashSet()))
             is LinkMessage.Paper -> if (phase == Phase.CONNECTED) { store.savePaper(c.dark); events(LinkEvent.Paper) }

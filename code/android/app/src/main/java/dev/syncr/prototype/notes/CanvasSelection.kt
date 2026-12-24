@@ -100,6 +100,9 @@ internal class CanvasSelection(
         select(strokes + texts, if (keepShape) polygon.toList() else null)
     }
 
+    /** Selects exactly [ids], as a box: the pad's selection is the Mac's. */
+    fun adopt(ids: Set<String>) = if (ids.isEmpty()) clear() else select(ids)
+
     private fun select(ids: Set<String>, outline: List<Pt>? = null) {
         val rects = words()
         val texts = ids.mapNotNull { id -> rects[id]?.let { id to it } }.toMap()

@@ -3517,6 +3517,12 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
     func authorId()  -> AuthorId
     
+    /**
+     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
+     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     */
+    func beginSession() throws 
+    
     func createNote(request: CreateNoteRequest) throws  -> Receipt
     
     /**
@@ -3682,6 +3688,18 @@ open func authorId() -> AuthorId  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
+     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     */
+open func beginSession()throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_begin_session(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
 }
     
 open func createNote(request: CreateNoteRequest)throws  -> Receipt  {
@@ -6241,6 +6259,67 @@ public func FfiConverterTypeInkSend_lift(_ buf: RustBuffer) throws -> InkSend {
 #endif
 public func FfiConverterTypeInkSend_lower(_ value: InkSend) -> RustBuffer {
     return FfiConverterTypeInkSend.lower(value)
+}
+
+
+/**
+ * A stroke's points (x and y only) and where its transform puts them.
+ */
+public struct LassoStroke: Equatable, Hashable {
+    public var x: [Float]
+    public var y: [Float]
+    public var transform: Affine
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: [Float], y: [Float], transform: Affine) {
+        self.x = x
+        self.y = y
+        self.transform = transform
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LassoStroke: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLassoStroke: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LassoStroke {
+        return
+            try LassoStroke(
+                x: FfiConverterSequenceFloat.read(from: &buf), 
+                y: FfiConverterSequenceFloat.read(from: &buf), 
+                transform: FfiConverterTypeAffine.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LassoStroke, into buf: inout [UInt8]) {
+        FfiConverterSequenceFloat.write(value.x, into: &buf)
+        FfiConverterSequenceFloat.write(value.y, into: &buf)
+        FfiConverterTypeAffine.write(value.transform, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLassoStroke_lift(_ buf: RustBuffer) throws -> LassoStroke {
+    return try FfiConverterTypeLassoStroke.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLassoStroke_lower(_ value: LassoStroke) -> RustBuffer {
+    return FfiConverterTypeLassoStroke.lower(value)
 }
 
 
@@ -11902,6 +11981,60 @@ public func FfiConverterTypeWaypointsView_lower(_ value: WaypointsView) -> RustB
 }
 
 
+public struct WetTip: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WetTip: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWetTip: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WetTip {
+        return
+            try WetTip(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WetTip, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetTip_lift(_ buf: RustBuffer) throws -> WetTip {
+    return try FfiConverterTypeWetTip.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWetTip_lower(_ value: WetTip) -> RustBuffer {
+    return FfiConverterTypeWetTip.lower(value)
+}
+
+
 /**
  * What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
  * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
@@ -11912,15 +12045,23 @@ public struct WetUpdate: Equatable, Hashable {
     public var tail: StrokeMesh?
     public var work: UInt32
     public var error: String?
+    /**
+     * The newest point of the stroke, where the pen is.
+     */
+    public var tip: WetTip?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(strokeId: MarkId, frozen: [StrokeMesh], tail: StrokeMesh?, work: UInt32, error: String?) {
+    public init(strokeId: MarkId, frozen: [StrokeMesh], tail: StrokeMesh?, work: UInt32, error: String?, 
+        /**
+         * The newest point of the stroke, where the pen is.
+         */tip: WetTip?) {
         self.strokeId = strokeId
         self.frozen = frozen
         self.tail = tail
         self.work = work
         self.error = error
+        self.tip = tip
     }
 
     
@@ -11943,7 +12084,8 @@ public struct FfiConverterTypeWetUpdate: FfiConverterRustBuffer {
                 frozen: FfiConverterSequenceTypeStrokeMesh.read(from: &buf), 
                 tail: FfiConverterOptionTypeStrokeMesh.read(from: &buf), 
                 work: FfiConverterUInt32.read(from: &buf), 
-                error: FfiConverterOptionString.read(from: &buf)
+                error: FfiConverterOptionString.read(from: &buf), 
+                tip: FfiConverterOptionTypeWetTip.read(from: &buf)
         )
     }
 
@@ -11953,6 +12095,7 @@ public struct FfiConverterTypeWetUpdate: FfiConverterRustBuffer {
         FfiConverterOptionTypeStrokeMesh.write(value.tail, into: &buf)
         FfiConverterUInt32.write(value.work, into: &buf)
         FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterOptionTypeWetTip.write(value.tip, into: &buf)
     }
 }
 
@@ -14655,6 +14798,12 @@ public enum LinkMessage: Equatable, Hashable {
     )
     case history(redo: Bool
     )
+    /**
+     * Mac: the strokes and text blocks selected on note `note`, all of them each time; empty: nothing is. The pad draws
+     * the box round them from the phone's own copy. A message that does not read is ignored.
+     */
+    case selection(note: String, ids: [String]
+    )
 
 
 
@@ -14769,6 +14918,9 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         )
         
         case 32: return .history(redo: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 33: return .selection(note: try FfiConverterString.read(from: &buf), ids: try FfiConverterSequenceString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -14978,6 +15130,12 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case let .history(redo):
             writeInt(&buf, Int32(32))
             FfiConverterBool.write(redo, into: &buf)
+            
+        
+        case let .selection(note,ids):
+            writeInt(&buf, Int32(33))
+            FfiConverterString.write(note, into: &buf)
+            FfiConverterSequenceString.write(ids, into: &buf)
             
         }
     }
@@ -18022,6 +18180,30 @@ fileprivate struct FfiConverterOptionTypeWaypointsView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeWetTip: FfiConverterRustBuffer {
+    typealias SwiftType = WetTip?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWetTip.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWetTip.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeWireRect: FfiConverterRustBuffer {
     typealias SwiftType = WireRect?
 
@@ -18329,6 +18511,31 @@ fileprivate struct FfiConverterSequenceDouble: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterDouble.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
         }
         return seq
     }
@@ -18679,6 +18886,31 @@ fileprivate struct FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeImageMarkView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeLassoStroke: FfiConverterRustBuffer {
+    typealias SwiftType = [LassoStroke]
+
+    public static func write(_ value: [LassoStroke], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLassoStroke.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LassoStroke] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LassoStroke]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLassoStroke.read(from: &buf))
         }
         return seq
     }
@@ -20211,6 +20443,18 @@ public func encodeBluetoothInk(key: UInt64, first: UInt32, frames: [Data]) -> Da
 })
 }
 /**
+ * Which of `strokes` the lasso `polygon` (x0, y0, x1, y1, ...) takes, one answer for each.
+ */
+public func lassoTakes(polygon: [Float], strokes: [LassoStroke]) -> [Bool]  {
+    return try!  FfiConverterSequenceBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_lasso_takes(
+        FfiConverterSequenceFloat.lower(polygon),
+        FfiConverterSequenceTypeLassoStroke.lower(strokes),uniffiCallStatus
+    )
+})
+}
+/**
  * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
  * stroke looks the same every time and on every device. Strokes without a look are Fountain and
  * without a feel use the historical Mac feel.
@@ -20825,6 +21069,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 22989) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_lasso_takes() != 3973) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_default_stroke_style() != 11879) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21132,6 +21379,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 54743) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_begin_session() != 64600) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_create_note() != 32454) {

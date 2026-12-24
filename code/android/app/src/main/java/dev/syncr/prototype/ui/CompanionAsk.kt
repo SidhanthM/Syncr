@@ -66,9 +66,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * The ChatGPT account the companion on this phone uses, and its model. Sign-in happens in the browser and comes back
- * here; tokens stay in the phone's keystore-encrypted store and are never shown. [onModel] hears the usable model, or
- * null while there is none. Used in Settings and inside the ask sheet.
+ * The ChatGPT account the companion on this phone uses. Sign-in happens in the browser and comes back here; tokens stay
+ * in the phone's keystore-encrypted store and are never shown. Syncr picks a model at sign-in (Settings > Model changes
+ * it), and [onModel] hears the usable one, or null while there is none. Used in Settings and inside the ask sheet.
  */
 @Composable
 internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {}) {
@@ -78,11 +78,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
     val scope = rememberCoroutineScope()
     var accounts by remember { mutableStateOf(emptyList<SubscriptionClient.Account>()) }
     var active by remember { mutableStateOf("") }
-    var models by remember { mutableStateOf(emptyList<SubscriptionClient.Model>()) }
     var model by remember { mutableStateOf(client.model) }
-    var choosing by remember { mutableStateOf(false) }
-    var inkModel by remember { mutableStateOf(client.inkModel) }
-    var choosingInk by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -91,13 +87,10 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
     fun choose(next: SubscriptionClient.Model?) { model = next; client.model = next; onModel(next.takeIf { signedIn || accounts.any { it.signedIn } }) }
     suspend fun reload() { accounts = client.accounts(); active = client.active() }
     suspend fun loadModels() {
-        models = client.models()
+        val models = client.models()
         check(models.isNotEmpty()) { "This account has no models Syncr can use. Sign in with another one." }
         // Keep the remembered model while the account still offers it; else the first the account lists.
         choose(models.firstOrNull { it.id == model?.id } ?: models.first())
-        // A chosen sketch model the account no longer lists is forgotten: the answering model draws.
-        inkModel = models.firstOrNull { it.id == inkModel?.id }
-        client.inkModel = inkModel
     }
     fun run(message: String, action: suspend () -> Unit) {
         busy = true; status = message
@@ -132,22 +125,12 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
         } else {
             val account = accounts.first { it.client == active }
             MenuRow(account.label.substringBefore(" · "), "Signed in with ChatGPT", enabled = false) {}
-            MenuRow("Model", model?.name ?: "Not chosen yet", enabled = !busy) {
-                if (models.isEmpty()) run("Loading models…") { loadModels(); choosing = true } else choosing = !choosing
-            }
-            if (choosing) models.forEach { m -> SettingsOption(m.name, selected = m.id == model?.id) { choose(m); choosing = false } }
-            MenuRow("Sketch model", inkModel?.name ?: "Same as for answers", enabled = !busy) {
-                if (models.isEmpty()) run("Loading models…") { loadModels(); choosingInk = true } else choosingInk = !choosingInk
-            }
-            if (choosingInk) (listOf(null) + models).forEach { m ->
-                SettingsOption(m?.name ?: "Same as for answers", selected = m?.id == inkModel?.id) { inkModel = m; client.inkModel = m; choosingInk = false }
-            }
             Row {
                 TextAction("Usage and limits", { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com/settings/usage"))) } })
                 TextAction("Sign out", {
                     run("Signing out…") {
                         val revoked = client.signOut()
-                        models = emptyList(); choosing = false; reload(); onModel(null)
+                        reload(); onModel(null)
                         if (!revoked) error("Signed out on this phone. ChatGPT did not confirm it; remove Syncr under Settings in ChatGPT to be sure.")
                     }
                 }, enabled = !busy, tone = ActionTone.DESTRUCTIVE)
@@ -155,7 +138,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
             accounts.filter { it.client != active }.forEach { other ->
                 MenuRow(other.label.substringBefore(" · "), if (other.signedIn) "Switch to this account" else "Signed out", enabled = !busy) {
                     run("Switching account…") {
-                        client.select(other.client); reload(); models = emptyList()
+                        client.select(other.client); reload()
                         if (!other.signedIn) client.signIn(other.client)
                         reload(); loadModels()
                     }
@@ -338,7 +321,7 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
 }
 
 /**
- * One sketch on the phone's own sign-in: the sketch model draws it; if the core refuses the drawing, the passage is answered in
+ * One sketch on the phone's own sign-in: the model draws it; if the core refuses the drawing, the passage is answered in
  * words by the answering model, saved under it like any ask. Run in a scope that outlives the sheet.
  */
 internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
@@ -348,7 +331,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
     val earlier = redirected ?: repo.earlierLines(target)
     repo.drawSketch(target, source = { feed ->
         val input = PhoneCompanion.sketchInput(title, draft.text, passage, question, target.request(), earlier)
-        client.sketch((client.inkModel ?: answering).id, input) { feed(it.toByteArray()) }
+        client.sketch(answering.id, input) { feed(it.toByteArray()) }
     }, inWords = {
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
@@ -357,7 +340,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
 }
 
 /**
- * Marks on handwriting on the phone's own sign-in: the tagged crop and its clusters go to the sketch model, and what it names
+ * Marks on handwriting on the phone's own sign-in: the tagged crop and its clusters go to the model, and what it names
  * is marked on the owner's strokes. If the core refuses the drawing, typed words caught with the writing are answered in words.
  */
 internal suspend fun markHandwriting(repo: NotesRepository, client: SubscriptionClient, crop: TaggedCrop, title: String, draft: TextDraft?,
@@ -365,7 +348,7 @@ internal suspend fun markHandwriting(repo: NotesRepository, client: Subscription
     val target = SketchTarget.over(crop)
     repo.drawSketch(target, source = { feed ->
         val input = PhoneCompanion.sketchInput(title, draft?.text.orEmpty(), passage, instruction, target.request())
-        client.sketch((client.inkModel ?: answering).id, input, crop.png) { feed(it.toByteArray()) }
+        client.sketch(answering.id, input, crop.png) { feed(it.toByteArray()) }
     }, inWords = {
         answerRefusedMarks(repo, title, draft, passage, instruction) { client.ask(answering.id, it) }
     }, again = { words, _ -> markHandwriting(repo, client, crop, title, draft, passage, words, answering) })

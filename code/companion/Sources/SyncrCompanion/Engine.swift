@@ -53,7 +53,7 @@ public actor CompanionEngine {
     public func meter() -> BudgetMeter { budget.rollover(day: BudgetMeter.dayKey()); return budget }
     /// The budget a new engine starts from, once the engine it follows has saved what it spent.
     public func setMeter(_ value: BudgetMeter) { budget = value }
-    public func setLimits(tokens: Int, requests: Int) { budget.tokenLimit = max(1, tokens); budget.requestLimit = max(1, requests) }
+    public func setLimits(tokens: Int, requests: Int, unlimited: Bool = false) { budget.tokenLimit = max(1, tokens); budget.requestLimit = max(1, requests); budget.unlimited = unlimited }
     public func setInkDeadlines(_ value: InkDeadlines) { inkDeadlines = value }
     public func setModels(_ value: ModelSettings) async { await cancel(); models = value }
     public func cancel() async {
@@ -83,7 +83,7 @@ public actor CompanionEngine {
             if reading { return AsyncStream { $0.finish() } }
             throw CompanionError.unavailable("The last request is still stopping. Try again.")
         }
-        budget.rollover(day: BudgetMeter.dayKey()); trigger.budgetReached = budget.reached
+        budget.rollover(day: BudgetMeter.dayKey()); trigger.budgetReached = budget.reached(byItself: reading)
         if reading {
             guard trigger.tick(at: time) else { return AsyncStream { $0.finish() } }
         } else { try trigger.ask(at: time, confirmedBudget: confirmedBudget) }
@@ -124,7 +124,7 @@ public actor CompanionEngine {
                 request.trace = pass?.leg("gate"); request.trace?.mark(.requestBuilt)
                 var text = ""
                 lastRequest = try provider.streamPreview(request)
-                try await receive(request, id: id) { delta in
+                try await receive(request, id: id, byItself: true) { delta in
                     text += delta
                     guard text.utf8.count <= 2048 else { throw CompanionError.invalid("collected stream limit") }
                     return true
@@ -134,19 +134,19 @@ public actor CompanionEngine {
                 try emit(.gate(decision, seconds: elapsed), id: id)
                 if !decision.speaks { try emit(.item(.quiet), id: id); await flushLog(); finish(id); return }
                 // Budget includes the gate. Never silently run an answer beyond its limit.
-                if budget.reached { throw CompanionError.budget }
+                if budget.reached(byItself: true) { throw CompanionError.budget }
                 // A picture is a sketch of the changed passage; with nothing to draw it, an explanation in words.
                 if decision.kind == "picture" && ink != nil { sketching = true; sketched.instruction = "" }
                 let kind = decision.kind == "picture" ? "explanation" : decision.kind
                 input.instruction = "Read along: add at most one margin note. Give a \(kind) about this passage. " + input.instruction
             }
             if sketching, let ink {
-                if try await draw(sketched, ink: ink, id: id, confirmedBudget: confirmedBudget) { pass?.fact("ink_fallback", "0"); await flushLog(); finish(id); return }
+                if try await draw(sketched, ink: ink, id: id, confirmedBudget: confirmedBudget, byItself: reading) { pass?.fact("ink_fallback", "0"); await flushLog(); finish(id); return }
                 // Dropped: a pass that was only to draw has nothing more to give.
                 if sketchDropped { await flushLog(); finish(id); return }
                 // No drawing: the same pass answers in words, as an explain ask would, and says nothing about it.
                 pass?.fact("ink_fallback", "1")
-                if budget.reached && !confirmedBudget { throw CompanionError.budget }
+                if budget.reached(byItself: reading) && (reading || !confirmedBudget) { throw CompanionError.budget }
                 if !reading {
                     let what = input.clusters.isEmpty ? "Explain the selected passage." : "Explain the handwriting in the picture; its small numbers are tags, not part of the writing."
                     input.instruction = what + (input.instruction.isEmpty || input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction)
@@ -177,7 +177,7 @@ public actor CompanionEngine {
                     guard !self.budget.reached || confirmedBudget else { return }
                     let asked = briefed(brief)
                     parallelSketch = Task {
-                        do { return .success(try await self.draw(asked, ink: ink, id: id, confirmedBudget: confirmedBudget)) }
+                        do { return .success(try await self.draw(asked, ink: ink, id: id, confirmedBudget: confirmedBudget, byItself: false)) }
                         catch { return .failure(error) }
                     }
                 } else {
@@ -201,7 +201,7 @@ public actor CompanionEngine {
                     pass?.fact("ink_fallback", drew ? "0" : "1")
                 } else if !budget.reached || confirmedBudget {
                     do {
-                        drew = try await draw(briefed(brief), ink: ink, id: id, confirmedBudget: confirmedBudget)
+                        drew = try await draw(briefed(brief), ink: ink, id: id, confirmedBudget: confirmedBudget, byItself: false)
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
@@ -257,7 +257,7 @@ public actor CompanionEngine {
         var state = Answered()
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)
-        try await receive(request, id: id) { text in
+        try await receive(request, id: id, byItself: reading) { text in
             var parsed: [ParsedStreamEvent] = []
             do { try parser.append(text) { parsed.append($0) } }
             catch {
@@ -291,16 +291,16 @@ public actor CompanionEngine {
     }
     /// One provider request: its usage is metered (or counted as unreported), its first text timed, and each delta handed to `text`,
     /// which returns false to stop reading.
-    private func receive(_ request: StreamRequest, id: UUID, _ text: (String) throws -> Bool) async throws {
+    private func receive(_ request: StreamRequest, id: UUID, byItself: Bool, _ text: (String) throws -> Bool) async throws {
         let start = Date(); var first = true, metered = false
         inFlight += 1
-        defer { if !metered { inFlight -= 1; budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) } }
+        defer { if !metered { inFlight -= 1; budget.record(Usage(reported: false), day: BudgetMeter.dayKey(), byItself: byItself) } }
         for try await event in provider.stream(request) {
             try alive(id)
             switch event {
             case .usage(let usage):
                 if !metered { inFlight -= 1; metered = true }
-                budget.record(usage, day: BudgetMeter.dayKey()); try emit(.usage(usage), id: id)
+                budget.record(usage, day: BudgetMeter.dayKey(), byItself: byItself); try emit(.usage(usage), id: id)
             case .text(let delta):
                 // The gate's answer is not shown, so its first token is not the pass's.
                 if first && !delta.isEmpty && request.purpose != .gate {
@@ -318,7 +318,7 @@ public actor CompanionEngine {
     /// keep, because the route cannot draw, the item was refused, the model stalled or the host dropped it (`sketchDropped`).
     /// A stalled request is made again, or a second one started beside it, `inkDeadlines.attempts` requests in all; an item that
     /// is refused is never asked for again.
-    private func draw(_ input: RequestInput, ink: InkSupport, id: UUID, confirmedBudget: Bool) async throws -> Bool {
+    private func draw(_ input: RequestInput, ink: InkSupport, id: UUID, confirmedBudget: Bool, byItself: Bool) async throws -> Bool {
         try alive(id)
         if sketchDropped { return false }
         if input.isInkOnly && input.clusters.isEmpty { return false }   // handwriting can be marked only through its tagged clusters
@@ -343,14 +343,14 @@ public actor CompanionEngine {
             wakeSketch = nil
             timer?.cancel(); live.values.forEach { $0.cancel() }
             inFlight -= unmetered.count
-            for _ in 0..<unmetered.count { budget.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
+            for _ in 0..<unmetered.count { budget.record(Usage(reported: false), day: BudgetMeter.dayKey(), byItself: byItself) }
             if made > 1 && active == id { pass?.fact("ink_retry", String(made - 1)) }
         }
         /// One more request is allowed: of this sketch's attempts, and of the budget with everything in flight counted.
         func another() -> Bool {
             var meter = budget
-            for _ in 0..<inFlight { meter.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
-            return made < limits.attempts && (!meter.reached || confirmedBudget)
+            for _ in 0..<inFlight { meter.record(Usage(reported: false), day: BudgetMeter.dayKey(), byItself: byItself) }
+            return made < limits.attempts && (!meter.reached(byItself: byItself) || confirmedBudget)
         }
         func arm(_ seconds: Double, hedge: Bool = false) {
             timer?.cancel(); armed += 1; let generation = armed; hedging = hedge
@@ -386,7 +386,7 @@ public actor CompanionEngine {
             case .dropped: break reading
             case .event(let number, .usage(let usage)):
                 if unmetered.remove(number) != nil { inFlight -= 1 }
-                budget.record(usage, day: BudgetMeter.dayKey()); try emit(.usage(usage), id: id)
+                budget.record(usage, day: BudgetMeter.dayKey(), byItself: byItself); try emit(.usage(usage), id: id)
             case .event(let number, .text(let delta)):
                 guard live[number] != nil, !delta.isEmpty else { continue }
                 if winner == nil {

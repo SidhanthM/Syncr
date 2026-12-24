@@ -901,6 +901,15 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         reportBox(selectionPaint.bounds(frame, boxScratch), frame.dragging, selection.ink)
     }
 
+    /** The theme's accent, which the lasso, the selection box and the scrollbar are drawn in. */
+    internal var themeAccent = accent
+        set(value) {
+            if (value == field) return
+            field = value
+            dottedPaint.color = value; selectionPaint.accent = value; bar.recolour(value)
+            invalidate()
+        }
+
     private var reportedSlot: Pt? = null
     /** Tells the screen where the plan strip stands, once per change and after this draw. */
     private fun reportSlot(mapping: SheetMapping) {

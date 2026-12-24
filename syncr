@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ANDROID="$ROOT/code/android"
+MAC="$ROOT/code/mac"
 APK="$ANDROID/app/build/outputs/apk/debug/app-debug.apk"
 PACKAGE="dev.syncr.prototype"
 ACTIVITY="$PACKAGE/.MainActivity"
@@ -13,6 +14,19 @@ usage() {
   printf '%s\n' \
     'Usage: ./syncr COMMAND [arguments]' \
     '' \
+    '  Mac:' \
+    '  mac_build          Prepare the core (incremental) and build only the SyncrMac app' \
+    '  mac_run [ARGS...]  Build and launch SyncrMac without compiling SyncrMacChecks' \
+    '  mac_update [APP]   Build and incrementally update ~/Applications/Syncr.app (or APP) and open it' \
+    '  mac_check [ARGS]   Prepare the core and run SyncrMacChecks (e.g. --settings, --note-view, --list)' \
+    '  mac_sandbox [SCEN] Launch SyncrMac in a disposable library seeded with a UI fixture' \
+    '                     Scenarios: note (default), themes, ink, sketch, canvas, empty' \
+    '' \
+    '  General:' \
+    '  status             Write tasks/STATUS.md (what waits on you) from git and ticket frontmatter' \
+    '  check [STEP...]    Build and test everything (rules core bindings android mac companion); touches no device' \
+    '' \
+    '  Android:' \
     '  devices            List USB, wireless and emulator ADB devices' \
     '  emulator           Start the existing Medium_Phone_API_37.0 AVD (Ctrl+C to stop)' \
     '  pair               Pair Wireless debugging by QR code (scan from the phone)' \
@@ -20,8 +34,6 @@ usage() {
     '  connect HOST:PORT  Connect using the phone debugging port (NOT pairing port)' \
     '  build              Rebuild the core, then build the debug APK' \
     '  test               Run Android unit tests' \
-    '  status             Write tasks/STATUS.md (what waits on you) from git and ticket frontmatter' \
-    '  check [STEP...]    Build and test everything (rules core bindings android mac companion); touches no device' \
     '  app_update         Rebuild the core, build, install and open the app on the selected device' \
     '  launch             Open the already-installed app' \
     '  logcat             Stream SyncrLink status, SyncrAsk timings and Android crashes (Ctrl+C to stop)' \
@@ -250,11 +262,144 @@ run_check() {
   printf 'All checks passed. Logs: %s\n' "$logs"
 }
 
+# Build only the Mac app product (skipping SyncrMacChecks). prepare.sh is idempotent so an unchanged core
+# keeps SwiftPM's incremental build cache warm.
+mac_build() {
+  sh "$MAC/prepare.sh"
+  swift build --package-path "$MAC" --product SyncrMac
+}
+
+mac_update() {
+  local app="${1:-$HOME/Applications/Syncr.app}" pid
+  mac_build
+  mkdir -p "$(dirname "$app")"
+  # Quit an already-running copy from this bundle so macOS does not kill it while swapping the binary.
+  if pgrep -f "$app/Contents/MacOS/SyncrMac" >/dev/null 2>&1; then
+    pkill -TERM -f "$app/Contents/MacOS/SyncrMac" 2>/dev/null || true
+    for _ in $(seq 1 30); do
+      pgrep -f "$app/Contents/MacOS/SyncrMac" >/dev/null 2>&1 || break
+      sleep 0.1
+    done
+  fi
+  sh "$MAC/bundle.sh" --update "$app"
+  open "$app"
+}
+
+mac_sandbox() {
+  local scenario="${1:-note}" sandbox mac_pid=""
+  case "$scenario" in
+    note|themes|settings|ink|sketch|canvas|empty) ;;
+    *) fail "Unknown mac_sandbox scenario '$scenario'. Scenarios: note, themes, settings, ink, sketch, canvas, empty" ;;
+  esac
+  mac_build
+  sandbox="$(mktemp -d "${TMPDIR:-/tmp}/syncr-sandbox.XXXXXX")"
+  mkdir -p "$sandbox/library" "$sandbox/settings"
+  : > "$sandbox/control"
+  cleanup_sandbox() {
+    if [[ -n "$mac_pid" ]] && kill -0 "$mac_pid" 2>/dev/null; then
+      kill "$mac_pid" 2>/dev/null || true
+      wait "$mac_pid" 2>/dev/null || true
+    fi
+    if [[ "${KEEP:-0}" == 1 ]]; then
+      printf 'Sandbox kept: %s\n' "$sandbox"
+    else
+      rm -rf "$sandbox"
+    fi
+  }
+  trap cleanup_sandbox EXIT INT TERM
+
+  wait_sandbox_log() {
+    local pattern="$1" i
+    for ((i = 0; i < 150; i++)); do
+      grep -q -- "$pattern" "$sandbox/mac.log" 2>/dev/null && return 0
+      kill -0 "$mac_pid" 2>/dev/null || { cat "$sandbox/mac.log" >&2; fail 'SyncrMac exited while setting up the sandbox.'; }
+      sleep 0.1
+    done
+    cat "$sandbox/mac.log" >&2
+    fail "Timed out waiting for '$pattern' in sandbox."
+  }
+  send_sandbox() { printf '%s\n' "$1" >> "$sandbox/control"; }
+
+  cat > "$sandbox/note.md" <<'EOF'
+# Syncr UI Sandbox
+
+A disposable note seeded for fast UI checks, with **bold**, *italic*, `inline code`, and a [reference link](https://example.com).
+
+- [ ] Check sidebar, title bar, and hand cursor
+- [x] Verify dark and light themes
+- [ ] Inspect ink strokes and free text boxes
+
+> Switching themes updates the chrome around the page while keeping paper colours unchanged.
+
+```swift
+func greet(_ name: String) -> String {
+    return "Hello, \(name)"
+}
+```
+EOF
+
+  SYNCR_MAC_LIBRARY_FOLDER="$sandbox/library" \
+  SYNCR_MAC_SETTINGS_FOLDER="$sandbox/settings" \
+  SYNCR_MAC_DEBUG_REPLAY=1 \
+  SYNCR_MAC_DEBUG_CONTROL="$sandbox/control" \
+    "$MAC/.build/debug/SyncrMac" >"$sandbox/mac.log" 2>&1 &
+  mac_pid=$!
+
+  wait_sandbox_log 'link: control ready'
+
+  case "$scenario" in
+    note)
+      send_sandbox 'newnote'; wait_sandbox_log 'link: ack newnote'
+      send_sandbox "typefile $sandbox/note.md"; wait_sandbox_log 'link: ack typefile'
+      send_sandbox 'save'; wait_sandbox_log 'link: saved ok=true'
+      send_sandbox 'ink-fixture'; wait_sandbox_log 'link: ack ink-fixture'
+      ;;
+    themes|settings)
+      send_sandbox 'newnote'; wait_sandbox_log 'link: ack newnote'
+      send_sandbox "typefile $sandbox/note.md"; wait_sandbox_log 'link: ack typefile'
+      send_sandbox 'save'; wait_sandbox_log 'link: saved ok=true'
+      send_sandbox 'settings appearance'; wait_sandbox_log 'link: ack settings'
+      ;;
+    ink)
+      send_sandbox 'newnote'; wait_sandbox_log 'link: ack newnote'
+      send_sandbox 'ink-fixture'; wait_sandbox_log 'link: ack ink-fixture'
+      ;;
+    sketch)
+      send_sandbox 'newnote'; wait_sandbox_log 'link: ack newnote'
+      send_sandbox "typefile $sandbox/note.md"; wait_sandbox_log 'link: ack typefile'
+      send_sandbox 'save'; wait_sandbox_log 'link: saved ok=true'
+      send_sandbox 'sketch-canned'; wait_sandbox_log 'link: ack sketch-canned'
+      ;;
+    canvas)
+      send_sandbox 'newcanvas Sandbox Canvas'; wait_sandbox_log 'link: ack newcanvas'
+      send_sandbox 'ai-canvas-card 320 260 520 220 explanation A seeded canvas card for checking layout, zoom, and theming.'
+      wait_sandbox_log 'link: ack ai-canvas-card'
+      ;;
+    empty)
+      ;;
+  esac
+  send_sandbox 'front'
+
+  printf 'Sandbox running (%s). Quit Syncr or press Ctrl+C to clean up (KEEP=1 keeps files).\n' "$scenario"
+  printf '  Library:  %s/library\n' "$sandbox"
+  printf '  Log:      %s/mac.log\n' "$sandbox"
+  printf '  Control:  %s/control\n' "$sandbox"
+  printf "  Examples: echo 'appearance dark' >> %s/control\n" "$sandbox"
+  printf "            echo 'settings appearance' >> %s/control\n" "$sandbox"
+  printf "            echo 'sketch-canned' >> %s/control\n" "$sandbox"
+  wait "$mac_pid" || true
+}
+
 [[ $# -gt 0 ]] || { usage; exit 0; }
 command="$1"
 shift
 case "$command" in
   help|-h|--help) usage ;;
+  mac_build) [[ $# -eq 0 ]] || fail 'mac_build takes no arguments'; mac_build ;;
+  mac_run) mac_build; exec "$MAC/.build/debug/SyncrMac" "$@" ;;
+  mac_update) [[ $# -le 1 ]] || fail 'Usage: ./syncr mac_update [APP_PATH]'; mac_update "$@" ;;
+  mac_check) sh "$MAC/prepare.sh"; swift run --package-path "$MAC" SyncrMacChecks "$@" ;;
+  mac_sandbox) [[ $# -le 1 ]] || fail 'Usage: ./syncr mac_sandbox [note|themes|settings|ink|sketch|canvas|empty]'; mac_sandbox "$@" ;;
   check) run_check "$@" ;;
   status) [[ $# -eq 0 ]] || fail 'status takes no arguments'; python3 "$ROOT/scripts/status.py" ;;
   devices) [[ $# -eq 0 ]] || fail 'devices takes no arguments'; need_adb; adb devices -l ;;

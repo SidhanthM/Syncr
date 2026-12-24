@@ -707,6 +707,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_encode_bluetooth_ink(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_lasso_takes(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_default_stroke_style(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_numbers(
@@ -912,6 +914,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_note_sync_heads(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_author_id(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_begin_session(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_create_note(
     ): Int
@@ -1219,6 +1223,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_author_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_begin_session(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_create_note(`ptr`: Long,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_create_notebook(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1404,6 +1410,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_decode_bluetooth_ink(`payload`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_encode_bluetooth_ink(`key`: Long,`first`: Int,`frames`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_lasso_takes(`polygon`: RustBuffer.ByValue,`strokes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_default_stroke_style(`brush`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1668,6 +1676,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_encode_bluetooth_ink() and 0xFFFF) != 22989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_lasso_takes() and 0xFFFF) != 3973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_default_stroke_style() and 0xFFFF) != 11879) {
@@ -1977,6 +1988,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_author_id() and 0xFFFF) != 54743) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_begin_session() and 0xFFFF) != 64600) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_create_note() and 0xFFFF) != 32454) {
@@ -7196,6 +7210,12 @@ public interface SyncrLibraryInterface {
     
     fun `authorId`(): AuthorId
     
+    /**
+     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
+     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     */
+    fun `beginSession`()
+    
     fun `createNote`(`request`: CreateNoteRequest): Receipt
     
     /**
@@ -7415,6 +7435,23 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
+     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     */
+    @Throws(CoreException::class)override fun `beginSession`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_begin_session(
+        it,
+        _status)
+}
+    }
+    
     
 
     
@@ -9551,6 +9588,52 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterULong.write(value.`queuedPreview`, buf)
             FfiConverterOptionalUInt.write(value.`number`, buf)
             FfiConverterUInt.write(value.`bluetoothLen`, buf)
+    }
+}
+
+
+
+/**
+ * A stroke's points (x and y only) and where its transform puts them.
+ */
+data class LassoStroke (
+    var `x`: List<kotlin.Float>
+    , 
+    var `y`: List<kotlin.Float>
+    , 
+    var `transform`: Affine
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLassoStroke: FfiConverterRustBuffer<LassoStroke> {
+    override fun read(buf: ByteBuffer): LassoStroke {
+        return LassoStroke(
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterTypeAffine.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LassoStroke) = (
+            FfiConverterSequenceFloat.allocationSize(value.`x`) +
+            FfiConverterSequenceFloat.allocationSize(value.`y`) +
+            FfiConverterTypeAffine.allocationSize(value.`transform`)
+    )
+
+    override fun write(value: LassoStroke, buf: ByteBuffer) {
+            FfiConverterSequenceFloat.write(value.`x`, buf)
+            FfiConverterSequenceFloat.write(value.`y`, buf)
+            FfiConverterTypeAffine.write(value.`transform`, buf)
     }
 }
 
@@ -14004,6 +14087,44 @@ public object FfiConverterTypeWaypointsView: FfiConverterRustBuffer<WaypointsVie
 
 
 
+data class WetTip (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWetTip: FfiConverterRustBuffer<WetTip> {
+    override fun read(buf: ByteBuffer): WetTip {
+        return WetTip(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WetTip) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: WetTip, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+    }
+}
+
+
+
 /**
  * What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
  * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
@@ -14018,6 +14139,11 @@ data class WetUpdate (
     var `work`: kotlin.UInt
     , 
     var `error`: kotlin.String?
+    , 
+    /**
+     * The newest point of the stroke, where the pen is.
+     */
+    var `tip`: WetTip?
     
 ){
     
@@ -14039,6 +14165,7 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
             FfiConverterOptionalTypeStrokeMesh.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalTypeWetTip.read(buf),
         )
     }
 
@@ -14047,7 +14174,8 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
             FfiConverterSequenceTypeStrokeMesh.allocationSize(value.`frozen`) +
             FfiConverterOptionalTypeStrokeMesh.allocationSize(value.`tail`) +
             FfiConverterUInt.allocationSize(value.`work`) +
-            FfiConverterOptionalString.allocationSize(value.`error`)
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterOptionalTypeWetTip.allocationSize(value.`tip`)
     )
 
     override fun write(value: WetUpdate, buf: ByteBuffer) {
@@ -14056,6 +14184,7 @@ public object FfiConverterTypeWetUpdate: FfiConverterRustBuffer<WetUpdate> {
             FfiConverterOptionalTypeStrokeMesh.write(value.`tail`, buf)
             FfiConverterUInt.write(value.`work`, buf)
             FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterOptionalTypeWetTip.write(value.`tip`, buf)
     }
 }
 
@@ -17494,6 +17623,20 @@ sealed class LinkMessage {
         companion object
     }
     
+    /**
+     * Mac: the strokes and text blocks selected on note `note`, all of them each time; empty: nothing is. The pad draws
+     * the box round them from the phone's own copy. A message that does not read is ignored.
+     */
+    data class Selection(
+        val `note`: kotlin.String, 
+        val `ids`: List<kotlin.String>) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -17645,6 +17788,10 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 )
             32 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
+                )
+            33 -> LinkMessage.Selection(
+                FfiConverterString.read(buf),
+                FfiConverterSequenceString.read(buf),
                 )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
@@ -17916,6 +18063,14 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterBoolean.allocationSize(value.`redo`)
             )
         }
+        is LinkMessage.Selection -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`note`)
+                + FfiConverterSequenceString.allocationSize(value.`ids`)
+            )
+        }
     }
 
     override fun write(value: LinkMessage, buf: ByteBuffer) {
@@ -18119,6 +18274,12 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             is LinkMessage.History -> {
                 buf.putInt(32)
                 FfiConverterBoolean.write(value.`redo`, buf)
+                Unit
+            }
+            is LinkMessage.Selection -> {
+                buf.putInt(33)
+                FfiConverterString.write(value.`note`, buf)
+                FfiConverterSequenceString.write(value.`ids`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -21418,6 +21579,38 @@ public object FfiConverterOptionalTypeWaypointsView: FfiConverterRustBuffer<Wayp
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeWetTip: FfiConverterRustBuffer<WetTip?> {
+    override fun read(buf: ByteBuffer): WetTip? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWetTip.read(buf)
+    }
+
+    override fun allocationSize(value: WetTip?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWetTip.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WetTip?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWetTip.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeWireRect: FfiConverterRustBuffer<WireRect?> {
     override fun read(buf: ByteBuffer): WireRect? {
         if (buf.get().toInt() == 0) {
@@ -21822,6 +22015,34 @@ public object FfiConverterSequenceDouble: FfiConverterRustBuffer<List<kotlin.Dou
 /**
  * @suppress
  */
+public object FfiConverterSequenceBoolean: FfiConverterRustBuffer<List<kotlin.Boolean>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Boolean> {
+        val len = buf.getInt()
+        return List<kotlin.Boolean>(len) {
+            FfiConverterBoolean.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Boolean>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterBoolean.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Boolean>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterBoolean.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -22204,6 +22425,34 @@ public object FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImageMarkView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLassoStroke: FfiConverterRustBuffer<List<LassoStroke>> {
+    override fun read(buf: ByteBuffer): List<LassoStroke> {
+        val len = buf.getInt()
+        return List<LassoStroke>(len) {
+            FfiConverterTypeLassoStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LassoStroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLassoStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LassoStroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLassoStroke.write(it, buf)
         }
     }
 }
@@ -23742,6 +23991,21 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         FfiConverterULong.lower(`key`),
         FfiConverterUInt.lower(`first`),
         FfiConverterSequenceByteArray.lower(`frames`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which of `strokes` the lasso `polygon` (x0, y0, x1, y1, ...) takes, one answer for each.
+         */ fun `lassoTakes`(`polygon`: List<kotlin.Float>, `strokes`: List<LassoStroke>): List<kotlin.Boolean> {
+            return FfiConverterSequenceBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_lasso_takes(
+    
+        
+        FfiConverterSequenceFloat.lower(`polygon`),
+        FfiConverterSequenceTypeLassoStroke.lower(`strokes`),_status)
 }
     )
     }

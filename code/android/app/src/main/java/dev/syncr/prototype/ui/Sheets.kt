@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowInsetsControllerCompat
@@ -63,7 +64,7 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 
 /** The sheet's scroll and the window it scrolls in, for [pinnedInSheet]. */
-private class SheetScroll(val state: ScrollState) { var window: LayoutCoordinates? = null }
+private class SheetScroll(var state: ScrollState) { var window: LayoutCoordinates? = null }
 private val LocalSheetScroll = staticCompositionLocalOf<SheetScroll?> { null }
 
 /** The least a pinned part must leave under itself; in a shorter sheet it scrolls away with the rest. */
@@ -97,7 +98,8 @@ internal fun Modifier.pinnedInSheet(onCover: (Int) -> Unit): Modifier {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SyncrSheet(onDismiss: () -> Unit, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun SyncrSheet(onDismiss: () -> Unit, title: String? = null, scroll: ScrollState = rememberScrollState(), margin: Dp = Space.xl,
+    content: @Composable ColumnScope.() -> Unit) {
     val c = Syncr.colors
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
@@ -108,11 +110,10 @@ fun SyncrSheet(onDismiss: () -> Unit, title: String? = null, content: @Composabl
                 .background(c.lineStrong, Radius.pill))
         }) {
         SheetSystemBars(c.dark)
-        val scroll = rememberScrollState()
-        val sheet = remember(scroll) { SheetScroll(scroll) }
+        val sheet = remember { SheetScroll(scroll) }.also { it.state = scroll }
         CompositionLocalProvider(LocalSheetScroll provides sheet) {
             Column(Modifier.fillMaxWidth().onGloballyPositioned { sheet.window = it }.verticalScroll(scroll)
-                .padding(horizontal = Space.xl).padding(top = Space.s, bottom = Space.xl)) {
+                .padding(horizontal = margin).padding(top = Space.s, bottom = Space.xl)) {
                 if (title != null) Text(title, style = Syncr.type.subheading, color = c.ink,
                     modifier = Modifier.semantics { heading() }.padding(bottom = Space.xs))
                 content()
@@ -196,10 +197,10 @@ fun SyncrDialog(onDismiss: () -> Unit, title: String, confirm: @Composable () ->
         CompositionLocalProvider(LocalDialogExit provides exit) {
             AnimatedVisibility(visibleState = shown, enter = Motion.dialogIn(reduced), exit = Motion.menuOut(reduced)) {
                 Column(Modifier.padding(horizontal = Space.xl).widthIn(max = 560.dp).fillMaxWidth()
-                    .raised(Level.THREE, Radius.card).padding(start = Space.xl, end = Space.s, top = Space.xl, bottom = Space.s)) {
+                    .raised(Level.THREE, Radius.card).padding(start = Space.xl, end = Space.l, top = Space.xl, bottom = Space.m)) {
                     Text(title, style = Syncr.type.subheading, color = Syncr.colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = Space.m).semantics { heading() })
-                    Box(Modifier.padding(top = Space.m, end = Space.m)) { body() }
+                        modifier = Modifier.padding(end = Space.s).semantics { heading() })
+                    Box(Modifier.padding(top = Space.m, end = Space.s)) { body() }
                     CompositionLocalProvider(LocalInDialogButtons provides true) { DialogButtons { dismiss?.invoke(); confirm() } }
                 }
             }

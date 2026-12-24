@@ -313,12 +313,14 @@ import SyncrMacKit
 
     // The Connection page follows the link in place: a state that moves keeps the focus where it was.
     let waiting = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi only", bluetooth: .notAllowed, trackpadAllowed: false)
-    let joined = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi + Bluetooth", bluetooth: .connected, trackpadAllowed: true)
+    let joined = ConnectionState(enabled: true, link: "Galaxy S23 is connected · Wi-Fi + Bluetooth", bluetooth: .connected, trackpadAllowed: true, wifi: true, bluetoothLive: true)
     settings.showConnection(waiting)
     settings.show(page: .connection); content.layoutSubtreeIfNeeded()
     let radio = try find(SettingsSwitch.self, "Bluetooth", in: content)
     let unblock = try find(NSButton.self, "Open System Settings for Bluetooth", in: content)
     let card = settings.overlay.panelFrame
+    @MainActor func badges() -> [String] { descendants(content).compactMap { $0.accessibilityLabel() }.filter { $0.hasPrefix("Wi-Fi:") || $0.hasPrefix("Bluetooth:") } }
+    try check(badges() == ["Wi-Fi: not connected", "Bluetooth: not connected"], "no phone: both radios struck through \(badges())")
     try check(radio.state == .on && !unblock.isHiddenOrHasHiddenAncestor, "blocked by macOS: still on, with the way to System Settings")
     try check(card.maxX - radio.convert(radio.bounds, to: settings.overlay).maxX < 60 && radio.frame.width == radio.intrinsicContentSize.width,
               "the switches keep their size at the right edge, as on every page")
@@ -326,6 +328,7 @@ import SyncrMacKit
     settings.showConnection(joined)
     try check(unblock.isHiddenOrHasHiddenAncestor && window.firstResponder === radio
               && descendants(content).contains { ($0 as? NSTextField)?.stringValue == joined.link }, "connected: said at once, the button gone, the focus kept")
+    try check(badges() == ["Wi-Fi: connected", "Bluetooth: connected"], "each radio that reaches a phone is lit \(badges())")
     let pointer = try find(NSButton.self, "Open System Settings for Let your phone move the pointer", in: content)
     try check(pointer.isHiddenOrHasHiddenAncestor, "once macOS allows it, the permission row goes")
     settings.showConnection(waiting); content.layoutSubtreeIfNeeded()

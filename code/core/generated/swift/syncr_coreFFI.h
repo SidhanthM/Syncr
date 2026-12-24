@@ -594,6 +594,11 @@ void uniffi_syncr_core_fn_free_syncrlibrary(uint64_t handle, RustCallStatus *_No
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_author_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_BEGIN_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_BEGIN_SESSION
+void uniffi_syncr_core_fn_method_syncrlibrary_begin_session(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_CREATE_NOTE
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_CREATE_NOTE
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_create_note(uint64_t ptr, RustBuffer request, RustCallStatus *_Nonnull out_status
@@ -1064,6 +1069,11 @@ RustBuffer uniffi_syncr_core_fn_func_decode_bluetooth_ink(RustBuffer payload, Ru
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ENCODE_BLUETOOTH_INK
 RustBuffer uniffi_syncr_core_fn_func_encode_bluetooth_ink(uint64_t key, uint32_t first, RustBuffer frames, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LASSO_TAKES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LASSO_TAKES
+RustBuffer uniffi_syncr_core_fn_func_lasso_takes(RustBuffer polygon, RustBuffer strokes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DEFAULT_STROKE_STYLE
@@ -1673,6 +1683,12 @@ uint16_t uniffi_syncr_core_checksum_func_decode_bluetooth_ink(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ENCODE_BLUETOOTH_INK
 uint16_t uniffi_syncr_core_checksum_func_encode_bluetooth_ink(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LASSO_TAKES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LASSO_TAKES
+uint16_t uniffi_syncr_core_checksum_func_lasso_takes(void
     
 );
 #endif
@@ -2291,6 +2307,12 @@ uint16_t uniffi_syncr_core_checksum_method_note_sync_heads(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_AUTHOR_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_AUTHOR_ID
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_author_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_BEGIN_SESSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_BEGIN_SESSION
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_begin_session(void
     
 );
 #endif

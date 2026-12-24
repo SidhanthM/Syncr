@@ -569,3 +569,15 @@ fn the_text_stamp_follows_the_words_and_counts_utf16_units() {
     // Fixed values both apps rely on (an emoji is two UTF-16 units).
     assert_eq!(layout_text_stamp(String::new()), "af63bd4c8601b7df");
 }
+
+#[test]
+fn a_selection_reads_back_and_one_without_its_list_is_ignored() {
+    for ids in [vec![], vec!["A1".to_string(), "A2".to_string()]] {
+        let sent = LinkMessage::Selection {
+            note: "A0".to_string(),
+            ids,
+        };
+        let bytes = encode_link_message(sent.clone()).unwrap();
+        assert_eq!(decode_link_message(bytes).unwrap().message, Some(sent));
+    }
+}

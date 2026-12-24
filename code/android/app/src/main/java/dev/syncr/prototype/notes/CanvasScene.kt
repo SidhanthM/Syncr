@@ -133,6 +133,28 @@ internal class CanvasScene {
         handedOffTransforms = emptyMap()
     }
 
+    /** Forgets the handed-off strokes only; erases and moves not saved yet stay as shown. */
+    fun clearStrokeHandoffs() {
+        revision++
+        handedOffStrokes.clear(); handedOffIds.clear()
+    }
+
+    /**
+     * For a view whose moves are saved elsewhere (the pad's, by the Mac): [before] is where the saved note had each moved stroke
+     * when the pen let go. Once it has any of them elsewhere, the move has arrived and the note is drawn as saved. True when it had.
+     */
+    fun releaseArrivedTransforms(before: Map<String, Affine>): Boolean {
+        if (before.none { (id, at) -> storedTransform(id) != at }) return false
+        releaseTransforms(before.keys)
+        return true
+    }
+
+    /** Draws [ids] where the saved note has them, whatever was handed off. */
+    fun releaseTransforms(ids: Set<String>) {
+        revision++
+        handedOffTransforms = handedOffTransforms - ids
+    }
+
     fun handOffStroke(preview: InkPreview) {
         revision++
         handedOffStrokes += preview; handedOffIds += preview.id
@@ -295,18 +317,20 @@ internal class CanvasScene {
         val hit = LassoHit(polygon)
         val reach = hit.bounds ?: return emptySet()
         lassoRect.set(reach.left, reach.top, reach.right, reach.bottom)
-        val out = HashSet<String>()
+        val ids = ArrayList<String>()
+        val near = ArrayList<Pair<SampleChannels, Affine>>()
         fun test(id: String, sheetId: String, samples: SampleChannels) {
             val affine = transformOf(id)
             val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: return
             if (!StrokeBounds.intersects(local, affine, lassoRect)) return
-            if (lassoSelects(samples, affine, hit)) out += id
+            ids += id; near += samples to affine
         }
         for (stroke in state.snapshot?.strokes.orEmpty()) {
             if (isSelectable(stroke)) test(stroke.id, stroke.sheetId, state.samples[stroke.id] ?: continue)
         }
         for (ink in sketchInk.values) if (!isHidden(ink.id)) test(ink.id, ink.sheetId, ink.channels)
-        return out
+        val taken = lassoTakes(polygon, near)
+        return ids.filterIndexedTo(HashSet()) { i, _ -> taken[i] }
     }
     private val lassoRect = CullRect()
 
@@ -334,7 +358,7 @@ internal class CanvasScene {
         return hit
     }
 
-    private fun storedTransform(id: String): Affine = pendingTransforms[id] ?: strokes[id]?.transform
+    fun storedTransform(id: String): Affine = pendingTransforms[id] ?: strokes[id]?.transform
         ?: sketchByStroke[id]?.let { val (x, y) = sketchPlaceOf(it); translation(x.toDouble(), y.toDouble()) } ?: IDENTITY
 
     private fun isSelectable(stroke: StrokeView) = !stroke.tombstone && stroke.sheetId !in deadSheets && !isHidden(stroke.id)

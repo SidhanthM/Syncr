@@ -1,6 +1,6 @@
 //! What the companion is told when it draws: one system prompt for every drawing, and the user message both apps send.
 
-use super::{Drawing, Page, SketchRequest, rect, synthesize_sketch};
+use super::{Drawing, FINE_PEN, Page, SketchRequest, rect, synthesize_sketch};
 use crate::{AnchorTarget, CompanionBody, CompanionItemView, CoreResult, MarkId, error::invalid};
 use std::{collections::HashSet, ops::Range};
 
@@ -70,7 +70,7 @@ pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) 
         return String::new();
     };
     if edits.is_empty() {
-        return lines.clone();
+        return lines.strip_prefix(FINE_PEN).unwrap_or(lines).to_owned();
     }
     let Ok(left) = synthesize_sketch(body.clone(), 0.0, 0.0) else {
         return String::new();
@@ -83,7 +83,7 @@ pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) 
             kept.says.push((kept.elements.len(), caption));
         }
         if drawn.contains(&(i as u32)) {
-            kept.elements.push(element);
+            kept.push(element, all.soft.contains(&i));
         }
     }
     kept.text()

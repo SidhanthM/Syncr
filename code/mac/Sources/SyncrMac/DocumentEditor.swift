@@ -25,6 +25,19 @@ import AppKit
     package let title = DragTextField()
     var isFree = false
     private var canEdit: Bool { document?.writable == true }
+    private var canType: Bool { canEdit && !locked }
+    /// Draw mode: the text shows, with no caret, and takes no typing. Ink undo still goes through (`canEdit`).
+    package var locked = false {
+        didSet {
+            guard locked != oldValue else { return }
+            if locked {
+                flush()
+                if window?.firstResponder === textView || title.currentEditor() != nil { window?.makeFirstResponder(nil) }
+            }
+            textView.isEditable = canType; title.isEditable = canType && !isFree
+            if document != nil { style() }
+        }
+    }
     var onActivity: (() -> Void)?
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?
@@ -155,9 +168,9 @@ import AppKit
         let oldWidth = textWidth
         self.document = document; blockWidth = width; loadColumn()
         if title.currentEditor() == nil { title.stringValue = name; filledTitle = name }
-        let permissionChanged = textView.isEditable != canEdit
-        title.isEditable = canEdit && !isFree
-        textView.isEditable = canEdit
+        let permissionChanged = textView.isEditable != canType
+        title.isEditable = canType && !isFree
+        textView.isEditable = canType
         textView.isSelectable = true
         document.onAdopt = { [weak self] in _ = self?.adopt($0) }
         var styled = adopt(document.text)
@@ -332,7 +345,7 @@ import AppKit
         return false
     }
     private func apply(_ edit: EditorEdit) {
-        guard canEdit else { return }
+        guard canType else { return }
         if edit.text == textView.string { textView.setSelectedRange(edit.selection); return }
         quiet = true; textView.string = edit.text; textView.setSelectedRange(edit.selection); quiet = false; changed()
         onReveal?(edit.selection.location)

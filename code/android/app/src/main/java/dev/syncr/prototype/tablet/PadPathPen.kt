@@ -25,14 +25,19 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     private var sending = false
     private var target: PathTarget? = null
     private val flush = Runnable { paths?.flush(); if (paths?.active == true) scheduleFlush() }
-    /** The lasso's dashed trail, in pad pixels. */
+    /** The lasso's dotted trail, in pad pixels; with [boxed] it shows the rectangle from where it began to where it is. */
     private val lasso = ArrayList<Float>()
     private var lassoEndedAt = 0L
     private val lassoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        pathEffect = DashPathEffect(floatArrayOf(dp(7f), dp(6f)), 0f)
+        strokeWidth = dp(1.5f)
+        pathEffect = DashPathEffect(floatArrayOf(dp(1.5f), dp(4.5f)), 0f)
     }
     private val lassoPath = Path()
+    /** The Lasso is in Box mode, as the phone's notes screen and the Mac then draw it. */
+    var boxed = false
+    /** False while the pen is on the Mac's selection: it drags the box, and no lasso is drawn. */
+    var trail = true
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f) }
 
     private fun dp(v: Float) = v * density
@@ -62,6 +67,7 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     fun moved() { if (sending) paths?.flush() }
 
     fun up(tool: TabletPadView.PenTool, canceled: Boolean) {
+        if (!trail) { lasso.clear(); trail = true }
         val p = paths
         if (sending) { if (canceled) p?.cancel() else p?.end() }
         sending = false
@@ -76,21 +82,28 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     /** The tool changed while no pen is down: a lasso trail belongs to the Lasso only. */
     fun toolChanged(next: TabletPadView.PenTool) { if (next != TabletPadView.PenTool.SELECT) lasso.clear() }
 
+    /** The Mac's selection box takes over from the trail that asked for it. */
+    fun clearTrail() { lasso.clear() }
+
     /**
      * Draws [tool]'s trail with the pen at ([x], [y]) (NaN: not over the pad); [down] while it touches. The Lasso has no mark at the pen
      * (the system's hover cursor shows it): only its dashed trail.
      */
-    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, ring: Int, lassoWidth: Float) {
+    fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, ring: Int) {
         val now = SystemClock.uptimeMillis()
         if (lassoEndedAt != 0L && now - lassoEndedAt > LASSO_HOLD_MS) { lasso.clear(); lassoEndedAt = 0L }
-        if (tool == TabletPadView.PenTool.SELECT || lasso.isNotEmpty()) {
+        if (trail && (tool == TabletPadView.PenTool.SELECT || lasso.isNotEmpty())) {
             lassoPaint.color = accent
-            lassoPaint.strokeWidth = lassoWidth
             if (lasso.size >= 4) {
                 lassoPath.rewind()
-                lassoPath.moveTo(lasso[0], lasso[1])
-                var i = 2
-                while (i + 1 < lasso.size) { lassoPath.lineTo(lasso[i], lasso[i + 1]); i += 2 }
+                if (boxed) {
+                    val ax = lasso[0]; val ay = lasso[1]; val bx = lasso[lasso.size - 2]; val by = lasso[lasso.size - 1]
+                    lassoPath.addRect(minOf(ax, bx), minOf(ay, by), maxOf(ax, bx), maxOf(ay, by), Path.Direction.CW)
+                } else {
+                    lassoPath.moveTo(lasso[0], lasso[1])
+                    var i = 2
+                    while (i + 1 < lasso.size) { lassoPath.lineTo(lasso[i], lasso[i + 1]); i += 2 }
+                }
                 canvas.drawPath(lassoPath, lassoPaint)
             }
             if (lassoEndedAt != 0L) view.postInvalidateDelayed(LASSO_HOLD_MS - (now - lassoEndedAt) + 20)

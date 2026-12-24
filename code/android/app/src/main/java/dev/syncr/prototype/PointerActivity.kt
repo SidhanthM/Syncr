@@ -168,6 +168,10 @@ class PointerActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { link.macLayout.collect { pad.setMacLayout(it?.let(::MacLayout)) } }
         }
+        // What the Mac has selected is boxed on the pad, and leaves it when the Mac lets go.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { link.macSelection.collect { pad.setSelection(it?.note, it?.ids.orEmpty().toSet()) } }
+        }
         // A stroke the Mac refuses leaves the pad (the last few are replayed, so one refused while the pad was stopped goes too).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { link.refusedStrokes.collect { pad.strokeRefused(it) } }
@@ -191,7 +195,8 @@ class PointerActivity : ComponentActivity() {
         SharedTools.set(SharedTools.state.value.folded())
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(SharedTools.state, InkPreferencesStore.state(this@PointerActivity)) { tools, prefs -> tools to prefs }.collect { (tools, _) ->
+                combine(SharedTools.state, InkPreferencesStore.state(this@PointerActivity)) { tools, prefs -> tools to prefs }.collect { (tools, prefs) ->
+                    pad.boxLasso = prefs.lassoBox
                     pad.setPenTool(when {
                         tools.typing -> TabletPadView.PenTool.TYPE
                         tools.lasso -> TabletPadView.PenTool.SELECT
@@ -209,7 +214,8 @@ class PointerActivity : ComponentActivity() {
             // Tablet mode's chrome is the chosen dark theme over its black ground; the note on it is paper, by the paper rule.
             SyncrTheme(choices.theme(dark = true), paperDark = true) {
                 val line = Syncr.colors.lineStrong.toArgb()
-                SideEffect { trackpad.outlineColour = line }
+                val accent = Syncr.colors.accent.toArgb()
+                SideEffect { trackpad.outlineColour = line; pad.accent = accent }
                 Box(Modifier.fillMaxSize()) {
                     // The pad (or trackpad) takes the whole screen; the buttons float over its right edge, clear of the camera cutout.
                     androidx.compose.runtime.key(ui.trackpad) {

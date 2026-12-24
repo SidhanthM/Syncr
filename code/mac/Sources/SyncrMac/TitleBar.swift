@@ -77,26 +77,29 @@ import AppKit
 }
 
 /// The controls at the right of the title bar: Back, Forward, the
-/// phone link.
+/// window pin, the phone link.
 @MainActor final class TitleBarTrailing: NSTitlebarAccessoryViewController {
     var onBack: (() -> Void)?
     var onForward: (() -> Void)?
+    var onPin: (() -> Void)?
     var onPhone: ((NSView) -> Void)?
     private let backButton = ChromeIconButton(PenArtData.back, label: "Go Back")
     private let forwardButton = ChromeIconButton(PenArtData.forward, label: "Go Forward")
+    private let pin = ChromeIconButton(PenArtData.page_pin, label: "Keep window on top")
     private let phone = ChromeIconButton(PenArtData.tablet, label: "Phone link")
     private var steps = (back: false, forward: false)
     /// Greyed and dead while Settings covers the window.
-    var inert = false { didSet { phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
+    var inert = false { didSet { pin.isEnabled = !inert; phone.isEnabled = !inert; show(canGoBack: steps.back, canGoForward: steps.forward) } }
 
     init() {
         super.init(nibName: nil, bundle: nil)
         layoutAttribute = .right
         backButton.onClick = { [weak self] in self?.onBack?() }
         forwardButton.onClick = { [weak self] in self?.onForward?() }
+        pin.onClick = { [weak self] in self?.onPin?() }
         phone.onClick = { [weak self] in guard let self else { return }; self.onPhone?(self.phone) }
         // The link's state is the Tablet mark's colour, never a second indicator (tablet-tools-v1 B.7).
-        view = titleBarRow([backButton, forwardButton, phone], width: 250, edge: .trailing)
+        view = titleBarRow([backButton, forwardButton, pin, phone], width: 250, edge: .trailing)
         show(canGoBack: false, canGoForward: false)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -105,6 +108,11 @@ import AppKit
         steps = (canGoBack, canGoForward)
         backButton.isEnabled = canGoBack && !inert
         forwardButton.isEnabled = canGoForward && !inert
+    }
+    func showPin(_ pinned: Bool) {
+        pin.contentTintColor = pinned ? Theme.connected : Theme.muted
+        pin.toolTip = pinned ? "Pinned above other windows. Click to unpin." : "Keep window on top"
+        pin.setAccessibilityValue(pinned ? "Pinned" : "Not pinned")
     }
     func showPhone(colour: NSColor, tip: String) {
         phone.contentTintColor = colour

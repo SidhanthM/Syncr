@@ -539,6 +539,12 @@ pub enum LinkMessage {
     History {
         redo: bool,
     },
+    /// Mac: the strokes and text blocks selected on note `note`, all of them each time; empty: nothing is. The pad draws
+    /// the box round them from the phone's own copy. A message that does not read is ignored.
+    Selection {
+        note: String,
+        ids: Vec<String>,
+    },
 }
 
 /// What `decode_link_message` found. `message` is None when the message is to be ignored: `ignored` then holds its `t`
@@ -832,6 +838,7 @@ impl Serialize for LinkMessage {
                 put!("pts": Nums(&p.pts), "phase": p.phase.name());
             }
             M::History { redo } => put!("t": "history", "redo": redo),
+            M::Selection { note, ids } => put!("t": "selection", "note": note, "ids": ids),
         }
         m.end()
     }
@@ -1483,6 +1490,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
         "tool" => return Ok(read_tool(m).map(|tool| M::Tool { tool })),
         "path" => return Ok(read_path(m).map(|path| M::Path { path })),
         "history" => return Ok(m.boolean("redo").ok().map(|redo| M::History { redo })),
+        "selection" => return Ok(read_selection(m, skipped)),
         _ => return Ok(None),
     }))
 }
@@ -1626,6 +1634,13 @@ fn read_tool(m: &Obj) -> Option<PadToolMessage> {
         lasso_box: matches!(m.get("lassoBox"), Some(Value::Bool(true))),
         n: m.u32("n").ok()?,
         ack: m.opt_u32("ack"),
+    })
+}
+
+fn read_selection(m: &Obj, skipped: &mut u32) -> Option<LinkMessage> {
+    Some(LinkMessage::Selection {
+        note: m.id("note").ok()?,
+        ids: id_list(m.list("ids").ok()?, skipped),
     })
 }
 

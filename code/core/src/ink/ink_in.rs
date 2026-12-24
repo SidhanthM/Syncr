@@ -119,6 +119,14 @@ pub struct WetUpdate {
     pub tail: Option<StrokeMesh>,
     pub work: u32,
     pub error: Option<String>,
+    /// The newest point of the stroke, where the pen is.
+    pub tip: Option<WetTip>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct WetTip {
+    pub x: f32,
+    pub y: f32,
 }
 
 /// Samples drawn ahead of a gap (Bluetooth ink v1 K), in the same units as the stroke's own.
@@ -820,6 +828,13 @@ impl InkIn {
         let mut failed = vec![];
         for (id, w) in s.wet.iter_mut().filter(|(_, w)| w.dirty && w.drawn) {
             let mut frozen = vec![];
+            // The newest sample may be in a run past a gap.
+            let (xs, ys) = w
+                .ahead
+                .values()
+                .next_back()
+                .map_or((&w.x, &w.y), |r| (&r.x, &r.y));
+            let tip = xs.last().zip(ys.last()).map(|(&x, &y)| WetTip { x, y });
             match w.rebuild(&mut frozen) {
                 Ok((tail, work)) => out.push(WetUpdate {
                     stroke_id: id.clone(),
@@ -827,6 +842,7 @@ impl InkIn {
                     tail,
                     work,
                     error: None,
+                    tip,
                 }),
                 Err(e) => {
                     failed.push(id.clone());
@@ -836,6 +852,7 @@ impl InkIn {
                         tail: None,
                         work: 0,
                         error: Some(e.to_string()),
+                        tip: None,
                     });
                 }
             }

@@ -444,10 +444,11 @@ PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_r
 TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
 SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
 CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "key", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH
-GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME
+DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone", "art_page", "art_scrawl", "art_sun", "art_moon"]
+GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
 PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "row_bin", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
-MAC_ONLY = {"forward", "folderplus", "key", "mode_draw", "mode_type"} | set(SLASH)
+MAC_ONLY = {"forward", "folderplus", "key", "mode_draw", "mode_type"} | set(SLASH) | set(DRAWINGS)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
 CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | set(CHROME) | {"ailasso"}
@@ -498,7 +499,50 @@ def render(name, weight=1.0, more=0, spread=1.0, reach=1.0):
 
 
 def art(name):
+    if name in DRAWINGS:
+        return drawings()[name]
     return render(name, **(ROW_PARAMS if name in ROWS or name in CHROME[2:] else PAGE_PARAMS if name in PAGE or name.startswith("mode_") else PARAMS))
+
+
+# ---- the Mac's settings drawings: the radio badges and the pictures beside its settings ----
+def drawings():
+    """Drawn on a 48 grid (they show large) and halved to the sheet. Seeded per drawing, never centred: their parts must line up."""
+    def strands(pts, seed, n=3, w=(0.22, 0.42), fan=0.34, over=(0.1, 0.9)):
+        rng = random.Random(seed)
+        return [strand(pts, rng, w, fan * (0.3 if i == 0 else 1.0), over, anchor=i == 0) for i in range(n)]
+    def walk(corners, seed): return [t for i, (a, b) in enumerate(zip(corners, corners[1:])) for t in strands(line(a, b), seed + i)]
+    def squircle():
+        pts = []
+        for i in range(241):
+            a = -math.pi / 2 + 2 * math.pi * i / 240
+            c, s = math.cos(a), math.sin(a)
+            r = 22 / (abs(c) ** 2.5 + abs(s) ** 2.5) ** (1 / 2.5)
+            pts.append((24 + r * c, 24 + r * s))
+        return pts
+    wifi = strands(arc(24, 35, 1.1, 1.1, 0, 420), 51, 3, (0.45, 0.6), 0.2, (0, 0.2))
+    for i, r in enumerate((6, 11, 16, 21)):
+        wifi += strands(arc(24, 35, r, r * 0.95, 228, 312), 52 + i, 3, (0.24, 0.46), 0.4)
+    top, bottom, a, b, c, d = (24, 10), (24, 38), (31, 17.5), (31, 30.5), (16.5, 17.5), (16.5, 30.5)
+    bluetooth = [t for i, (p, q) in enumerate(((top, bottom), (c, b), (b, bottom), (d, a), (a, top)))
+                 for t in strands(line(p, q), 63 + i, 3, (0.24, 0.46), 0.32, (0.1, 1.1))]
+    sun = strands(arc(15, 24, 6, 6, -30, 400), 90)
+    for i in range(8):
+        t = i * math.pi / 4
+        sun += strands(line((15 + 9 * math.cos(t), 24 + 9 * math.sin(t)), (15 + 13 * math.cos(t), 24 + 13 * math.sin(t))), 91 + i, 2)
+    art = {
+        # two strands a dash, clockwise from the top: the Mac fills it as a meter and sends a light round it
+        "art_ring": [t for i, p in enumerate(dashes(squircle(), 6.4, 5.0)) for t in strands(p, 11 + i, 2, (0.16, 0.34), 0.22, (0.0, 0.3))],
+        "art_circle": strands(squircle(), 40, 2, (0.16, 0.34), 0.22, (0.3, 1.2)),
+        "art_wifi": [([(x, y - 1) for x, y in c], h) for c, h in wifi],
+        "art_bluetooth": bluetooth,
+        "art_slash": strands(line((6, 43), (44, 4)), 77, 3, (0.28, 0.5), 0.3, (0.2, 1.4)),
+        "art_phone": walk([(17, 10), (31, 10), (31, 38), (17, 38), (17, 10)], 60) + strands(line((21, 34), (27, 34)), 66),
+        "art_page": walk([(10, 8), (32, 8), (32, 40), (10, 40), (10, 8)], 70),
+        "art_scrawl": strands(spline([(14, 26), (20, 18), (23, 30), (29, 21), (36, 27), (44, 17)]), 80, 3, (0.3, 0.52), 0.25),
+        "art_sun": sun,
+        "art_moon": strands(spline([(37, 14), (31, 18), (31, 28), (37, 33), (44, 31), (39, 27), (36, 21), (37, 14)]), 99, 4),
+    }
+    return {n: [([(x / 2, y / 2) for x, y in c], [h / 2 for h in half]) for c, half in s] for n, s in art.items()}
 
 
 # ---- encoding ----

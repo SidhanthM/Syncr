@@ -38,15 +38,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -60,7 +60,6 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -76,35 +75,47 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 import dev.syncr.prototype.ui.theme.raised
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/* The app's own controls (mobile polish C.2): drawn from the colour ladder, 48dp targets, Motion timing. */
+/* The app's own controls: drawn with the pen, 48dp targets, Motion timing. */
 
-private val SwitchTrackWidth = 46.dp
-private val SwitchTrackHeight = 28.dp
-private val SwitchThumb = 20.dp
+private val SwitchWidth = 38.dp
+private val SwitchHeight = 22.dp
+private val SwitchKnob = 12.dp
+private val SwitchInset = 5.dp
+
+/** What a finger that went down on a slider is doing. */
+internal enum class SliderTouch { WAIT, TAP, SLIDE, LEAVE }
 
 /**
- * A pill switch: a button-coloured track when on, a hairline outline when off, a surface thumb that slides on [Motion.quick].
+ * [dx], [dy] from where it went down: a finger that leaves sideways slides, one that leaves up or down is the page's to
+ * scroll, and one that lifts before either is a tap.
+ */
+internal fun sliderTouch(dx: Float, dy: Float, lifted: Boolean, slop: Float): SliderTouch = when {
+    hypot(dx, dy) > slop -> if (abs(dx) > abs(dy)) SliderTouch.SLIDE else SliderTouch.LEAVE
+    lifted -> SliderTouch.TAP
+    else -> SliderTouch.WAIT
+}
+
+/**
+ * A small drawn switch: the pen's line round a knob, filled and to the right when on, hollow and to the left when off.
  * It only draws; the row that holds it owns the toggling (and the Switch role).
  */
 @Composable
 fun SyncrSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val c = Syncr.colors
-    val inset = (SwitchTrackHeight - SwitchThumb) / 2
-    val x by animateDpAsState(if (checked) SwitchTrackWidth - SwitchThumb - inset else inset, Motion.quick(Syncr.reducedMotion), label = "thumb")
-    Box(modifier.size(SwitchTrackWidth, SwitchTrackHeight).clip(CircleShape)
-        .then(if (checked) Modifier.background(c.button) else Modifier.border(1.5.dp, c.lineStrong, CircleShape))) {
-        Box(Modifier.offset(x, inset).size(SwitchThumb)
-            .dropShadow(CircleShape, Shadow(radius = 3.dp, color = Color.Black, offset = DpOffset(0.dp, 1.dp), alpha = if (c.dark) 0.5f else 0.2f))
-            .background(if (checked) c.buttonText else c.surface1, CircleShape)
-            .then(if (checked) Modifier else Modifier.border(1.dp, c.lineStrong, CircleShape)))
+    val x by animateDpAsState(if (checked) SwitchWidth - SwitchKnob - SwitchInset else SwitchInset, Motion.quick(Syncr.reducedMotion), label = "knob")
+    Box(modifier.size(SwitchWidth, SwitchHeight).penEdge(Edge.LINE, if (checked) c.ink else c.muted)) {
+        Box(Modifier.offset(x, SwitchInset).size(SwitchKnob)
+            .then(if (checked) Modifier.background(c.ink, CircleShape) else Modifier.border(1.4.dp, c.muted, CircleShape)))
     }
 }
 
 /**
- * A 0..1 slider: a 4 dp track, an ink fill to the value and a 20 dp raised thumb. The whole 48 dp row takes the
- * touch; [onFinished] runs once the finger lifts. [label] and [state] are spoken, and the slider can be nudged by
+ * A 0..1 slider: the part behind the knob is a drawn line, the part ahead is dots. The whole 48 dp row takes a tap or
+ * a sideways drag; [onFinished] runs once the finger lifts from either. [label] and [state] are spoken, and the slider can be nudged by
  * accessibility actions.
  */
 @Composable
@@ -114,16 +125,26 @@ fun SyncrSlider(value: Float, onChange: (Float) -> Unit, label: String, state: S
     val v = value.coerceIn(0f, 1f)
     val change by rememberUpdatedState(onChange)
     val finished by rememberUpdatedState(onFinished)
-    val density = LocalDensity.current
-    val thumb = with(density) { SwitchThumb.toPx() }
+    val thumb = with(LocalDensity.current) { (SwitchKnob + 2.dp).toPx() }
     Box(modifier.fillMaxWidth().height(TouchTarget)
         .pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val span = (size.width - thumb).coerceAtLeast(1f)
                 fun at(x: Float) = ((x - thumb / 2) / span).coerceIn(0f, 1f)
-                change(at(down.position.x))
-                drag(down.id) { move -> change(at(move.position.x)); move.consume() }
+                // Nothing changes until the finger has shown what it is doing.
+                while (true) {
+                    val move = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (move.isConsumed) return@awaitEachGesture  // the page took it
+                    val by = move.position - down.position
+                    val touch = sliderTouch(by.x, by.y, !move.pressed, viewConfiguration.touchSlop)
+                    if (touch == SliderTouch.WAIT) continue
+                    if (touch == SliderTouch.LEAVE) return@awaitEachGesture
+                    move.consume()
+                    change(at(move.position.x))
+                    if (touch == SliderTouch.SLIDE) drag(down.id) { next -> change(at(next.position.x)); next.consume() }
+                    break
+                }
                 finished?.invoke()
             }
         }
@@ -132,21 +153,17 @@ fun SyncrSlider(value: Float, onChange: (Float) -> Unit, label: String, state: S
             progressBarRangeInfo = ProgressBarRangeInfo(v, 0f..1f)
             setProgress { target -> change(target.coerceIn(0f, 1f)); finished?.invoke(); true }
         }
-        .drawBehindSlider(v, c.ink, c.lineStrong, c.surface3, c.lineStrong, c.dark, thumb, with(density) { 4.dp.toPx() }))
-}
-
-private fun Modifier.drawBehindSlider(v: Float, fill: Color, rail: Color, thumbColour: Color, edge: Color, dark: Boolean,
-    thumb: Float, track: Float): Modifier = this.drawBehind {
-    val cy = size.height / 2
-    val left = thumb / 2
-    val right = size.width - thumb / 2
-    val x = left + (right - left) * v
-    drawRoundRect(rail, Offset(left, cy - track / 2), Size(right - left, track), CornerRadius(track / 2))
-    drawRoundRect(fill, Offset(left, cy - track / 2), Size((x - left).coerceAtLeast(0f), track), CornerRadius(track / 2))
-    // The thumb's shadow, then the thumb and its edge.
-    drawCircle(Color.Black.copy(alpha = if (dark) 0.5f else 0.18f), thumb / 2 + 1.5f, Offset(x, cy + 2f))
-    drawCircle(thumbColour, thumb / 2, Offset(x, cy))
-    drawCircle(edge, thumb / 2, Offset(x, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+        .drawBehind {
+            val cy = size.height / 2
+            val x = thumb / 2 + (size.width - thumb) * v
+            val width = 1.7.dp.toPx()
+            drawPath(Path().apply { moveTo(2.dp.toPx(), cy + 0.4.dp.toPx()); quadraticTo(x / 2, cy - 1.2.dp.toPx(), x, cy) },
+                c.ink, style = Stroke(width, cap = StrokeCap.Round))
+            val ahead = x + 11.dp.toPx()
+            if (ahead < size.width - width) drawLine(c.muted, Offset(ahead, cy), Offset(size.width - width, cy), width, StrokeCap.Round,
+                PathEffect.dashPathEffect(floatArrayOf(0.01f, 4.4.dp.toPx())))
+            drawCircle(c.ink, SwitchKnob.toPx() / 2, Offset(x, cy))
+        })
 }
 
 /**

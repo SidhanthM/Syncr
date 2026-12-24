@@ -144,6 +144,10 @@ class LinkController private constructor(private val app: Application) {
      */
     val macLayout: StateFlow<LinkMessage.Layout?> = layoutFlow.asStateFlow()
 
+    private val selectionFlow = MutableStateFlow<LinkEvent.Selection?>(null)
+    /** What the Mac has selected, the newest of this connection; null before one comes and after the link drops. */
+    val macSelection: StateFlow<LinkEvent.Selection?> = selectionFlow.asStateFlow()
+
     /** The pen thread's ring and stroke IDs. Created once; the pen only ever touches these. */
     val feed = PenFeed()
     private val ids = IdPool(::newId)
@@ -350,6 +354,7 @@ class LinkController private constructor(private val app: Application) {
         client?.forget() ?: store.forget()
         target = StreamTarget()
         layoutFlow.value = null
+        selectionFlow.value = null
         ui.update { it.copy(pairedMac = null, macPaperDark = null, status = SessionStatus(), target = target) }
     }
 
@@ -530,6 +535,7 @@ class LinkController private constructor(private val app: Application) {
                         if (status.phase == Phase.CONNECTED) pairingEndpoint = null
                         // The pad goes on through a drop: its target stays, so ink drawn meanwhile is kept.
                         if (status.phase != Phase.CONNECTED && layoutFlow.value?.title == null) layoutFlow.value = null
+                        if (status.phase != Phase.CONNECTED) selectionFlow.value = null
                         ui.update { it.copy(status = status, pairedMac = store.pairing()?.macName, macPaperDark = store.paper(), target = target,
                             pointer = if (status.phase == Phase.CONNECTED) it.pointer else PointerStatus(),
                             bluetooth = if (status.phase == Phase.CONNECTED) it.bluetooth else null) }
@@ -543,6 +549,7 @@ class LinkController private constructor(private val app: Application) {
                     ui.update { it.copy(target = target) }
                 }
                 is LinkEvent.Layout -> if (client === self) layoutFlow.value = event.layout
+                is LinkEvent.Selection -> if (client === self) selectionFlow.value = event
                 LinkEvent.Paper -> if (client === self) ui.update { it.copy(macPaperDark = store.paper()) }
                 is LinkEvent.Pointer -> if (client === self) ui.update { it.copy(pointer = event.status) }
                 is LinkEvent.Tool -> if (client === self) adoptTool(event.tool)

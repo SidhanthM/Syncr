@@ -298,17 +298,22 @@ import AppKit
         case .restoreSession: return toggle(item, value: values.restoreSession) { $0.restoreSession = $1 }
         case .reduceMotion: return toggle(item, value: values.reduceMotion) { $0.reduceMotion = $1 }
         case .spellCheck: return toggle(item, value: values.spellCheck) { $0.spellCheck = $1 }
-        case .inkInMargins: return toggle(item, value: values.inkInMargins) { $0.inkInMargins = $1 }
+        case .inkInMargins:
+            let picture = SettingsDrawing(size: 48, label: "", on: values.inkInMargins) { SettingsDrawing.edges(on: $1, in: $0, progress: $2) }
+            picture.setAccessibilityElement(false)
+            return buttons([picture, toggle(item, value: values.inkInMargins) { [weak picture] in $0.inkInMargins = $1; picture?.on = $1 }])
         case .readableLineLength: return toggle(item, value: values.readableLineLength) { $0.readableLineLength = $1 }
         case .naturalScroll: return toggle(item, value: values.naturalScroll) { $0.naturalScroll = $1 }
         case .appearance:
-            return segments(item, AppPreferenceValues.Appearance.allCases, values.appearance, \.title) { $0.appearance = $1 }
+            let picture = SettingsDrawing(size: 48, label: "") { rect, _, _ in SettingsDrawing.dayNight(in: rect) }
+            picture.setAccessibilityElement(false)
+            return buttons([picture, segments(item, AppPreferenceValues.Appearance.allCases, values.appearance, \.title) { $0.appearance = $1 }])
         case .textSize:
             return segments(item, AppPreferenceValues.TextSize.allCases, values.textSize, \.title) { $0.textSize = $1 }
         case .lineSpacing:
             return segments(item, AppPreferenceValues.LineSpacing.allCases, values.lineSpacing, \.title) { $0.lineSpacing = $1 }
         case .pairPhone:
-            return button("Show code…", spoken: "Show a pairing code") { [weak self] in self?.onCommand?(.pairPhone) }
+            return buttons([connection.pairDrawing(), button("Show code…", spoken: "Show a pairing code") { [weak self] in self?.onCommand?(.pairPhone) }])
         case .importNote:
             return buttons([button("Syncr file…", spoken: "Import a Syncr file") { [weak self] in self?.onCommand?(.importExport) },
                             button("Markdown…", spoken: "Import Markdown") { [weak self] in self?.onCommand?(.importMarkdown) }])

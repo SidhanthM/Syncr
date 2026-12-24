@@ -1,0 +1,21 @@
+SAY Store a hash, not the password.
+T 118 20 20 sign up
+T 200 78 28 Password
+T 620 78 28 Fresh salt
+SOFT C 200 110 204 168 238 204 296 212
+SOFT C 620 110 616 168 582 204 524 212
+T 410 214 28 Argon2id
+L 410 244 410 306
+L 399 288 410 306 421 288
+T 410 340 28 Stored hash
+SOFT T 410 384 18 with its salt and settings
+C 562 338 704 334 768 404 768 504 768 584 736 636 596 642
+L 620 623 596 642 614 651
+T 108 470 20 log in
+T 196 528 28 Typed password
+L 196 560 196 642 408 642
+L 390 653 408 642 390 631
+T 500 642 28 Verify
+SOFT T 500 686 18 the library checks the hash
+T 500 744 24 match: let them in
+T 500 786 24 otherwise: refuse

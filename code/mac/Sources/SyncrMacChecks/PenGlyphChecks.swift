@@ -15,7 +15,10 @@ import SyncrMacKit
     // The companion's page: the AI Lasso's head and the bold controls (companion-ink-v1 A0), centred too.
     let page = [PenArtData.ailasso, PenArtData.page_stop, PenArtData.page_fold, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_close,
                 PenArtData.page_replay, PenArtData.page_bin, PenArtData.page_send, PenArtData.page_more]
-    let all = tools + actions + home + page
+    // The settings drawings: their parts line up on the sheet, so they are not centred.
+    let drawings = [PenArtData.art_ring, PenArtData.art_circle, PenArtData.art_wifi, PenArtData.art_bluetooth, PenArtData.art_slash,
+                    PenArtData.art_phone, PenArtData.art_page, PenArtData.art_scrawl, PenArtData.art_sun, PenArtData.art_moon]
+    let all = tools + actions + home + page + drawings
     for word in [PenArtData.wordAsk, PenArtData.wordSketch, PenArtData.wordChallenge] {
         let art = word.art
         try check(art.strands.reduce(0) { $0 + $1.count } == art.points && PenArtData.checksum(of: art) == art.checksum, "\(art.name) decodes to what the generator wrote")

@@ -36,6 +36,7 @@ import SyncrCore
         self.link = link
         link.onStatus = { [weak self] in self?.linkChanged() }
         detail.padBar.attach(link.tools)
+        detail.attach(link.tools)
         detail.padBar.bindings = { [weak self] in self?.hotkeys.binding(for: $0) }
         detail.padBar.onUndo = { [weak self] in self?.history(redo: false) }
         detail.padBar.onRedo = { [weak self] in self?.history(redo: true) }
@@ -47,6 +48,7 @@ import SyncrCore
         detail.onTextLayoutChanged = { [weak link] in link?.layoutChanged() }
         detail.inkEdit.tool = { [weak link] in link?.tools.state.tool.rawValue ?? "pen" }
         detail.inkEdit.lassoBox = { [weak link] in link?.tools.state.lassoBox ?? false }
+        detail.inkEdit.onSelection = { [weak link] in link?.padSelected(note: $0, ids: $1) }
         link.onPairing = { [weak self] in self?.detail.showPairing($0); self?.pairWindow?.pairingChanged($0) }
         link.onPaired = { [weak self] in self?.pairWindow?.phonePaired($0) }
         link.consentWindow = { [weak self] in self?.detail.window }
@@ -58,8 +60,8 @@ import SyncrCore
             return
         }
         workspace.hasPairedPhones = link.hasPairedPhones
-        detail.padBar.setShown(link.toolsOn, reducedMotion: AppPreferences.shared.reducedMotion)
-        if link.toolsOn { refreshHistory() } else { detail.inkEdit.padEnded() }
+        syncBar()
+        if !link.toolsOn && !detail.drawingMode { detail.inkEdit.padEnded() }
         let colour: NSColor = switch link.status { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }
         titleBar.showPhone(colour: colour, tip: link.statusText)
         sidebar.update(workspace.sidebar, active: workspace.active, live: link.liveNote)
@@ -68,6 +70,14 @@ import SyncrCore
 
     // MARK: Pad tool bar (tablet-tools-v1 B)
 
+    /// The bar is for the phone's pen in Tablet mode and for the cursor in Draw mode.
+    private var barShown: Bool { link?.toolsOn == true || detail.drawingMode }
+
+    func syncBar() {
+        detail.padBar.setShown(barShown, reducedMotion: AppPreferences.shared.reducedMotion)
+        if barShown { refreshHistory() }
+    }
+
     /// A key that is bound to a pad tool. A bare key acts only while the bar is showing and no text is being edited; a key the user
     /// rebound to a modified chord works always. Returns whether the key was taken.
     func toolKey(_ command: AppCommand, _ event: NSEvent, in window: NSWindow) -> Bool {
@@ -75,7 +85,7 @@ import SyncrCore
         let bare = hotkeys.binding(for: command)?.modifiers == 0
         /// A field editor or a text view that takes typing holds the first responder.
         let editingText = (window.firstResponder as? NSTextView)?.isEditable == true
-        if bare && (!link.toolsOn || editingText) { return false }
+        if bare && (!barShown || editingText) { return false }
         if !event.isARepeat { link.tools.choose(tool) }
         return true
     }
@@ -93,7 +103,7 @@ import SyncrCore
         historyProbe?.cancel()
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.link?.toolsOn == true, let id = self.workspace.active else { return }
+                guard let self, self.barShown, let id = self.workspace.active else { return }
                 self.model.readNote(id: id, work: { note in
                     let s = try note.snapshot()
                     return (s.undoTarget != nil, s.redoTarget != nil)
@@ -149,6 +159,7 @@ import SyncrCore
         guard let link else { return }
         let controller = pairWindow ?? PairingWindowController(link: link)
         pairWindow = controller
+        controller.level = detail.window?.level ?? .normal
         controller.show()
     }
 }

@@ -16,7 +16,7 @@ import dev.syncr.prototype.ui.theme.PaperColours
  * once for the resting box and only moved by a gesture in progress, so nothing is allocated per frame while one runs. A freeform lasso's
  * selection keeps the shape that was drawn: its own dotted line in [accent] (as the lasso was drawn) instead of the box's, handles in [accent].
  */
-internal class SelectionPaint(private val density: Float, private val accent: Int) {
+internal class SelectionPaint(private val density: Float, var accent: Int) {
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -39,7 +39,7 @@ internal class SelectionPaint(private val density: Float, private val accent: In
     fun draw(canvas: Canvas, frame: SelectionFrame, dark: Boolean) {
         val m = frame.mapping
         val outline = frame.outline
-        val ink = if (outline != null) accent else PaperColours.ink(dark)
+        val ink = accent
         val paper = PaperColours.page(dark)
         // A freeform selection is only its shape: no box and no handles (it is moved by a drag and scaled by a pinch).
         if (outline != null) { drawOutline(canvas, outline, frame); return }
