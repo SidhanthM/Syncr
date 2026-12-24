@@ -47,11 +47,32 @@ package enum CompanionPage {
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(1,768/max(region.width,region.height))
         return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:tags) }.value
     }
-    private static func raster(base:CGImage?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)],crop:CGRect,scale:CGFloat,tags:[StrokeCluster]) -> Data? {
+    private static func box(_ s: DrawStroke) -> CGRect {
+        CGRect(x:CGFloat(s.originX+s.mesh.minX),y:CGFloat(s.originY+s.mesh.minY),width:CGFloat(s.mesh.maxX-s.mesh.minX),height:CGFloat(s.mesh.maxY-s.mesh.minY))
+    }
+    /// The part of the page a read of these new strokes shows: them, with what stands above and beside.
+    static func around(_ strokes:[DrawStroke]) -> CanvasRegion {
+        let all = strokes.reduce(CGRect.null) { $0.union(box($1)) }
+        let top = max(0,all.minY-500), left = min(0,all.minX)
+        return CanvasRegion(x:left,y:top,width:max(3200,all.maxX+100)-left,height:max(1800,all.maxY+500-top))
+    }
+    /// The new handwriting alone, on the page's own colour (`paper`, or the theme's light page), at most 768 px: what the first
+    /// look at a pause reads. Nothing is done on the main thread.
+    static func writing(_ strokes:[DrawStroke],paper:Rgba?) async -> Data? {
+        let all = strokes.reduce(CGRect.null) { $0.union(box($1)) }
+        guard !all.isNull else { return nil }
+        let crop = all.insetBy(dx:-24,dy:-24), scale = min(1,768/max(crop.width,crop.height))
+        let page = PaperColours.page(false)
+        let sheet = paper ?? Rgba(r:UInt8(truncatingIfNeeded:page >> 16),g:UInt8(truncatingIfNeeded:page >> 8),b:UInt8(truncatingIfNeeded:page),a:255)
+        return await Task.detached(priority:.utility) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:[],paper:sheet) }.value
+    }
+    private static func raster(base:CGImage?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)],crop:CGRect,scale:CGFloat,tags:[StrokeCluster],paper:Rgba = Rgba(r:255,g:255,b:255,a:255)) -> Data? {
+        // Ink is drawn as it looks on that paper.
+        let dark = 3*Int(paper.r)+6*Int(paper.g)+Int(paper.b) < 1280
         let width = max(1,Int(crop.width*scale)), height = max(1,Int(crop.height*scale))
         guard let context = CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         if let base { context.draw(base,in:CGRect(x:0,y:0,width:width,height:height)) }
-        else { context.setFillColor(CGColor(red:1,green:1,blue:1,alpha:1)); context.fill(CGRect(x:0,y:0,width:width,height:height)) }
+        else { context.setFillColor(CGColor(red:CGFloat(paper.r)/255,green:CGFloat(paper.g)/255,blue:CGFloat(paper.b)/255,alpha:1)); context.fill(CGRect(x:0,y:0,width:width,height:height)) }
         context.translateBy(x:0,y:CGFloat(height)); context.scaleBy(x:scale,y:-scale); context.translateBy(x:-crop.minX,y:-crop.minY)
         var triangles = 0
         func drawStroke(_ stroke: DrawStroke, shift: SIMD2<Float> = .zero) {
@@ -69,7 +90,7 @@ package enum CompanionPage {
                     path.move(to:a); path.addLine(to:b); path.addLine(to:c); path.closeSubpath(); triangles += 1
                 }
             }}
-            let colour = NotePalette.colour(stroke.colour,dark:false,highlighter:stroke.highlighter)
+            let colour = NotePalette.colour(stroke.colour,dark:dark,highlighter:stroke.highlighter)
             context.setFillColor(CGColor(red:CGFloat(colour.x),green:CGFloat(colour.y),blue:CGFloat(colour.z),alpha:CGFloat(colour.w))); context.addPath(path); context.fillPath()
         }
         for stroke in strokes {

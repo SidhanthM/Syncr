@@ -51,6 +51,7 @@ fn anchor(block: &MarkId, id: &MarkId) -> CompanionMutation {
                 end: 31,
                 detached: false,
             },
+            began: None,
         },
     }
 }
@@ -146,7 +147,8 @@ fn anchors_follow_splices_and_agent_history_is_separate() {
                 end: 35,
                 detached: false,
                 ..
-            }
+            },
+            ..
         }
     ));
     agent_undo(&note, false);
@@ -161,7 +163,8 @@ fn anchors_follow_splices_and_agent_history_is_separate() {
     assert!(matches!(
         &note.snapshot().unwrap().companion_items[0].body,
         CompanionBody::Anchor {
-            target: AnchorTarget::Text { start: 11, .. }
+            target: AnchorTarget::Text { start: 11, .. },
+            ..
         }
     ));
     splice(&note, &block, 11, 24, "");
@@ -173,7 +176,8 @@ fn anchors_follow_splices_and_agent_history_is_separate() {
                 end: 11,
                 detached: true,
                 ..
-            }
+            },
+            ..
         }
     ));
     let s = note.snapshot().unwrap();
@@ -193,7 +197,8 @@ fn anchors_follow_splices_and_agent_history_is_separate() {
                 end: 35,
                 detached: false,
                 ..
-            }
+            },
+            ..
         }
     ));
 }
@@ -224,6 +229,7 @@ fn agent_cannot_rewrite_text_and_bad_batches_are_atomic() {
     let mut bad = anchor(&block, &a);
     if let CompanionBody::Anchor {
         target: AnchorTarget::Text { end, .. },
+        ..
     } = &mut bad.body
     {
         *end = 999999;

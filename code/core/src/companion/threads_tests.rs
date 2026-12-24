@@ -25,6 +25,7 @@ fn anchor(id: &str, end: u32, detached: bool) -> CompanionItemView {
                 end,
                 detached,
             },
+            began: None,
         },
     )
 }
@@ -230,6 +231,7 @@ fn a_thread_ends_where_a_live_text_anchor_does() {
                 width: 1.0,
                 height: 1.0,
             },
+            began: None,
         },
     );
     assert_eq!(with(canvas), None);

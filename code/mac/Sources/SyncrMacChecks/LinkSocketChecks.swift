@@ -300,6 +300,81 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     return false
 }
 
+/// Deletes over the link: the Mac's go at the welcome and as each is made; the phone's are applied once what is unsaved is
+/// written, and a note kept is answered; a note the phone kept is taken back, asked for, and says why until it is opened.
+@MainActor func linkDeleteChecks() throws {
+    let rig = try MirrorRig()
+    let model = rig.model, workspace = rig.workspace
+    let notebook = NotebookController(model: model, workspace: workspace)
+    let link = LinkController(model: model, workspace: workspace, live: rig.live,
+                              options: .init(port: nil, loopbackOnly: true, advertise: false))
+    link.settle = { await notebook.settle($0, penDown: { false }, flushShown: {}) }
+    var code: String?
+    link.onPairing = { code = $0?.code ?? code }
+    defer { link.stop() }
+
+    // What the phone's delete of a note as it is now would carry, and the copy it deleted.
+    let other = try openLibrary(rootPath: rig.dir.appendingPathComponent("phone").path)
+    func phonesDelete(_ id: String) throws -> (GoneNote, URL) {
+        try linkPump("note at rest") { !model.loading }
+        model.worker.sync {}
+        let note = try model.library!.openNote(noteId: id)
+        let copy = rig.dir.appendingPathComponent(id + ".copy.snote")
+        _ = try note.exportCopy(destinationPath: copy.path); try note.closeNote()
+        _ = try other.installCopy(copyPath: copy.path)
+        return (try other.deleteNoteForever(noteId: id), copy)
+    }
+
+    let before = try model.createNote(title: "Gone before", notebook: nil)
+    try model.deleteNote(id: before)
+    link.start()
+    try linkPump("listening") { link.port != nil }
+    guard let port = link.port else { return }
+    let phone = FakePhone(port: port)
+    defer { phone.close() }
+    phone.send(.hello(device: "Test Phone", phoneId: "aabbccddeeff00112233445566778899", token: nil, v: wireLimits().version))
+    try linkPump("pair request") { phone.take { $0 == .pairRequest } != nil && code != nil }
+    phone.send(.code(code!))
+    try linkPump("the delete made before arrives at the welcome") { phone.take { isGone($0, before) } != nil }
+    let made = try model.createNote(title: "Gone now", notebook: nil)
+    try model.deleteNote(id: made)
+    try linkPump("a delete is told as it is made") { phone.take { isGone($0, made) } != nil }
+
+    func has(_ id: String) -> Bool { model.notes.contains { $0.id == id } }
+
+    // The phone's delete of the shown note: gone, with nothing shown in its place.
+    let first = try workspace.newNote(), second = try workspace.newNote()
+    phone.send(.gone(notes: [try phonesDelete(second).0]))
+    try linkPump("removed") { !has(second) }
+    try check(workspace.active == nil && workspace.back == [first], "whoever looked at it goes to the list")
+
+    // Typed and not yet saved: saved first, so the note is kept and the phone is told.
+    workspace.open(first)
+    let older = try phonesDelete(first).0
+    notebook.document(note: first).replace(with: "written after the delete")
+    phone.send(.gone(notes: [older]))
+    try linkPump("kept") { phone.take { $0 == .kept(ids: [first]) } != nil }
+    try check(has(first) && workspace.active == first, "the note with newer writing stays where it was")
+
+    // The phone kept a note deleted here: the record goes back and the note is asked for whole.
+    let wanted = try model.createNote(title: "Wanted", notebook: nil)
+    let copy = try phonesDelete(wanted).1
+    try model.deleteNote(id: wanted)
+    phone.send(.kept(ids: [wanted]))
+    try linkPump("asked for") { phone.take { isWant($0, wanted) } != nil }
+    try check(!model.gone.contains(wanted), "no longer refused")
+    _ = try model.importCopy(from: copy)
+    func marked() -> Bool { workspace.sidebar.flatMap(\.notes).first { $0.id == wanted }?.kept == true }
+    try check(marked(), "the list says why it is back")
+    workspace.open(wanted)
+    try check(!marked(), "until it is opened")
+}
+
+private func isGone(_ c: LinkControl, _ id: String) -> Bool {
+    if case .gone(let notes) = c { return notes.contains { $0.id == id } }
+    return false
+}
+
 // MARK: - The server and its connections
 
 /// What the server made, held weakly, and what it listens on.

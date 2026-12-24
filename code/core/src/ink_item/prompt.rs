@@ -54,6 +54,7 @@ pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) 
                         detached: false,
                         ..
                     },
+                ..
             } if v.id == *id && *block == block_id && *start <= at => Some(*start),
             _ => None,
         })

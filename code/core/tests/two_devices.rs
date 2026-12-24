@@ -326,6 +326,7 @@ fn passages(device: &Device) -> Vec<(String, bool)> {
                         detached,
                         ..
                     },
+                ..
             } => Some((
                 s.text_blocks[0].text[*start as usize..*end as usize].to_owned(),
                 *detached,
@@ -538,10 +539,7 @@ fn a_note_gone_for_good_is_still_known_as_deleted_and_leaves_no_copy() {
     assert_eq!(backups(), 3);
     phone.note().close_note().unwrap();
     assert!(phone.library.gone_notes().unwrap().is_empty());
-    phone.library.delete_note(phone.id.clone()).unwrap();
-    assert_eq!(phone.library.gone_notes().unwrap(), vec![phone.id.clone()]);
-    phone.library.purge_note(phone.id.clone()).unwrap();
-    assert!(phone.library.list_deleted_notes().unwrap().is_empty());
+    phone.library.delete_note_forever(phone.id.clone()).unwrap();
     assert_eq!(phone.library.gone_notes().unwrap(), vec![phone.id.clone()]);
     assert_eq!(backups(), 0);
 }
@@ -933,6 +931,7 @@ fn a_huge_anchor_offset_on_a_missed_edit_is_refused_without_overflow() {
                         end: u32::MAX,
                         detached: false,
                     },
+                    began: None,
                 },
             }],
         },

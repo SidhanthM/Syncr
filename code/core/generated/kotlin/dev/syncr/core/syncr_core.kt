@@ -683,6 +683,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_new_id(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_companion_answers(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_stand_command(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_ask_thread_command(
     ): Int
     external fun uniffi_syncr_core_checksum_func_clip_ask_text(
@@ -759,7 +763,29 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_wait_view(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_wait_words(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_wait_hop_ms(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_wait_pen(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_written_sign(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_aside_box(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_aside_drop(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_page_rules(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_answer_handle(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_handle_shape(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_home(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_ink_ties(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_layout_ink(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_margins(
     ): Int
@@ -913,6 +939,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_note_sync_heads(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_apply_peer_delete(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_author_id(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_begin_session(
@@ -921,15 +949,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncrlibrary_delete_note(
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_delete_note_forever(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_deletes_to_send(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_dismiss_kept(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_install_copy(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes(
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_kept_notes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_list_notebooks(
     ): Int
@@ -945,15 +977,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_open_note(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncrlibrary_purge_note(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook(
     ): Int
-    external fun uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(
-    ): Int
     external fun uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncrlibrary_take_back_note(
     ): Int
     external fun uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms(
     ): Int
@@ -997,6 +1027,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_applied(
     ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_ask_for_kept(
+    ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_closed(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_compared(
@@ -1016,6 +1048,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_failed(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_incoming_hashed(
+    ): Int
+    external fun uniffi_syncr_core_checksum_method_syncplan_local_deletes(
     ): Int
     external fun uniffi_syncr_core_checksum_method_syncplan_local_notes(
     ): Int
@@ -1221,6 +1255,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_free_syncrlibrary(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_apply_peer_delete(`ptr`: Long,`delete`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_author_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_begin_session(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1229,15 +1265,19 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_create_notebook(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_syncrlibrary_delete_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_delete_note_forever(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_delete_notebook(`ptr`: Long,`name`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_deletes_to_send(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_dismiss_kept(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_install_copy(`ptr`: Long,`copyPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_method_syncrlibrary_list_deleted_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_kept_notes(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_list_notebooks(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1253,16 +1293,14 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_open_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_syncr_core_fn_method_syncrlibrary_purge_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(`ptr`: Long,`noteId`: RustBuffer.ByValue,`copyPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncrlibrary_rename_notebook(`ptr`: Long,`oldName`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
-    external fun uniffi_syncr_core_fn_method_syncrlibrary_restore_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(`ptr`: Long,`name`: RustBuffer.ByValue,`glyph`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_syncr_core_fn_method_syncrlibrary_take_back_note(`ptr`: Long,`noteId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_syncr_core_fn_clone_linkwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_syncr_core_fn_free_linkwatch(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1333,6 +1371,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_syncr_core_fn_method_syncplan_applied(`ptr`: Long,`ticket`: Long,`result`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_ask_for_kept(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_closed(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_syncr_core_fn_method_syncplan_compared(`ptr`: Long,`ticket`: Long,`ids`: RustBuffer.ByValue,`nowMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1352,6 +1392,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_failed(`ptr`: Long,`xfer`: Long,`reason`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_incoming_hashed(`ptr`: Long,`xfer`: Long,`sha256`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_method_syncplan_local_deletes(`ptr`: Long,`notes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_method_syncplan_local_notes(`ptr`: Long,`notes`: RustBuffer.ByValue,`replace`: Byte,`first`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1386,6 +1428,10 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_document_file_name(`title`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_new_id(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_companion_answers(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_stand_command(`items`: RustBuffer.ByValue,`anchorId`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ask_thread_command(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1463,7 +1509,29 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_sketch_wait_view(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_wait_words(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_wait_hop_ms(uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    external fun uniffi_syncr_core_fn_func_wait_pen(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_written_sign(`strokes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_aside_box(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_aside_drop(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_page_rules(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_answer_handle(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_handle_shape(`answer`: RustBuffer.ByValue,`right`: Byte,`x`: Float,`y`: Float,`level`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ink_home(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_ink_ties(`items`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_layout_ink(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1642,6 +1710,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_new_id() and 0xFFFF) != 45355) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_companion_answers() and 0xFFFF) != 56934) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_stand_command() and 0xFFFF) != 40136) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_ask_thread_command() and 0xFFFF) != 22458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1756,10 +1830,43 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_sketch_wait_view() and 0xFFFF) != 58792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_wait_words() and 0xFFFF) != 38361) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_wait_hop_ms() and 0xFFFF) != 12696) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_wait_pen() and 0xFFFF) != 11524) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_written_sign() and 0xFFFF) != 52643) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_aside_box() and 0xFFFF) != 34089) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_aside_drop() and 0xFFFF) != 36563) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_page_rules() and 0xFFFF) != 21469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_layout_margins() and 0xFFFF) != 51277) {
+    if ((lib.uniffi_syncr_core_checksum_func_answer_handle() and 0xFFFF) != 19623) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_handle_shape() and 0xFFFF) != 24161) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_home() and 0xFFFF) != 18657) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_ink_ties() and 0xFFFF) != 4959) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_layout_ink() and 0xFFFF) != 43007) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_layout_margins() and 0xFFFF) != 8974) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_canvas_cards() and 0xFFFF) != 45372) {
@@ -1987,6 +2094,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_note_sync_heads() and 0xFFFF) != 59195) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_apply_peer_delete() and 0xFFFF) != 58370) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_author_id() and 0xFFFF) != 54743) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1999,19 +2109,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook() and 0xFFFF) != 51422) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() and 0xFFFF) != 40621) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_note_forever() and 0xFFFF) != 14351) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() and 0xFFFF) != 146) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() and 0xFFFF) != 50960) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_deletes_to_send() and 0xFFFF) != 62734) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() and 0xFFFF) != 45648) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_dismiss_kept() and 0xFFFF) != 32591) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes() and 0xFFFF) != 32976) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() and 0xFFFF) != 40526) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() and 0xFFFF) != 6010) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_kept_notes() and 0xFFFF) != 10488) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_list_notebooks() and 0xFFFF) != 10692) {
@@ -2020,7 +2136,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_list_notes() and 0xFFFF) != 64583) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 37190) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() and 0xFFFF) != 2619) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() and 0xFFFF) != 7660) {
@@ -2035,19 +2151,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_open_note() and 0xFFFF) != 39531) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() and 0xFFFF) != 56395) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() and 0xFFFF) != 45888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() and 0xFFFF) != 23457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() and 0xFFFF) != 56980) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() and 0xFFFF) != 43338) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() and 0xFFFF) != 43338) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncrlibrary_take_back_note() and 0xFFFF) != 452) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() and 0xFFFF) != 38358) {
@@ -2113,10 +2226,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_applied() and 0xFFFF) != 30797) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_ask_for_kept() and 0xFFFF) != 5634) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_closed() and 0xFFFF) != 60781) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 16558) {
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_compared() and 0xFFFF) != 25353) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_connected() and 0xFFFF) != 47076) {
@@ -2141,6 +2257,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() and 0xFFFF) != 125) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_deletes() and 0xFFFF) != 13811) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_method_syncplan_local_notes() and 0xFFFF) != 17940) {
@@ -6378,12 +6497,18 @@ public interface SyncPlanInterface {
     fun `applied`(`ticket`: kotlin.ULong, `result`: ApplyResult, `nowMs`: kotlin.ULong): List<SyncAction>
     
     /**
+     * The peer kept notes deleted here (`LinkMessage::Kept`), and `take_back_note` took their records back: asks for each
+     * whole.
+     */
+    fun `askForKept`(`ids`: List<kotlin.String>): List<SyncAction>
+    
+    /**
      * The connection ended. Late results of work started on it are dropped.
      */
     fun `closed`()
     
     /**
-     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and it has not deleted.
      */
     fun `compared`(`ticket`: kotlin.ULong, `ids`: List<kotlin.String>, `nowMs`: kotlin.ULong): List<SyncAction>
     
@@ -6432,6 +6557,12 @@ public interface SyncPlanInterface {
      * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     fun `incomingHashed`(`xfer`: kotlin.Long, `sha256`: kotlin.String): IncomingStep
+    
+    /**
+     * Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
+     * these notes waits to be sent any more.
+     */
+    fun `localDeletes`(`notes`: List<GoneNote>): List<SyncAction>
     
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
@@ -6644,6 +6775,24 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
+     * The peer kept notes deleted here (`LinkMessage::Kept`), and `take_back_note` took their records back: asks for each
+     * whole.
+     */override fun `askForKept`(`ids`: List<kotlin.String>): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_ask_for_kept(
+        it,
+        
+        FfiConverterSequenceString.lower(`ids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The connection ended. Late results of work started on it are dropped.
      */override fun `closed`()
         = 
@@ -6659,7 +6808,7 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
 
     
     /**
-     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and it has not deleted.
      */override fun `compared`(`ticket`: kotlin.ULong, `ids`: List<kotlin.String>, `nowMs`: kotlin.ULong): List<SyncAction> {
             return FfiConverterSequenceTypeSyncAction.lift(
     callWithHandle {
@@ -6820,6 +6969,24 @@ open class SyncPlan: Disposable, AutoCloseable, SyncPlanInterface
         
         FfiConverterLong.lower(`xfer`),
         FfiConverterString.lower(`sha256`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
+     * these notes waits to be sent any more.
+     */override fun `localDeletes`(`notes`: List<GoneNote>): List<SyncAction> {
+            return FfiConverterSequenceTypeSyncAction.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncplan_local_deletes(
+        it,
+        
+        FfiConverterSequenceTypeGoneNote.lower(`notes`),_status)
 }
     }
     )
@@ -7208,6 +7375,11 @@ public object FfiConverterTypeSyncPlan: FfiConverter<SyncPlan, Long> {
 
 public interface SyncrLibraryInterface {
     
+    /**
+     * Applies the other device's delete: removes the note unless this copy has writing the delete does not cover.
+     */
+    fun `applyPeerDelete`(`delete`: GoneNote): PeerDelete
+    
     fun `authorId`(): AuthorId
     
     /**
@@ -7224,11 +7396,10 @@ public interface SyncrLibraryInterface {
     fun `createNotebook`(`name`: kotlin.String)
     
     /**
-     * Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
-     * folded first so the moved file holds every commit. `NoteLocked` while a live handle
-     * has it open. Idempotent: an already-deleted note returns Ok.
+     * Deletes a closed note for good, and returns what the other device is to be told. Finished at the next start if the
+     * process dies part way. `NoteLocked` while a live handle has it open. Idempotent.
      */
-    fun `deleteNote`(`noteId`: NoteId)
+    fun `deleteNoteForever`(`noteId`: NoteId): GoneNote
     
     /**
      * Removes only the registry entry. Notes must be moved out first.
@@ -7236,21 +7407,32 @@ public interface SyncrLibraryInterface {
     fun `deleteNotebook`(`name`: kotlin.String)
     
     /**
-     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     * Every delete the other device is to be told of, on each connection. Deletes made before there was one call for the whole
+     * of it (the old bin included) are never among them.
+     */
+    fun `deletesToSend`(): List<GoneNote>
+    
+    /**
+     * The line has been seen.
+     */
+    fun `dismissKept`(`noteId`: NoteId)
+    
+    /**
+     * Every note deleted here, file still waiting or gone: what sync must neither ask for nor bring back.
      */
     fun `goneNotes`(): List<NoteId>
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `IdCollision` when the note is published, left in the old bin or deleted;
      * `UnsupportedVersion` for a copy of another note schema version.
      */
     fun `installCopy`(`copyPath`: kotlin.String): NoteSummary
     
     /**
-     * Recently deleted, newest deletion first.
+     * Notes that are back because the other device had newer writing, for the line that says so.
      */
-    fun `listDeletedNotes`(): List<DeletedNoteSummary>
+    fun `keptNotes`(): List<NoteId>
     
     /**
      * Registered names plus every name used by a note, sorted case-insensitively.
@@ -7260,7 +7442,7 @@ public interface SyncrLibraryInterface {
     fun `listNotes`(): List<NoteSummary>
     
     /**
-     * Committed for notes in the library AND in Recently deleted (the creation happened and
+     * Committed for notes in the library AND left in the old bin (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
     fun `lookupCreation`(`operationId`: OperationId): OperationLookup
@@ -7284,13 +7466,6 @@ public interface SyncrLibraryInterface {
     fun `openNote`(`noteId`: NoteId): Note
     
     /**
-     * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). A file of another note
-     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
-     */
-    fun `purgeNote`(`noteId`: NoteId)
-    
-    /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
@@ -7308,17 +7483,15 @@ public interface SyncrLibraryInterface {
     fun `renameNotebook`(`oldName`: kotlin.String, `newName`: kotlin.String)
     
     /**
-     * Moves a deleted note back into the library, under the extension it was deleted with,
-     * without overwriting. A library note with the same ID (or file name) returns
-     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
-     * already back in the library returns Ok.
-     */
-    fun `restoreNote`(`noteId`: NoteId)
-    
-    /**
      * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
      */
     fun `setNotebookGlyph`(`name`: kotlin.String, `glyph`: kotlin.String)
+    
+    /**
+     * The other device kept a note deleted here: takes the record of the delete back, so the whole note can be installed.
+     * False, changing nothing, when this library has no delete of its own to take back.
+     */
+    fun `takeBackNote`(`noteId`: NoteId): kotlin.Boolean
     
     companion object
 }
@@ -7424,6 +7597,24 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
         }
     }
 
+    
+    /**
+     * Applies the other device's delete: removes the note unless this copy has writing the delete does not cover.
+     */
+    @Throws(CoreException::class)override fun `applyPeerDelete`(`delete`: GoneNote): PeerDelete {
+            return FfiConverterTypePeerDelete.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_apply_peer_delete(
+        it,
+        
+        FfiConverterTypeGoneNote.lower(`delete`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `authorId`(): AuthorId {
             return FfiConverterTypeAuthorId.lift(
     callWithHandle {
@@ -7488,21 +7679,21 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
-     * folded first so the moved file holds every commit. `NoteLocked` while a live handle
-     * has it open. Idempotent: an already-deleted note returns Ok.
+     * Deletes a closed note for good, and returns what the other device is to be told. Finished at the next start if the
+     * process dies part way. `NoteLocked` while a live handle has it open. Idempotent.
      */
-    @Throws(CoreException::class)override fun `deleteNote`(`noteId`: NoteId)
-        = 
+    @Throws(CoreException::class)override fun `deleteNoteForever`(`noteId`: NoteId): GoneNote {
+            return FfiConverterTypeGoneNote.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_delete_note(
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_delete_note_forever(
         it,
         
         FfiConverterTypeNoteId.lower(`noteId`),_status)
 }
     }
-    
+    )
+    }
     
 
     
@@ -7524,7 +7715,42 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     * Every delete the other device is to be told of, on each connection. Deletes made before there was one call for the whole
+     * of it (the old bin included) are never among them.
+     */
+    @Throws(CoreException::class)override fun `deletesToSend`(): List<GoneNote> {
+            return FfiConverterSequenceTypeGoneNote.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_deletes_to_send(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The line has been seen.
+     */
+    @Throws(CoreException::class)override fun `dismissKept`(`noteId`: NoteId)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_dismiss_kept(
+        it,
+        
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Every note deleted here, file still waiting or gone: what sync must neither ask for nor bring back.
      */
     @Throws(CoreException::class)override fun `goneNotes`(): List<NoteId> {
             return FfiConverterSequenceTypeNoteId.lift(
@@ -7542,7 +7768,7 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `IdCollision` when the note is published, left in the old bin or deleted;
      * `UnsupportedVersion` for a copy of another note schema version.
      */
     @Throws(CoreException::class)override fun `installCopy`(`copyPath`: kotlin.String): NoteSummary {
@@ -7561,13 +7787,13 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Recently deleted, newest deletion first.
+     * Notes that are back because the other device had newer writing, for the line that says so.
      */
-    @Throws(CoreException::class)override fun `listDeletedNotes`(): List<DeletedNoteSummary> {
-            return FfiConverterSequenceTypeDeletedNoteSummary.lift(
+    @Throws(CoreException::class)override fun `keptNotes`(): List<NoteId> {
+            return FfiConverterSequenceTypeNoteId.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_list_deleted_notes(
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_kept_notes(
         it,
         _status)
 }
@@ -7609,7 +7835,7 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Committed for notes in the library AND in Recently deleted (the creation happened and
+     * Committed for notes in the library AND left in the old bin (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
     @Throws(CoreException::class)override fun `lookupCreation`(`operationId`: OperationId): OperationLookup {
@@ -7699,25 +7925,6 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). A file of another note
-     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
-     */
-    @Throws(CoreException::class)override fun `purgeNote`(`noteId`: NoteId)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_purge_note(
-        it,
-        
-        FfiConverterTypeNoteId.lower(`noteId`),_status)
-}
-    }
-    
-    
-
-    
-    /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
@@ -7762,26 +7969,6 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 
     
     /**
-     * Moves a deleted note back into the library, under the extension it was deleted with,
-     * without overwriting. A library note with the same ID (or file name) returns
-     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
-     * already back in the library returns Ok.
-     */
-    @Throws(CoreException::class)override fun `restoreNote`(`noteId`: NoteId)
-        = 
-    callWithHandle {
-    uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_restore_note(
-        it,
-        
-        FfiConverterTypeNoteId.lower(`noteId`),_status)
-}
-    }
-    
-    
-
-    
-    /**
      * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
      */
     @Throws(CoreException::class)override fun `setNotebookGlyph`(`name`: kotlin.String, `glyph`: kotlin.String)
@@ -7796,6 +7983,25 @@ open class SyncrLibrary: Disposable, AutoCloseable, SyncrLibraryInterface
 }
     }
     
+    
+
+    
+    /**
+     * The other device kept a note deleted here: takes the record of the delete back, so the whole note can be installed.
+     * False, changing nothing, when this library has no delete of its own to take back.
+     */
+    @Throws(CoreException::class)override fun `takeBackNote`(`noteId`: NoteId): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_method_syncrlibrary_take_back_note(
+        it,
+        
+        FfiConverterTypeNoteId.lower(`noteId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -7891,6 +8097,281 @@ public object FfiConverterTypeAffine: FfiConverterRustBuffer<Affine> {
             FfiConverterDouble.write(value.`d`, buf)
             FfiConverterDouble.write(value.`tx`, buf)
             FfiConverterDouble.write(value.`ty`, buf)
+    }
+}
+
+
+
+/**
+ * The words and drawings that hang from one anchor: what folds, moves and is removed together.
+ */
+data class AnswerView (
+    var `anchorId`: MarkId
+    , 
+    /**
+     * Margin notes, in stored order.
+     */
+    var `words`: List<MarkId>
+    , 
+    /**
+     * Drawings, in stored order. One that marks handwriting is no part of an answer.
+     */
+    var `drawings`: List<MarkId>
+    , 
+    var `stand`: Standing
+    , 
+    /**
+     * Why Syncr began it by itself; None: the owner asked.
+     */
+    var `began`: Began?
+    , 
+    /**
+     * Where the words an aside answer hangs from are now.
+     */
+    var `by`: AnchorTarget?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAnswerView: FfiConverterRustBuffer<AnswerView> {
+    override fun read(buf: ByteBuffer): AnswerView {
+        return AnswerView(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterSequenceTypeMarkId.read(buf),
+            FfiConverterSequenceTypeMarkId.read(buf),
+            FfiConverterTypeStanding.read(buf),
+            FfiConverterOptionalTypeBegan.read(buf),
+            FfiConverterOptionalTypeAnchorTarget.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AnswerView) = (
+            FfiConverterTypeMarkId.allocationSize(value.`anchorId`) +
+            FfiConverterSequenceTypeMarkId.allocationSize(value.`words`) +
+            FfiConverterSequenceTypeMarkId.allocationSize(value.`drawings`) +
+            FfiConverterTypeStanding.allocationSize(value.`stand`) +
+            FfiConverterOptionalTypeBegan.allocationSize(value.`began`) +
+            FfiConverterOptionalTypeAnchorTarget.allocationSize(value.`by`)
+    )
+
+    override fun write(value: AnswerView, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+            FfiConverterSequenceTypeMarkId.write(value.`words`, buf)
+            FfiConverterSequenceTypeMarkId.write(value.`drawings`, buf)
+            FfiConverterTypeStanding.write(value.`stand`, buf)
+            FfiConverterOptionalTypeBegan.write(value.`began`, buf)
+            FfiConverterOptionalTypeAnchorTarget.write(value.`by`, buf)
+    }
+}
+
+
+
+data class AsideBoxInput (
+    var `side`: AsideSide
+    , 
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    var `columnLeft`: kotlin.Float
+    , 
+    var `columnRight`: kotlin.Float
+    , 
+    /**
+     * The top of the line that holds the end of the words it hangs from, now; 0 without any.
+     */
+    var `byTop`: kotlin.Float
+    , 
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAsideBoxInput: FfiConverterRustBuffer<AsideBoxInput> {
+    override fun read(buf: ByteBuffer): AsideBoxInput {
+        return AsideBoxInput(
+            FfiConverterTypeAsideSide.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AsideBoxInput) = (
+            FfiConverterTypeAsideSide.allocationSize(value.`side`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`columnLeft`) +
+            FfiConverterFloat.allocationSize(value.`columnRight`) +
+            FfiConverterFloat.allocationSize(value.`byTop`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`)
+    )
+
+    override fun write(value: AsideBoxInput, buf: ByteBuffer) {
+            FfiConverterTypeAsideSide.write(value.`side`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`columnLeft`, buf)
+            FfiConverterFloat.write(value.`columnRight`, buf)
+            FfiConverterFloat.write(value.`byTop`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+    }
+}
+
+
+
+data class AsideDropInput (
+    var `policy`: MarginPolicy
+    , 
+    var `columnLeft`: kotlin.Float
+    , 
+    var `columnRight`: kotlin.Float
+    , 
+    /**
+     * The document's paragraphs as they lie once the answer has left the text.
+     */
+    var `paragraphs`: List<InkParagraph>
+    , 
+    /**
+     * The answer's box where it was let go.
+     */
+    var `dropped`: SketchRect
+    , 
+    /**
+     * Ink and other things aside: on top of one, it lands just below.
+     */
+    var `obstacles`: List<SketchRect>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAsideDropInput: FfiConverterRustBuffer<AsideDropInput> {
+    override fun read(buf: ByteBuffer): AsideDropInput {
+        return AsideDropInput(
+            FfiConverterTypeMarginPolicy.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeInkParagraph.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AsideDropInput) = (
+            FfiConverterTypeMarginPolicy.allocationSize(value.`policy`) +
+            FfiConverterFloat.allocationSize(value.`columnLeft`) +
+            FfiConverterFloat.allocationSize(value.`columnRight`) +
+            FfiConverterSequenceTypeInkParagraph.allocationSize(value.`paragraphs`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`dropped`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`obstacles`)
+    )
+
+    override fun write(value: AsideDropInput, buf: ByteBuffer) {
+            FfiConverterTypeMarginPolicy.write(value.`policy`, buf)
+            FfiConverterFloat.write(value.`columnLeft`, buf)
+            FfiConverterFloat.write(value.`columnRight`, buf)
+            FfiConverterSequenceTypeInkParagraph.write(value.`paragraphs`, buf)
+            FfiConverterTypeSketchRect.write(value.`dropped`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`obstacles`, buf)
+    }
+}
+
+
+
+data class AsideDropped (
+    var `side`: AsideSide
+    , 
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    /**
+     * Where it lands.
+     */
+    var `landed`: SketchRect
+    , 
+    /**
+     * The words it hangs from, as byte offsets in the document (`StandWords`); None: it has none to hang from.
+     */
+    var `start`: kotlin.UInt?
+    , 
+    var `end`: kotlin.UInt?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAsideDropped: FfiConverterRustBuffer<AsideDropped> {
+    override fun read(buf: ByteBuffer): AsideDropped {
+        return AsideDropped(
+            FfiConverterTypeAsideSide.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AsideDropped) = (
+            FfiConverterTypeAsideSide.allocationSize(value.`side`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`landed`) +
+            FfiConverterOptionalUInt.allocationSize(value.`start`) +
+            FfiConverterOptionalUInt.allocationSize(value.`end`)
+    )
+
+    override fun write(value: AsideDropped, buf: ByteBuffer) {
+            FfiConverterTypeAsideSide.write(value.`side`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterTypeSketchRect.write(value.`landed`, buf)
+            FfiConverterOptionalUInt.write(value.`start`, buf)
+            FfiConverterOptionalUInt.write(value.`end`, buf)
     }
 }
 
@@ -9041,68 +9522,6 @@ public object FfiConverterTypeDecodedMessage: FfiConverterRustBuffer<DecodedMess
 
 
 
-/**
- * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
- */
-data class DeletedNoteSummary (
-    var `id`: NoteId
-    , 
-    var `title`: kotlin.String
-    , 
-    /**
-     * None = Inbox.
-     */
-    var `notebook`: kotlin.String?
-    , 
-    /**
-     * Wall-clock Unix ms of the deletion, recorded in the trash file name.
-     */
-    var `deletedAtMs`: kotlin.Long
-    , 
-    var `createdAtMs`: kotlin.Long
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer<DeletedNoteSummary> {
-    override fun read(buf: ByteBuffer): DeletedNoteSummary {
-        return DeletedNoteSummary(
-            FfiConverterTypeNoteId.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterLong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DeletedNoteSummary) = (
-            FfiConverterTypeNoteId.allocationSize(value.`id`) +
-            FfiConverterString.allocationSize(value.`title`) +
-            FfiConverterOptionalString.allocationSize(value.`notebook`) +
-            FfiConverterLong.allocationSize(value.`deletedAtMs`) +
-            FfiConverterLong.allocationSize(value.`createdAtMs`)
-    )
-
-    override fun write(value: DeletedNoteSummary, buf: ByteBuffer) {
-            FfiConverterTypeNoteId.write(value.`id`, buf)
-            FfiConverterString.write(value.`title`, buf)
-            FfiConverterOptionalString.write(value.`notebook`, buf)
-            FfiConverterLong.write(value.`deletedAtMs`, buf)
-            FfiConverterLong.write(value.`createdAtMs`, buf)
-    }
-}
-
-
-
 data class DeltaMerge (
     var `report`: MergeReport
     , 
@@ -9378,6 +9797,336 @@ public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
 
 
 
+/**
+ * How far a deleted note's copy had come with one author's operations: the newest one, and how many there were.
+ */
+data class GoneHead (
+    var `authorId`: AuthorId
+    , 
+    var `newestId`: OperationId
+    , 
+    var `count`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoneHead: FfiConverterRustBuffer<GoneHead> {
+    override fun read(buf: ByteBuffer): GoneHead {
+        return GoneHead(
+            FfiConverterTypeAuthorId.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GoneHead) = (
+            FfiConverterTypeAuthorId.allocationSize(value.`authorId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`newestId`) +
+            FfiConverterUInt.allocationSize(value.`count`)
+    )
+
+    override fun write(value: GoneHead, buf: ByteBuffer) {
+            FfiConverterTypeAuthorId.write(value.`authorId`, buf)
+            FfiConverterTypeOperationId.write(value.`newestId`, buf)
+            FfiConverterUInt.write(value.`count`, buf)
+    }
+}
+
+
+
+/**
+ * A note deleted for good, as the other device is told. A copy holding anything `heads` does not cover is kept there.
+ */
+data class GoneNote (
+    var `id`: NoteId
+    , 
+    var `heads`: List<GoneHead>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGoneNote: FfiConverterRustBuffer<GoneNote> {
+    override fun read(buf: ByteBuffer): GoneNote {
+        return GoneNote(
+            FfiConverterTypeNoteId.read(buf),
+            FfiConverterSequenceTypeGoneHead.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: GoneNote) = (
+            FfiConverterTypeNoteId.allocationSize(value.`id`) +
+            FfiConverterSequenceTypeGoneHead.allocationSize(value.`heads`)
+    )
+
+    override fun write(value: GoneNote, buf: ByteBuffer) {
+            FfiConverterTypeNoteId.write(value.`id`, buf)
+            FfiConverterSequenceTypeGoneHead.write(value.`heads`, buf)
+    }
+}
+
+
+
+data class HandleInput (
+    /**
+     * The whole answer's box.
+     */
+    var `answer`: SketchRect
+    , 
+    var `columnLeft`: kotlin.Float
+    , 
+    var `columnRight`: kotlin.Float
+    , 
+    /**
+     * Words (a box a line), ink, and other things aside, but not the answer itself.
+     */
+    var `writing`: List<SketchRect>
+    , 
+    /**
+     * The phone's visible page, at home. None: no edge to mind, and where the handle stands once its answer is in view.
+     */
+    var `view`: HandleView?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandleInput: FfiConverterRustBuffer<HandleInput> {
+    override fun read(buf: ByteBuffer): HandleInput {
+        return HandleInput(
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
+            FfiConverterOptionalTypeHandleView.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandleInput) = (
+            FfiConverterTypeSketchRect.allocationSize(value.`answer`) +
+            FfiConverterFloat.allocationSize(value.`columnLeft`) +
+            FfiConverterFloat.allocationSize(value.`columnRight`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`writing`) +
+            FfiConverterOptionalTypeHandleView.allocationSize(value.`view`)
+    )
+
+    override fun write(value: HandleInput, buf: ByteBuffer) {
+            FfiConverterTypeSketchRect.write(value.`answer`, buf)
+            FfiConverterFloat.write(value.`columnLeft`, buf)
+            FfiConverterFloat.write(value.`columnRight`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`writing`, buf)
+            FfiConverterOptionalTypeHandleView.write(value.`view`, buf)
+    }
+}
+
+
+
+data class HandlePlace (
+    /**
+     * The loop stands right of the answer.
+     */
+    var `right`: kotlin.Boolean
+    , 
+    /**
+     * The loop's middle.
+     */
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    /**
+     * The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
+     * screen's edge, before it goes to the shelf.
+     */
+    var `level`: kotlin.Float?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandlePlace: FfiConverterRustBuffer<HandlePlace> {
+    override fun read(buf: ByteBuffer): HandlePlace {
+        return HandlePlace(
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandlePlace) = (
+            FfiConverterBoolean.allocationSize(value.`right`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterOptionalFloat.allocationSize(value.`level`)
+    )
+
+    override fun write(value: HandlePlace, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`right`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterOptionalFloat.write(value.`level`, buf)
+    }
+}
+
+
+
+data class HandlePoint (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandlePoint: FfiConverterRustBuffer<HandlePoint> {
+    override fun read(buf: ByteBuffer): HandlePoint {
+        return HandlePoint(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandlePoint) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: HandlePoint, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+    }
+}
+
+
+
+data class HandleShape (
+    /**
+     * The loop, one turn.
+     */
+    var `ring`: List<HandlePoint>
+    , 
+    /**
+     * One stroke from the loop to the shelf's near corner and on under the answer.
+     */
+    var `line`: List<HandlePoint>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandleShape: FfiConverterRustBuffer<HandleShape> {
+    override fun read(buf: ByteBuffer): HandleShape {
+        return HandleShape(
+            FfiConverterSequenceTypeHandlePoint.read(buf),
+            FfiConverterSequenceTypeHandlePoint.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandleShape) = (
+            FfiConverterSequenceTypeHandlePoint.allocationSize(value.`ring`) +
+            FfiConverterSequenceTypeHandlePoint.allocationSize(value.`line`)
+    )
+
+    override fun write(value: HandleShape, buf: ByteBuffer) {
+            FfiConverterSequenceTypeHandlePoint.write(value.`ring`, buf)
+            FfiConverterSequenceTypeHandlePoint.write(value.`line`, buf)
+    }
+}
+
+
+
+/**
+ * The visible part of the page, across.
+ */
+data class HandleView (
+    var `left`: kotlin.Float
+    , 
+    var `right`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHandleView: FfiConverterRustBuffer<HandleView> {
+    override fun read(buf: ByteBuffer): HandleView {
+        return HandleView(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HandleView) = (
+            FfiConverterFloat.allocationSize(value.`left`) +
+            FfiConverterFloat.allocationSize(value.`right`)
+    )
+
+    override fun write(value: HandleView, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`left`, buf)
+            FfiConverterFloat.write(value.`right`, buf)
+    }
+}
+
+
+
 data class ImageMarkView (
     var `id`: MarkId
     , 
@@ -9452,6 +10201,292 @@ public object FfiConverterTypeImageMarkView: FfiConverterRustBuffer<ImageMarkVie
 
 
 /**
+ * A stroke to give a home: a new one (no shift), or one moved or cut from another, with the shift it is shown at.
+ */
+data class InkDrawn (
+    var `stroke`: MarkId
+    , 
+    var `bounds`: SketchRect
+    , 
+    var `dx`: kotlin.Float
+    , 
+    var `dy`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkDrawn: FfiConverterRustBuffer<InkDrawn> {
+    override fun read(buf: ByteBuffer): InkDrawn {
+        return InkDrawn(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkDrawn) = (
+            FfiConverterTypeMarkId.allocationSize(value.`stroke`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`) +
+            FfiConverterFloat.allocationSize(value.`dx`) +
+            FfiConverterFloat.allocationSize(value.`dy`)
+    )
+
+    override fun write(value: InkDrawn, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`stroke`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+            FfiConverterFloat.write(value.`dx`, buf)
+            FfiConverterFloat.write(value.`dy`, buf)
+    }
+}
+
+
+
+/**
+ * A stroke that already has a home, as it is shown.
+ */
+data class InkHeld (
+    var `tie`: InkTie
+    , 
+    var `bounds`: SketchRect
+    , 
+    var `dx`: kotlin.Float
+    , 
+    var `dy`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkHeld: FfiConverterRustBuffer<InkHeld> {
+    override fun read(buf: ByteBuffer): InkHeld {
+        return InkHeld(
+            FfiConverterTypeInkTie.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkHeld) = (
+            FfiConverterTypeInkTie.allocationSize(value.`tie`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`) +
+            FfiConverterFloat.allocationSize(value.`dx`) +
+            FfiConverterFloat.allocationSize(value.`dy`)
+    )
+
+    override fun write(value: InkHeld, buf: ByteBuffer) {
+            FfiConverterTypeInkTie.write(value.`tie`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+            FfiConverterFloat.write(value.`dx`, buf)
+            FfiConverterFloat.write(value.`dy`, buf)
+    }
+}
+
+
+
+data class InkHomeInput (
+    var `columnLeft`: kotlin.Float
+    , 
+    var `columnRight`: kotlin.Float
+    , 
+    var `blockId`: MarkId
+    , 
+    /**
+     * The page as shown, every room included. Give one box a word on the lines a stroke is on; one a line is enough
+     * elsewhere.
+     */
+    var `paragraphs`: List<InkParagraph>
+    , 
+    var `held`: List<InkHeld>
+    , 
+    /**
+     * In the order they were made.
+     */
+    var `strokes`: List<InkDrawn>
+    , 
+    /**
+     * The note's companion items now: past the limit a stroke is saved without a home.
+     */
+    var `items`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkHomeInput: FfiConverterRustBuffer<InkHomeInput> {
+    override fun read(buf: ByteBuffer): InkHomeInput {
+        return InkHomeInput(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterSequenceTypeInkParagraph.read(buf),
+            FfiConverterSequenceTypeInkHeld.read(buf),
+            FfiConverterSequenceTypeInkDrawn.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkHomeInput) = (
+            FfiConverterFloat.allocationSize(value.`columnLeft`) +
+            FfiConverterFloat.allocationSize(value.`columnRight`) +
+            FfiConverterTypeMarkId.allocationSize(value.`blockId`) +
+            FfiConverterSequenceTypeInkParagraph.allocationSize(value.`paragraphs`) +
+            FfiConverterSequenceTypeInkHeld.allocationSize(value.`held`) +
+            FfiConverterSequenceTypeInkDrawn.allocationSize(value.`strokes`) +
+            FfiConverterUInt.allocationSize(value.`items`)
+    )
+
+    override fun write(value: InkHomeInput, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`columnLeft`, buf)
+            FfiConverterFloat.write(value.`columnRight`, buf)
+            FfiConverterTypeMarkId.write(value.`blockId`, buf)
+            FfiConverterSequenceTypeInkParagraph.write(value.`paragraphs`, buf)
+            FfiConverterSequenceTypeInkHeld.write(value.`held`, buf)
+            FfiConverterSequenceTypeInkDrawn.write(value.`strokes`, buf)
+            FfiConverterUInt.write(value.`items`, buf)
+    }
+}
+
+
+
+/**
+ * An answer that stands `Inside` the text: it takes room as a drawing does.
+ */
+data class InkInside (
+    /**
+     * The answer's anchor.
+     */
+    var `id`: MarkId
+    , 
+    /**
+     * The end of the words it hangs from.
+     */
+    var `at`: kotlin.UInt
+    , 
+    /**
+     * `aside_box` on the page without ink room.
+     */
+    var `rect`: SketchRect
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkInside: FfiConverterRustBuffer<InkInside> {
+    override fun read(buf: ByteBuffer): InkInside {
+        return InkInside(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkInside) = (
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterUInt.allocationSize(value.`at`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`rect`)
+    )
+
+    override fun write(value: InkInside, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterUInt.write(value.`at`, buf)
+            FfiConverterTypeSketchRect.write(value.`rect`, buf)
+    }
+}
+
+
+
+data class InkLayoutInput (
+    var `columnLeft`: kotlin.Float
+    , 
+    var `columnRight`: kotlin.Float
+    , 
+    /**
+     * The page as laid out with every room but ink's: take out what the last call added.
+     */
+    var `paragraphs`: List<InkParagraph>
+    , 
+    var `ties`: List<InkTied>
+    , 
+    var `inside`: List<InkInside>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkLayoutInput: FfiConverterRustBuffer<InkLayoutInput> {
+    override fun read(buf: ByteBuffer): InkLayoutInput {
+        return InkLayoutInput(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeInkParagraph.read(buf),
+            FfiConverterSequenceTypeInkTied.read(buf),
+            FfiConverterSequenceTypeInkInside.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkLayoutInput) = (
+            FfiConverterFloat.allocationSize(value.`columnLeft`) +
+            FfiConverterFloat.allocationSize(value.`columnRight`) +
+            FfiConverterSequenceTypeInkParagraph.allocationSize(value.`paragraphs`) +
+            FfiConverterSequenceTypeInkTied.allocationSize(value.`ties`) +
+            FfiConverterSequenceTypeInkInside.allocationSize(value.`inside`)
+    )
+
+    override fun write(value: InkLayoutInput, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`columnLeft`, buf)
+            FfiConverterFloat.write(value.`columnRight`, buf)
+            FfiConverterSequenceTypeInkParagraph.write(value.`paragraphs`, buf)
+            FfiConverterSequenceTypeInkTied.write(value.`ties`, buf)
+            FfiConverterSequenceTypeInkInside.write(value.`inside`, buf)
+    }
+}
+
+
+
+/**
  * The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
  * (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
  * units, the highlighter's multiple, and the eraser's reach.
@@ -9514,6 +10549,171 @@ public object FfiConverterTypeInkNumbers: FfiConverterRustBuffer<InkNumbers> {
             FfiConverterFloat.write(value.`widthLarge`, buf)
             FfiConverterFloat.write(value.`highlighterScale`, buf)
             FfiConverterFloat.write(value.`eraserRadius`, buf)
+    }
+}
+
+
+
+/**
+ * One logical line of the document, blank ones too.
+ */
+data class InkParagraph (
+    var `start`: kotlin.UInt
+    , 
+    /**
+     * Before its line break.
+     */
+    var `end`: kotlin.UInt
+    , 
+    /**
+     * The top of its first visual line and the foot of its last.
+     */
+    var `top`: kotlin.Float
+    , 
+    var `bottom`: kotlin.Float
+    , 
+    var `words`: List<InkWord>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkParagraph: FfiConverterRustBuffer<InkParagraph> {
+    override fun read(buf: ByteBuffer): InkParagraph {
+        return InkParagraph(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeInkWord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkParagraph) = (
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`) +
+            FfiConverterFloat.allocationSize(value.`top`) +
+            FfiConverterFloat.allocationSize(value.`bottom`) +
+            FfiConverterSequenceTypeInkWord.allocationSize(value.`words`)
+    )
+
+    override fun write(value: InkParagraph, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+            FfiConverterFloat.write(value.`top`, buf)
+            FfiConverterFloat.write(value.`bottom`, buf)
+            FfiConverterSequenceTypeInkWord.write(value.`words`, buf)
+    }
+}
+
+
+
+data class InkPlaced (
+    /**
+     * The room to add after each paragraph.
+     */
+    var `rooms`: List<kotlin.Float>
+    , 
+    var `shifts`: List<InkShift>
+    , 
+    /**
+     * The blank paragraphs under a drawing: the caret goes to the first line below them.
+     */
+    var `covered`: List<kotlin.UInt>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkPlaced: FfiConverterRustBuffer<InkPlaced> {
+    override fun read(buf: ByteBuffer): InkPlaced {
+        return InkPlaced(
+            FfiConverterSequenceFloat.read(buf),
+            FfiConverterSequenceTypeInkShift.read(buf),
+            FfiConverterSequenceUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkPlaced) = (
+            FfiConverterSequenceFloat.allocationSize(value.`rooms`) +
+            FfiConverterSequenceTypeInkShift.allocationSize(value.`shifts`) +
+            FfiConverterSequenceUInt.allocationSize(value.`covered`)
+    )
+
+    override fun write(value: InkPlaced, buf: ByteBuffer) {
+            FfiConverterSequenceFloat.write(value.`rooms`, buf)
+            FfiConverterSequenceTypeInkShift.write(value.`shifts`, buf)
+            FfiConverterSequenceUInt.write(value.`covered`, buf)
+    }
+}
+
+
+
+data class InkRoom (
+    /**
+     * How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
+     * lifting the pen moves nothing.
+     */
+    var `into`: kotlin.Float
+    , 
+    /**
+     * The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
+     * space kept there, so no words are under it.
+     */
+    var `under`: kotlin.Float
+    , 
+    /**
+     * Drawn across words on purpose: words touching it push nothing.
+     */
+    var `over`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkRoom: FfiConverterRustBuffer<InkRoom> {
+    override fun read(buf: ByteBuffer): InkRoom {
+        return InkRoom(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkRoom) = (
+            FfiConverterFloat.allocationSize(value.`into`) +
+            FfiConverterFloat.allocationSize(value.`under`) +
+            FfiConverterBoolean.allocationSize(value.`over`)
+    )
+
+    override fun write(value: InkRoom, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`into`, buf)
+            FfiConverterFloat.write(value.`under`, buf)
+            FfiConverterBoolean.write(value.`over`, buf)
     }
 }
 
@@ -9588,6 +10788,226 @@ public object FfiConverterTypeInkSend: FfiConverterRustBuffer<InkSend> {
             FfiConverterULong.write(value.`queuedPreview`, buf)
             FfiConverterOptionalUInt.write(value.`number`, buf)
             FfiConverterUInt.write(value.`bluetoothLen`, buf)
+    }
+}
+
+
+
+data class InkShift (
+    /**
+     * The stroke, or the anchor of an answer inside the text.
+     */
+    var `id`: MarkId
+    , 
+    var `dx`: kotlin.Float
+    , 
+    var `dy`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkShift: FfiConverterRustBuffer<InkShift> {
+    override fun read(buf: ByteBuffer): InkShift {
+        return InkShift(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkShift) = (
+            FfiConverterTypeMarkId.allocationSize(value.`id`) +
+            FfiConverterFloat.allocationSize(value.`dx`) +
+            FfiConverterFloat.allocationSize(value.`dy`)
+    )
+
+    override fun write(value: InkShift, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`id`, buf)
+            FfiConverterFloat.write(value.`dx`, buf)
+            FfiConverterFloat.write(value.`dy`, buf)
+    }
+}
+
+
+
+/**
+ * What the newest record says about one stroke. A drawing's room is what the newest record of its anchor says: that
+ * one was measured on the whole drawing as it then stood.
+ */
+data class InkTie (
+    var `stroke`: MarkId
+    , 
+    var `anchorId`: MarkId
+    , 
+    var `blockId`: MarkId
+    , 
+    /**
+     * The byte whose paragraph holds the stroke: a mark's first word, a drawing's paragraph end. A mark's reference
+     * point is the top left of the character here.
+     */
+    var `at`: kotlin.UInt
+    , 
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    var `room`: InkRoom?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkTie: FfiConverterRustBuffer<InkTie> {
+    override fun read(buf: ByteBuffer): InkTie {
+        return InkTie(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalTypeInkRoom.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkTie) = (
+            FfiConverterTypeMarkId.allocationSize(value.`stroke`) +
+            FfiConverterTypeMarkId.allocationSize(value.`anchorId`) +
+            FfiConverterTypeMarkId.allocationSize(value.`blockId`) +
+            FfiConverterUInt.allocationSize(value.`at`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterOptionalTypeInkRoom.allocationSize(value.`room`)
+    )
+
+    override fun write(value: InkTie, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`stroke`, buf)
+            FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+            FfiConverterTypeMarkId.write(value.`blockId`, buf)
+            FfiConverterUInt.write(value.`at`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterOptionalTypeInkRoom.write(value.`room`, buf)
+    }
+}
+
+
+
+/**
+ * A stroke with a home, to be shown.
+ */
+data class InkTied (
+    var `tie`: InkTie
+    , 
+    /**
+     * The box of the stored stroke, its width included, before any shift.
+     */
+    var `bounds`: SketchRect
+    , 
+    /**
+     * For a mark: where the character at `tie.at` is now, on the page without ink room. A drawing ignores it.
+     */
+    var `pointX`: kotlin.Float
+    , 
+    var `pointY`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkTied: FfiConverterRustBuffer<InkTied> {
+    override fun read(buf: ByteBuffer): InkTied {
+        return InkTied(
+            FfiConverterTypeInkTie.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkTied) = (
+            FfiConverterTypeInkTie.allocationSize(value.`tie`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`) +
+            FfiConverterFloat.allocationSize(value.`pointX`) +
+            FfiConverterFloat.allocationSize(value.`pointY`)
+    )
+
+    override fun write(value: InkTied, buf: ByteBuffer) {
+            FfiConverterTypeInkTie.write(value.`tie`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
+            FfiConverterFloat.write(value.`pointX`, buf)
+            FfiConverterFloat.write(value.`pointY`, buf)
+    }
+}
+
+
+
+/**
+ * A box round words: of one word, or of all the words on one visual line. Blank space has none.
+ */
+data class InkWord (
+    var `start`: kotlin.UInt
+    , 
+    var `end`: kotlin.UInt
+    , 
+    var `rect`: SketchRect
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInkWord: FfiConverterRustBuffer<InkWord> {
+    override fun read(buf: ByteBuffer): InkWord {
+        return InkWord(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: InkWord) = (
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`rect`)
+    )
+
+    override fun write(value: InkWord, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+            FfiConverterTypeSketchRect.write(value.`rect`, buf)
     }
 }
 
@@ -10008,6 +11428,11 @@ data class MarginInput (
     var `lines`: List<MarginLine>
     , 
     var `items`: List<MarginItem>
+    , 
+    /**
+     * What the owner put at the side: no card lies on it.
+     */
+    var `taken`: List<SketchRect> = listOf() 
     
 ){
     
@@ -10034,6 +11459,7 @@ public object FfiConverterTypeMarginInput: FfiConverterRustBuffer<MarginInput> {
             FfiConverterFloat.read(buf),
             FfiConverterSequenceTypeMarginLine.read(buf),
             FfiConverterSequenceTypeMarginItem.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
         )
     }
 
@@ -10047,7 +11473,8 @@ public object FfiConverterTypeMarginInput: FfiConverterRustBuffer<MarginInput> {
             FfiConverterFloat.allocationSize(value.`spacing`) +
             FfiConverterFloat.allocationSize(value.`defaultTop`) +
             FfiConverterSequenceTypeMarginLine.allocationSize(value.`lines`) +
-            FfiConverterSequenceTypeMarginItem.allocationSize(value.`items`)
+            FfiConverterSequenceTypeMarginItem.allocationSize(value.`items`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`taken`)
     )
 
     override fun write(value: MarginInput, buf: ByteBuffer) {
@@ -10061,6 +11488,7 @@ public object FfiConverterTypeMarginInput: FfiConverterRustBuffer<MarginInput> {
             FfiConverterFloat.write(value.`defaultTop`, buf)
             FfiConverterSequenceTypeMarginLine.write(value.`lines`, buf)
             FfiConverterSequenceTypeMarginItem.write(value.`items`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`taken`, buf)
     }
 }
 
@@ -12552,6 +13980,57 @@ public object FfiConverterTypeSlashCommandRow: FfiConverterRustBuffer<SlashComma
 
 
 
+/**
+ * The words an aside answer hangs from, as `aside_drop` gives them, in the document block.
+ */
+data class StandWords (
+    var `blockId`: MarkId
+    , 
+    var `blockHead`: OperationId
+    , 
+    var `start`: kotlin.UInt
+    , 
+    var `end`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStandWords: FfiConverterRustBuffer<StandWords> {
+    override fun read(buf: ByteBuffer): StandWords {
+        return StandWords(
+            FfiConverterTypeMarkId.read(buf),
+            FfiConverterTypeOperationId.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StandWords) = (
+            FfiConverterTypeMarkId.allocationSize(value.`blockId`) +
+            FfiConverterTypeOperationId.allocationSize(value.`blockHead`) +
+            FfiConverterUInt.allocationSize(value.`start`) +
+            FfiConverterUInt.allocationSize(value.`end`)
+    )
+
+    override fun write(value: StandWords, buf: ByteBuffer) {
+            FfiConverterTypeMarkId.write(value.`blockId`, buf)
+            FfiConverterTypeOperationId.write(value.`blockHead`, buf)
+            FfiConverterUInt.write(value.`start`, buf)
+            FfiConverterUInt.write(value.`end`, buf)
+    }
+}
+
+
+
 data class StrokeCluster (
     /**
      * From 1, in reading order. The item calls it `m` and this number.
@@ -13915,6 +15394,444 @@ public object FfiConverterTypeTypingThrottleNumbers: FfiConverterRustBuffer<Typi
 
 
 
+data class WaitFrame (
+    var `strokes`: List<WaitStroke>
+    , 
+    var `pencil`: WaitPencil?
+    , 
+    /**
+     * How strongly the words shown now, and the ones before them, are drawn.
+     */
+    var `wordsAlpha`: kotlin.Float
+    , 
+    var `beforeAlpha`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitFrame: FfiConverterRustBuffer<WaitFrame> {
+    override fun read(buf: ByteBuffer): WaitFrame {
+        return WaitFrame(
+            FfiConverterSequenceTypeWaitStroke.read(buf),
+            FfiConverterOptionalTypeWaitPencil.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitFrame) = (
+            FfiConverterSequenceTypeWaitStroke.allocationSize(value.`strokes`) +
+            FfiConverterOptionalTypeWaitPencil.allocationSize(value.`pencil`) +
+            FfiConverterFloat.allocationSize(value.`wordsAlpha`) +
+            FfiConverterFloat.allocationSize(value.`beforeAlpha`)
+    )
+
+    override fun write(value: WaitFrame, buf: ByteBuffer) {
+            FfiConverterSequenceTypeWaitStroke.write(value.`strokes`, buf)
+            FfiConverterOptionalTypeWaitPencil.write(value.`pencil`, buf)
+            FfiConverterFloat.write(value.`wordsAlpha`, buf)
+            FfiConverterFloat.write(value.`beforeAlpha`, buf)
+    }
+}
+
+
+
+/**
+ * What a host knows is true while Syncr works: the line beside the waiting pen.
+ */
+data class WaitInput (
+    /**
+     * Handwriting is read, not typed words.
+     */
+    var `handwriting`: kotlin.Boolean
+    , 
+    /**
+     * Syncr began by itself: nobody asked.
+     */
+    var `byItself`: kotlin.Boolean
+    , 
+    /**
+     * It began after a written `=`.
+     */
+    var `afterEquals`: kotlin.Boolean
+    , 
+    /**
+     * A second request was really started, beside the first or in place of a stalled one.
+     */
+    var `again`: kotlin.Boolean
+    , 
+    /**
+     * What Syncr has decided to do: the answer's brief for a drawing, or a drawing's first caption.
+     */
+    var `decision`: kotlin.String? = null 
+    , 
+    /**
+     * How many characters the line has room for.
+     */
+    var `maxChars`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitInput: FfiConverterRustBuffer<WaitInput> {
+    override fun read(buf: ByteBuffer): WaitInput {
+        return WaitInput(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitInput) = (
+            FfiConverterBoolean.allocationSize(value.`handwriting`) +
+            FfiConverterBoolean.allocationSize(value.`byItself`) +
+            FfiConverterBoolean.allocationSize(value.`afterEquals`) +
+            FfiConverterBoolean.allocationSize(value.`again`) +
+            FfiConverterOptionalString.allocationSize(value.`decision`) +
+            FfiConverterUInt.allocationSize(value.`maxChars`)
+    )
+
+    override fun write(value: WaitInput, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`handwriting`, buf)
+            FfiConverterBoolean.write(value.`byItself`, buf)
+            FfiConverterBoolean.write(value.`afterEquals`, buf)
+            FfiConverterBoolean.write(value.`again`, buf)
+            FfiConverterOptionalString.write(value.`decision`, buf)
+            FfiConverterUInt.write(value.`maxChars`, buf)
+    }
+}
+
+
+
+/**
+ * One moment to draw. `t`, `words_since`, `before_since`, `answer_at` and `done_at` are seconds on one clock that
+ * starts when the request goes out, and that the host stops while the owner's pen is down or nothing is shown.
+ */
+data class WaitPenInput (
+    var `t`: kotlin.Float
+    , 
+    /**
+     * A box round each typed line asked about, or round each piece of handwriting.
+     */
+    var `asked`: List<SketchRect>
+    , 
+    var `handwriting`: kotlin.Boolean
+    , 
+    /**
+     * Where the words of the waiting line start, on their baseline: where the answer's first letter will stand.
+     */
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    /**
+     * The room from there to the right edge.
+     */
+    var `width`: kotlin.Float
+    , 
+    /**
+     * How wide the words shown now are, and when they appeared: 0 for the first ones.
+     */
+    var `wordsWidth`: kotlin.Float
+    , 
+    var `wordsSince`: kotlin.Float
+    , 
+    /**
+     * The same of the words before them. A width of 0: there were none.
+     */
+    var `beforeWidth`: kotlin.Float = 0.0f 
+    , 
+    var `beforeSince`: kotlin.Float = 0.0f 
+    , 
+    /**
+     * When the answer's first letter or stroke was in hand. Hold it for `wait_hop_ms`.
+     */
+    var `answerAt`: kotlin.Float? = null 
+    , 
+    /**
+     * Where the first stroke begins, when the answer is a drawing or marks. None: typed words come first.
+     */
+    var `firstStroke`: WaitPoint? = null 
+    , 
+    /**
+     * When the last letter or stroke was down.
+     */
+    var `doneAt`: kotlin.Float? = null 
+    , 
+    /**
+     * Reduce Motion: the words and a still pencil.
+     */
+    var `still`: kotlin.Boolean = false 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitPenInput: FfiConverterRustBuffer<WaitPenInput> {
+    override fun read(buf: ByteBuffer): WaitPenInput {
+        return WaitPenInput(
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterOptionalTypeWaitPoint.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitPenInput) = (
+            FfiConverterFloat.allocationSize(value.`t`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`asked`) +
+            FfiConverterBoolean.allocationSize(value.`handwriting`) +
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`wordsWidth`) +
+            FfiConverterFloat.allocationSize(value.`wordsSince`) +
+            FfiConverterFloat.allocationSize(value.`beforeWidth`) +
+            FfiConverterFloat.allocationSize(value.`beforeSince`) +
+            FfiConverterOptionalFloat.allocationSize(value.`answerAt`) +
+            FfiConverterOptionalTypeWaitPoint.allocationSize(value.`firstStroke`) +
+            FfiConverterOptionalFloat.allocationSize(value.`doneAt`) +
+            FfiConverterBoolean.allocationSize(value.`still`)
+    )
+
+    override fun write(value: WaitPenInput, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`t`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`asked`, buf)
+            FfiConverterBoolean.write(value.`handwriting`, buf)
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`wordsWidth`, buf)
+            FfiConverterFloat.write(value.`wordsSince`, buf)
+            FfiConverterFloat.write(value.`beforeWidth`, buf)
+            FfiConverterFloat.write(value.`beforeSince`, buf)
+            FfiConverterOptionalFloat.write(value.`answerAt`, buf)
+            FfiConverterOptionalTypeWaitPoint.write(value.`firstStroke`, buf)
+            FfiConverterOptionalFloat.write(value.`doneAt`, buf)
+            FfiConverterBoolean.write(value.`still`, buf)
+    }
+}
+
+
+
+/**
+ * Where the pencil's tip is, and how far it leans from upright, clockwise, in degrees.
+ */
+data class WaitPencil (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    , 
+    var `lean`: kotlin.Float
+    , 
+    var `alpha`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitPencil: FfiConverterRustBuffer<WaitPencil> {
+    override fun read(buf: ByteBuffer): WaitPencil {
+        return WaitPencil(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitPencil) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`) +
+            FfiConverterFloat.allocationSize(value.`lean`) +
+            FfiConverterFloat.allocationSize(value.`alpha`)
+    )
+
+    override fun write(value: WaitPencil, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+            FfiConverterFloat.write(value.`lean`, buf)
+            FfiConverterFloat.write(value.`alpha`, buf)
+    }
+}
+
+
+
+data class WaitPoint (
+    var `x`: kotlin.Float
+    , 
+    var `y`: kotlin.Float
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitPoint: FfiConverterRustBuffer<WaitPoint> {
+    override fun read(buf: ByteBuffer): WaitPoint {
+        return WaitPoint(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitPoint) = (
+            FfiConverterFloat.allocationSize(value.`x`) +
+            FfiConverterFloat.allocationSize(value.`y`)
+    )
+
+    override fun write(value: WaitPoint, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`x`, buf)
+            FfiConverterFloat.write(value.`y`, buf)
+    }
+}
+
+
+
+/**
+ * Pieces of line of one width, to be stroked as one path with round caps in the accent colour.
+ */
+data class WaitStroke (
+    var `width`: kotlin.Float
+    , 
+    var `alpha`: kotlin.Float
+    , 
+    /**
+     * Each a run of points, x then y.
+     */
+    var `runs`: List<List<kotlin.Float>>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitStroke: FfiConverterRustBuffer<WaitStroke> {
+    override fun read(buf: ByteBuffer): WaitStroke {
+        return WaitStroke(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterSequenceSequenceFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitStroke) = (
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`alpha`) +
+            FfiConverterSequenceSequenceFloat.allocationSize(value.`runs`)
+    )
+
+    override fun write(value: WaitStroke, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`alpha`, buf)
+            FfiConverterSequenceSequenceFloat.write(value.`runs`, buf)
+    }
+}
+
+
+
+/**
+ * `shown` fits the line; `spoken` is the whole sentence, for a screen reader.
+ */
+data class WaitWords (
+    var `shown`: kotlin.String
+    , 
+    var `spoken`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWaitWords: FfiConverterRustBuffer<WaitWords> {
+    override fun read(buf: ByteBuffer): WaitWords {
+        return WaitWords(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: WaitWords) = (
+            FfiConverterString.allocationSize(value.`shown`) +
+            FfiConverterString.allocationSize(value.`spoken`)
+    )
+
+    override fun write(value: WaitWords, buf: ByteBuffer) {
+            FfiConverterString.write(value.`shown`, buf)
+            FfiConverterString.write(value.`spoken`, buf)
+    }
+}
+
+
+
 /**
  * What the platform knows at a watchdog pass.
  */
@@ -14693,6 +16610,44 @@ public object FfiConverterTypeApplyResult : FfiConverterRustBuffer<ApplyResult>{
 
 
 
+
+enum class AsideSide {
+    
+    LEFT,
+    RIGHT,
+    /**
+     * Put down in the text: it gets its own room there, as handwriting does.
+     */
+    INSIDE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAsideSide: FfiConverterRustBuffer<AsideSide> {
+    override fun read(buf: ByteBuffer) = try {
+        AsideSide.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AsideSide) = 4UL
+
+    override fun write(value: AsideSide, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class Base {
     
     object Absent : Base()
@@ -14783,6 +16738,53 @@ public object FfiConverterTypeBase : FfiConverterRustBuffer<Base>{
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
+ * Why Syncr began an answer by itself.
+ */
+
+enum class Began {
+    
+    /**
+     * A written ?.
+     */
+    QUESTION,
+    /**
+     * A written =.
+     */
+    SUM,
+    /**
+     * A long pause.
+     */
+    NOTICED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBegan: FfiConverterRustBuffer<Began> {
+    override fun read(buf: ByteBuffer) = try {
+        Began.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Began) = 4UL
+
+    override fun write(value: Began, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -15417,7 +17419,12 @@ public object FfiConverterTypeCommandBody : FfiConverterRustBuffer<CommandBody>{
 sealed class CompanionBody {
     
     data class Anchor(
-        val `target`: dev.syncr.core.AnchorTarget) : CompanionBody()
+        val `target`: dev.syncr.core.AnchorTarget, 
+        /**
+         * Why Syncr began the answer that hangs here by itself. None: the owner asked, or it is no answer's. Set when
+         * the anchor is first stored and kept from then on.
+         */
+        val `began`: dev.syncr.core.Began? = null ) : CompanionBody()
         
     {
         
@@ -15525,6 +17532,40 @@ sealed class CompanionBody {
         companion object
     }
     
+    /**
+     * Where the answer hung from `anchor_id` stands. The newest live record for an anchor wins; none means in the text.
+     */
+    data class Stand(
+        val `anchorId`: dev.syncr.core.MarkId, 
+        val `how`: dev.syncr.core.Standing) : CompanionBody()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Ties handwriting to the words it was written by. `x`, `y` is where the anchor's reference point was when these
+     * strokes were made: the shift shown is where it is now minus that, so no stored stroke is ever moved. The newest
+     * live record for a stroke wins.
+     */
+    data class Ink(
+        val `anchorId`: dev.syncr.core.MarkId, 
+        val `strokes`: List<dev.syncr.core.MarkId>, 
+        val `x`: kotlin.Float, 
+        val `y`: kotlin.Float, 
+        /**
+         * A drawing, which keeps its own room under its paragraph. None: a mark on words, which goes where they go.
+         */
+        val `room`: dev.syncr.core.InkRoom? = null ) : CompanionBody()
+        
+    {
+        
+
+        companion object
+    }
+    
 
     
 
@@ -15543,6 +17584,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
         return when(buf.getInt()) {
             1 -> CompanionBody.Anchor(
                 FfiConverterTypeAnchorTarget.read(buf),
+                FfiConverterOptionalTypeBegan.read(buf),
                 )
             2 -> CompanionBody.MarginNote(
                 FfiConverterTypeMarkId.read(buf),
@@ -15587,6 +17629,17 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterBoolean.read(buf),
                 FfiConverterSequenceTypeSketchEdit.read(buf),
                 )
+            7 -> CompanionBody.Stand(
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterTypeStanding.read(buf),
+                )
+            8 -> CompanionBody.Ink(
+                FfiConverterTypeMarkId.read(buf),
+                FfiConverterSequenceTypeMarkId.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterOptionalTypeInkRoom.read(buf),
+                )
             else -> throw RuntimeException("invalid enum value, something is very wrong!!")
         }
     }
@@ -15597,6 +17650,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             (
                 4UL
                 + FfiConverterTypeAnchorTarget.allocationSize(value.`target`)
+                + FfiConverterOptionalTypeBegan.allocationSize(value.`began`)
             )
         }
         is CompanionBody.MarginNote -> {
@@ -15662,6 +17716,25 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 + FfiConverterSequenceTypeSketchEdit.allocationSize(value.`edits`)
             )
         }
+        is CompanionBody.Stand -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
+                + FfiConverterTypeStanding.allocationSize(value.`how`)
+            )
+        }
+        is CompanionBody.Ink -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterTypeMarkId.allocationSize(value.`anchorId`)
+                + FfiConverterSequenceTypeMarkId.allocationSize(value.`strokes`)
+                + FfiConverterFloat.allocationSize(value.`x`)
+                + FfiConverterFloat.allocationSize(value.`y`)
+                + FfiConverterOptionalTypeInkRoom.allocationSize(value.`room`)
+            )
+        }
     }
 
     override fun write(value: CompanionBody, buf: ByteBuffer) {
@@ -15669,6 +17742,7 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
             is CompanionBody.Anchor -> {
                 buf.putInt(1)
                 FfiConverterTypeAnchorTarget.write(value.`target`, buf)
+                FfiConverterOptionalTypeBegan.write(value.`began`, buf)
                 Unit
             }
             is CompanionBody.MarginNote -> {
@@ -15722,6 +17796,21 @@ public object FfiConverterTypeCompanionBody : FfiConverterRustBuffer<CompanionBo
                 FfiConverterFloat.write(value.`offsetY`, buf)
                 FfiConverterBoolean.write(value.`pinned`, buf)
                 FfiConverterSequenceTypeSketchEdit.write(value.`edits`, buf)
+                Unit
+            }
+            is CompanionBody.Stand -> {
+                buf.putInt(7)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+                FfiConverterTypeStanding.write(value.`how`, buf)
+                Unit
+            }
+            is CompanionBody.Ink -> {
+                buf.putInt(8)
+                FfiConverterTypeMarkId.write(value.`anchorId`, buf)
+                FfiConverterSequenceTypeMarkId.write(value.`strokes`, buf)
+                FfiConverterFloat.write(value.`x`, buf)
+                FfiConverterFloat.write(value.`y`, buf)
+                FfiConverterOptionalTypeInkRoom.write(value.`room`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -17339,7 +19428,7 @@ sealed class LinkMessage {
     }
     
     /**
-     * `trash` (phone to Mac): IDs in the phone's Recently deleted.
+     * `trash` (phone to Mac): IDs the phone has deleted.
      */
     data class Notes(
         val `notes`: List<dev.syncr.core.NoteEntry>, 
@@ -17366,6 +19455,30 @@ sealed class LinkMessage {
     
     data class File(
         val `offer`: dev.syncr.core.FileOffer) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Either way, on every connection and right after a delete: notes deleted for good.
+     */
+    data class Gone(
+        val `notes`: List<dev.syncr.core.GoneNote>) : LinkMessage()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * The answer to `gone`: these have newer writing here and stay, so the other side takes them back whole.
+     */
+    data class Kept(
+        val `ids`: List<kotlin.String>) : LinkMessage()
         
     {
         
@@ -17700,30 +19813,36 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             12 -> LinkMessage.File(
                 FfiConverterTypeFileOffer.read(buf),
                 )
-            13 -> LinkMessage.FileEnd(
+            13 -> LinkMessage.Gone(
+                FfiConverterSequenceTypeGoneNote.read(buf),
+                )
+            14 -> LinkMessage.Kept(
+                FfiConverterSequenceString.read(buf),
+                )
+            15 -> LinkMessage.FileEnd(
                 FfiConverterLong.read(buf),
                 )
-            14 -> LinkMessage.Have(
+            16 -> LinkMessage.Have(
                 FfiConverterString.read(buf),
                 FfiConverterLong.read(buf),
                 FfiConverterOptionalString.read(buf),
                 FfiConverterOptionalLong.read(buf),
                 )
-            15 -> LinkMessage.FileError(
+            17 -> LinkMessage.FileError(
                 FfiConverterLong.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            16 -> LinkMessage.Viewing(
+            18 -> LinkMessage.Viewing(
                 FfiConverterOptionalString.read(buf),
                 )
-            17 -> LinkMessage.Pad(
+            19 -> LinkMessage.Pad(
                 FfiConverterBoolean.read(buf),
                 )
-            18 -> LinkMessage.Target(
+            20 -> LinkMessage.Target(
                 FfiConverterOptionalTypeTargetInfo.read(buf),
                 )
-            19 -> LinkMessage.Layout(
+            21 -> LinkMessage.Layout(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterDouble.read(buf),
@@ -17731,35 +19850,35 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterSequenceTypeLayoutCard.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            20 -> LinkMessage.PadMode(
+            22 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
                 FfiConverterDouble.read(buf),
                 )
-            21 -> LinkMessage.Frame(
+            23 -> LinkMessage.Frame(
                 FfiConverterTypeWireRect.read(buf),
                 )
-            22 -> LinkMessage.Udp(
+            24 -> LinkMessage.Udp(
                 FfiConverterInt.read(buf),
                 FfiConverterString.read(buf),
                 )
-            23 -> LinkMessage.Bluetooth(
+            25 -> LinkMessage.Bluetooth(
                 FfiConverterString.read(buf),
                 FfiConverterString.read(buf),
                 )
-            24 -> LinkMessage.Paper(
+            26 -> LinkMessage.Paper(
                 FfiConverterBoolean.read(buf),
                 )
-            25 -> LinkMessage.PointerMode(
+            27 -> LinkMessage.PointerMode(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 )
-            26 -> LinkMessage.PointerState(
+            28 -> LinkMessage.PointerState(
                 FfiConverterInt.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterString.read(buf),
                 FfiConverterOptionalDouble.read(buf),
                 )
-            27 -> LinkMessage.Pointer(
+            29 -> LinkMessage.Pointer(
                 FfiConverterLong.read(buf),
                 FfiConverterDouble.read(buf),
                 FfiConverterDouble.read(buf),
@@ -17772,24 +19891,24 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterOptionalDouble.read(buf),
                 FfiConverterOptionalDouble.read(buf),
                 )
-            28 -> LinkMessage.StrokeAck(
+            30 -> LinkMessage.StrokeAck(
                 FfiConverterString.read(buf),
                 FfiConverterBoolean.read(buf),
                 FfiConverterOptionalString.read(buf),
                 )
-            29 -> LinkMessage.StrokesGone(
+            31 -> LinkMessage.StrokesGone(
                 FfiConverterSequenceString.read(buf),
                 )
-            30 -> LinkMessage.Tool(
+            32 -> LinkMessage.Tool(
                 FfiConverterTypePadToolMessage.read(buf),
                 )
-            31 -> LinkMessage.Path(
+            33 -> LinkMessage.Path(
                 FfiConverterTypePadPath.read(buf),
                 )
-            32 -> LinkMessage.History(
+            34 -> LinkMessage.History(
                 FfiConverterBoolean.read(buf),
                 )
-            33 -> LinkMessage.Selection(
+            35 -> LinkMessage.Selection(
                 FfiConverterString.read(buf),
                 FfiConverterSequenceString.read(buf),
                 )
@@ -17892,6 +20011,20 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
             (
                 4UL
                 + FfiConverterTypeFileOffer.allocationSize(value.`offer`)
+            )
+        }
+        is LinkMessage.Gone -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceTypeGoneNote.allocationSize(value.`notes`)
+            )
+        }
+        is LinkMessage.Kept -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`ids`)
             )
         }
         is LinkMessage.FileEnd -> {
@@ -18147,13 +20280,23 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterTypeFileOffer.write(value.`offer`, buf)
                 Unit
             }
-            is LinkMessage.FileEnd -> {
+            is LinkMessage.Gone -> {
                 buf.putInt(13)
+                FfiConverterSequenceTypeGoneNote.write(value.`notes`, buf)
+                Unit
+            }
+            is LinkMessage.Kept -> {
+                buf.putInt(14)
+                FfiConverterSequenceString.write(value.`ids`, buf)
+                Unit
+            }
+            is LinkMessage.FileEnd -> {
+                buf.putInt(15)
                 FfiConverterLong.write(value.`xfer`, buf)
                 Unit
             }
             is LinkMessage.Have -> {
-                buf.putInt(14)
+                buf.putInt(16)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterOptionalString.write(value.`digest`, buf)
@@ -18161,29 +20304,29 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.FileError -> {
-                buf.putInt(15)
+                buf.putInt(17)
                 FfiConverterLong.write(value.`xfer`, buf)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is LinkMessage.Viewing -> {
-                buf.putInt(16)
+                buf.putInt(18)
                 FfiConverterOptionalString.write(value.`id`, buf)
                 Unit
             }
             is LinkMessage.Pad -> {
-                buf.putInt(17)
+                buf.putInt(19)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.Target -> {
-                buf.putInt(18)
+                buf.putInt(20)
                 FfiConverterOptionalTypeTargetInfo.write(value.`info`, buf)
                 Unit
             }
             is LinkMessage.Layout -> {
-                buf.putInt(19)
+                buf.putInt(21)
                 FfiConverterString.write(value.`note`, buf)
                 FfiConverterString.write(value.`sheet`, buf)
                 FfiConverterDouble.write(value.`scale`, buf)
@@ -18193,41 +20336,41 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.PadMode -> {
-                buf.putInt(20)
+                buf.putInt(22)
                 FfiConverterBoolean.write(value.`local`, buf)
                 FfiConverterDouble.write(value.`aspect`, buf)
                 Unit
             }
             is LinkMessage.Frame -> {
-                buf.putInt(21)
+                buf.putInt(23)
                 FfiConverterTypeWireRect.write(value.`rect`, buf)
                 Unit
             }
             is LinkMessage.Udp -> {
-                buf.putInt(22)
+                buf.putInt(24)
                 FfiConverterInt.write(value.`port`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.Bluetooth -> {
-                buf.putInt(23)
+                buf.putInt(25)
                 FfiConverterString.write(value.`service`, buf)
                 FfiConverterString.write(value.`key`, buf)
                 Unit
             }
             is LinkMessage.Paper -> {
-                buf.putInt(24)
+                buf.putInt(26)
                 FfiConverterBoolean.write(value.`dark`, buf)
                 Unit
             }
             is LinkMessage.PointerMode -> {
-                buf.putInt(25)
+                buf.putInt(27)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`on`, buf)
                 Unit
             }
             is LinkMessage.PointerState -> {
-                buf.putInt(26)
+                buf.putInt(28)
                 FfiConverterInt.write(value.`v`, buf)
                 FfiConverterBoolean.write(value.`ready`, buf)
                 FfiConverterString.write(value.`message`, buf)
@@ -18235,7 +20378,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.Pointer -> {
-                buf.putInt(27)
+                buf.putInt(29)
                 FfiConverterLong.write(value.`seq`, buf)
                 FfiConverterDouble.write(value.`dx`, buf)
                 FfiConverterDouble.write(value.`dy`, buf)
@@ -18250,34 +20393,34 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 Unit
             }
             is LinkMessage.StrokeAck -> {
-                buf.putInt(28)
+                buf.putInt(30)
                 FfiConverterString.write(value.`id`, buf)
                 FfiConverterBoolean.write(value.`ok`, buf)
                 FfiConverterOptionalString.write(value.`why`, buf)
                 Unit
             }
             is LinkMessage.StrokesGone -> {
-                buf.putInt(29)
+                buf.putInt(31)
                 FfiConverterSequenceString.write(value.`ids`, buf)
                 Unit
             }
             is LinkMessage.Tool -> {
-                buf.putInt(30)
+                buf.putInt(32)
                 FfiConverterTypePadToolMessage.write(value.`tool`, buf)
                 Unit
             }
             is LinkMessage.Path -> {
-                buf.putInt(31)
+                buf.putInt(33)
                 FfiConverterTypePadPath.write(value.`path`, buf)
                 Unit
             }
             is LinkMessage.History -> {
-                buf.putInt(32)
+                buf.putInt(34)
                 FfiConverterBoolean.write(value.`redo`, buf)
                 Unit
             }
             is LinkMessage.Selection -> {
-                buf.putInt(33)
+                buf.putInt(35)
                 FfiConverterString.write(value.`note`, buf)
                 FfiConverterSequenceString.write(value.`ids`, buf)
                 Unit
@@ -19500,6 +21643,57 @@ public object FfiConverterTypePagePattern: FfiConverterRustBuffer<PagePattern> {
 
 
 /**
+ * What another device's delete did here.
+ */
+
+enum class PeerDelete {
+    
+    /**
+     * The note was removed, and cannot come back.
+     */
+    REMOVED,
+    /**
+     * This copy has newer writing and stays: tell the other device (`LinkMessage::Kept`).
+     */
+    KEPT,
+    /**
+     * The note is open: close it, then apply the delete again.
+     */
+    OPEN,
+    /**
+     * Nothing to do: the note is not here, or the delete says nothing to judge it by.
+     */
+    NOTHING;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerDelete: FfiConverterRustBuffer<PeerDelete> {
+    override fun read(buf: ByteBuffer) = try {
+        PeerDelete.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PeerDelete) = 4UL
+
+    override fun write(value: PeerDelete, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * How a Pen stroke is drawn, stored with the stroke so a later choice of pen never restyles it.
  * A stroke without a look is a Fountain stroke. The highlighter has no look.
  */
@@ -20079,6 +22273,212 @@ public object FfiConverterTypeSketchEvent : FfiConverterRustBuffer<SketchEvent>{
 
 
 /**
+ * The owner's change to where an answer stands.
+ */
+sealed class StandTo {
+    
+    object InText : StandTo()
+    
+    
+    object Folded : StandTo()
+    
+    
+    data class Aside(
+        val `words`: dev.syncr.core.StandWords?, 
+        val `side`: dev.syncr.core.AsideSide, 
+        val `x`: kotlin.Float, 
+        val `y`: kotlin.Float) : StandTo()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStandTo : FfiConverterRustBuffer<StandTo>{
+    override fun read(buf: ByteBuffer): StandTo {
+        return when(buf.getInt()) {
+            1 -> StandTo.InText
+            2 -> StandTo.Folded
+            3 -> StandTo.Aside(
+                FfiConverterOptionalTypeStandWords.read(buf),
+                FfiConverterTypeAsideSide.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: StandTo): ULong = when(value) {
+        is StandTo.InText -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is StandTo.Folded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is StandTo.Aside -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeStandWords.allocationSize(value.`words`)
+                + FfiConverterTypeAsideSide.allocationSize(value.`side`)
+                + FfiConverterFloat.allocationSize(value.`x`)
+                + FfiConverterFloat.allocationSize(value.`y`)
+            )
+        }
+    }
+
+    override fun write(value: StandTo, buf: ByteBuffer) {
+        when(value) {
+            is StandTo.InText -> {
+                buf.putInt(1)
+                Unit
+            }
+            is StandTo.Folded -> {
+                buf.putInt(2)
+                Unit
+            }
+            is StandTo.Aside -> {
+                buf.putInt(3)
+                FfiConverterOptionalTypeStandWords.write(value.`words`, buf)
+                FfiConverterTypeAsideSide.write(value.`side`, buf)
+                FfiConverterFloat.write(value.`x`, buf)
+                FfiConverterFloat.write(value.`y`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class Standing {
+    
+    object InText : Standing()
+    
+    
+    object Folded : Standing()
+    
+    
+    /**
+     * Dragged: it folds no more. `x` counts outward from that edge of the column (`Inside`: from the left one), `y`
+     * from the top of the line that holds the end of `by`'s words; without `by` (a note with no words), from the top
+     * of the page.
+     */
+    data class Aside(
+        val `by`: dev.syncr.core.MarkId?, 
+        val `side`: dev.syncr.core.AsideSide, 
+        val `x`: kotlin.Float, 
+        val `y`: kotlin.Float) : Standing()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStanding : FfiConverterRustBuffer<Standing>{
+    override fun read(buf: ByteBuffer): Standing {
+        return when(buf.getInt()) {
+            1 -> Standing.InText
+            2 -> Standing.Folded
+            3 -> Standing.Aside(
+                FfiConverterOptionalTypeMarkId.read(buf),
+                FfiConverterTypeAsideSide.read(buf),
+                FfiConverterFloat.read(buf),
+                FfiConverterFloat.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: Standing): ULong = when(value) {
+        is Standing.InText -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is Standing.Folded -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is Standing.Aside -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeMarkId.allocationSize(value.`by`)
+                + FfiConverterTypeAsideSide.allocationSize(value.`side`)
+                + FfiConverterFloat.allocationSize(value.`x`)
+                + FfiConverterFloat.allocationSize(value.`y`)
+            )
+        }
+    }
+
+    override fun write(value: Standing, buf: ByteBuffer) {
+        when(value) {
+            is Standing.InText -> {
+                buf.putInt(1)
+                Unit
+            }
+            is Standing.Folded -> {
+                buf.putInt(2)
+                Unit
+            }
+            is Standing.Aside -> {
+                buf.putInt(3)
+                FfiConverterOptionalTypeMarkId.write(value.`by`, buf)
+                FfiConverterTypeAsideSide.write(value.`side`, buf)
+                FfiConverterFloat.write(value.`x`, buf)
+                FfiConverterFloat.write(value.`y`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+/**
  * The Mac's answer to a stroke.
  */
 sealed class StrokeVerdict {
@@ -20207,7 +22607,7 @@ sealed class SyncAction {
     }
     
     /**
-     * Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
+     * Read the digests of these notes (and, when asked, the deleted list) off the link thread, then `digests_read`.
      */
     data class ReadDigests(
         val `ticket`: kotlin.ULong, 
@@ -20221,7 +22621,7 @@ sealed class SyncAction {
     }
     
     /**
-     * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     * Say which of `notes` differ from this side's copy (and this side has not deleted), then `compared`.
      * `from_have`: the one note is the peer's `have`, not a list it announced.
      */
     data class Compare(
@@ -20839,6 +23239,43 @@ public object FfiConverterTypeWatchClose: FfiConverterRustBuffer<WatchClose> {
 
 
 
+/**
+ * What was just written.
+ */
+
+enum class WrittenSign {
+    
+    QUESTION,
+    EQUALS;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeWrittenSign: FfiConverterRustBuffer<WrittenSign> {
+    override fun read(buf: ByteBuffer) = try {
+        WrittenSign.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: WrittenSign) = 4UL
+
+    override fun write(value: WrittenSign, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 /**
  * @suppress
@@ -21195,6 +23632,70 @@ public object FfiConverterOptionalTypeCompanionSettingsView: FfiConverterRustBuf
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeHandleView: FfiConverterRustBuffer<HandleView?> {
+    override fun read(buf: ByteBuffer): HandleView? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeHandleView.read(buf)
+    }
+
+    override fun allocationSize(value: HandleView?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeHandleView.allocationSize(value)
+        }
+    }
+
+    override fun write(value: HandleView?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeHandleView.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeInkRoom: FfiConverterRustBuffer<InkRoom?> {
+    override fun read(buf: ByteBuffer): InkRoom? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeInkRoom.read(buf)
+    }
+
+    override fun allocationSize(value: InkRoom?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeInkRoom.allocationSize(value)
+        }
+    }
+
+    override fun write(value: InkRoom?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeInkRoom.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeInkSend: FfiConverterRustBuffer<InkSend?> {
     override fun read(buf: ByteBuffer): InkSend? {
         if (buf.get().toInt() == 0) {
@@ -21451,6 +23952,38 @@ public object FfiConverterOptionalTypeSampleChannels: FfiConverterRustBuffer<Sam
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeStandWords: FfiConverterRustBuffer<StandWords?> {
+    override fun read(buf: ByteBuffer): StandWords? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeStandWords.read(buf)
+    }
+
+    override fun allocationSize(value: StandWords?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeStandWords.allocationSize(value)
+        }
+    }
+
+    override fun write(value: StandWords?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeStandWords.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeStrokeCommit: FfiConverterRustBuffer<StrokeCommit?> {
     override fun read(buf: ByteBuffer): StrokeCommit? {
         if (buf.get().toInt() == 0) {
@@ -21537,6 +24070,70 @@ public object FfiConverterOptionalTypeTargetInfo: FfiConverterRustBuffer<TargetI
         } else {
             buf.put(1)
             FfiConverterTypeTargetInfo.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWaitPencil: FfiConverterRustBuffer<WaitPencil?> {
+    override fun read(buf: ByteBuffer): WaitPencil? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWaitPencil.read(buf)
+    }
+
+    override fun allocationSize(value: WaitPencil?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWaitPencil.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WaitPencil?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWaitPencil.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWaitPoint: FfiConverterRustBuffer<WaitPoint?> {
+    override fun read(buf: ByteBuffer): WaitPoint? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWaitPoint.read(buf)
+    }
+
+    override fun allocationSize(value: WaitPoint?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWaitPoint.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WaitPoint?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWaitPoint.write(value, buf)
         }
     }
 }
@@ -21643,6 +24240,70 @@ public object FfiConverterOptionalTypeWireRect: FfiConverterRustBuffer<WireRect?
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeAnchorTarget: FfiConverterRustBuffer<AnchorTarget?> {
+    override fun read(buf: ByteBuffer): AnchorTarget? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAnchorTarget.read(buf)
+    }
+
+    override fun allocationSize(value: AnchorTarget?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAnchorTarget.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AnchorTarget?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAnchorTarget.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeBegan: FfiConverterRustBuffer<Began?> {
+    override fun read(buf: ByteBuffer): Began? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeBegan.read(buf)
+    }
+
+    override fun allocationSize(value: Began?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeBegan.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Began?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeBegan.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeLinkMessage: FfiConverterRustBuffer<LinkMessage?> {
     override fun read(buf: ByteBuffer): LinkMessage? {
         if (buf.get().toInt() == 0) {
@@ -21697,6 +24358,38 @@ public object FfiConverterOptionalTypePenLook: FfiConverterRustBuffer<PenLook?> 
         } else {
             buf.put(1)
             FfiConverterTypePenLook.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeWrittenSign: FfiConverterRustBuffer<WrittenSign?> {
+    override fun read(buf: ByteBuffer): WrittenSign? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeWrittenSign.read(buf)
+    }
+
+    override fun allocationSize(value: WrittenSign?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeWrittenSign.allocationSize(value)
+        }
+    }
+
+    override fun write(value: WrittenSign?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeWrittenSign.write(value, buf)
         }
     }
 }
@@ -22099,6 +24792,34 @@ public object FfiConverterSequenceByteArray: FfiConverterRustBuffer<List<kotlin.
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAnswerView: FfiConverterRustBuffer<List<AnswerView>> {
+    override fun read(buf: ByteBuffer): List<AnswerView> {
+        val len = buf.getInt()
+        return List<AnswerView>(len) {
+            FfiConverterTypeAnswerView.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AnswerView>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAnswerView.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AnswerView>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAnswerView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeAuthorHead: FfiConverterRustBuffer<List<AuthorHead>> {
     override fun read(buf: ByteBuffer): List<AuthorHead> {
         val len = buf.getInt()
@@ -22379,24 +25100,80 @@ public object FfiConverterSequenceTypeCompanionSource: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeDeletedNoteSummary: FfiConverterRustBuffer<List<DeletedNoteSummary>> {
-    override fun read(buf: ByteBuffer): List<DeletedNoteSummary> {
+public object FfiConverterSequenceTypeGoneHead: FfiConverterRustBuffer<List<GoneHead>> {
+    override fun read(buf: ByteBuffer): List<GoneHead> {
         val len = buf.getInt()
-        return List<DeletedNoteSummary>(len) {
-            FfiConverterTypeDeletedNoteSummary.read(buf)
+        return List<GoneHead>(len) {
+            FfiConverterTypeGoneHead.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<DeletedNoteSummary>): ULong {
+    override fun allocationSize(value: List<GoneHead>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDeletedNoteSummary.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeGoneHead.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<DeletedNoteSummary>, buf: ByteBuffer) {
+    override fun write(value: List<GoneHead>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeDeletedNoteSummary.write(it, buf)
+            FfiConverterTypeGoneHead.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeGoneNote: FfiConverterRustBuffer<List<GoneNote>> {
+    override fun read(buf: ByteBuffer): List<GoneNote> {
+        val len = buf.getInt()
+        return List<GoneNote>(len) {
+            FfiConverterTypeGoneNote.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<GoneNote>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeGoneNote.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<GoneNote>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeGoneNote.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHandlePoint: FfiConverterRustBuffer<List<HandlePoint>> {
+    override fun read(buf: ByteBuffer): List<HandlePoint> {
+        val len = buf.getInt()
+        return List<HandlePoint>(len) {
+            FfiConverterTypeHandlePoint.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HandlePoint>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHandlePoint.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HandlePoint>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHandlePoint.write(it, buf)
         }
     }
 }
@@ -22425,6 +25202,230 @@ public object FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeImageMarkView.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkDrawn: FfiConverterRustBuffer<List<InkDrawn>> {
+    override fun read(buf: ByteBuffer): List<InkDrawn> {
+        val len = buf.getInt()
+        return List<InkDrawn>(len) {
+            FfiConverterTypeInkDrawn.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkDrawn>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkDrawn.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkDrawn>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkDrawn.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkHeld: FfiConverterRustBuffer<List<InkHeld>> {
+    override fun read(buf: ByteBuffer): List<InkHeld> {
+        val len = buf.getInt()
+        return List<InkHeld>(len) {
+            FfiConverterTypeInkHeld.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkHeld>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkHeld.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkHeld>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkHeld.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkInside: FfiConverterRustBuffer<List<InkInside>> {
+    override fun read(buf: ByteBuffer): List<InkInside> {
+        val len = buf.getInt()
+        return List<InkInside>(len) {
+            FfiConverterTypeInkInside.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkInside>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkInside.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkInside>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkInside.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkParagraph: FfiConverterRustBuffer<List<InkParagraph>> {
+    override fun read(buf: ByteBuffer): List<InkParagraph> {
+        val len = buf.getInt()
+        return List<InkParagraph>(len) {
+            FfiConverterTypeInkParagraph.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkParagraph>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkParagraph.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkParagraph>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkParagraph.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkShift: FfiConverterRustBuffer<List<InkShift>> {
+    override fun read(buf: ByteBuffer): List<InkShift> {
+        val len = buf.getInt()
+        return List<InkShift>(len) {
+            FfiConverterTypeInkShift.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkShift>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkShift.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkShift>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkShift.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkTie: FfiConverterRustBuffer<List<InkTie>> {
+    override fun read(buf: ByteBuffer): List<InkTie> {
+        val len = buf.getInt()
+        return List<InkTie>(len) {
+            FfiConverterTypeInkTie.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkTie>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkTie.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkTie>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkTie.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkTied: FfiConverterRustBuffer<List<InkTied>> {
+    override fun read(buf: ByteBuffer): List<InkTied> {
+        val len = buf.getInt()
+        return List<InkTied>(len) {
+            FfiConverterTypeInkTied.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkTied>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkTied.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkTied>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkTied.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeInkWord: FfiConverterRustBuffer<List<InkWord>> {
+    override fun read(buf: ByteBuffer): List<InkWord> {
+        val len = buf.getInt()
+        return List<InkWord>(len) {
+            FfiConverterTypeInkWord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<InkWord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeInkWord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<InkWord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeInkWord.write(it, buf)
         }
     }
 }
@@ -23275,6 +26276,34 @@ public object FfiConverterSequenceTypeThreadView: FfiConverterRustBuffer<List<Th
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeWaitStroke: FfiConverterRustBuffer<List<WaitStroke>> {
+    override fun read(buf: ByteBuffer): List<WaitStroke> {
+        val len = buf.getInt()
+        return List<WaitStroke>(len) {
+            FfiConverterTypeWaitStroke.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<WaitStroke>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeWaitStroke.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<WaitStroke>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeWaitStroke.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer<List<Waypoint>> {
     override fun read(buf: ByteBuffer): List<Waypoint> {
         val len = buf.getInt()
@@ -23489,6 +26518,34 @@ public object FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer<List<Sy
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSyncAction.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceSequenceFloat: FfiConverterRustBuffer<List<List<kotlin.Float>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.Float>> {
+        val len = buf.getInt()
+        return List<List<kotlin.Float>>(len) {
+            FfiConverterSequenceFloat.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.Float>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceFloat.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.Float>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceFloat.write(it, buf)
         }
     }
 }
@@ -23817,6 +26874,38 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_new_id(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * The note's answers, in the order their first parts were stored.
+         */ fun `companionAnswers`(`items`: List<CompanionItemView>): List<AnswerView> {
+            return FfiConverterSequenceTypeAnswerView.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_companion_answers(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The command that folds, unfolds, drags or puts back the answer on `anchor_id`. The owner's, whoever wrote the
+         * answer: submit it with `Note::submit`.
+         */
+    @Throws(CoreException::class) fun `standCommand`(`items`: List<CompanionItemView>, `anchorId`: MarkId, `to`: StandTo): Command {
+            return FfiConverterTypeCommand.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_stand_command(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),
+        FfiConverterTypeMarkId.lower(`anchorId`),
+        FfiConverterTypeStandTo.lower(`to`),_status)
 }
     )
     }
@@ -24388,6 +27477,92 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     )
     }
     
+
+        /**
+         * The words while Syncr works (answers-v1, "The words are true or absent").
+         */ fun `waitWords`(`input`: WaitInput): WaitWords {
+            return FfiConverterTypeWaitWords.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_wait_words(
+    
+        
+        FfiConverterTypeWaitInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How long the pen takes into the first letter or stroke: the host holds the answer for this.
+         */ fun `waitHopMs`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_wait_hop_ms(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The waiting pen at `input.t`.
+         */ fun `waitPen`(`input`: WaitPenInput): WaitFrame {
+            return FfiConverterTypeWaitFrame.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_wait_pen(
+    
+        
+        FfiConverterTypeWaitPenInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The sign the newest strokes end in, if they end in one. `strokes` are those just written, oldest first, as SYNS
+         * bytes where they lie on the page: the last two are read as the sign, and the ones before them tell a `=` from the
+         * bars of a letter or of a hatch.
+         */ fun `writtenSign`(`strokes`: List<kotlin.ByteArray>): WrittenSign? {
+            return FfiConverterOptionalTypeWrittenSign.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_written_sign(
+    
+        
+        FfiConverterSequenceByteArray.lower(`strokes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The answer's box. One that stands `Inside` also takes room: hand this box, on the page without ink room, to
+         * `layout_ink`.
+         */ fun `asideBox`(`input`: AsideBoxInput): SketchRect {
+            return FfiConverterTypeSketchRect.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_aside_box(
+    
+        
+        FfiConverterTypeAsideBoxInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The record for an answer let go at `dropped`: the side, the distances and the words above it.
+         */ fun `asideDrop`(`input`: AsideDropInput): AsideDropped {
+            return FfiConverterTypeAsideDropped.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_aside_drop(
+    
+        
+        FfiConverterTypeAsideDropInput.lower(`input`),_status)
+}
+    )
+    }
+    
  fun `pageRules`(): PageRules {
             return FfiConverterTypePageRules.lift(
     uniffiRustCall() { _status ->
@@ -24400,9 +27575,89 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * Places every item in one pass. Each card goes in the lane whose last card ends higher
-         * (ties go left) so it stays closest to its passage, at its passage's top or `spacing` under
-         * the lane's last card, whichever is lower. Same input, same output on every platform.
+         * Where the loop stands: its own place, another height along the answer, the other side, and last under the shelf.
+         * For an answer out of the phone's view it reaches back into the page: shorter and shorter, then the free end of the
+         * nearest short line, and last the margin beside the text.
+         */ fun `answerHandle`(`input`: HandleInput): HandlePlace {
+            return FfiConverterTypeHandlePlace.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_answer_handle(
+    
+        
+        FfiConverterTypeHandleInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The loop, then the line: drawn with the pen of the loading line, in the accent colour.
+         */ fun `handleShape`(`answer`: SketchRect, `right`: kotlin.Boolean, `x`: kotlin.Float, `y`: kotlin.Float, `level`: kotlin.Float?): HandleShape {
+            return FfiConverterTypeHandleShape.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_handle_shape(
+    
+        
+        FfiConverterTypeSketchRect.lower(`answer`),
+        FfiConverterBoolean.lower(`right`),
+        FfiConverterFloat.lower(`x`),
+        FfiConverterFloat.lower(`y`),
+        FfiConverterOptionalFloat.lower(`level`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What the strokes belong to, asked when the pen lifts: a mark on words, part of a drawing near by, or a drawing
+         * that hangs from the paragraph above it. The answer is new anchors and records, to be saved in the same command as
+         * the strokes (`MarkMutation::SetCompanionItem`, anchors first), with the document block's head among its
+         * dependencies. The same call gives an old note's ink its homes, just before its first text edit, as its own command.
+         */ fun `inkHome`(`input`: InkHomeInput): List<CompanionMutation> {
+            return FfiConverterSequenceTypeCompanionMutation.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_home(
+    
+        
+        FfiConverterTypeInkHomeInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The tie of every stroke that has one, from the note's items. Ask again when they change.
+         */ fun `inkTies`(`items`: List<CompanionItemView>): List<InkTie> {
+            return FfiConverterSequenceTypeInkTie.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_ink_ties(
+    
+        
+        FfiConverterSequenceTypeCompanionItemView.lower(`items`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Shifts and rooms from the paragraphs' tops and bottoms, in one pass from the top.
+         */ fun `layoutInk`(`input`: InkLayoutInput): InkPlaced {
+            return FfiConverterTypeInkPlaced.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_layout_ink(
+    
+        
+        FfiConverterTypeInkLayoutInput.lower(`input`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Places every item in one pass. Each card goes at its passage's top or `spacing` under
+         * the lane's last card and under whatever is `taken` there, in the lane where that is higher;
+         * where both give the same place, in the lane whose last card ends higher (ties go left).
+         * Same input, same output on every platform.
          */ fun `layoutMargins`(`input`: MarginInput): MarginLayout {
             return FfiConverterTypeMarginLayout.lift(
     uniffiRustCall() { _status ->

@@ -30,8 +30,8 @@ import AppKit
 /// A window, sheet, panel or palette a command opens.
 package enum CommandScreen: Equatable, Sendable {
     case settings, hotkeys, pairPhone
-    case commandPalette, tags, outline, quickSwitcher, searchNotes, slashMenu, moveNote, restoreNote, forgetPhone
-    case newCanvas, newNotebook, rename(note: String)
+    case commandPalette, tags, outline, quickSwitcher, searchNotes, slashMenu, moveNote, forgetPhone
+    case newCanvas, newNotebook, rename(note: String), delete(note: String)
     case importMarkdown, exportMarkdown, importCopy, exportCopy, chooseFolder
 }
 
@@ -121,8 +121,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .quickSwitcher: host.open(.quickSwitcher)
         case .renameNote: if let id = workspace.active { host.open(.rename(note: id)) }
         case .moveNote: host.open(.moveNote)
-        case .deleteNote: if let id = workspace.active { attempt { try workspace.delete(id) } }
-        case .restoreNote: host.open(.restoreNote)
+        case .deleteNote: if let id = workspace.active { host.open(.delete(note: id)) }
         case .goBack: workspace.goBack()
         case .goForward: workspace.goForward()
         case .toggleSidebar: host.setSidebarCollapsed(!host.sidebarCollapsed)

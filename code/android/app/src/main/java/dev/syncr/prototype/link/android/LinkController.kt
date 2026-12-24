@@ -402,6 +402,7 @@ class LinkController private constructor(private val app: Application) {
 
     /** Sync and mirror work from the notes in [repo]. */
     private fun attachNotes(repo: NotesRepository) {
+        scope.launch { repo.deletes.collect { client?.deleted(it) } }
         scope.launch {
             repo.state.map(::project).distinctUntilChanged().collect { p ->
                 latest = p
@@ -510,6 +511,9 @@ class LinkController private constructor(private val app: Application) {
                 }
             }
             override fun trash(): List<String> = runBlocking { notes.trashIds() }
+            override fun deletes() = runBlocking { notes.deletesToSend() }
+            override fun applyDelete(delete: dev.syncr.core.GoneNote) = runBlocking { notes.applyPeerDelete(delete) }
+            override fun takeBack(id: String) = runBlocking { notes.takeBack(id) }
             override fun applyCopy(id: String, file: File): CopyOutcome {
                 return try {
                     val r = runBlocking { notes.applyCopy(id, file.absolutePath) }

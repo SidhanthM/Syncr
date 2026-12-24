@@ -117,6 +117,7 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
                     detached: false,
                     ..
                 },
+            ..
         }) => Some(*end),
         _ => None,
     };
@@ -158,7 +159,7 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
                     messages,
                 });
             }
-            CompanionBody::Anchor { target } if messages.contains_key(&item.id) => {
+            CompanionBody::Anchor { target, .. } if messages.contains_key(&item.id) => {
                 let messages = rows(&item.id);
                 let is_challenge = challenge(&messages);
                 threads.push(ThreadView {
@@ -243,6 +244,7 @@ pub fn ask_thread_command(input: AskThreadInput) -> CoreResult<Command> {
                     end: input.end,
                     detached: false,
                 },
+                began: None,
             },
         },
         CompanionMutation {

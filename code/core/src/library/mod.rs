@@ -1,5 +1,5 @@
 //! The library: a root directory of published `<NOTE_ID>.snote` and `.scanvas` files plus
-//! `library.sqlite3` (installation author, notebook registry, purge records).
+//! `library.sqlite3` (installation author, notebook registry, records of what was deleted for good).
 //! Every library operation holds the catalog mutex, so library calls are serialized; each
 //! open note serializes its own writes.
 //!
@@ -13,6 +13,9 @@ mod catalog_tests;
 mod delta;
 #[cfg(test)]
 pub(crate) mod failure_tests;
+mod gone;
+#[cfg(test)]
+mod gone_tests;
 mod note;
 mod notebooks;
 #[cfg(test)]
@@ -42,14 +45,16 @@ use std::{
 /// v1: installation (and a `notes` cache no longer made or written). v2: `notebooks` registry (names only; note
 /// metadata stays authoritative for membership). v3: `purged` record of permanently
 /// deleted note/creation IDs so a stale creation retry cannot recreate them. `notebook_glyphs` (a notebook's chosen glyph, this
-/// device only) was added without a bump: it only adds a table, so an older build ignores it.
-const LIBRARY_VERSION: u32 = 3;
-/// Every version only adds tables, so this one idempotent script migrates any older library.
+/// device only) was added without a bump: it only adds a table, so an older build ignores it. v4: the old bin has been emptied,
+/// and `purged` has the `heads` a delete travels with (`kept` is the notes a delete gave back).
+const LIBRARY_VERSION: u32 = 4;
+/// Every version only adds tables and one column, so this script and the check after it migrate any older library.
 const LIBRARY_SCHEMA: &str = "
     CREATE TABLE IF NOT EXISTS installation(key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS notebooks(name TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS notebook_glyphs(name TEXT PRIMARY KEY, glyph TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS purged(note_id TEXT PRIMARY KEY, creation_operation_id TEXT, purged_at_ms INTEGER NOT NULL);";
+    CREATE TABLE IF NOT EXISTS purged(note_id TEXT PRIMARY KEY, creation_operation_id TEXT, purged_at_ms INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS kept(note_id TEXT PRIMARY KEY);";
 const LIBRARY_DB: &str = "library.sqlite3";
 const WRITER_LOCK: &str = ".syncr-writer.lock";
 
@@ -134,7 +139,7 @@ pub fn open_library(root_path: String) -> CoreResult<Arc<SyncrLibrary>> {
     std::fs::create_dir_all(root).map_err(io)?;
     crate::panic_log::install(root);
     let writer = acquire_writer_lock(root)?;
-    let (db, author) = open_catalog(root)?;
+    let (db, author, version) = open_catalog(root)?;
     remove_unpublished_temporaries(root)?;
     let library = Arc::new(SyncrLibrary {
         author,
@@ -143,6 +148,13 @@ pub fn open_library(root_path: String) -> CoreResult<Arc<SyncrLibrary>> {
         _lock: writer,
     });
     library.scan(&mut *lock(&library.catalog)?)?;
+    if version < LIBRARY_VERSION && gone::empty_bin(&library)? {
+        lock(&library.catalog)?
+            .db
+            .pragma_update(None, "user_version", LIBRARY_VERSION)
+            .map_err(storage)?;
+    }
+    gone::finish_deletes(&library)?;
     Ok(library)
 }
 
@@ -167,8 +179,8 @@ fn acquire_writer_lock(root: &Path) -> CoreResult<File> {
 }
 
 /// Opens `library.sqlite3`, creating or migrating it, and returns it with the persistent
-/// installation author ID. A newer schema is refused before anything is written.
-fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId)> {
+/// installation author ID and the version it was at. A newer schema is refused before anything is written.
+fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId, u32)> {
     let mut db = Connection::open(root.join(LIBRARY_DB)).map_err(storage)?;
     let version: u32 = db
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -179,6 +191,17 @@ fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId)> {
     store::configure(&db)?;
     let tx = db.transaction().map_err(storage)?;
     tx.execute_batch(LIBRARY_SCHEMA).map_err(storage)?;
+    let has_heads: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('purged') WHERE name='heads')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    if !has_heads {
+        tx.execute_batch("ALTER TABLE purged ADD COLUMN heads TEXT")
+            .map_err(storage)?;
+    }
     let author = tx
         .query_row(
             "SELECT value FROM installation WHERE key='author_id'",
@@ -194,10 +217,11 @@ fn open_catalog(root: &Path) -> CoreResult<(Connection, AuthorId)> {
         [&author],
     )
     .map_err(storage)?;
-    tx.pragma_update(None, "user_version", LIBRARY_VERSION)
+    // v4 is written only once the old bin is empty (`open_library`).
+    tx.pragma_update(None, "user_version", version.max(LIBRARY_VERSION - 1))
         .map_err(storage)?;
     tx.commit().map_err(storage)?;
-    Ok((db, author))
+    Ok((db, author, version))
 }
 
 /// Removes temporaries left by a crash: unpublished note creations, rebase staging files and
@@ -233,37 +257,41 @@ impl SyncrLibrary {
     pub fn open_note(self: &Arc<Self>, note_id: NoteId) -> CoreResult<Arc<Note>> {
         catalog::open_note(self, note_id)
     }
-    /// Committed for notes in the library AND in Recently deleted (the creation happened and
+    /// Committed for notes in the library AND left in the old bin (the creation happened and
     /// its record still exists; lookup never restores the note). NotRecorded once purged.
     pub fn lookup_creation(&self, operation_id: OperationId) -> CoreResult<OperationLookup> {
         catalog::lookup_creation(self, operation_id)
     }
-    /// Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
-    /// folded first so the moved file holds every commit. `NoteLocked` while a live handle
-    /// has it open. Idempotent: an already-deleted note returns Ok.
-    pub fn delete_note(&self, note_id: NoteId) -> CoreResult<()> {
-        trash::delete_note(self, note_id)
-    }
-    /// Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+    /// Every note deleted here, file still waiting or gone: what sync must neither ask for nor bring back.
     pub fn gone_notes(&self) -> CoreResult<Vec<NoteId>> {
         trash::gone_notes(self)
     }
-    /// Recently deleted, newest deletion first.
-    pub fn list_deleted_notes(&self) -> CoreResult<Vec<DeletedNoteSummary>> {
-        trash::list_deleted_notes(self)
+    /// Deletes a closed note for good, and returns what the other device is to be told. Finished at the next start if the
+    /// process dies part way. `NoteLocked` while a live handle has it open. Idempotent.
+    pub fn delete_note_forever(&self, note_id: NoteId) -> CoreResult<GoneNote> {
+        gone::delete_note_forever(self, note_id)
     }
-    /// Moves a deleted note back into the library, under the extension it was deleted with,
-    /// without overwriting. A library note with the same ID (or file name) returns
-    /// `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
-    /// already back in the library returns Ok.
-    pub fn restore_note(&self, note_id: NoteId) -> CoreResult<()> {
-        trash::restore_note(self, note_id)
+    /// Every delete the other device is to be told of, on each connection. Deletes made before there was one call for the whole
+    /// of it (the old bin included) are never among them.
+    pub fn deletes_to_send(&self) -> CoreResult<Vec<GoneNote>> {
+        gone::deletes_to_send(self)
     }
-    /// Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-    /// deleted can be purged (`InvalidInput` for a library note). A file of another note
-    /// schema version is left (`UnsupportedVersion`). Idempotent once purged.
-    pub fn purge_note(&self, note_id: NoteId) -> CoreResult<()> {
-        trash::purge_note(self, note_id)
+    /// Applies the other device's delete: removes the note unless this copy has writing the delete does not cover.
+    pub fn apply_peer_delete(&self, delete: GoneNote) -> CoreResult<PeerDelete> {
+        gone::apply_peer_delete(self, delete)
+    }
+    /// The other device kept a note deleted here: takes the record of the delete back, so the whole note can be installed.
+    /// False, changing nothing, when this library has no delete of its own to take back.
+    pub fn take_back_note(&self, note_id: NoteId) -> CoreResult<bool> {
+        gone::take_back_note(self, note_id)
+    }
+    /// Notes that are back because the other device had newer writing, for the line that says so.
+    pub fn kept_notes(&self) -> CoreResult<Vec<NoteId>> {
+        gone::kept_notes(self)
+    }
+    /// The line has been seen.
+    pub fn dismiss_kept(&self, note_id: NoteId) -> CoreResult<()> {
+        gone::dismiss_kept(self, note_id)
     }
     /// Registered names plus every name used by a note, sorted case-insensitively.
     pub fn list_notebooks(&self) -> CoreResult<Vec<NotebookSummary>> {
@@ -291,7 +319,7 @@ impl SyncrLibrary {
         notebooks::rename_notebook(self, old_name, new_name)
     }
     /// Places a validated copy of a note this library does not have, never overwriting.
-    /// `IdCollision` when the note is published, in Recently deleted or purged;
+    /// `IdCollision` when the note is published, left in the old bin or deleted;
     /// `UnsupportedVersion` for a copy of another note schema version.
     pub fn install_copy(&self, copy_path: String) -> CoreResult<NoteSummary> {
         sync::install_copy(self, copy_path)

@@ -129,6 +129,11 @@ import SyncrCore
     session.close()
     session.open(note: "b")
     try check(session.camera == CanvasCamera.fitAll(content: nil, in: session.viewSize), "a new canvas opens on the origin, not on the last canvas's ink")
+    try check(!session.stripShown, "the strip is not there while nothing moves")
+    session.scroll(points: 10, 0)
+    try check(session.stripShown, "it shows while you move")
+    session.restStrip()
+    try check(!session.stripShown, "then goes")
 }
 
 import Metal

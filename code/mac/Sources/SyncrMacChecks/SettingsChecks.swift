@@ -1,7 +1,9 @@
 import AppKit
 import Foundation
 import SyncrCompanion
+import SyncrCore
 import SyncrMacKit
+import SyncrCheckKit
 
 @MainActor private final class SettingsTestDocument: TextDocument {
     var text = "# A heading\nA quiet paragraph."
@@ -90,7 +92,7 @@ import SyncrMacKit
     for category in SettingsCategory.allCases {
         try check(SettingsCatalog.items.contains { $0.category == category }, "every category has searchable settings")
     }
-    try check(SettingsCatalog.results("dark theme").map(\.id) == [.appearance, .themes], "multiword theme aliases")
+    try check(SettingsCatalog.results("dark theme").contains { $0.id == .darkTheme } && !SettingsCatalog.results("dark theme").contains { $0.id == .textSize }, "multiword theme aliases")
     try check(SettingsCatalog.results("FONT size").map(\.id) == [.textSize], "case-insensitive font alias")
     try check(SettingsCatalog.results("natural scroll").map(\.id) == [.naturalScroll], "canvas scroll option is searchable")
     try check(SettingsCatalog.results("daily tokens").map(\.id) == [.limits], "nested companion settings are discoverable")
@@ -99,7 +101,7 @@ import SyncrMacKit
     try check(SettingsCatalog.results("nonexistent-giraffe").isEmpty, "unknown query is empty")
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
     for (old, id) in [("restore session", SettingItem.ID.restoreSession), ("trackpad permission", .trackpadAccess), ("readable line length", .readableLineLength),
-                      ("ink in margins", .inkInMargins), ("show library in finder", .libraryFolder), ("import markdown", .importNote), ("hotkeys", .hotkeys),
+                      ("ink in margins", .inkInMargins), ("show library in finder", .libraryFolder), ("import markdown", .importNote), ("hotkeys", .hotkeys), ("drawing model", .model),
                       ("unmetered", .limits), ("general", .restoreSession)] {
         try check(SettingsCatalog.results(old).contains { $0.id == id }, "the old words “\(old)” still find it")
     }
@@ -113,6 +115,32 @@ import SyncrMacKit
     for _ in 0..<5 { unmetered.record(Usage(input: 0, output: 0, reported: false), day: day) }
     try check(CompanionController.budgetLine(unmetered) == "Syncr has used 50% of today’s limit", "requests count when tokens are not reported")
 
+    // The limit as Settings says it: answers at 2,500 tokens until today has shown what one costs.
+    let fresh = DailyAnswers(tokenLimit: 100_000, requestLimit: 100, meter: BudgetMeter(day: day))
+    try check(fresh.limit == 40 && fresh.used == 0, "no history: about 40 answers (\(fresh.limit))")
+    var spent = BudgetMeter(day: day)
+    for _ in 0..<6 { spent.record(Usage(input: 2_500, output: 0), day: day) }
+    let after = DailyAnswers(tokenLimit: 100_000, requestLimit: 100, meter: spent)
+    try check(after.limit == 40 && after.used == 6, "today's answers set the cost (\(after.used) of \(after.limit))")
+    var dear = BudgetMeter(day: day)
+    dear.record(Usage(input: 20_000, output: 0), day: day)
+    try check(DailyAnswers(tokenLimit: 100_000, requestLimit: 100, meter: dear).limit == 5, "a dear answer, fewer of them")
+
+    // What a note made here begins with is the chosen answering.
+    let was = AppPreferences.shared.values
+    if ProcessInfo.processInfo.environment["SYNCR_MAC_SETTINGS_FOLDER"] != nil {
+        defer { try? AppPreferences.shared.update { $0 = was } }
+        let library = LibraryModel(folder: root.appendingPathComponent("library"))
+        for choice in AppPreferenceValues.NewNoteAnswers.allCases {
+            try AppPreferences.shared.update { $0.newNoteAnswers = choice }
+            let id = try library.createNote(title: "Answers \(choice.title)", notebook: nil)
+            guard let note = try library.library?.openNote(noteId: id) else { throw CheckFailure(description: "no library") }
+            let mode = CompanionStore.settings(try note.snapshot()).mode
+            try note.closeNote()
+            try check(mode == choice.mode, "a new note answers as chosen: \(choice.title), not \(mode)")
+        }
+    }
+
     let states: [BluetoothInk.State?] = [nil, .idle, .waiting, .connected, .notAllowed, .radioOff, .unavailable]
     try check(states.filter { LinkController.path($0) == "Wi-Fi and Bluetooth" } == [.connected], "only a phone that is there by Bluetooth counts as Bluetooth")
     try check(states.allSatisfy { LinkController.path($0, only: true) == "Bluetooth only" }, "a phone with no Wi-Fi link is on Bluetooth only")
@@ -121,6 +149,10 @@ import SyncrMacKit
     let fine = ConnectionState(enabled: true, link: "", bluetooth: .connected, trackpadAllowed: true)
     try check(refused.blocked(.bluetoothInk) && refused.blocked(.trackpadAccess) && !fine.blocked(.bluetoothInk) && !fine.blocked(.trackpadAccess),
               "System Settings is offered only where macOS is what blocks")
+    let paired = ConnectionState(enabled: true, link: "", bluetooth: nil, trackpadAllowed: true, wifi: true, phone: "Galaxy S23")
+    let off = ConnectionState(enabled: false, link: "Off", bluetooth: nil, trackpadAllowed: true)
+    try check(paired.status == "Connected" && !paired.needsPairing && refused.needsPairing && off.status == "Off" && !off.needsPairing,
+              "the phone's row says where it stands, and offers to pair only when there is none to name")
     try check(SettingsCatalog.results("bluetooth").contains { $0.id == .bluetoothInk } && SettingsCatalog.results("accessibility pointer").map(\.id) == [.trackpadAccess],
               "the connection settings are searchable")
 
@@ -152,4 +184,21 @@ import SyncrMacKit
         try check(document.text == original && document.writes == 0, "presentation changes do not write note content or operations")
     }
     print("Settings checks: OK (persistence, fallback, failed writes, search, two-axis natural scrolling, live editor presentation)")
+}
+
+/// The pen line (`SheetButton.main`) is Return's button, so one check covers both: one button has it, and where a delete is
+/// final that is the safe one.
+@MainActor func returnKeyChecks() throws {
+    for (destructive, keeps, expected) in [(false, false, "OK"), (true, false, "OK"), (true, true, "Keep it")] {
+        guard let view = SheetDialog.debugSurface(title: "Delete?", detail: nil, field: nil, ok: "OK", destructive: destructive, keeps: keeps) else {
+            throw CheckFailure(description: "no dialog")
+        }
+        var queue = [view], main: [String] = []
+        while let next = queue.popLast() {
+            queue += next.subviews
+            if let button = next as? NSButton, button.keyEquivalent == "\r" { main.append(button.title) }
+        }
+        try check(main == [expected], "Return is on \(expected) alone, not \(main)")
+    }
+    print("Return key: OK (the pen line's button, and the safe one where a delete is final)")
 }

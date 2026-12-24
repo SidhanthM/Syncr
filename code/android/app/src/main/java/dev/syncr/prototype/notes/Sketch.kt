@@ -22,8 +22,19 @@ import dev.syncr.core.sketchPens
 import dev.syncr.core.sketchStarts
 import dev.syncr.core.synthesizeSketch
 
-/** Room under a paragraph for the sketch hanging from anchor [id]: [height] below the words ending at [end] of [blockId]. */
-data class SketchRoom(val id: String, val blockId: String, val end: UInt, val height: Float)
+/**
+ * The drawing hanging from anchor [id], under the words ending at [end] of [blockId]: it reaches [drawing] below where it
+ * stands. [sketch] is the drawing's own item; [answer] is the thread of the words still arriving above one still drawn.
+ */
+data class SketchRoom(val id: String, val blockId: String, val end: UInt, val drawing: Float, val sketch: String = id,
+    val answer: String? = null) {
+    /** The room it keeps standing without words: itself, its caption and its row, or the one line it folds to. */
+    fun alone(folded: Set<String>?): Float = when {
+        folded == null -> drawing + CAPTION_ROOM
+        sketch in folded -> CardControl.ROW
+        else -> drawing + CAPTION_ROOM + CardControl.ROW
+    }
+}
 
 /** The id a sketch's stroke goes by: the core's [SketchStroke.index] and, for a piece the eraser left, its number. Mark ids hold no colon. */
 internal fun sketchStrokeId(sketchId: String, stroke: SketchStroke) =
@@ -68,7 +79,7 @@ internal fun sketchRooms(note: NoteSnapshot, sketches: List<CachedSketch>): List
     return sketches.mapNotNull { s ->
         if (s.pinned) return@mapNotNull null
         val text = anchors[s.anchorId]?.takeIf { !it.detached } ?: return@mapNotNull null
-        SketchRoom(s.anchorId, text.blockId, text.end, s.bounds.bottom + CAPTION_ROOM)
+        SketchRoom(s.anchorId, text.blockId, text.end, s.bounds.bottom, s.id)
     }
 }
 
@@ -107,12 +118,14 @@ data class PlayingSketch(val key: String, val noteId: String, val anchor: Pt, va
     val askedNanos: Long? = null,
     /** The lines of the drawing so far, its `SAY`s among them: what a redirect sends. */
     val lines: String = "",
-    /** Where the passage ends and the strip first stands: the column's left, under the words. */
-    val slot: Pt = anchor,
     /** How wide the line under the passage is; 0 when the sketch has no passage (marks on handwriting). */
     val underline: Float = 0f,
-    /** The redirect field is open: nothing draws and nothing is stored. */
-    val held: Boolean = false,
+    /** The handwriting marks are drawn on; null for a sketch under a passage. */
+    val marked: Bounds? = null,
+    /** Words come first: the pen waits for the last of them, and nothing of the drawing shows yet. */
+    val waits: Boolean = false,
+    /** What the answer's first line said it would draw. */
+    val brief: String? = null,
     /** The core refused the drawing and words are answering instead. */
     val refused: Boolean = false,
     /** Its command is on the way into the note: too late to stop or redirect. */
@@ -129,8 +142,10 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
     var record: CompanionBody? = null
         private set
     var sketch = PlayingSketch(key, target.noteId, target.marks?.chosen?.let { (it.left + it.right) / 2 to (it.top + it.bottom) / 2 }
-        ?: (target.columnX to target.anchorY), askedNanos = System.nanoTime(), slot = target.columnX to target.anchorY,
-        underline = if (target.marks == null) target.columnWidth else 0f)
+        ?: (target.columnX to target.anchorY), askedNanos = System.nanoTime(),
+        underline = if (target.marks == null) target.columnWidth else 0f, marked = target.marks?.chosen,
+        // Room for the waiting line, before anything of the drawing is known.
+        room = if (target.marks != null) null else SketchRoom(anchorId, target.blockId, target.end, WaitView.ROOM, key))
         private set
 
     /** The next bytes, however they are cut. Throws [InkRefused]. */
@@ -152,7 +167,7 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
             is SketchEvent.Room -> event.bounds.let {
                 sketch = sketch.copy(bounds = Bounds(it.x, it.y, it.x + it.width, it.y + it.height),
                     // Marks sit on what is written: no text makes room for them.
-                    room = if (target.marks != null) null else SketchRoom(anchorId, target.blockId, target.end, it.y + it.height - target.anchorY + CAPTION_ROOM))
+                    room = if (target.marks != null) null else SketchRoom(anchorId, target.blockId, target.end, it.y + it.height - target.anchorY, key))
             }
             is SketchEvent.Done -> { record = event.record; sketch = sketch.copy(complete = true) }
             is SketchEvent.Refused -> throw InkRefused(event.reason)

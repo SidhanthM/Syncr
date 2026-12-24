@@ -10,7 +10,7 @@ const NOTE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 const SHEET: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAX";
 const ADD: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAY";
 const MARK: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAZ";
-fn request() -> CreateNoteRequest {
+pub(crate) fn request() -> CreateNoteRequest {
     CreateNoteRequest {
         operation_id: CREATE.into(),
         note_id: NOTE.into(),
@@ -105,12 +105,8 @@ fn crash_probe() {
     };
     let lib = open_library(root.clone()).unwrap();
     let stage = std::env::var("SYNCR_CRASH_STAGE").unwrap();
-    if stage.starts_with("delete_") {
-        lib.delete_note(NOTE.into()).unwrap();
-    } else if stage.starts_with("restore_") {
-        lib.restore_note(NOTE.into()).unwrap();
-    } else if stage.starts_with("purge_") {
-        lib.purge_note(NOTE.into()).unwrap();
+    if stage.starts_with("gone_") {
+        lib.delete_note_forever(NOTE.into()).unwrap();
     } else if stage == "typing_then_kill" {
         // remaining-v1 L.3: many commits, most without a stored projection, then a kill.
         let note = lib.open_note(NOTE.into()).unwrap();
@@ -668,57 +664,6 @@ fn process_exit_before_after_commit_and_publication() {
             );
             lib.create_note(request()).unwrap();
         }
-    }
-}
-/// Delete, restore and purge killed at each fault point leave the note in exactly one place
-/// (library or Recently deleted) or, after a recorded purge, finishable by purging again.
-#[test]
-fn process_exit_during_delete_restore_and_purge() {
-    for stage in [
-        "delete_before_rename",
-        "delete_after_rename",
-        "restore_after_rename",
-        "purge_after_record",
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        {
-            let lib = open_library(path(root.path())).unwrap();
-            lib.create_note(request()).unwrap();
-            let note = lib.open_note(NOTE.into()).unwrap();
-            note.submit(command()).unwrap();
-            note.close_note().unwrap();
-            if !stage.starts_with("delete_") {
-                lib.delete_note(NOTE.into()).unwrap();
-            }
-        }
-        run_crash_probe(root.path(), stage);
-        let lib = open_library(path(root.path())).unwrap();
-        let listed = lib.list_notes().unwrap().len();
-        let deleted = lib.list_deleted_notes().unwrap().len();
-        let expected_listed = match stage {
-            "delete_before_rename" | "restore_after_rename" => 1,
-            _ => 0,
-        };
-        assert_eq!(listed, expected_listed, "{stage}");
-        if stage == "purge_after_record" {
-            // Recorded but the file is still there: still listed, purge finishes it.
-            assert_eq!(deleted, 1, "{stage}");
-            lib.purge_note(NOTE.into()).unwrap();
-            assert!(lib.list_deleted_notes().unwrap().is_empty());
-            assert!(matches!(
-                lib.create_note(request()),
-                Err(CoreError::IdCollision { .. })
-            ));
-            continue;
-        }
-        assert_eq!(listed + deleted, 1, "{stage}");
-        if listed == 0 {
-            lib.restore_note(NOTE.into()).unwrap();
-        }
-        let note = lib.open_note(NOTE.into()).unwrap();
-        let s = note.snapshot().unwrap();
-        assert_eq!((s.local_sequence, s.strokes.len()), (2, 1), "{stage}");
-        assert!(note.submit(command()).unwrap().duplicate);
     }
 }
 /// An AddStroke of 64 Ki samples (about 1 MiB), large enough to overflow a capped page count.

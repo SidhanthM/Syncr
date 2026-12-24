@@ -74,6 +74,11 @@ import SyncrCore
         set { cards.onStreamingAskChanged = newValue }
     }
     var onCompanionActivity: ((Bool) -> Void)?
+    var onCompanionTyped: ((String) -> Void)?
+    /// "Syncr answers", beside the title.
+    package let answers = AnswersControl()
+    /// The pen is writing or hovering on the pad.
+    var penNear: Bool { live?.engine.currentFrame.isEmpty == false }
     /// The companion's pen (companion ink v1, M2): its strokes ride the live-ink layer while it draws.
     package let sketchPen: SketchPen
     /// Live anchor offsets for parametric sketches (`CompanionCardLayer.onSketchOffsets`), kept across reloads.
@@ -83,6 +88,8 @@ import SyncrCore
     private let textLayer = CanvasTextLayer()
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
     let inkEdit: InkEditSession
+    /// Ink keeps its words (answers-v1 A).
+    package let inkPage: InkPage
     private let inkOverlay: InkSelectionOverlay
     /// The cursor's pen, over the text while the note is in Draw mode.
     private let mouseInk = MouseInkView()
@@ -122,6 +129,7 @@ import SyncrCore
         inkEdit = InkEditSession(model: model)
         inkOverlay = InkSelectionOverlay(session: inkEdit)
         companionPage = CompanionPageOverlay(editor: documentEditor)
+        inkPage = InkPage(model: model, editor: documentEditor)
         super.init(frame: .zero)
         mover.host = self
         fixedNotice.onDelete = { [weak self] in if let id = self?.model.refusedNote { self?.onDeleteRefused?(id) } }
@@ -197,8 +205,10 @@ import SyncrCore
             self?.sticky.activity()
             if self?.cards.hasSketches == true { self?.cards.refresh() }
         }
+        documentEditor.onWritten = { [weak self] text in self?.onCompanionTyped?(text) }
+        answers.onChange = { [weak self] in self?.placeAnswers() }
         documentEditor.isHidden = true
-        documentEditor.onSelectionChanged = { [weak self] in self?.companionPage.refresh() }
+        documentEditor.onSelectionChanged = { [weak self] in self?.inkPage.keepCaretOff(); self?.companionPage.refresh() }
         documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
 
         empty.font = .systemFont(ofSize: 14)
@@ -219,10 +229,11 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, mouseInk, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, mouseInk, inkOverlay, companionPage, answers, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        answers.translatesAutoresizingMaskIntoConstraints = true   // placed by hand, with the page
         NSLayoutConstraint.activate([
             canvas.topAnchor.constraint(equalTo: topAnchor), canvas.leadingAnchor.constraint(equalTo: leadingAnchor),
             fixedNotice.topAnchor.constraint(equalTo: canvas.topAnchor), fixedNotice.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
@@ -262,7 +273,22 @@ import SyncrCore
         ])
         wireInkEdit()
         wireMouseInk()
+        wireInkPage()
         show(title: nil, readOnly: false)
+    }
+    private func wireInkPage() {
+        inkPage.shown = { [weak self] in self?.documentVisible == true }
+        inkPage.rooms = { [weak self] in self?.cards.inkGaps ?? [:] }
+        inkPage.setRooms = { [weak self] in self?.cards.setInkGaps($0) }
+        inkPage.onMoved = { [weak self] in
+            guard let self else { return }
+            self.companionPage.strokesChanged()
+            self.inkEdit.drawingChanged()
+            self.strokeRects = nil
+            self.requestRedraw()
+        }
+        model.inkHome = { [weak self] in self?.inkPage.lift($0) }
+        inkEdit.rehome = { [weak self] in self?.inkPage.rehome($0, by: $1) }
     }
     package required init?(coder: NSCoder) { fatalError("not used") }
     package override var wantsUpdateLayer: Bool { true }
@@ -312,6 +338,7 @@ import SyncrCore
     }
 
     package func noteChanged() {
+        inkPage.update()
         companionPage.strokesChanged()
         applySketchOffsets()
         sketchPen.drawingChanged(model.drawing)
@@ -389,6 +416,7 @@ import SyncrCore
             if wasVisible { mover.documentClosed() }
         }
         if let document { documentEditor.show(document: document, title: title, width: width) }
+        inkPage.update()
         if opening && document != nil { documentView() } else { mover.recentre() }
         positionText()
         stickyScrolled()
@@ -508,6 +536,7 @@ import SyncrCore
         if reshaped { columnSettle.restart(afterMs: 300) { [weak self] in self?.onColumnSettled?() } }
     }
     private func textLaidOut() {
+        inkPage.update()
         textPositionsDirty = true
         onTextLayoutChanged?()
     }
@@ -546,7 +575,27 @@ import SyncrCore
         positionPadFrame()
         updateScrollBar()
         companionPage.refresh()
+        placeAnswers()
         if cards.takeMoved() { onTextLayoutChanged?() }
+    }
+    /// Beside the title, at the column's right end; on a page too narrow on screen for both, and on a canvas, at the view's
+    /// top left, so that what may spend by itself is never out of reach.
+    private func placeAnswers() {
+        guard answers.mode != nil else { answers.isHidden = true; documentEditor.titleTaken = 0; return }
+        let size = answers.size
+        var frame = CGRect(origin: CGPoint(x: 14, y: 10), size: size), taken: CGFloat = 0
+        if documentVisible, textLayer.bounds.width > 0 {
+            let row = convert(companionPage.toView(CGRect(x: documentEditor.columnLeft, y: 70, width: documentEditor.textWidth, height: 56 * AppPreferences.shared.textScale)), from: companionPage)
+            if row.width >= size.width + 160 {
+                frame.origin = CGPoint(x: row.maxX - size.width, y: row.midY - 15)
+                taken = (size.width + 16) * documentEditor.textWidth / row.width
+            }
+        }
+        documentEditor.titleTaken = taken
+        answers.frame = frame
+        answers.needsLayout = true
+        // Scrolled away with its title: it must not ride over the top bar.
+        answers.isHidden = frame.minY < 0
     }
 
     // MARK: Ink editing (tablet-tools-v1 E)

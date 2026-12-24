@@ -1,5 +1,6 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.GoneNote
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.LinkRole
 import dev.syncr.core.LinkWatch
@@ -141,6 +142,8 @@ class LinkSession internal constructor(
             is LinkMessage.Ping -> scheduler.sendControl(pong(c, if (readNs != 0L) readNs else clock.nowNs(), clock.nowNs()))
             is LinkMessage.Pong -> watch.pong(c.id.toULong(), c.now.toULong(), clock.nowMs().toDouble())?.let { latency.roundTrip.add((it * 1000).toLong()) }
             is LinkMessage.Want -> if (syncs) sync.onWant(c.ids, c.base)
+            is LinkMessage.Gone -> if (syncs) sync.onGone(c.notes)
+            is LinkMessage.Kept -> if (syncs) sync.onKept(c.ids)
             is LinkMessage.Have -> if (syncs) sync.onHave(c.id, c.seq, c.digest)
             is LinkMessage.Notes -> if (syncs) sync.receiver.onNotes(c.notes)
             is LinkMessage.File -> if (syncs) sync.receiver.onFile(c.offer)
@@ -228,7 +231,7 @@ class LinkSession internal constructor(
         feed.enabled = true
         watch.welcome(clock.nowMs().toULong())
         events(LinkEvent.Status(SessionStatus(Phase.CONNECTED, c.mac)))
-        if (!target.bluetooth) sync.welcome(source.list())
+        if (!target.bluetooth) { sync.welcome(source.list()); sync.sendDeletes() }
         // Everything the app wants, in the order the Mac reads it; pointer mode waits for the Mac's `pointerstate`.
         val w = wishes.now
         pointerTold = false
@@ -306,6 +309,9 @@ class LinkSession internal constructor(
     fun onFileChunk(message: ByteArray) {
         if (syncs) sync.receiver.onChunk(message)
     }
+
+    /** A note was deleted here; over Bluetooth only, it goes at the next Wi-Fi connection. */
+    fun deleted(note: GoneNote) { if (syncs) sync.deleted(note) }
 
     /** The app's notes changed. */
     fun notesChanged(notes: List<NoteMeta>) { if (!target.bluetooth) sync.update(notes) }

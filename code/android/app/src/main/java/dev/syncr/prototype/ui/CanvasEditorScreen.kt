@@ -55,6 +55,7 @@ fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, too
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().safeDrawingPadding().padding(horizontal = Space.l, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 banner()
+                Answers(vm, snapshot, editor, Modifier.align(Alignment.Start))
                 if (editor.contentId == null && editor.selected == 0) CanvasBar(percent, minimap,
                     onOut = { editor.view?.zoomStep(false) }, onIn = { editor.view?.zoomStep(true) }, onFit = { editor.view?.fitAll() },
                     onMinimap = { minimap = !minimap; editor.view?.setMinimap(minimap) },

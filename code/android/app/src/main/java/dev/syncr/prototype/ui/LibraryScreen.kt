@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.syncr.core.DeletedNoteSummary
 import dev.syncr.core.NoteSummary
 import dev.syncr.prototype.notes.LibraryFilter
 import dev.syncr.prototype.notes.nextUntitled
@@ -77,13 +76,10 @@ class LibraryActions(
     val onMoveNote: (String, String?) -> Unit,
     val onRenameNote: (String, String) -> Unit,
     val onArchiveNote: (String, Boolean) -> Unit,
-    /** Moves to Deleted at once (no dialog); the library then offers Undo. */
+    /** For good; the screen asks first. */
     val onDeleteNote: (String) -> Unit,
-    val onRestoreNote: (String) -> Unit,
-    /** Delete forever; the screen confirms first. */
-    val onPurgeNote: (String) -> Unit,
-    val onUndoDelete: () -> Unit,
-    val onDismissDeleted: () -> Unit,
+    /** The "Kept" line has been seen. */
+    val onDismissKept: (String) -> Unit,
     /** File types: the system share sheet with a copy named `<Title>.snote` or `.scanvas`. */
     val onShare: (String) -> Unit = {},
     /** File types: the system file picker, same name. */
@@ -100,13 +96,13 @@ private sealed interface LibraryDialog {
     data class DeleteNotebook(val name: String) : LibraryDialog
     data class MoveNote(val note: NoteSummary) : LibraryDialog
     data class RenameNote(val note: NoteSummary) : LibraryDialog
-    data class Purge(val note: DeletedNoteSummary) : LibraryDialog
+    data class DeleteNote(val note: NoteSummary) : LibraryDialog
 }
 
 /**
  * The home page (flow-v1 H): you find, continue or start, in that order of the thumb's travel. The top band is pinned; the find
- * line, the filter words, Continue and the shelves by time scroll under it; New is a bubble at the bottom right. Problems and
- * Undo float at the bottom, above the gesture bar, so they never push the page around. Content scrolls behind the navigation
+ * line, the filter words, Continue and the shelves by time scroll under it; New is a bubble at the bottom right. Problems
+ * float at the bottom, above the gesture bar, so they never push the page around. Content scrolls behind the navigation
  * bar; the band keeps clear of the status bar and cutout.
  *
  * [ready] is false until the library has loaded once, so the empty state never flashes at launch. [home] keeps the scroll
@@ -141,7 +137,7 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     var bubbleOpen by remember { mutableStateOf(false) }
     var findFocused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val now = remember(state.notes, state.deleted) { System.currentTimeMillis() }
+    val now = remember(state.notes) { System.currentTimeMillis() }
     val navigation = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom).asPaddingValues()
     val lift = navigation.calculateBottomPadding() + with(density) { overlayHeight.toDp() }
     val content = PaddingValues(start = Space.page, end = Space.page, top = Space.xs, bottom = lift + NewDisc + Space.xxl + Space.l)
@@ -156,15 +152,15 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
         onOpenFrom(null, from)
         actions.onCreateCanvas(title)
     }
-    val tile = remember(actions, enabled) {
+    val tile = remember(actions, enabled, state.kept) {
         TileActions(onOpen = { id, from -> onOpenFrom(id, from); actions.onOpen(id) },
             onMove = { dialog = LibraryDialog.MoveNote(it) }, onRename = { dialog = LibraryDialog.RenameNote(it) },
-            onArchive = { actions.onArchiveNote(it.id, !it.archived) }, onDelete = { actions.onDeleteNote(it.id) },
-            onShare = { actions.onShare(it.id) }, onSaveCopy = { actions.onSaveCopy(it.id) })
+            onArchive = { actions.onArchiveNote(it.id, !it.archived) }, onDelete = { dialog = LibraryDialog.DeleteNote(it) },
+            onShare = { actions.onShare(it.id) }, onSaveCopy = { actions.onSaveCopy(it.id) },
+            kept = state.kept, onPutAway = actions.onDismissKept)
     }
     val calls = remember(actions) {
-        HomeCallbacks(onCreateNote = { title -> createNote(title, Offset.Zero) }, onCreateCanvas = { title -> createCanvas(title, Offset.Zero) },
-            onRestore = actions.onRestoreNote, onPurge = { dialog = LibraryDialog.Purge(it) })
+        HomeCallbacks(onCreateNote = { title -> createNote(title, Offset.Zero) }, onCreateCanvas = { title -> createCanvas(title, Offset.Zero) })
     }
     // Back, in order: the New menu, then the typed text, then the line itself.
     BackHandler(enabled = bubbleOpen || sidebarOpen || home.query.value.isNotEmpty() || findFocused) {
@@ -226,8 +222,6 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             .onSizeChanged { overlayHeight = it.height },
             verticalArrangement = Arrangement.spacedBy(Space.s)) {
             banner()
-            UndoDeleteBar(state.recentlyDeleted, enabled = !state.busy && state.libraryTask == null,
-                onUndo = actions.onUndoDelete, onTimeout = actions.onDismissDeleted)
         }
     }
     LibraryDialogs(dialog, state, filter, onClose = { dialog = null }, actions)
@@ -256,35 +250,8 @@ private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: Li
             onPick = { target -> onClose(); if (target != dialog.note.notebook) actions.onMoveNote(dialog.note.id, target) })
         is LibraryDialog.RenameNote -> RenameDialog(dialog.note.title, onDismiss = onClose,
             onSave = { title -> onClose(); if (title != dialog.note.title) actions.onRenameNote(dialog.note.id, title) })
-        is LibraryDialog.Purge -> PurgeDialog(dialog.note.title, onCancel = onClose,
-            onDelete = { onClose(); actions.onPurgeNote(dialog.note.id) })
-    }
-}
-
-/**
- * "Moved to Deleted · Undo", floating above the content. It stays for 8 seconds, or longer when the
- * system asks for more time (TalkBack, accessibility timeout settings).
- */
-@Composable
-private fun UndoDeleteBar(noteId: String?, enabled: Boolean, onUndo: () -> Unit, onTimeout: () -> Unit) {
-    val c = Syncr.colors
-    val reduced = Syncr.reducedMotion
-    val accessibility = LocalAccessibilityManager.current
-    noteId?.let { id ->
-        LaunchedEffect(id) {
-            delay(accessibility?.calculateRecommendedTimeoutMillis(8_000, containsIcons = false, containsText = true,
-                containsControls = true) ?: 8_000)
-            onTimeout()
-        }
-    }
-    AnimatedVisibility(noteId != null, enter = Motion.appear(reduced), exit = Motion.disappear(reduced)) {
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().floatingSurface(Radius.m)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(start = Space.l, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Text("Moved to Deleted", style = Syncr.type.body, color = c.ink, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = Space.m))
-            TextAction("Undo", onUndo, enabled = enabled, description = "Undo, put the note back")
-        }
+        is LibraryDialog.DeleteNote -> DeleteNoteDialog(dialog.note.title, onKeep = onClose,
+            onDelete = { onClose(); actions.onDeleteNote(dialog.note.id) })
     }
 }
 

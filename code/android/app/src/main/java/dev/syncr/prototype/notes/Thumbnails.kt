@@ -105,7 +105,7 @@ internal object ThumbnailCache {
         try { file(dir ?: return, noteId)?.delete() } catch (_: Exception) { }
     }
 
-    /** Drops cached cards for notes that are neither in the library nor in Recently deleted (e.g. purged). */
+    /** Drops cached cards for notes that are no longer in the library. */
     fun retainOnly(dir: File?, noteIds: Set<String>) {
         try {
             dir?.listFiles()?.forEach { f ->

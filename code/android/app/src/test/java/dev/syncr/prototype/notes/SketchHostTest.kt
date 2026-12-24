@@ -76,14 +76,52 @@ class SketchHostTest {
         draw(repo, target)
         val lines = repo.state.value.snapshot!!.companionItems.mapNotNull { it.body as? CompanionBody.Sketch }.single().lines
         val earlier = repo.earlierLines(target)
-        assertEquals(lines, earlier)
+        // The model is not told which pen drew it.
+        assertEquals(lines.removePrefix("PEN FINE\n"), earlier)
         fun message(words: String) = dev.syncr.prototype.companion.PhoneCompanion.sketchInput("Sketch", passage,
             dev.syncr.prototype.companion.PhoneCompanion.Span(0, passage.length), words, target.request(), earlier)
-        assertTrue("Earlier drawing in this note (data):\n${lines.trim()}" in message("bigger letters"))
+        assertTrue("Earlier drawing in this note (data):\n${earlier.trim()}" in message("bigger letters"))
         assertFalse("nothing asked, nothing earlier", "Earlier drawing" in message(""))
         // Marks on handwriting are never a change of a drawing.
         val crop = TaggedCrop(target.noteId, target.sheetId, Bounds(0f, 0f, 200f, 80f), 100f, 1400f, emptyList(), emptyList(), emptyMap(), ByteArray(0))
         assertEquals("", repo.earlierLines(SketchTarget.over(crop)))
+    }
+
+    @Test fun oneAskGivesWordsAndADrawingOnOneAnchorThatXRemovesAndUndoBringsBack() = withNote { repo, target ->
+        val span = dev.syncr.prototype.companion.PhoneCompanion.Span(0, passage.length)
+        val said = "It calls itself twice."
+        val job = launch {
+            repo.askInPlace(repo.textDraft(), span, "Why?", draw = { NotesRepository.Drawing(target, feeding(item)) { "unused" } }) { onText ->
+                val whole = "{\"type\":\"sketch\",\"about\":\"Drawing the call tree\"}\n$said"
+                onText(whole.take(10)); assertEquals("a first line still arriving shows nothing", "", repo.asking.value!!.answer)
+                onText(whole)
+                assertEquals(said, repo.asking.value!!.answer)
+                whole
+            }
+        }
+        val playing = repo.sketch.filterNotNull().first { it.complete && !it.waits }
+        assertEquals("Drawing the call tree", playing.brief)
+        assertEquals("the pen waited for the last word", true, repo.asking.value!!.done)
+        assertEquals(0 to 0, repo.live())
+        repo.sketchPlayed(playing.key); job.join()
+        assertNull(repo.state.value.error)
+        fun alive() = repo.state.value.snapshot!!.companionItems.filter { !it.tombstone }
+        val note = alive().single { it.body is CompanionBody.MarginNote }
+        val anchor = (note.body as CompanionBody.MarginNote).anchorId
+        assertEquals(anchor, (alive().single { it.body is CompanionBody.Sketch }.body as CompanionBody.Sketch).anchorId)
+        assertEquals(1, alive().count { it.body is CompanionBody.Anchor })
+        val held = heldAnswer(repo.state.value.snapshot!!, note.id)!!
+        assertEquals(said, held.words)
+        assertEquals(alive().single { it.body is CompanionBody.Sketch }.id, held.drawing)
+
+        repo.removeAnswer(target.noteId, note.id)
+        assertNull(repo.state.value.error)
+        assertTrue(alive().none { it.body is CompanionBody.Sketch })
+        assertEquals(MarginState.DISMISSED, (alive().single { it.body is CompanionBody.MarginNote }.body as CompanionBody.MarginNote).state)
+        repo.history(redo = false)
+        assertNull(repo.state.value.error)
+        assertEquals(1, alive().count { it.body is CompanionBody.Sketch })
+        assertEquals(MarginState.OPEN, (alive().single { it.body is CompanionBody.MarginNote }.body as CompanionBody.MarginNote).state)
     }
 
     @Test fun parametricSketchReplaysRemovesAndExplodesIntoEditableInk() = withNote { repo, target ->
@@ -99,7 +137,7 @@ class SketchHostTest {
         assertNull(repo.sketch.value)
 
         // Remove is a single-mutation undoable step.
-        repo.removeSketch(target.noteId, record.id)
+        repo.removeAnswer(target.noteId, record.id)
         assertNull(repo.state.value.error); assertEquals(0 to 1, repo.live())
         repo.history(redo = false)
         assertNull(repo.state.value.error); assertEquals(0 to 2, repo.live())
@@ -254,10 +292,10 @@ class SketchHostTest {
         assertEquals(live!!.id, room.id)
         scene.sketchPlaces = kept.sketchPlaces
         assertEquals(under, kept.sketchPlaces.getValue(room.id).second, 0.01f)
-        assertTrue("the whole drawing is inside", scene.lowestInk() <= under + room.height)
+        assertTrue("the whole drawing is inside", scene.lowestInk() <= under + room.alone(null))
         // The paragraph after it moves down by the room.
-        assertEquals(before.lines.last().top + room.height, kept.lines.last().top, 0.01f)
-        assertEquals(under + room.height, kept.sketchUnder[0], 0.01f)
+        assertEquals(before.lines.last().top + room.alone(null), kept.lines.last().top, 0.01f)
+        assertEquals(under + room.alone(null), kept.sketchUnder[0], 0.01f)
 
         // A part dragged below the drawing: the record keeps the room for it.
         val part = setOf(scene.sketches.single().strokes.first().id)
@@ -265,10 +303,10 @@ class SketchHostTest {
         assertNull(repo.state.value.error)
         val edited = layout()
         val taller = scene.sketchRooms().single()
-        assertTrue(taller.height > room.height)
+        assertTrue(taller.alone(null) > room.alone(null))
         scene.sketchPlaces = edited.sketchPlaces
-        assertTrue("the moved part is inside", scene.lowestInk() <= under + taller.height)
-        assertEquals(before.lines.last().top + taller.height, edited.lines.last().top, 0.01f)
+        assertTrue("the moved part is inside", scene.lowestInk() <= under + taller.alone(null))
+        assertEquals(before.lines.last().top + taller.alone(null), edited.lines.last().top, 0.01f)
 
         // A paragraph typed above: the edited sketch moves down with its anchor; nothing stored changes.
         val beforeHead = repo.state.value.snapshot!!.companionItems.single { it.id == record.id }.head

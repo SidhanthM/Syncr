@@ -109,7 +109,7 @@ private func readerChecks(tmp: URL) async throws {
 
 private func triggerChecks() async throws {
     var trigger = TriggerMachine(); trigger.mode = .thinksWithYou
-    trigger.activity(at: 0); try check(!trigger.tick(at: 2.99), "idle minimum"); try check(trigger.tick(at: 3), "idle pass")
+    trigger.activity(at: 0); try check(!trigger.tick(at: 2.49), "idle minimum"); try check(trigger.tick(at: 2.5), "idle pass")
     trigger.activity(at: 4); try check(!trigger.tick(at: 25), "in flight")
     trigger.finish(); try check(trigger.tick(at: 25), "edits during flight kept")
     trigger.finish(); try check(!trigger.ready(at: 60), "unchanged document never rereads")
@@ -119,6 +119,20 @@ private func triggerChecks() async throws {
     trigger.undismissedUnpinned = 2; trigger.budgetReached = true; try check(!trigger.tick(at: 50), "budget stops reading")
     try await expectError("unconfirmed budget accepted", matching: isBudget) { try trigger.ask(at: 50) }
     try trigger.ask(at: 50, confirmedBudget: true)
+}
+
+/// The cases the phone's copy of the rule runs too.
+private func pauseRuleChecks() async throws {
+    struct Vectors: Decodable {
+        struct Case: Decodable { var name: String; var moment: PauseRule.Moment; var due: PauseRule.Began? }
+        struct Count: Decodable { var count: Int; var began: PauseRule.Began; var spoke: Bool; var then: Int }
+        var cases: [Case]; var nothingToSay: [Count]
+    }
+    var code = URL(fileURLWithPath: #filePath); for _ in 0..<4 { code.deleteLastPathComponent() }
+    let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: code.appendingPathComponent("shared/companion/pause-v1.json")))
+    try check(vectors.cases.count >= 20 && !vectors.nothingToSay.isEmpty, "the shared cases are there")
+    for c in vectors.cases { try check(PauseRule.due(c.moment) == c.due, c.name) }
+    for n in vectors.nothingToSay { try check(PauseRule.nothingToSay(n.count, after: n.began, spoke: n.spoke) == n.then, "quiet count after \(n)") }
 }
 
 private func budgetMeterChecks() async throws {
@@ -268,6 +282,7 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("agent.provider") { try await agentProviderChecks() },
     AsyncCheck("companion.readers") { try await withTempFolder { try await readerChecks(tmp: $0) } },
     AsyncCheck("companion.triggers") { try await triggerChecks() },
+    AsyncCheck("companion.pause-rule") { try await pauseRuleChecks() },
     AsyncCheck("companion.budget-meter") { try await budgetMeterChecks() },
     AsyncCheck("companion.claude-off") { try await claudeCaptureChecks() },
     AsyncCheck("companion.claude-stop") { try await claudeStopChecks() },

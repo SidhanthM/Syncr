@@ -116,6 +116,20 @@ import SyncrCore
         let values = sessions.filter { $0.key.hasPrefix(note + ":") }.map(\.value)
         return values.first(where: { $0.failure != nil })?.status ?? (values.contains(where: \.saving) ? "Saving…" : values.contains(where: \.dirty) ? "Unsaved" : "Saved")
     }
+    /// Before a delete from the phone is judged, for a note on screen or with writing still to be saved: waits for the pen to
+    /// lift and gets what was typed or drawn into the file, so that newer writing keeps the note. False when it cannot be saved.
+    package func settle(_ id: String, penDown: () -> Bool, flushShown: () -> Void) async -> Bool {
+        while workspace.active == id || status(note: id) != "Saved" {
+            if penDown() { try? await Task.sleep(for: .milliseconds(50)); continue }
+            flushShown()
+            guard await withCheckedContinuation({ done in flushAll { done.resume(returning: $0) } }) else { return false }
+            await withCheckedContinuation { done in model.drainNotebookWork { done.resume() } }
+            if !penDown(), status(note: id) == "Saved" { break }
+        }
+        // A key struck while this waited: on the worker before the judgement, which waits for the worker.
+        if workspace.active == id { flushShown() }
+        return true
+    }
     func flushAll(done: (@MainActor (Bool) -> Void)? = nil) {
         let values = Array(sessions.values)
         guard !values.isEmpty else { done?(true); return }
@@ -147,14 +161,25 @@ import SyncrCore
     /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
     /// that went in as part of a gesture (`groupHistory`) takes the rest of that gesture with it.
     package func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
-        let matched = WorkerBox(false)
+        let matched = WorkerBox(false), paired = WorkerBox<Set<String>>([])
         let gestures = gestures
         model.editNote(id: note, work: { handle in
             var snapshot = try handle.snapshot()
             var first = true
             var run: Set<String> = []
             while let target = redo ? snapshot.redoTarget : snapshot.undoTarget {
-                if first { let grouped = group.contains(target); matched.set(grouped); run = grouped ? group : gestures[target] ?? [] }
+                if first {
+                    let grouped = group.contains(target); matched.set(grouped); run = grouped ? group : gestures[target] ?? []
+                    // A stroke's home is saved after it, by a command of its own: one step takes both. Read from the note, so after a
+                    // restart too. shortcut: a pair that was redone and then saw a restart takes two steps; grouping in the core would end that.
+                    if !redo, run.isEmpty {
+                        let tied = Set(snapshot.companionItems.filter { $0.head.operationId == target }.flatMap { item -> [MarkId] in
+                            if case .ink(_, let strokes, _, _, _) = item.body { strokes } else { [] }
+                        })
+                        let written = snapshot.strokes.filter { tied.contains($0.id) }.map(\.head.operationId)
+                        if !written.isEmpty { run = Set(written + [target]); paired.set(run) }
+                    }
+                }
                 else if !run.contains(target) { return }
                 _ = try handle.submit(command: Command(operationId: newId(), dependencies: redo ? snapshot.redoDependencies : snapshot.undoDependencies,
                                                         body: redo ? .redo(targetOperationId: target) : .undo(targetOperationId: target)))
@@ -164,6 +189,8 @@ import SyncrCore
             }
         }, completion: { [weak self] result in
             guard let self else { return }
+            // Redo takes the pair back as one too.
+            self.groupHistory(Array(paired.get()))
             switch result {
             case .success(let snapshot):
                 for block in snapshot.textBlocks where !block.tombstone { self.sessions[self.key(note, block)]?.adopt(block.text) }

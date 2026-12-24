@@ -2,12 +2,18 @@
 //! its single splice path. Entity history is isolated by the submitter's author ID.
 #[cfg(test)]
 mod golden_tests;
+mod stand;
+#[cfg(test)]
+mod stand_tests;
 #[cfg(test)]
 mod tests;
 mod threads;
 #[cfg(test)]
 mod threads_tests;
 
+pub use stand::{
+    AnswerView, AsideSide, StandTo, StandWords, Standing, companion_answers, stand_command,
+};
 pub use threads::{
     AskThreadInput, CompanionWords, ThreadMessageRow, ThreadView, ask_thread_command,
     clip_ask_text, companion_threads, companion_words, margin_state_command,
@@ -74,7 +80,7 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
         return Err(limit("Companion item exceeds its size limit"));
     }
     match body {
-        CompanionBody::Anchor { target } => match target {
+        CompanionBody::Anchor { target, .. } => match target {
             AnchorTarget::Text {
                 block_id,
                 start,
@@ -145,6 +151,32 @@ pub(crate) fn validate(body: &CompanionBody) -> CoreResult<()> {
             bounded(lines, 128 * 1024, false)?;
             sketch_edits(edits)?;
         }
+        CompanionBody::Stand { anchor_id, how } => {
+            crate::model::validation::id(anchor_id.as_str())?;
+            if let Standing::Aside { by, x, y, .. } = how {
+                finite(&[*x, *y].map(f64::from))?;
+                if let Some(by) = by {
+                    crate::model::validation::id(by.as_str())?;
+                }
+            }
+        }
+        CompanionBody::Ink {
+            anchor_id,
+            strokes,
+            x,
+            y,
+            room,
+        } => {
+            crate::model::validation::id(anchor_id.as_str())?;
+            let (into, under) = room.as_ref().map_or((0.0, 0.0), |r| (r.into, r.under));
+            finite(&[*x, *y, into, under].map(f64::from))?;
+            if strokes.is_empty() || strokes.len() > crate::MAX_INK_STROKES {
+                return Err(limit("An ink record names 1 to 1000 strokes"));
+            }
+            for stroke in strokes {
+                crate::model::validation::id(stroke.as_str())?;
+            }
+        }
     }
     Ok(())
 }
@@ -204,6 +236,7 @@ impl State {
             .filter_map(|v| match &v.body {
                 CompanionBody::Anchor {
                     target: target @ AnchorTarget::Text { block_id, .. },
+                    ..
                 } if block_id == block => Some(AnchorRestore {
                     id: v.id.clone(),
                     target: target.clone(),
@@ -249,7 +282,7 @@ impl State {
                     && values.iter().any(|v| v.id == item.id)
             },
             |item| {
-                if let CompanionBody::Anchor { target } = &mut item.body
+                if let CompanionBody::Anchor { target, .. } = &mut item.body
                     && let Some(value) = values.iter().find(|v| v.id == item.id)
                 {
                     *target = value.target.clone();
@@ -341,7 +374,13 @@ impl State {
                 body: m.body.clone(),
             }
         };
-        let (body, places) = self.placed_body(&m.body, &m.id, deps)?;
+        let (mut body, places) = self.placed_body(&m.body, &m.id, deps)?;
+        if let (CompanionBody::Anchor { began, .. }, CompanionBody::Anchor { began: first, .. }) =
+            (&mut body, &old.body)
+            && current.is_some()
+        {
+            *began = *first;
+        }
         self.remember_places(&m.id, places);
         if current.is_none() {
             old.body = body.clone();
@@ -378,6 +417,7 @@ impl State {
             .filter_map(|m| match &m.body {
                 CompanionBody::Anchor {
                     target: AnchorTarget::Text { block_id, .. },
+                    ..
                 } => Some(block_id),
                 _ => None,
             })
@@ -398,7 +438,7 @@ impl State {
     ) -> CoreResult<(CompanionBody, Vec<(OperationId, AnchorTarget)>)> {
         let mut body = body.clone();
         let mut places = vec![];
-        if let CompanionBody::Anchor { target } = &mut body
+        if let CompanionBody::Anchor { target, .. } = &mut body
             && let AnchorTarget::Text { block_id, .. } = target
             && let Some(block) = self.text_blocks.iter().find(|b| b.id == *block_id)
             && !deps.contains(&block.head.operation_id)
@@ -422,7 +462,7 @@ impl State {
             }
         }
         match &mut body {
-            CompanionBody::Anchor { target } => match target {
+            CompanionBody::Anchor { target, .. } => match target {
                 AnchorTarget::Text {
                     block_id,
                     start,
@@ -454,7 +494,9 @@ impl State {
             CompanionBody::MarginNote { anchor_id, .. }
             | CompanionBody::Picture { anchor_id, .. }
             | CompanionBody::OldSketch { anchor_id, .. }
-            | CompanionBody::Sketch { anchor_id, .. } => {
+            | CompanionBody::Sketch { anchor_id, .. }
+            | CompanionBody::Stand { anchor_id, .. }
+            | CompanionBody::Ink { anchor_id, .. } => {
                 // Live is enough here and below, and only for an edit made here: a pin, a move or a removal made on the other device since
                 // must not have one device refuse what the other keeps. What hangs from a removed item stays, hidden.
                 self.companion_items
@@ -465,6 +507,16 @@ impl State {
                             && matches!(v.body, CompanionBody::Anchor { .. })
                     })
                     .ok_or_else(missing)?;
+                if let CompanionBody::Stand {
+                    how: Standing::Aside { by: Some(by), .. },
+                    ..
+                } = &body
+                {
+                    self.companion_items
+                        .iter()
+                        .find(|v| v.id == *by && matches!(v.body, CompanionBody::Anchor { .. }))
+                        .ok_or_else(missing)?;
+                }
             }
             CompanionBody::ThreadMessage {
                 margin_id, order, ..
@@ -538,6 +590,7 @@ impl State {
                         end,
                         detached,
                     },
+                ..
             } = &mut value.body
             else {
                 return;
@@ -549,7 +602,7 @@ impl State {
         }
         self.edit_items(
             |v| {
-                matches!(&v.body, CompanionBody::Anchor { target: AnchorTarget::Text { block_id, .. } }
+                matches!(&v.body, CompanionBody::Anchor { target: AnchorTarget::Text { block_id, .. }, .. }
                     if block_id == block)
             },
             |v| move_item(v, block, offset, delete, insert),
@@ -652,10 +705,25 @@ pub enum AnchorTarget {
         height: f64,
     },
 }
+/// Why Syncr began an answer by itself.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
+pub enum Began {
+    /// A written ?.
+    Question,
+    /// A written =.
+    Sum,
+    /// A long pause.
+    Noticed,
+}
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum CompanionBody {
     Anchor {
         target: AnchorTarget,
+        /// Why Syncr began the answer that hangs here by itself. None: the owner asked, or it is no answer's. Set when
+        /// the anchor is first stored and kept from then on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[uniffi(default = None)]
+        began: Option<Began>,
     },
     MarginNote {
         anchor_id: MarkId,
@@ -720,6 +788,21 @@ pub enum CompanionBody {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[uniffi(default = [])]
         edits: Vec<SketchEdit>,
+    },
+    /// Where the answer hung from `anchor_id` stands. The newest live record for an anchor wins; none means in the text.
+    Stand { anchor_id: MarkId, how: Standing },
+    /// Ties handwriting to the words it was written by. `x`, `y` is where the anchor's reference point was when these
+    /// strokes were made: the shift shown is where it is now minus that, so no stored stroke is ever moved. The newest
+    /// live record for a stroke wins.
+    Ink {
+        anchor_id: MarkId,
+        strokes: Vec<MarkId>,
+        x: f32,
+        y: f32,
+        /// A drawing, which keeps its own room under its paragraph. None: a mark on words, which goes where they go.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[uniffi(default = None)]
+        room: Option<crate::InkRoom>,
     },
 }
 fn is_zero(v: &u32) -> bool {

@@ -28,6 +28,10 @@ import SyncrCheckKit
     Check("sketch.wait-change", "sketch") { try waitChangeChecks() },
     Check("sketch.wait-quiet-read", "sketch") { try waitQuietReadChecks() },
     Check("sketch.wait-words", "sketch") { try waitWordsChecks() },
+    Check("page.pause-rule", "page") { try pauseSpendChecks() },
+    Check("page.pause-silent", "page") { try pauseSilentChecks() },
+    Check("page.pause-handwriting", "page") { try pauseHandwritingChecks() },
+    Check("page.pause-noticed", "page") { try noticedChecks() },
 ]
 
 @MainActor private func pillPlacementChecks() throws {
@@ -147,6 +151,8 @@ import SyncrCheckKit
         notebook = NotebookController(model: rig.model, workspace: rig.workspace)
         companion = CompanionController(model: rig.model, workspace: rig.workspace, notebook: notebook, detail: view)
         companion.debugProvider = provider ?? RecordedStreamProvider(passes: [])
+        // What "when I pause" cannot know in a check: the app is in front, and there is a network.
+        companion.inFront = { true }; companion.online = { true }
         companion.debugInkDeadlines = deadlines
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = view
@@ -229,7 +235,7 @@ import SyncrCheckKit
     guard let askID = companionThreads(items: items).first(where: \.isAsk)?.rootId, let thread = items.first(where: { $0.id == askID }), let shown = CompanionStore.thread(thread, in: items) else { throw CheckFailure(description: "challenge: no thread") }
     try check(items.contains { if case .threadMessage(thread.id, 0, .you, CompanionStore.words.challengeQuestion, _) = $0.body { return true }; return false },
               "challenge: its question is the owner's first message")
-    try check(items.contains { if case .anchor(.text(_, 0, 9, false)) = $0.body { return true }; return false }, "challenge: it hangs from the chosen passage")
+    try check(items.contains { if case .anchor(.text(_, 0, 9, false), _) = $0.body { return true }; return false }, "challenge: it hangs from the chosen passage")
     try check(shown.inMargin && shown.content.messages.map(\.text) == ["What stops the smaller pieces?"], "challenge: the thread is in the margin")
     let wire = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var sent = ""
@@ -259,14 +265,14 @@ import SyncrCheckKit
     settle(0.5)
     // The owner adds to the second paragraph, with the caret then left in the first.
     page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-    page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+    page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
     page.editor.setSelectedRange(NSRange(location: 2, length: 0))
     try spinMainLoop("the pause draws and the sketch is stored", timeout: 30) {
         (try? page.items())?.contains { if case .sketch = $0.body { return true }; return false } == true
     }
     let items = try page.items()
     let start = UInt32("The first paragraph.\n\n".utf8.count), end = UInt32(page.editor.string.utf8.count)
-    try check(items.contains { if case .anchor(.text(_, start, end, false)) = $0.body { return true }; return false }, "pause: the drawing hangs under the paragraph that changed")
+    try check(items.contains { if case .anchor(.text(_, start, end, false), _) = $0.body { return true }; return false }, "pause: the drawing hangs under the paragraph that changed")
     try check(!items.contains { if case .marginNote = $0.body { return true }; return false }, "pause: a drawing, with no words beside it")
     page.rig.model.onChange = nil
 }
@@ -316,7 +322,7 @@ import SyncrCheckKit
     settle(1)
     let snapshot = try editAndWait(page.rig.model, page.id) { _ in }, items = snapshot.companionItems.filter { !$0.tombstone }
     guard let sketch = items.first(where: { if case .sketch = $0.body { return true }; return false }), case .sketch(let anchorID, _, _, _, _, let pinned, _) = sketch.body,
-          let anchor = items.first(where: { $0.id == anchorID }), case .anchor(.canvas(_, let x, let y, let w, _)) = anchor.body else { throw CheckFailure(description: "handwriting: no pinned sketch") }
+          let anchor = items.first(where: { $0.id == anchorID }), case .anchor(.canvas(_, let x, let y, let w, _), _) = anchor.body else { throw CheckFailure(description: "handwriting: no pinned sketch") }
     try check(pinned && page.rig.model.drawing?.sketches[sketch.id]?.pinned == true, "handwriting: the record says it is pinned")
     try check(x < 305 && x + w > 825 && y < 905, "handwriting: it hangs from the chosen place (\(x), \(y), \(w))")
     try check(page.rig.model.drawing?.sketches[sketch.id]?.strokes.isEmpty == false, "handwriting: synthesized marks are cached on the drawing")
@@ -462,7 +468,7 @@ import SyncrCheckKit
     page.companion.debugMode(2)
     settle(0.5)
     page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-    page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+    page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
     try spinMainLoop("the read-along pass starts", timeout: 15) { page.companion.passInFlight }
     // Long enough for its gate to have been asked: the sketch then takes the provider's next answer.
     settle(0.5)
@@ -916,13 +922,14 @@ extension Page {
         page.companion.debugMode(2)
         settle(0.5)
         page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-        page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+        page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
         page.select()
         page.companion.sketch()
         try spinMainLoop("the engine is asked", timeout: 10) { page.shown && reading.inks == 1 }
         try page.press("Change…")
         try spinMainLoop("the sketch's pass is over", timeout: 20) { !page.companion.passInFlight }
-        try spinMainLoop("a read begins behind the field", timeout: 20) { page.companion.passInFlight }
+        add(" And after that?", to: page)
+        try spinMainLoop("a read begins behind the field", timeout: 30) { page.companion.passInFlight }
         var said: [String] = []
         page.key(#selector(NSResponder.insertNewline(_:)), typing: "as a side view")
         said.append(page.strip.shownMessage)
@@ -999,14 +1006,15 @@ extension Page {
             // Before each output is handled: the state the one before left.
             page.companion.trace = { events.append($0); sample() }
             page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-            page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+            page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
             try spinMainLoop("a read comes and goes", timeout: 40) {
                 if page.companion.passInFlight { read = true }
                 sample()
                 return read && !page.companion.passInFlight
             }
             settle(0.5); sample()
-            try check(events.contains { $0.contains("ink(say)") } && events.contains { $0.contains(stalled ? "ink(restart)" : "ink(refused") },
+            // A drawing nobody asked for is not asked for again: a stall ends it as a refusal does.
+            try check(events.contains { $0.contains("ink(say)") } && events.contains { $0.contains("ink(refused") } && !events.contains { $0.contains("ink(restart)") },
                       "\(what): the caption came, then it failed (\(events))")
             try check(!showed, "\(what): no underline, strip or pen at any point")
             page.rig.model.onChange = nil
@@ -1061,4 +1069,161 @@ extension Page {
         }
         page.rig.model.onChange = nil; plain.rig.model.onChange = nil
     }
+}
+
+/// Every request a provider was asked, in order: what it was for and the pictures it carried.
+private final class Asked: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [(purpose: String, pictures: [String])] = []
+    var purposes: [String] { lock.withLock { all.map(\.purpose) } }
+    var pictures: [[String]] { lock.withLock { all.map(\.pictures) } }
+    func provider(_ say: @escaping @Sendable (String) -> Scripted.Say) -> Scripted {
+        Scripted(sideBySide: false) { [self] request, _ in
+            let purpose = "\(request.purpose)"
+            lock.withLock { all.append((purpose, request.images.map(\.id))) }
+            return say(purpose)
+        }
+    }
+}
+private let speakPicture = #"{"decision":"speak","reason":"r","kind":"picture"}"#
+private let marginAboutCalls = #"{"type":"margin","quote":"calls","kind":"question","text":"Why two?"}"# + "\n"
+@MainActor private func add(_ words: String, to page: Page) {
+    page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
+    page.editor.insertText(words, replacementRange: page.editor.selectedRange())
+}
+private func noteCount(_ items: [CompanionItemView]) -> Int {
+    items.filter { if case .marginNote = $0.body { return !$0.tombstone }; return false }.count
+}
+
+/// The most one pause can cost, writing beside a request, and the edited passage.
+@MainActor private func pauseSpendChecks() throws {
+    let asked = Asked()
+    let provider = asked.provider { purpose in
+        switch purpose {
+        case "gate": [(0.1, speakPicture)]
+        case "ink": [(0.1, "NONE\n")]
+        default: [(0.1, marginAboutCalls)]
+        }
+    }
+    let page = try Page("The calls form a tree.", provider: provider)
+    page.companion.debugMode(2)
+    settle(0.5)
+    add(" Why does each call make two?", to: page)
+    try spinMainLoop("the question is answered", timeout: 30) { ((try? page.items()).map(noteCount) ?? 0) == 1 }
+    settle(3)
+    try check(asked.purposes == ["gate", "ink", "answer"], "pause: the read, one drawing and the words after it, no more (\(asked.purposes))")
+    let answers = companionAnswers(items: try page.items())
+    try check(!answers.isEmpty && answers.allSatisfy { $0.began == .question && $0.stand == .inText }, "pause: the note keeps why it spoke (\(answers))")
+    try check(page.companion.settingsMeter.selfUnmetered == 3, "pause: each is counted as Syncr's own")
+
+    // A read not yet writing gives way to the next word.
+    let dropped = Asked()
+    let slow = dropped.provider { _ in [(2, speakPicture)] }
+    let reading = try Page("The calls form a tree.", provider: slow)
+    reading.companion.debugMode(2)
+    settle(0.5)
+    add(" Why?", to: reading)
+    try spinMainLoop("the read starts", timeout: 10) { reading.companion.passInFlight && dropped.purposes == ["gate"] }
+    add(" And", to: reading)
+    try check(!reading.companion.passInFlight, "pause: writing on drops the read at once")
+
+    // What was asked for goes on, and lands in the same place though words went in above it.
+    let answered = Asked()
+    let late = answered.provider { _ in [(1, marginAboutCalls)] }
+    let asking = try Page("The calls form a tree.", provider: late)
+    asking.editor.setSelectedRange(NSRange(location: 0, length: asking.editor.string.utf16.count))
+    asking.companion.ask()
+    try spinMainLoop("the ask is out", timeout: 10) { asking.companion.passInFlight }
+    asking.editor.setSelectedRange(NSRange(location: 0, length: 0))
+    asking.editor.insertText("Note. ", replacementRange: asking.editor.selectedRange())
+    try check(asking.companion.passInFlight, "pause: an ask goes on while they write")
+    try spinMainLoop("its answer still comes", timeout: 20) { !asking.companion.passInFlight && ((try? asking.items()).map(noteCount) ?? 0) == 1 }
+    try check(companionAnswers(items: try asking.items()).allSatisfy { $0.began == nil }, "pause: an asked answer says nobody began it")
+    // Asking covers what was written: no read of it afterwards.
+    let covered = Asked()
+    let once = covered.provider { _ in [(0.1, marginAboutCalls)] }
+    let both = try Page("The calls form a tree.", provider: once)
+    both.companion.debugMode(2)
+    settle(0.5)
+    add(" Why?", to: both)
+    both.companion.ask()
+    try spinMainLoop("the ask is answered", timeout: 20) { !both.companion.passInFlight && ((try? both.items()).map(noteCount) ?? 0) == 1 }
+    both.companion.lastRead = -.infinity
+    settle(3.5)
+    try check(covered.purposes == ["answer"], "pause: asked writing is not read again (\(covered.purposes))")
+    for page in [page, reading, asking, both] { page.rig.model.onChange = nil }
+}
+
+/// No request at all: "when I ask", off, offline, another app in front, the share used, and a note only looked at.
+@MainActor private func pauseSilentChecks() throws {
+    let asked = Asked()
+    let provider = asked.provider { _ in [(0.1, speakPicture)] }
+    var pages: [Page] = []
+    func page(_ mode: Int) throws -> Page {
+        let page = try Page("The calls form a tree.", provider: provider)
+        page.companion.debugMode(mode); settle(0.3); pages.append(page)
+        return page
+    }
+    add(" Why?", to: try page(1))
+    add(" Why?", to: try page(0))
+    let offline = try page(2); offline.companion.online = { false }; add(" Why?", to: offline)
+    let behind = try page(2); behind.companion.inFront = { false }; add(" Why?", to: behind)
+    let spent = try page(2)
+    var meter = BudgetMeter(day: BudgetMeter.dayKey(), requestLimit: 2)
+    meter.record(Usage(reported: false), day: BudgetMeter.dayKey(), byItself: true)
+    spent.companion.debugSpend(meter)
+    add(" Why?", to: spent)
+    _ = try page(2)     // only looked at
+    let merged = try page(2)
+    try write(merged)   // strokes that did not come from this Mac's pen
+    settle(4)
+    try check(asked.purposes.isEmpty, "pause: silent in all of these (\(asked.purposes))")
+    try check(spent.view.answers.spent && spent.view.answers.mode == .thinksWithYou, "pause: the used share is said under the title")
+    try check(pages[0].view.answers.mode == .whenAsked && !pages[0].view.answers.spent && pages[1].view.answers.mode == nil, "pause: the choice shows beside the title, and not when off")
+    for page in pages { page.rig.model.onChange = nil }
+}
+
+/// A noticed answer arrives folded, and Syncr stays quiet until the owner has opened it.
+@MainActor private func noticedChecks() throws {
+    let page = try Page("The calls form a tree.")
+    let text = page.editor.string
+    _ = try editAndWait(page.rig.model, page.id) { try CompanionStore.apply([.margin(quote: "calls", kind: "explanation", text: "Twice.")], note: $0, reader: "Editor", expectedText: text, readingAlong: true, began: .noticed) }
+    let items = try page.items()
+    guard let answer = companionAnswers(items: items).first else { throw CheckFailure(description: "noticed: no answer stored") }
+    try check(answer.stand == .folded && answer.began == .noticed && CompanionStore.unopenedNoticed(items), "noticed: folded, and not yet opened")
+    func put(_ to: StandTo) throws {
+        let items = try page.items()
+        _ = try editAndWait(page.rig.model, page.id) { _ = try $0.submit(command: standCommand(items: items, anchorId: answer.anchorId, to: to)) }
+    }
+    try put(.inText)
+    try check(!CompanionStore.unopenedNoticed(try page.items()), "noticed: opened")
+    try put(.folded)
+    try check(!CompanionStore.unopenedNoticed(try page.items()), "noticed: folded again by the owner is still opened")
+    page.rig.model.onChange = nil
+}
+
+/// A sum written by hand: the first look gets the new writing alone, the answer the page.
+@MainActor private func pauseHandwritingChecks() throws {
+    let asked = Asked()
+    let provider = asked.provider { purpose in
+        purpose == "gate" ? [(0.1, #"{"decision":"speak","reason":"r","kind":"explanation"}"#)]
+            : [(0.1, #"{"type":"margin","quote":"Sum","kind":"explanation","text":"Twelve."}"# + "\n")]
+    }
+    let page = try Page("Sum below.", provider: provider)
+    page.companion.debugMode(2)
+    settle(0.5)
+    var saved = 0
+    for y in [Float(900), 940] {
+        let samples = try encodeSamples(channels: SampleChannels(x: (0...8).map { 300 + Float($0) * 10 }, y: Array(repeating: y, count: 9),
+                                                                 pressure: Array(repeating: 0.5, count: 9), elapsedMs: (0...8).map { UInt32($0) * 8 }, tilt: nil, orientation: nil))
+        page.rig.model.appendLiveStroke(StrokeCommit(noteId: page.id, sheetId: page.rig.model.drawing!.sheetId!, strokeId: newId(),
+                                                     brush: Brush(family: .pen, size: .medium, colour: .ink), samples: samples)) { if case .success = $0 { saved += 1 } }
+    }
+    try spinMainLoop("the two strokes are saved", timeout: 10) { saved == 2 }
+    page.rig.model.reloadInPlace(id: page.id)
+    let began = Date()
+    try spinMainLoop("the sum is answered", timeout: 30) { ((try? page.items()).map(noteCount) ?? 0) == 1 }
+    try check(Date().timeIntervalSince(began) >= 5, "pause: an = waits 6 s")
+    try check(asked.purposes == ["gate", "answer"] && asked.pictures[0] == ["new-writing"] && asked.pictures[1].contains("ink-page"), "pause: the new writing, then the page (\(asked.pictures))")
+    page.rig.model.onChange = nil
 }

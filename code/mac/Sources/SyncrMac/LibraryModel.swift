@@ -60,6 +60,8 @@ package struct InkOverlay: Equatable {
     /// Parametric sketches temporarily hidden (e.g. while replaying on the wet-ink layer).
     package var hiddenSketches: Set<String> = []
     var revision = 0
+    /// Rises when strokes are shown somewhere else (`Drawing.place`).
+    var placed = 0
     package var isEmpty: Bool { hidden.isEmpty && moving.isEmpty }
 }
 
@@ -93,6 +95,7 @@ package final class Drawing {
     /// Takes the page of a snapshot.
     func adopt(_ snapshot: NoteSnapshot) {
         pages = snapshot.pages; kind = snapshot.kind
+        homes = InkHomes(snapshot)
         canvas = CanvasState(snapshot: snapshot)
         if let c = snapshot.canvasBackground { background = (c.pattern, c.spacing) }
         else { let s = snapshot.pageStyle?.style; background = (s?.template ?? .none, s?.spacing ?? 82.6) }
@@ -116,6 +119,36 @@ package final class Drawing {
     package var textBlocks: [TextBlockView] = []
     /// The free text boxes that are shown: those of pages that were not deleted.
     var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
+    /// Which words the ink belongs to (answers-v1 A).
+    package var homes = InkHomes()
+    /// Where strokes with a home are shown; one that arrives later takes its own from here.
+    private var shifts: [String: SIMD2<Float>] = [:]
+    /// Strokes, at the end of the drawing.
+    func add(_ added: [DrawStroke]) {
+        var added = added
+        for i in added.indices {
+            guard let id = added[i].markId else { continue }
+            if let at = shifts[id] { added[i].originX = at.x; added[i].originY = at.y }
+        }
+        strokes.append(contentsOf: added)
+        reach(added)
+    }
+    /// Shows each stored stroke at its shift (none: where it is stored). True when one moved.
+    package func place(_ next: [String: SIMD2<Float>]) -> Bool {
+        shifts = next
+        var moved = false
+        for i in strokes.indices {
+            guard let id = strokes[i].markId else { continue }
+            let at = next[id] ?? .zero
+            if strokes[i].originX != at.x || strokes[i].originY != at.y { strokes[i].originX = at.x; strokes[i].originY = at.y; moved = true }
+        }
+        guard moved else { return false }
+        lowestInk = 0; inkAcross = nil; reach(strokes)
+        setOverlay { $0.placed += 1 }
+        return true
+    }
+    /// The shifts of those of `ids` that are shown away from where they are stored.
+    func shifts(of ids: Set<String>) -> [String: SIMD2<Float>] { shifts.filter { ids.contains($0.key) } }
     package private(set) var overlay = InkOverlay()
     package func setOverlay(_ change: (inout InkOverlay) -> Void) {
         var next = overlay
@@ -158,9 +191,12 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package var notebookIndex = NotebookIndex()
     package private(set) var notes: [NoteSummary] = []
     private(set) var notebooks: [NotebookSummary] = []
-    package private(set) var deleted: [DeletedNoteSummary] = []
-    /// Every note deleted here, gone for good included: sync never asks for one or takes it back.
+    /// Every note deleted here: sync never asks for one or takes it back.
     package private(set) var gone: Set<String> = []
+    /// Notes the phone kept after they were deleted here, until each is opened or put away.
+    package private(set) var kept: Set<String> = []
+    /// A note was just deleted here for good, to be told to the phone.
+    var onDelete: ((GoneNote) -> Void)?
     /// IDs of notes created on this Mac. An imported copy of one the library no longer holds is refused (`admit`).
     package private(set) var owned: Set<String> = []
     /// Every live note, archived ones included (`notes` leaves archived ones out). Sync and writability use this.
@@ -168,6 +204,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// A note was committed on this Mac (typing, ink, companion, pad, rename, menu import). Main thread. Operations merged from a
     /// phone are not reported here: the phone already holds them, so nothing is announced back.
     var onCommit: ((String) -> Void)?
+    /// A stroke made here (the mouse's pen, or the phone's on the pad) is in its note. Main thread; never for what sync brought.
+    var onStroke: ((StrokeCommit) -> Void)?
     package private(set) var drawing: Drawing?
     /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
     package private(set) var shownSnapshot: NoteSnapshot?
@@ -224,23 +262,23 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     package func refresh() throws {
-        guard let library else { adopt(Listing(notes: [], notebooks: [], deleted: [])); return }
+        guard let library else { adopt(Listing(notes: [], notebooks: [])); return }
         adopt(try Self.listing(library))
     }
 
     /// The library's lists. Reading them opens every note file: hundreds of milliseconds on a large library, so sync reads
     /// them on the worker and hands them to `adopt` (remaining-v1 L.5: an incoming merge must not stall the main thread).
-    struct Listing: Sendable { var notes: [NoteSummary]; var notebooks: [NotebookSummary]; var deleted: [DeletedNoteSummary]; var gone: Set<String> = [] }
+    struct Listing: Sendable { var notes: [NoteSummary]; var notebooks: [NotebookSummary]; var gone: Set<String> = []; var kept: Set<String> = [] }
     nonisolated static func listing(_ library: SyncrLibrary) throws -> Listing {
-        Listing(notes: try library.listNotes(), notebooks: try library.listNotebooks(), deleted: try library.listDeletedNotes(),
-                gone: Set(try library.goneNotes()))
+        Listing(notes: try library.listNotes(), notebooks: try library.listNotebooks(),
+                gone: Set(try library.goneNotes()), kept: Set(try library.keptNotes()))
     }
     func adopt(_ listing: Listing) {
         liveIds = Set(listing.notes.map(\.id))
         notes = listing.notes.filter { !$0.archived }
         notebooks = listing.notebooks
-        deleted = listing.deleted
         gone = listing.gone
+        kept = listing.kept
         error = nil
         if !drawingCache.isEmpty {
             let seqs = Dictionary(listing.notes.map { ($0.id, $0.localSequence) }, uniquingKeysWith: { a, _ in a })
@@ -320,6 +358,14 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             _ = try library.createNote(request: CreateNoteRequest(operationId: newId(), noteId: id,
                 firstSheetId: newId(), title: title, notebook: notebook, kind: kind))
         } catch { owned.remove(id); try? saveOwned(); throw error }
+        // The note is made either way: one that cannot take the setting answers when asked.
+        let mode = AppPreferences.shared.values.newNoteAnswers.mode
+        if mode != CompanionStore.words.defaultSettings.mode, let note = try? library.openNote(noteId: id) {
+            var settings = CompanionStore.words.defaultSettings
+            settings.mode = mode
+            try? CompanionStore.saveSettings(settings, note: note)
+            try? note.closeNote()
+        }
         try refresh()
         onCommit?(id)
         return id
@@ -367,25 +413,46 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         try submitMetadata(id) { .setNotebook(notebook: notebook, base: $0) }
     }
 
-    /// Imported copies may be deleted from this Mac; the phone's original is not touched.
+    /// For good: the file goes here and, at the next connection, from the phone.
     package func deleteNote(id: String) throws {
         let library = try requireLibrary()
         let resume = pauseLoad(); defer { resume?() }
-        try library.deleteNote(noteId: id)
-        try refresh()
+        let gone = try library.deleteNoteForever(noteId: id)
+        onDelete?(gone)
+        try forget(id)
     }
 
-    func restoreNote(id: String) throws {
-        try requireLibrary().restoreNote(noteId: id)
-        try refresh()
-        onCommit?(id)
+    /// The phone deleted this note. On the main thread from the worker's last job to the lists, so nothing is typed between
+    /// what the caller saved and the judgement.
+    func applyPeerDelete(_ delete: GoneNote) throws -> PeerDelete {
+        let library = try requireLibrary()
+        let resume = pauseLoad(); defer { resume?() }
+        let outcome = try library.applyPeerDelete(delete: delete)
+        if outcome == .removed { try forget(delete.id) }
+        return outcome
     }
 
-    func purgeNote(id: String) throws {
-        try requireLibrary().purgeNote(noteId: id)
+    private func forget(_ id: String) throws {
+        invalidateDrawingCache(id)
         if owned.remove(id) != nil { try saveOwned() }
         try refresh()
     }
+
+    /// The phone kept notes deleted here: takes back the records of those deletes, so they can be installed again.
+    func takeBack(_ ids: [String]) throws -> [String] {
+        let library = try requireLibrary()
+        let taken = try ids.filter { try library.takeBackNote(noteId: $0) }
+        try refresh()
+        return taken
+    }
+
+    package func dismissKept(id: String) throws {
+        try requireLibrary().dismissKept(noteId: id)
+        try refresh()
+    }
+
+    /// The deletes made here that the phone is to be told of.
+    func deletesToSend() throws -> [GoneNote] { try requireLibrary().deletesToSend() }
 
     func createNotebook(name: String) throws {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -638,6 +705,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         if shownNote == snapshot.noteId {
             drawing?.textBlocks = snapshot.textBlocks
             drawing?.canvas = CanvasState(snapshot: snapshot)
+            drawing?.homes = InkHomes(snapshot)
             shownSnapshot = snapshot
         }
         if let i = notes.firstIndex(where: { $0.id == snapshot.noteId }) { notes[i].localSequence = snapshot.localSequence }
@@ -660,14 +728,21 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// It fails only when nothing was written: the note is then unchanged, and a retry is judged afresh.
     /// Once the stroke is stored the result is a success, whatever happens to its mesh: durable and ready to draw
     /// are separate (`LiveWrite`), so a stroke the note holds is never reported as failed.
+    /// Asked at the lift of whoever measures the page: the work that gives the stroke its home. It runs on the writing thread
+    /// after the stroke is stored and answered, so the pen never waits for it.
+    var inkHome: ((StrokeCommit) -> (@Sendable (SyncrLibrary, DrawStroke) -> Void)?)?
+    /// A home was saved after its stroke.
+    func homed(_ note: String) { invalidateDrawingCache(note); onCommit?(note) }
+
     package func appendLiveStroke(_ commit: StrokeCommit, completion: @escaping @MainActor (Result<LiveWrite, Error>) -> Void) {
         guard let library, isWritable(commit.noteId) else {
             completion(.failure(library == nil ? ViewerError.unavailable : ViewerError.readOnly)); return
         }
-        let prepare = prepareStroke
+        let prepare = prepareStroke, home = inkHome?(commit)
         worker.async {
             let result = Result { try Self.write(commit, library: library, prepare: prepare) }
-            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.invalidateDrawingCache(commit.noteId); self.onCommit?(commit.noteId) }; completion(result) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { if case .success(.saved) = result { self.invalidateDrawingCache(commit.noteId); self.onCommit?(commit.noteId); self.onStroke?(commit) }; completion(result) } }
+            if case .success(.saved(let made?, _)) = result { home?(library, made) }
         }
     }
 
@@ -696,8 +771,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Adds a freshly written stroke to the shown note (main thread, same block as removing its preview).
     func insert(_ stroke: DrawStroke) {
         guard let drawing else { return }
-        drawing.strokes.append(stroke)
-        drawing.reach([stroke])
+        drawing.add([stroke])
         onChange?()
     }
 
@@ -725,8 +799,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     private func append(_ strokes: [DrawStroke], token: LoadToken) {
         guard !token.cancelled, let drawing else { return }
-        drawing.strokes.append(contentsOf: strokes)
-        drawing.reach(strokes)
+        drawing.add(strokes)
         onChange?()
     }
 }

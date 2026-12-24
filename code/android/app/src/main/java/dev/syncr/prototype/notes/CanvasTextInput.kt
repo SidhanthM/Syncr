@@ -57,7 +57,8 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     private var tap: Pair<Float, Float>? = null
     /** The caret was put at an exact offset, so the first layout has no tap to find a place for. */
     private var caretGiven = false
-    private var history: EditHistory? = null
+    internal var history: EditHistory? = null
+        private set
     private var styler: EditorStyler? = null
     private var dark = false
     private var before: TextSel? = null

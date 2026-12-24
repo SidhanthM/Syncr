@@ -122,20 +122,20 @@ class MacPlacementHostTest {
     @Test fun anAnswerCardShowsTheAnswerInTheMacsRectangle() {
         val items = listOf(
             t.item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 5u, false))),
-            t.item("q", CompanionBody.ThreadMessage("anchor", 0u, MessageWho.YOU, "How?", emptyList())),
-            t.item("a", CompanionBody.ThreadMessage("anchor", 1u, MessageWho.COMPANION, "Use a map.", emptyList())),
+            t.item("root", CompanionBody.MarginNote("anchor", MarginKind.QUESTION, "Question", "You", MarginState.OPEN, emptyList())),
+            t.item("q", CompanionBody.ThreadMessage("root", 0u, MessageWho.YOU, "How?", emptyList())),
+            t.item("a", CompanionBody.ThreadMessage("root", 1u, MessageWho.COMPANION, "Use a map.", emptyList())),
         )
         val note = t.note(listOf(t.block(text)), items)
-        val s = build(note, layout(cards = listOf(LayoutCard("anchor", 120.0, 700.0, 1300.0, 189.0))))
+        val s = build(note, layout(cards = listOf(LayoutCard("root", 120.0, 700.0, 1300.0, 189.0))))
         assertTrue("the question is not in the Mac's card", t.texts(s).none { it.text == "How?" })
         val answer = at(s, "Use a map.")
         assertTrue(answer.x >= 120f && answer.baseline > 700f && answer.baseline < 700f + 189f)
-        val box = s.items.getValue("anchor")
+        val box = s.items.getValue("root")
         assertEquals(listOf(120f, 700f, 1300f, 189f), listOf(box.x, box.y, box.w, box.h))
-        // With the document's words changed (a copy behind the Mac), the card is back where the phone puts it, question included.
-        val behind = build(t.note(listOf(t.block(text + " more")), items), layout(cards = listOf(LayoutCard("anchor", 120.0, 700.0, 1300.0, 189.0))))
-        assertTrue(t.texts(behind).any { it.text == "How?" })
-        assertNotEquals(700f, behind.items.getValue("anchor").y)
+        // With the document's words changed (a copy behind the Mac), the card is back where the phone puts it.
+        val behind = build(t.note(listOf(t.block(text + " more")), items), layout(cards = listOf(LayoutCard("root", 120.0, 700.0, 1300.0, 189.0))))
+        assertNotEquals(700f, behind.items.getValue("root").y)
     }
 
     @Test fun aFreeBlockIsPlacedByItsOwnLines() {

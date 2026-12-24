@@ -9,6 +9,8 @@ import SyncrCheckKit
     let shots: [(String, () -> NSView?)] = [
         ("prompt-rename", { SheetDialog.debugSurface(title: "Rename note", detail: nil, field: "Basic note", ok: "Rename", destructive: false) }),
         ("confirm-delete", { SheetDialog.debugSurface(title: "Delete notebook “Daily”?", detail: "Its notes move to the Inbox.", field: nil, ok: "Delete Notebook", destructive: true) }),
+        ("confirm-delete-note", { SheetDialog.debugSurface(title: "Delete “Hashing” for good?", detail: "It goes from this Mac and from Galaxy S23. Nothing can bring it back.", field: nil, ok: "Delete for good", destructive: true, keeps: true) }),
+        ("buttons", { SheetKit.debugButtons() }),
     ]
     for (name, make) in shots {
         for dark in [false, true] {

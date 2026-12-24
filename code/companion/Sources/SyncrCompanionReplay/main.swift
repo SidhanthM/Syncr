@@ -98,7 +98,7 @@ actor Runner {
         return (log, traceFile!)
     }
 
-    /// One ask on `engine`. `cancelAtFirstText`: type (cancel) as soon as text shows, to leave the child dead for the next ask.
+    /// One ask on `engine`. `cancelAtFirstText`: cancel as soon as text shows, to leave the child dead for the next ask.
     func ask(_ s: Scenario, engine: CompanionEngine, cancelAtFirstText: Bool = false, trigger: Int?) async throws -> Sample {
         let (log, trace) = try configure(s)
         let event = engineEvents(s)
@@ -114,7 +114,7 @@ actor Runner {
             case .failed(let m): print("  pass failed: \(m)")
             default: break
             }
-            if cancelAtFirstText, firstText != nil { await engine.activity(at: 0); break }
+            if cancelAtFirstText, firstText != nil { await engine.cancel(); break }
         }
         try? await Task.sleep(nanoseconds: 50_000_000)
         let events = ((try? String(contentsOf: log)) ?? "").split(separator: "\n").compactMap { try? JSONDecoder().decode(Event.self, from: Data($0.utf8)) }

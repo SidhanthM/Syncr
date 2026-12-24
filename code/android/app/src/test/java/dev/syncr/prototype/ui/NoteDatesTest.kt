@@ -53,14 +53,4 @@ class NoteDatesTest {
         assertEquals("Oct 1", relativeDate(now - 41 * day, now, utc))
         assertEquals("Nov 11, 2025", relativeDate(now - 365 * day, now, utc))
     }
-
-    @Test fun deletedCaptionCountsWholeDaysAndTimeLeft() {
-        val day = 86_400_000L; val now = 100 * day
-        assertEquals("Deleted today · removed in 30 days", deletedCaption(now - 1000, now))
-        assertEquals("Deleted today · removed in 30 days", deletedCaption(now + day, now)) // clock moved back
-        assertEquals("Deleted 1 day ago · removed in 29 days", deletedCaption(now - day - 1, now))
-        assertEquals("Deleted 12 days ago · removed in 18 days", deletedCaption(now - 12 * day, now))
-        assertEquals("Deleted 29 days ago · removed tomorrow", deletedCaption(now - 29 * day, now))
-        assertEquals("Deleted 31 days ago · removed on next launch", deletedCaption(now - 31 * day, now))
-    }
 }

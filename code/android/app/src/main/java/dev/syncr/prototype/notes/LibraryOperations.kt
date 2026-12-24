@@ -3,44 +3,27 @@ package dev.syncr.prototype.notes
 import dev.syncr.core.Base
 import dev.syncr.core.Command
 import dev.syncr.core.CommandBody
+import dev.syncr.core.GoneNote
 import dev.syncr.core.NoteSummary
 import dev.syncr.core.OperationLookup
 import java.io.File
 
 /**
- * Library-level work on CLOSED notes: retained [LibraryTask]s, expiry of Recently deleted, and
- * library card thumbnails. Worker only. Any note opened here is a side handle that is closed
- * durably before anything else opens.
+ * Library-level work on CLOSED notes: retained [LibraryTask]s and library card thumbnails. Worker only. Any note opened
+ * here is a side handle that is closed durably before anything else opens.
  */
 internal class LibraryOperations(
     private val session: CoreSession,
     private val core: CoreAdapter,
     private val thumbnailDir: File?,
-    private val now: () -> Long,
-    private val seenFile: File?,
+    private val id: () -> String,
+    /** Told of each delete made here, for the Mac. */
+    private val deleted: (GoneNote) -> Unit,
 ) {
-    /**
-     * Housekeeping on load: deletes forever what has been in Recently deleted for 30 days, then drops
-     * cached cards of notes that no longer exist. One reading of the clock never deletes anything for good: only a note an
-     * earlier launch, on an earlier day, had already found past its date goes. A failure is not shown: expired notes
-     * simply stay listed in Recently deleted and are retried on the next load.
-     */
-    fun purgeExpired() {
-        val cutoff = now() - DELETED_RETENTION_MS
+    /** Drops cached cards of notes that no longer exist. */
+    fun dropStaleThumbnails() {
         try {
-            val expired = session.current.deleted.filter { it.deletedAtMs < cutoff }.map { it.id }.toSet()
-            val today = now() / DAY_MS
-            val seen = readSeen()
-            val due = if (seen != null && seen.first < today) expired intersect seen.second else emptySet()
-            val gone = due.filter { id -> try { session.library().purgeNote(id); true } catch (_: Exception) { false } }
-            writeSeen(if (seen != null && seen.first == today) seen.first else today, expired - gone.toSet())
-        } catch (_: Exception) {
-            // Retried on the next load.
-        }
-        try {
-            session.reloadLibrary()
-            val state = session.current
-            val keep = (state.notes.map { it.id } + state.deleted.map { it.id }).toSet()
+            val keep = session.current.notes.map { it.id }.toSet()
             session.update { it.copy(thumbnails = it.thumbnails.filterKeys { id -> id in keep }) }
             ThumbnailCache.retainOnly(thumbnailDir, keep)
         } catch (_: Exception) {
@@ -48,38 +31,37 @@ internal class LibraryOperations(
         }
     }
 
-    /** The day (since 1970) and the notes found past their date by an earlier load; null when unknown. */
-    private fun readSeen(): Pair<Long, Set<String>>? = try {
-        seenFile?.takeIf { it.exists() }?.readLines()?.let { it.first().toLong() to it.drop(1).filter(String::isNotEmpty).toSet() }
-    } catch (_: Exception) { null }
-
-    private fun writeSeen(day: Long, ids: Set<String>) {
-        try { seenFile?.writeText((listOf(day.toString()) + ids).joinToString("\n")) } catch (_: Exception) { /* nothing is purged without it */ }
+    fun forgetThumbnail(noteId: String) {
+        session.update { it.copy(thumbnails = it.thumbnails - noteId) }
+        ThumbnailCache.delete(thumbnailDir, noteId)
     }
 
     /** Runs [task] to completion. Only then is it cleared, and the library is read back from the core. */
     fun run(task: LibraryTask) {
         when (task) {
             is LibraryTask.RenameNotebook -> session.library().renameNotebook(task.oldName, task.newName)
+            is LibraryTask.DeleteNotebook -> {
+                session.library().listNotes().filter { it.notebook == task.name }.forEach { toInbox(it.id) }
+                session.library().deleteNotebook(task.name)
+            }
             is LibraryTask.DeleteNote -> {
                 // The core refuses while a side handle (thumbnail read) has this note open.
                 session.closeSide()
-                session.library().deleteNote(task.noteId)
-                session.update { it.copy(recentlyDeleted = task.noteId) }
-            }
-            is LibraryTask.RestoreNote -> {
-                session.library().restoreNote(task.noteId)
-                session.update { if (it.recentlyDeleted == task.noteId) it.copy(recentlyDeleted = null) else it }
-            }
-            is LibraryTask.PurgeNote -> {
-                session.library().purgeNote(task.noteId)
-                session.update { it.copy(thumbnails = it.thumbnails - task.noteId) }
-                ThumbnailCache.delete(thumbnailDir, task.noteId)
+                val gone = session.library().deleteNoteForever(task.noteId)
+                forgetThumbnail(task.noteId)
+                deleted(gone)
             }
             is LibraryTask.EditNote -> editClosedNote(task)
         }
         session.update { it.copy(libraryTask = null) }
         session.reloadLibrary()
+    }
+
+    private fun toInbox(noteId: String) {
+        val handle = session.openSide(noteId)
+        val head = handle.snapshot().metadataHead.operationId
+        handle.submit(Command(id(), listOf(head), CommandBody.SetNotebook(null, Base.Operation(head))))
+        session.closeSide()
     }
 
     /**
@@ -135,5 +117,3 @@ internal class LibraryOperations(
         return Command(task.operationId, listOf(head), body)
     }
 }
-
-private const val DAY_MS = 24L * 60 * 60 * 1000

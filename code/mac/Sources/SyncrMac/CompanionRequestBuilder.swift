@@ -57,7 +57,7 @@ package enum CompanionRequestBuilder {
 
     /// The words a text anchor of the note covers, or nothing when it is not one or lies past the text.
     package static func quote(of anchorID: String, in snapshot: NoteSnapshot, text: String) -> String {
-        guard let a = snapshot.companionItems.first(where: { $0.id == anchorID }), case .anchor(.text(_, let start, let end, _)) = a.body, Int(end) <= text.utf8.count else { return "" }
+        guard let a = snapshot.companionItems.first(where: { $0.id == anchorID }), case .anchor(.text(_, let start, let end, _), _) = a.body, Int(end) <= text.utf8.count else { return "" }
         return String(decoding: Array(text.utf8)[Int(start)..<Int(end)], as: UTF8.self)
     }
 

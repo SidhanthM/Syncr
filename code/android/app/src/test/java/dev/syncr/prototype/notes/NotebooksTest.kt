@@ -32,13 +32,12 @@ class NotebooksTest {
         assertNull(LibraryFilter.All.newNoteNotebook); assertNull(LibraryFilter.Inbox.newNoteNotebook)
         assertEquals("Physics", LibraryFilter.Notebook("Physics").newNoteNotebook)
     }
-    @Test fun archivedNotesShowOnlyUnderArchivedAndRecentlyDeletedListsNoLibraryNotes() {
+    @Test fun archivedNotesShowOnlyUnderArchived() {
         for (filter in listOf(LibraryFilter.All, LibraryFilter.Inbox, LibraryFilter.Notebook("Physics"))) {
             assertFalse(filter.accepts(null, archived = true)); assertFalse(filter.accepts("Physics", archived = true))
         }
         assertTrue(LibraryFilter.Archived.accepts(null, archived = true)); assertTrue(LibraryFilter.Archived.accepts("Physics", archived = true))
-        assertFalse(LibraryFilter.Archived.accepts(null)); assertFalse(LibraryFilter.Deleted.accepts(null))
-        assertFalse(LibraryFilter.Deleted.accepts(null, archived = true))
+        assertFalse(LibraryFilter.Archived.accepts(null))
         assertNull(LibraryFilter.Archived.newNoteNotebook)
     }
 

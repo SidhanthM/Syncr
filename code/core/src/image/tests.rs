@@ -247,6 +247,7 @@ fn image_namespace_dependencies_atomicity_and_capacity() {
                         width: 1.0,
                         height: 1.0,
                     },
+                    began: None,
                 },
             }],
         },
@@ -362,6 +363,7 @@ fn text_image_anchor_follows_edits() {
                         end: 7,
                         detached: false,
                     },
+                    began: None,
                 },
             }],
         },
@@ -405,7 +407,8 @@ fn text_image_anchor_follows_edits() {
                 start: 7,
                 end: 14,
                 ..
-            }
+            },
+            ..
         }
     ));
     history(&note, false);
@@ -416,7 +419,8 @@ fn text_image_anchor_follows_edits() {
                 start: 0,
                 end: 7,
                 ..
-            }
+            },
+            ..
         }
     ));
     assert_eq!(note.get_image_bytes(id).unwrap(), png());

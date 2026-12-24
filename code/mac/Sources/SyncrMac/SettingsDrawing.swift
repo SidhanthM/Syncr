@@ -114,28 +114,10 @@ import AppKit
         write("used today", size: rect.height * 0.12, Theme.muted, centredAt: NSPoint(x: rect.midX, y: rect.midY + rect.height * 0.17))
     }
 
-    /// Words as jotted in a note.
     private static func write(_ text: String, size: CGFloat, _ colour: NSColor, centredAt centre: NSPoint) {
-        let font = NSFont(name: "Noteworthy-Bold", size: size) ?? .systemFont(ofSize: size, weight: .semibold)
+        let font = NSFont.systemFont(ofSize: size, weight: .semibold)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: colour]
         let box = (text as NSString).size(withAttributes: attributes)
         (text as NSString).draw(at: NSPoint(x: centre.x - box.width / 2, y: centre.y - box.height / 2), withAttributes: attributes)
-    }
-
-    /// A little page and a stroke: it runs off the page only when writing past the edges is on.
-    static func edges(on: Bool, in rect: NSRect, progress: CGFloat) {
-        fill(PenArtData.art_page, in: rect, Theme.muted)
-        let k = rect.width / CGFloat(PenArtData.width)
-        NSGraphicsContext.saveGraphicsState()
-        if !on { NSBezierPath(rect: NSRect(x: rect.minX + 5 * k, y: rect.minY + 4 * k, width: 11 * k, height: 16 * k)).addClip() }
-        fill(PenArtData.art_scrawl, in: rect, on ? Theme.connected : Theme.ink, progress: progress)
-        NSGraphicsContext.restoreGraphicsState()
-    }
-
-    /// A sun and a moon; the one for the colours in use is coloured in.
-    static func dayNight(in rect: NSRect) {
-        let dark = NSAppearance.currentDrawing().bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        fill(PenArtData.art_sun, in: rect, dark ? Theme.muted : Theme.connected)
-        fill(PenArtData.art_moon, in: rect, dark ? Theme.connected : Theme.muted)
     }
 }

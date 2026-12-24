@@ -133,6 +133,7 @@ fn user_commands() -> Vec<Command> {
             end: 2,
             detached: false,
         },
+        began: None,
     };
     let anchor_canvas = CompanionBody::Anchor {
         target: AnchorTarget::Canvas {
@@ -142,6 +143,7 @@ fn user_commands() -> Vec<Command> {
             width: 30.0,
             height: 40.0,
         },
+        began: None,
     };
     vec![
         marks(101, &[CREATION], vec![add(10, brush()), add(11, extended())]),

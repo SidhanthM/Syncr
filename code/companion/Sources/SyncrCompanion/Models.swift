@@ -105,6 +105,9 @@ public struct RequestInput: Codable, Sendable {
     public var clusters: [Int] = []
     /// A direct ask that carries its own thread: the answer comes as `reply` items on this thread ID (long form), not as margin items.
     public var askThreadID: String? = nil
+    /// For a pause: one picture of what was newly written by hand, at most `writingSide` across. Only the first look gets it.
+    public var writingPNG: Data? = nil
+    public static let writingSide = 768
     /// For a sketch: the note's title, and the lines of the drawing this one changes. Empty when there is none.
     /// Only the host's query builder reads them.
     public var noteTitle: String = ""
@@ -117,7 +120,7 @@ public struct RequestInput: Codable, Sendable {
         self.askThreadID = askThreadID; self.noteTitle = noteTitle; self.earlier = earlier
         self.tell = tell; self.reader = reader; self.markdown = markdown; self.changed = changed; self.selection = selection; self.threads = threads; self.instruction = instruction; self.web = web; self.pagePNG = pagePNG; self.images = images
     }
-    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, clusters, noteTitle, earlier }
+    private enum CodingKeys: String, CodingKey { case tell, reader, markdown, changed, selection, threads, instruction, web, pagePNG, pageRegion, images, askThreadID, clusters, noteTitle, earlier, writingPNG }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         tell = try c.decodeIfPresent(String.self, forKey: .tell) ?? ""
@@ -133,12 +136,20 @@ public struct RequestInput: Codable, Sendable {
         clusters = try c.decodeIfPresent([Int].self, forKey: .clusters) ?? []
         noteTitle = try c.decodeIfPresent(String.self, forKey: .noteTitle) ?? ""
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier) ?? ""
+        writingPNG = try c.decodeIfPresent(Data.self, forKey: .writingPNG)
     }
     /// The size and image limits every request obeys.
     public func validate() throws {
         guard markdown.utf8.count <= 1048576, tell.utf8.count <= 4096, instruction.utf8.count <= 131072, threads.count <= 1000, reader.description.utf8.count <= 4096, reader.name.utf8.count <= 128, (pagePNG?.count ?? 0) <= 4 * 1024 * 1024 else { throw CompanionError.invalid("request limit") }
         // The core gives at most 24 clusters, and their numbers mean nothing without the picture that shows them.
         guard clusters.isEmpty || (pagePNG != nil && clusters.count <= 24 && clusters.allSatisfy { $0 > 0 }) else { throw CompanionError.invalid("request clusters") }
+        if let png = writingPNG {
+            // A PNG's width and height stand at bytes 16 to 23.
+            let head = [UInt8](png.prefix(24))
+            func side(_ at: Int) -> Int { head[at..<at + 4].reduce(0) { $0 << 8 | Int($1) } }
+            guard png.count <= 4 * 1024 * 1024, head.count == 24, head.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+                  (1...Self.writingSide).contains(side(16)), (1...Self.writingSide).contains(side(20)) else { throw CompanionError.invalid("writing picture") }
+        }
         let sent = attachments
         guard sent.count <= 4, sent.reduce(0, { $0 + $1.data.count }) <= 12 * 1024 * 1024,
               sent.allSatisfy({ ["image/png", "image/jpeg"].contains($0.mimeType) && !$0.data.isEmpty && $0.id.utf8.count <= 128 }) else { throw CompanionError.invalid("request images") }

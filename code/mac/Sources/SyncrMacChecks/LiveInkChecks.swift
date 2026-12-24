@@ -292,7 +292,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try pump("the second answer") { count(other.strokeId) == 2 }
     try check(rig.answers.allSatisfy { $0.answer == .saved } && (try rig.snapshot(first)).strokes.count == 1, "sent again, it is confirmed and still there once")
 
-    // A trashed note and one that never was: gone. Nothing is written, the stroke is answered.
+    // A deleted note and one that never was: gone. Nothing is written, the stroke is answered.
     let doomed = try rig.model.createNote(title: "Doomed", notebook: nil)
     let doomedSheet = try rig.snapshot(doomed).sheets[0].id
     try rig.model.deleteNote(id: doomed); try rig.model.refresh()

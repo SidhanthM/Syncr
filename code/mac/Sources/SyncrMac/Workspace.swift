@@ -9,10 +9,12 @@ package struct SidebarNote: Equatable {
     var detail: String? = nil
     /// Note or canvas, for the small glyph at the row's left; nil for rows that are not documents.
     package var kind: NoteKind? = nil
+    /// The phone kept it after it was deleted here: the row says so.
+    package var kept = false
 }
 
 package struct SidebarSection: Equatable {
-    package enum Kind: Hashable { case inbox, notebook(String), tags, trash }
+    package enum Kind: Hashable { case inbox, notebook(String), tags }
     package let kind: Kind
     package let title: String
     package let notes: [SidebarNote]
@@ -22,7 +24,6 @@ package struct SidebarSection: Equatable {
         case .inbox: "inbox"
         case .notebook(let name): "nb:\(name)"
         case .tags: "tags"
-        case .trash: "trash"
         }
     }
 }
@@ -31,7 +32,7 @@ package struct SidebarSection: Equatable {
 struct SessionState: Codable, Equatable {
     var active: String?
     var notebook: String?
-    var collapsed: [String] = ["trash"]
+    var collapsed: [String] = []
 }
 
 /// Notebook, shown note, Back/Forward and filter state over a `LibraryModel`; no window involved. The UI mirrors it
@@ -44,7 +45,7 @@ struct SessionState: Codable, Equatable {
     package private(set) var forward: [String] = []
     /// Where a new note goes; nil is the Inbox.
     package private(set) var selectedNotebook: String?
-    private(set) var collapsed: Set<String> = ["trash"]
+    private(set) var collapsed: Set<String> = []
     package var filter = "" { didSet { if filter != oldValue { changed(save: false) } } }
     package var onChange: (() -> Void)?
     /// The note to show changed (nil = nothing open).
@@ -73,7 +74,7 @@ struct SessionState: Codable, Equatable {
             let scored = items.compactMap { item -> (Int, SidebarNote)? in
                 let shown = displayTitle(item.title)
                 guard let score = Matching.score(filter, in: shown) else { return nil }
-                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly, kind: kinds[item.id]))
+                return (filtering ? score : 0, SidebarNote(id: item.id, title: shown, readOnly: item.readOnly, kind: kinds[item.id], kept: model.kept.contains(item.id)))
             }
             return scored.sorted {
                 $0.0 != $1.0 ? $0.0 < $1.0 : $0.1.title.localizedCaseInsensitiveCompare($1.1.title) == .orderedAscending
@@ -97,8 +98,6 @@ struct SessionState: Codable, Equatable {
                 SidebarNote(id: "tag:" + $0.0, title: "#" + $0.0, readOnly: false, detail: String($0.1))
             }, expanded: !collapsed.contains("tags")))
         }
-        let trash = model.deleted.map { (id: $0.id, title: $0.title, readOnly: false) }
-        if let s = section(.trash, "Deleted", trash), !(trash.isEmpty && !filtering) { result.append(s) }
         return result
     }
 
@@ -135,7 +134,6 @@ struct SessionState: Codable, Equatable {
         if debugCommands && active != nil { set.formUnion([.replayTestStroke, .replayHighlighter, .replayCancelled, .simulateDisconnect]) }
         if !back.isEmpty { set.insert(.goBack) }
         if !forward.isEmpty { set.insert(.goForward) }
-        if !model.deleted.isEmpty { set.insert(.restoreNote) }
         return set
     }
 
@@ -175,6 +173,8 @@ struct SessionState: Codable, Equatable {
     private func show(_ id: String) {
         let changedNote = active != id
         active = id
+        // Opened: its "kept" line has been read. A failure only leaves the line.
+        if model.kept.contains(id) { try? model.dismissKept(id: id) }
         if let nb = note(id) { selectedNotebook = nb.notebook }
         changed()
         if changedNote { onActivate?(id) }
@@ -208,12 +208,15 @@ struct SessionState: Codable, Equatable {
         changed()
     }
 
-    package func restore(_ id: String, open reopen: Bool = true) throws {
-        try model.restoreNote(id: id)
-        if reopen { open(id) } else { changed() }
+    /// The phone deleted this note: whoever was looking at it goes to the list, not on to another note.
+    func removedByPhone(_ id: String) {
+        let wasShown = active == id
+        if wasShown { active = nil }
+        changed()
+        if wasShown { onActivate?(nil) }
     }
 
-    package func purge(_ id: String) throws { try model.purgeNote(id: id); changed() }
+    package func putAway(_ id: String) throws { try model.dismissKept(id: id); changed() }
 
     package func createNotebook(_ name: String) throws {
         try model.createNotebook(name: name)
@@ -280,7 +283,7 @@ struct SessionState: Codable, Equatable {
     /// Applies the saved state, dropping notes that no longer exist. Call once after init, and
     /// after the library folder changes (resets first).
     package func restoreSession() {
-        active = nil; back = []; forward = []; selectedNotebook = nil; collapsed = ["trash"]; filter = ""
+        active = nil; back = []; forward = []; selectedNotebook = nil; collapsed = []; filter = ""
         guard let data = model.readState(Self.sessionFile),
               let saved = try? JSONDecoder().decode(SessionState.self, from: data) else { changed(save: false); return }
         collapsed = Set(saved.collapsed)

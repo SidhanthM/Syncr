@@ -125,8 +125,7 @@ fn main() {
             request.note_id
         },
         |id| {
-            lib.delete_note(id.clone()).unwrap();
-            lib.purge_note(id).unwrap();
+            lib.delete_note_forever(id).unwrap();
         },
     );
 }

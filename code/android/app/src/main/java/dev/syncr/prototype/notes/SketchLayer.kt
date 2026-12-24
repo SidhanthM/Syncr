@@ -15,14 +15,15 @@ import java.util.IdentityHashMap
 
 /**
  * What the canvas shows of the companion's sketches besides their ink: the pens drawing one ([PlayingSketch]) with their
- * tips, the line under the passage being sketched, and each stored sketch's caption with the glyphs that replay and remove it.
- * Stop and Change… are on the screen's plan strip, at [slot]. Drawn in canvas units above
+ * tips, the line under the passage being sketched, and, for a drawing without words, its caption and row of buttons.
+ * Its Stop stands under it. Drawn in canvas units above
  * the dry ink and below the owner's pen. It asks for frames only while it plays; its clock stops while the owner's pen is busy.
  */
 internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int,
     private val debuggable: Boolean) {
-    /** [stroke] is one of the sketch's own: while the pen is drawing it, the pen's caption is shown instead. */
-    private class Caption(val id: String, val stroke: String, val text: String, val bounds: Bounds)
+    private class Caption(val id: String, val anchorId: String, val text: String, val bounds: Bounds,
+        /** Where its column starts: the row and the folded line stand there. */
+        val left: Float, val pinned: Boolean)
 
     private var sketch: PlayingSketch? = null
     private var playback = PenPlayback()
@@ -39,14 +40,19 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private var column: ClosedFloatingPointRange<Float>? = null
     private var boundsCache = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
 
-    /** Where the plan strip of a new sketch stands, as last drawn: under the passage, then under the drawing. */
-    var slot: Pt? = null
-        private set
-    private val rule = Paint().apply { color = accent; alpha = 180 }
 
-    /** The glyphs beside the captions last drawn, for a finger tap. */
+    /** The buttons under the drawings last drawn, for a finger tap. */
     val controls = ArrayList<CardControl>()
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The answers whose buttons show now; null: all of them. */
+    var rows: Set<String>? = null
+    var folded = emptySet<String>()
+    /** The anchors of drawings under words: the words' card has their row, and they have no caption. */
+    var joined = emptySet<String>()
+    /** The drawings folded away: not drawn. */
+    var hiddenDrawings = emptySet<String>()
+    private val rich = RichText(AndroidShaper())
+    private var painter = TextPainter(false)
+    private val built = HashMap<String, RichResult>()
 
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = CAPTION_SIZE; typeface = Typeface.SERIF }
     private var textDark: Boolean? = null
@@ -54,11 +60,20 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private val nib = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
     private val nibPath = Path()
 
-    /** The room the new sketch being drawn takes. */
-    fun room(): SketchRoom? = sketch?.room
+    val playingSketch get() = sketch
 
-    /** A parametric sketch being replayed: its static render in NoteRenderer is hidden while the pen draws it. */
-    fun isReplaying(sketchId: String): Boolean = !still && sketch?.replayOf == sketchId
+    /** The room the new sketch being drawn takes. */
+    fun room(): SketchRoom? = sketch?.takeUnless { it.waits }?.room
+
+    /** A sketch being replayed, or folded away: its static render in NoteRenderer is hidden. */
+    fun isHidden(sketchId: String): Boolean = sketchId in hiddenDrawings || (!still && sketch?.replayOf == sketchId)
+
+    fun captionOf(id: String): String? = captions.firstOrNull { it.id == id }?.text
+
+    /** The drawing without words at a canvas point, its caption counted. */
+    fun answerAt(x: Float, y: Float): String? = captions.firstOrNull {
+        it.anchorId !in joined && it.id !in hiddenDrawings && x >= it.bounds.left && x <= it.bounds.right && y >= it.bounds.top && y <= it.bounds.bottom + CAPTION_ROOM
+    }?.id
 
     /** Updates live offset for a new sketch being drawn as text moves above it. */
     fun follow(places: Map<String, Pt>) {
@@ -93,7 +108,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             val dy = place.second
             val box = Bounds(s.bounds.left + dx, s.bounds.top + dy, s.bounds.right + dx, s.bounds.bottom + dy)
             val text = s.captions.lastOrNull { it.isNotBlank() } ?: "Sketch"
-            Caption(s.id, s.id, text, box)
+            Caption(s.id, s.anchorId, text, box, if (s.pinned) box.left else dx, s.pinned)
         }
     }
 
@@ -104,19 +119,19 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     fun draw(canvas: Canvas, scale: Float, noteId: String?, dark: Boolean, density: Float, penBusy: Boolean, reduced: Boolean,
         frame: () -> Unit, played: (String) -> Unit) {
         controls.clear()
-        slot = null
         still = reduced
         val playing = sketch?.takeIf { it.noteId == noteId }
         if (playing == null && captions.isEmpty()) return
-        if (dark != textDark) { textDark = dark; text.color = TextPainter(dark).colour(Tok.MUTED); glyph.color = TextPainter(dark).colour(Tok.INK) }
-        for (c in captions) if (playing == null || (c.id != playing.replayOf && c.stroke !in ids)) caption(canvas, c.id, c.text, c.bounds, drawing = false)
-        if (playing == null) return
+        if (dark != textDark) { textDark = dark; painter = TextPainter(dark); text.color = painter.colour(Tok.MUTED) }
+        for (c in captions) if (c.anchorId !in joined && c.id != playing?.replayOf && c.id !in ids) under(canvas, c)
+        // Words come first: nothing of the drawing shows until the last of them.
+        if (playing == null || playing.waits) { lastFrame = 0L; return }
 
         val now = SystemClock.uptimeMillis()
         // A gap (the pen, the app in the background) is not made up for: the hand goes on from where it stopped.
-        val stopped = penBusy || playing.held
+        val stopped = penBusy
         val step = if (!reduced && !stopped && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
-        if (!reduced) playback.advance(playing.strokes, step.toFloat(), playing.held)
+        if (!reduced) playback.advance(playing.strokes, step.toFloat(), false)
         lastFrame = if (stopped) 0L else now
 
         val playOffset = if (playing.replayOf != null) {
@@ -133,34 +148,31 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         val under = playing.bounds?.let { Bounds(it.left + playOffset.first, it.top + playOffset.second, it.right + playOffset.first, it.bottom + playOffset.second) }
             ?: captions.firstOrNull { it.id == playing.replayOf }?.bounds
         val line = if (reduced) null else playback.caption(playing)
-        // A new sketch shows only its own step captions (the strip says the rest); a replay always has a line for its glyphs.
+        // A new sketch shows only its own step captions (the strip says the rest); one under words shows none.
         val live = playing.replayOf == null
-        val words = line?.takeIf { it.isNotBlank() } ?: "Sketching".takeUnless { live }
-        if (words != null) caption(canvas, playing.replayOf ?: playing.key, words,
-            under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f), drawing = live)
+        val words = line?.takeIf { it.isNotBlank() && playing.room?.answer == null && captions.none { c -> c.id == playing.replayOf && c.anchorId in joined } }
+        if (words != null) caption(canvas, words, under ?: Bounds(anchor.first, anchor.second, anchor.first + CAPTION_WIDTH, anchor.second + 40f))
 
-        var ruling = false
-        if (live) {
-            val x = playing.slot.first + playOffset.first
-            val y = playing.slot.second + playOffset.second
-            slot = x to maxOf(y, under?.let { it.bottom + CAPTION_ROOM } ?: y)
-            val asked = playing.askedNanos
-            if (playing.underline > 0f && !playing.refused && asked != null) {
-                val drawn = if (reduced) 1f else ((System.nanoTime() - asked) / 1e9f / UNDERLINE_S).coerceIn(0f, 1f)
-                rule.strokeWidth = 1.5f * density / scale
-                canvas.drawLine(x, y, x + playing.underline * drawn, y, rule)
-                ruling = drawn < 1f
-            }
+        // The words of a drawing that stands under them carry its Stop.
+        if (live && !playing.storing && playing.room?.answer == null) {
+            val left = under?.left ?: playing.marked?.left ?: anchor.first
+            val top = (under?.bottom ?: ((playing.marked?.bottom ?: anchor.second) + WaitView.ROOM)) + CAPTION_ROOM
+            val row = built.getOrPut("stop ${playing.key}") { rich.row(playing.key, listOf(CardAction.STOP), 0f, 0f, true) }
+            canvas.save()
+            canvas.translate(left, top)
+            row.prims.forEach { painter.draw(canvas, it) }
+            canvas.restore()
+            controls += row.controls.map { it.moved(left, top) }
         }
 
-        if (!reduced || !playing.complete) {
+        if (playing.strokes.isNotEmpty() && (!reduced || !playing.complete)) {
             val tips = if (reduced) listOf(anchor) else playback.tips(playing.strokes, anchor, playing.complete) { ink, i ->
                 transformedPoint(ink.channels.x[i], ink.channels.y[i], playTransform(ink))
             }
             for (tip in tips) pen(canvas, tip, density / scale)
         }
 
-        val finished = !playing.held && playback.finished(playing, reduced)
+        val finished = playback.finished(playing, reduced)
         if (finished) {
             if (!told) {
                 told = true
@@ -169,8 +181,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
                     "sketch pen_done ms=${(System.nanoTime() - asked) / 1_000_000} strokes=${playing.strokes.size} pens=${playback.pens}")
                 played(playing.key)
             }
-        } else if (!reduced && !playing.held && (penBusy || !playback.allDone(playing.strokes))) frame()
-        else if (ruling) frame()
+        } else if (!reduced && (penBusy || !playback.allDone(playing.strokes))) frame()
     }
 
     /** A small nib whose point is at [at]; [dp] is one dp in canvas units. */
@@ -185,30 +196,36 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         canvas.drawPath(nibPath, nib)
     }
 
-    private fun caption(canvas: Canvas, id: String, words: String, under: Bounds, drawing: Boolean) {
-        // The glyphs stand at the words' two ends, inside the caption's width.
-        val width = maxOf(under.width, CAPTION_WIDTH)
-        val room = width - 2 * CardControl.PITCH
-        val layout = layouts.getOrPut("$room $words") {
-            if (layouts.size > 64) layouts.clear()
-            StaticLayout.Builder.obtain(words, 0, words.length, text, room.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+    /** What stands under a drawing without words: its caption and row, or the one line it folded to. */
+    private fun under(canvas: Canvas, c: Caption) {
+        val away = c.id in folded
+        val shown = rows?.contains(c.id) != false
+        val width = maxOf(c.bounds.width, CAPTION_WIDTH)
+        // On handwriting only the caption folds; the marks stay.
+        val top = if (away && !c.pinned) c.bounds.top else c.bounds.bottom + if (away) 0f else CAPTION_ROOM
+        if (!away) caption(canvas, c.text, c.bounds)
+        val row = built.getOrPut("${c.id} $away $shown ${c.text} $width") {
+            if (built.size > 128) built.clear()
+            if (away) rich.foldedLine(c.id, c.text, 0f, 0f, width)
+            else rich.row(c.id, listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), 0f, 0f, shown, said = "Drawing: ${c.text}")
         }
-        val left = captionLeft(under, width, column)
-        val top = under.bottom + CAPTION_GAP
         canvas.save()
-        canvas.translate(left + CardControl.PITCH, top)
+        canvas.translate(c.left, top)
+        row.prims.forEach { painter.draw(canvas, it) }
+        canvas.restore()
+        controls += row.controls.map { it.moved(c.left, top) }
+    }
+
+    private fun caption(canvas: Canvas, words: String, under: Bounds) {
+        val width = maxOf(under.width, CAPTION_WIDTH)
+        val layout = layouts.getOrPut("$width $words") {
+            if (layouts.size > 64) layouts.clear()
+            StaticLayout.Builder.obtain(words, 0, words.length, text, width.toInt()).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
+        }
+        canvas.save()
+        canvas.translate(captionLeft(under, width, column), under.bottom + CAPTION_GAP)
         layout.draw(canvas)
         canvas.restore()
-        var l = room; var r = 0f
-        for (i in 0 until layout.lineCount) { l = minOf(l, layout.getLineLeft(i)); r = maxOf(r, layout.getLineRight(i)) }
-        val y = top + CAPTION_SIZE * 0.6f
-        val first = left + CardControl.PITCH + l - CardControl.PITCH / 2
-        val last = left + CardControl.PITCH + r + CardControl.PITCH / 2
-        for (control in if (drawing) emptyList()
-            else listOf(CardControl(id, CardAction.REPLAY, first, y), CardControl(id, CardAction.REMOVE, last, y))) {
-            controls += control
-            drawGlyph(canvas, control.art, control.x, control.y, CardControl.SIZE, glyph)
-        }
     }
 
     private fun union(box: Bounds?, local: Bounds, affine: dev.syncr.core.Affine): Bounds {
@@ -224,6 +241,5 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         const val CAPTION_WIDTH = 1400f
         const val CAPTION_GAP = 28f
         const val MAX_FRAME_MS = 50L
-        const val UNDERLINE_S = 1f
     }
 }

@@ -11,11 +11,11 @@ extension NoteSnapshot {
     }
 }
 
-/// What the note area says in place of a note with fixed pages, with the one button that moves it to Recently deleted.
+/// What the note area says in place of a note with fixed pages, with the one button that asks to delete it.
 @MainActor final class FixedPagesNotice: NSView {
     var onDelete: (() -> Void)?
     private let label = NSTextField(labelWithString: FixedPagesList.refusal)
-    private let button = SheetButton("Delete", role: .destructive)
+    private let button = SheetButton("Delete", bad: true)
 
     override init(frame: NSRect) {
         super.init(frame: frame)

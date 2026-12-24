@@ -33,7 +33,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.syncr.core.DeletedNoteSummary
 import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSummary
 import dev.syncr.core.NotebookSummary
@@ -58,8 +57,6 @@ internal fun rememberHomeState(): HomeState {
 internal class HomeCallbacks(
     val onCreateNote: (title: String) -> Unit,
     val onCreateCanvas: (title: String) -> Unit,
-    val onRestore: (String) -> Unit,
-    val onPurge: (DeletedNoteSummary) -> Unit,
 )
 
 /** Minimum card width: three columns on a phone (one beside the open folders panel), more on wide or landscape screens. */
@@ -67,7 +64,7 @@ internal val CARD_MIN_WIDTH = 96.dp
 
 /**
  * The page's body (flow-v1 H): the filter words, a Continue row and shelves by time, or, with something typed, the
- * flat list of what matches and the two create rows. Archived and Recently deleted are flat by date. It is one lazy grid, so a
+ * flat list of what matches and the two create rows. Archived is flat by date. It is one lazy grid, so a
  * library of 200 documents composes only what is on screen.
  */
 @Composable
@@ -86,7 +83,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
     val started = ready && state.notes.isNotEmpty()
     if (started) remember { HomeEntrance.startOnce() }
     val flat = filter == LibraryFilter.Archived || sort == HomeSort.TITLE
-    val feature = if (!finding && !flat && sort == HomeSort.RECENT && filter != LibraryFilter.Deleted && shown.size >= 3) shown.maxByOrNull { it.modifiedAtMs } else null
+    val feature = if (!finding && !flat && sort == HomeSort.RECENT && shown.size >= 3) shown.maxByOrNull { it.modifiedAtMs } else null
     val shelves = remember(shown, feature, now) {
         Shelves.group(shown.filter { it !== feature }, { if (sort == HomeSort.CREATED) it.createdAtMs else it.modifiedAtMs }, now)
     }
@@ -96,7 +93,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
         horizontalArrangement = Arrangement.spacedBy(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         if (!finding) item(key = "kinds", span = full) {
             KindRow(kind, sort, folder = when (filter) {
-                LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"; LibraryFilter.Deleted -> "Deleted"
+                LibraryFilter.All -> null; LibraryFilter.Inbox -> "Inbox"; LibraryFilter.Archived -> "Archived"
                 is LibraryFilter.Notebook -> filter.name
             }, enabled, onKind, onSort)
         }
@@ -109,18 +106,6 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                 }
                 item(key = "create-note", span = full) { CreateRow("New note", query, PenArtData.NOTE, enabled) { calls.onCreateNote(HomeFind.titleOf(query)) } }
                 item(key = "create-canvas", span = full) { CreateRow("New canvas", query, PenArtData.CANVAS, enabled) { calls.onCreateCanvas(HomeFind.titleOf(query)) } }
-            }
-            filter == LibraryFilter.Deleted -> {
-                item(key = "about", span = full) {
-                    Text("Deleted notes stay here for 30 days, then they're removed from this phone.", style = Syncr.type.caption, color = c.muted,
-                        modifier = Modifier.padding(horizontal = Space.xs))
-                }
-                if (state.deleted.isEmpty()) item(key = "empty", span = full) {
-                    EmptyState(PenArtData.ROW_BIN, "Nothing deleted", "Notes you delete wait here before they're gone for good.")
-                }
-                items(state.deleted, key = { "d-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { note ->
-                    Column { DeletedRow(note, now, enabled, onRestore = { calls.onRestore(note.id) }, onPurge = { calls.onPurge(note) }); Hairline() }
-                }
             }
             shown.isEmpty() -> item(key = "empty", span = full) {
                 val (glyph, title, hint) = emptyCopy(filter, state.notes.isEmpty())

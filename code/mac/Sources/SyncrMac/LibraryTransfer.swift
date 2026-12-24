@@ -25,6 +25,24 @@ import UniformTypeIdentifiers
     func importMarkdown() {
         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        importMarkdown([url])
+    }
+
+    /// Settings' one Import: Syncr documents, and Markdown files or folders of them.
+    func importFiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = DocumentFiles.contentTypes + [UTType(filenameExtension: "md")!]
+        panel.canChooseDirectories = true; panel.canChooseFiles = true
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        let isDocument = { (url: URL) in DocumentFiles.contentTypes.contains { $0.preferredFilenameExtension == url.pathExtension.lowercased() } }
+        importAndOpen(panel.urls.filter(isDocument))
+        importMarkdown(panel.urls.filter { !isDocument($0) })
+    }
+
+    /// One after another; each says what it brought in.
+    private func importMarkdown(_ urls: [URL]) {
+        guard let url = urls.first else { return }
         notebook.importMarkdown(url) { [weak self] result in
             switch result {
             case .failure(let error): self?.fail(error)
@@ -32,6 +50,7 @@ import UniformTypeIdentifiers
                 if let entry = mapped.entries.first, let note = self?.model.notes.first(where: { $0.title == entry.title && $0.notebook == entry.notebook }) { self?.workspace.open(note.id) }
                 SheetDialog.notice(over: self?.window, title: "Imported \(mapped.entries.count) Markdown notes",
                                    detail: mapped.skipped.isEmpty ? "Every file came in." : "Skipped:\n" + mapped.skipped.joined(separator: "\n"))
+                self?.importMarkdown(Array(urls.dropFirst()))
             }
         }
     }

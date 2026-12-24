@@ -20,6 +20,13 @@ import SyncrCheckKit
     ],
     editorSuite,
     [Check("ink.rules", "ink") { try inkChecks() }],
+    [
+        Check("ink-page.keeps-words", "ink-page") { try inkKeepsWordsChecks() },
+        Check("ink-page.old-note", "ink-page") { try inkOldNoteChecks() },
+        Check("ink-page.random", "ink-page") { try inkRandomChecks() },
+        Check("ink-page.two-devices", "ink-page") { try inkTwoDeviceChecks() },
+        Check("ink-page.cost", "ink-page", inFullRun: false) { try inkLiftCost() },
+    ],
     inkEditSuite,
     [
         Check("pad-bar", "pad-bar") { try padToolBarChecks() },
@@ -38,6 +45,7 @@ import SyncrCheckKit
         Check("settings.margin-layout", "settings") { try marginLayoutChecks() },
         Check("settings.note-geometry", "settings") { try noteGeometryChecks() },
         Check("settings.window", "settings") { try settingsChecks() },
+        Check("settings.return-key", "settings") { try returnKeyChecks() },
         Check("settings.themes", "settings") { try themeChecks() },
         Check("settings.companion-inline", "settings") { try inlineCompanionSettingsChecks() },
         Check("settings.companion-pi-ai", "settings") { try piAISettingsChecks() },

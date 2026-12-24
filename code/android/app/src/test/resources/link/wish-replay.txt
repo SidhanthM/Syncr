@@ -409,7 +409,7 @@ viewing=n1 pad=true wish=PadWish(local=false, aspect=2.0) frame=true tool=true p
   after pointerstate: PointerMode(v=1, on=true)
 ## a script of changes
 start
-  Hello(device=Test phone, phoneId=0123456789abcdef0123456789abcdef, token=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd, v=2)
+  Hello(device=Test phone, phoneId=0123456789abcdef0123456789abcdef, token=cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd, v=3)
 welcome
 viewing n1
   Viewing(id=n1)

@@ -221,7 +221,7 @@ fn newer_library_version_is_rejected_without_changing_database() {
     let root = tempfile::tempdir().unwrap();
     let file = root.path().join("library.sqlite3");
     let db = rusqlite::Connection::open(&file).unwrap();
-    db.pragma_update(None, "user_version", 4).unwrap();
+    db.pragma_update(None, "user_version", 5).unwrap();
     drop(db);
     let before = std::fs::read(&file).unwrap();
     assert!(matches!(

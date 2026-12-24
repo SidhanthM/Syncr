@@ -150,9 +150,10 @@ class TextSceneTest {
             item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 1u, false))),
             item("root", CompanionBody.MarginNote("anchor", MarginKind.QUESTION, "Question", "You", MarginState.OPEN, emptyList())),
             item("q", CompanionBody.ThreadMessage("root", 0u, MessageWho.YOU, "Why?", emptyList())),
+            item("a", CompanionBody.ThreadMessage("root", 1u, MessageWho.COMPANION, "Because.", emptyList())),
         )
         val t = texts(scene(note(listOf(block("x")), items)))
-        assertTrue(t.none { it.text == "Question" }); assertTrue(t.any { it.text == "Why?" })
+        assertTrue(t.none { it.text == "Question" || it.text == "Why?" }); assertTrue(t.any { it.text == "Because." })
     }
 
     @Test fun aDismissedAnswerLeavesThePageAndTheTextBelowMovesBackUp() {
@@ -177,8 +178,9 @@ class TextSceneTest {
         val plain = scene(note(listOf(block("question\nlater"))))
         val items = listOf(
             item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 8u, false))),
-            item("q", CompanionBody.ThreadMessage("anchor", 0u, MessageWho.YOU, "How?", emptyList())),
-            item("a", CompanionBody.ThreadMessage("anchor", 1u, MessageWho.COMPANION, "Use a map.\n\n```python\nseen = {}\n```", emptyList())),
+            item("root", CompanionBody.MarginNote("anchor", MarginKind.QUESTION, "Question", "You", MarginState.OPEN, emptyList())),
+            item("q", CompanionBody.ThreadMessage("root", 0u, MessageWho.YOU, "How?", emptyList())),
+            item("a", CompanionBody.ThreadMessage("root", 1u, MessageWho.COMPANION, "Use a map.\n\n```python\nseen = {}\n```", emptyList())),
         )
         val s = scene(note(listOf(block("question\nlater")), items))
         val later = { sc: NoteTextScene -> texts(sc).first { it.text == "later" }.baseline }
@@ -188,7 +190,7 @@ class TextSceneTest {
         assertTrue(code.attr.family == Family.MONO && code.baseline > answer.baseline)
         assertTrue(later(s) > answer.baseline && later(s) > code.baseline) // the next paragraph is below the answer
         assertTrue(later(s) > later(plain) + 100f)
-        assertTrue(texts(s).any { it.text == "You" } && texts(s).any { it.text == "Companion" })
+        assertTrue("only the answer", texts(s).none { it.text in listOf("How?", "You", "Companion") })
     }
 
     @Test fun listsAndInlineCodeInAnAnswerKeepTheirShape() {

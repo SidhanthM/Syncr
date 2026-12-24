@@ -945,7 +945,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(ids.size == ids.toSet().size) { "a stroke appears twice on the phone" }
                 print("JOIN info j6 converged: $last")
             }
-            step("j7 a note in the phone's Recently deleted is neither wanted from nor pushed to the phone") {
+            step("j7 a note the phone deleted is neither wanted from nor pushed to the phone") {
                 cur.stop()
                 lib.deleteNote(note2)
                 val m = mark()

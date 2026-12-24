@@ -16,7 +16,9 @@ import android.view.accessibility.AccessibilityNodeProvider
  */
 @Suppress("DEPRECATION") // obtain(): the constructors need API 30
 internal class ControlNodes(private val view: ViewGroup, private val controls: () -> List<CardControl>,
-    private val spot: (CardControl) -> Pt?, private val press: (CardControl) -> Boolean) : AccessibilityNodeProvider() {
+    private val spot: (CardControl) -> Pt?,
+    /** A long press: what else can be done with the control's answer. False when it has nothing more. */
+    private val hold: (CardControl) -> Boolean, private val press: (CardControl) -> Boolean) : AccessibilityNodeProvider() {
     private var focused = HOST_VIEW_ID
     private var hovered = HOST_VIEW_ID
     private val half get() = 24f * view.resources.displayMetrics.density
@@ -41,6 +43,8 @@ internal class ControlNodes(private val view: ViewGroup, private val controls: (
             info.isClickable = true
             info.isAccessibilityFocused = id == focused
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            info.isLongClickable = true
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
             info.addAction(if (id == focused) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
         }
@@ -51,6 +55,7 @@ internal class ControlNodes(private val view: ViewGroup, private val controls: (
         val control = controls().getOrNull(id) ?: return false
         return when (action) {
             AccessibilityNodeInfo.ACTION_CLICK -> press(control)
+            AccessibilityNodeInfo.ACTION_LONG_CLICK -> hold(control)
             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> { focused = id; send(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED); true }
             AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
                 if (focused == id) focused = HOST_VIEW_ID

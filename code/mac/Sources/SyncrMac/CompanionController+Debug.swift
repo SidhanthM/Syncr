@@ -60,6 +60,11 @@ extension CompanionController {
         let region = CanvasRegion(x: x, y: y, width: width, height: height)
         edit(id, work: { try CompanionStore.apply([.canvasMargin(region: CanvasRegion(x: 0, y: 0, width: 1, height: 1), kind: kind, text: text)], note: $0, reader: "Editor", expectedText: "", pageRegion: region) })
     }
+    /// The day's meter as if this much were spent (debug control).
+    package func debugSpend(_ meter: BudgetMeter) {
+        keep(meter)
+        for engine in engines.values { inOrder { await engine.setMeter(meter) } }
+    }
     /// Acceptance 3: a scripted hour of typing, with the host's own pause rule and the engine's, at simulated times.
     func debugHour(script: String) async -> String {
         guard snapshot != nil else { return "no note" }
@@ -77,7 +82,8 @@ extension CompanionController {
             let phase = second.truncatingRemainder(dividingBy: 44)
             if phase < 40 { lastTyped = second; changed = true; await engine.activity(at: second); continue }
             await engine.idleActivity(at: lastTyped)
-            guard TriggerMachine.pauseDue(now: second, lastActivity: lastTyped, lastPause: lastPassAt, changed: changed, mode: .thinksWithYou) else { continue }
+            // Each stretch of typing ends in a question.
+            guard PauseRule.due(PauseRule.Moment(still: second - lastTyped, sinceRead: second - lastPassAt, sign: .question, letters: changed ? 1 : 0)) != nil else { continue }
             lastPassAt = second; changed = false; asked += 1
             let input = CompanionRequestBuilder.scriptedPause(text: text, changed: passage)
             guard let stream = try? await engine.events(for: .pause(input), at: second) else { continue }
@@ -94,7 +100,7 @@ extension CompanionController {
             return v.id + ":" + reader + ":" + String(describing: state)
         }.joined(separator: ",")
         let anchors = items.compactMap { v -> String? in
-            guard case .anchor(.text(_, let start, let end, let detached)) = v.body else { return nil }
+            guard case .anchor(.text(_, let start, let end, let detached), _) = v.body else { return nil }
             return "\(start)-\(end):\(detached)"
         }.joined(separator: ",")
         let live = Set(snapshot?.strokes.filter { !$0.tombstone }.map(\.id) ?? [])

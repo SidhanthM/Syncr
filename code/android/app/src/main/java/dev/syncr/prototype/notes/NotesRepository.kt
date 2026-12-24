@@ -2,14 +2,24 @@ package dev.syncr.prototype.notes
 
 import android.content.Context
 import dev.syncr.core.AuthorHead
+import dev.syncr.core.Began
+import dev.syncr.core.Command
+import dev.syncr.core.standCommand
+import dev.syncr.core.companionAnswers
+import dev.syncr.core.Standing
+import dev.syncr.core.StandTo
+import dev.syncr.core.NoteSnapshot
+import dev.syncr.core.CompanionItemView
 import dev.syncr.core.CommandBody
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.earlierSketch
 import dev.syncr.core.CoreException
 import dev.syncr.core.CreateNoteRequest
 import dev.syncr.core.DeltaReceipt
+import dev.syncr.core.GoneNote
 import dev.syncr.core.NoteKind
 import dev.syncr.core.NoteSummary
+import dev.syncr.core.PeerDelete
 import dev.syncr.core.documentFileName
 import dev.syncr.prototype.files.DocumentTypes
 import dev.syncr.prototype.files.StagedDocument
@@ -19,11 +29,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -46,15 +61,15 @@ class NotesRepository(
     private val core: CoreAdapter = GeneratedCoreAdapter(),
     io: CoroutineDispatcher = Dispatchers.IO,
     thumbnailDir: File? = null,
-    now: () -> Long = System::currentTimeMillis,
-    /** Which notes the last load found past their date (see [LibraryOperations.purgeExpired]). */
-    expiredSeen: File? = File(File(root).parentFile, "syncr-expired-seen"),
     private val id: () -> String = ReadyIds::fresh,
 ) {
     private val session = CoreSession(root, core, io)
     private val editor = OpenNoteEditor(session, core, id)
     private val drafts = DraftQueue(session, core, editor, id)
-    private val library = LibraryOperations(session, core, thumbnailDir, now, expiredSeen)
+    private val told = MutableSharedFlow<GoneNote>(extraBufferCapacity = 64)
+    /** Deletes made here, as they are made: the link tells the Mac. Those made while nobody listens go at the next connection. */
+    val deletes: SharedFlow<GoneNote> = told
+    private val library = LibraryOperations(session, core, thumbnailDir, id) { told.tryEmit(it) }
     private val sync = SyncOperations(session, editor)
 
     val state: StateFlow<NotesState> = session.state
@@ -69,7 +84,7 @@ class NotesRepository(
     suspend fun loadLibrary() = session.work {
         session.reloadLibrary()
         session.update { it.copy(error = null) }
-        library.purgeExpired()
+        library.dropStaleThumbnails()
     }
 
     /** Reloads the open note, or the library when no note is open and nothing is unsaved. */
@@ -94,11 +109,8 @@ class NotesRepository(
         session.reloadLibrary()
     }
 
-    /** The core refuses while any note uses the name; the UI explains that before asking. */
-    suspend fun deleteNotebook(name: String) = session.work {
-        session.library().deleteNotebook(name)
-        session.reloadLibrary()
-    }
+    /** Its notes move to the Inbox. Caller asks first. */
+    suspend fun deleteNotebook(name: String) = startTask(LibraryTask.DeleteNotebook(name))
 
     suspend fun renameNotebook(oldName: String, newName: String) =
         startTask(LibraryTask.RenameNotebook(oldName, newName))
@@ -112,22 +124,60 @@ class NotesRepository(
     suspend fun archiveNote(noteId: String, archived: Boolean) =
         startTask(LibraryTask.EditNote(noteId, id(), NoteChange.Archive(archived)))
 
-    /** No dialog: the note goes to Recently deleted and the library offers Undo. */
+    /** For good. Caller asks first. */
     suspend fun deleteNote(noteId: String) = startTask(LibraryTask.DeleteNote(noteId))
 
-    suspend fun restoreNote(noteId: String) = startTask(LibraryTask.RestoreNote(noteId))
+    // ---- Deletes that travel ----
 
-    /** Caller confirms first: this is permanent. */
-    suspend fun purgeNote(noteId: String) = startTask(LibraryTask.PurgeNote(noteId))
+    /** Set by the screen that shows a note: returns once the pen is up and what is being typed is stored. */
+    @Volatile var settleScreen: (suspend () -> Unit)? = null
 
-    /** "Undo" on the snackbar: restore the note that was just deleted. */
-    suspend fun undoDelete() {
-        val noteId = state.value.recentlyDeleted ?: return
-        session.update { it.copy(recentlyDeleted = null) }
-        restoreNote(noteId)
+    suspend fun deletesToSend(): List<GoneNote> {
+        var notes = emptyList<GoneNote>()
+        session.background { notes = session.library().deletesToSend() }
+        return notes
     }
 
-    fun dismissDeleted() = session.update { it.copy(recentlyDeleted = null) }
+    /**
+     * The Mac's delete. A note on screen is first saved and closed, then judged again, so that what was just written keeps it.
+     * [PeerDelete.OPEN]: it could not be saved, and stays; the Mac says it again at the next connection.
+     */
+    suspend fun applyPeerDelete(delete: GoneNote): PeerDelete {
+        val first = judge(delete)
+        if (first != PeerDelete.OPEN) return first
+        settleScreen?.invoke()
+        awaitSaved()
+        // Writing that is not saved is never closed over, exported or not.
+        val onScreen = state.value.snapshot?.noteId == delete.id
+        return if (onScreen && (state.value.atRisk || !leave())) first else judge(delete)
+    }
+
+    private suspend fun judge(delete: GoneNote): PeerDelete {
+        var outcome = Result.failure<PeerDelete>(IllegalStateException("not run"))
+        session.background {
+            outcome = runCatching {
+                // A thumbnail read is no reason to call the note open.
+                session.closeSide()
+                session.library().applyPeerDelete(delete).also {
+                    if (it == PeerDelete.REMOVED) { library.forgetThumbnail(delete.id); session.reloadLibrary() }
+                }
+            }.recoverCatching { throw IllegalStateException(diagnostic(it)) }
+        }
+        return outcome.getOrThrow()
+    }
+
+    /** The Mac kept a note deleted here: true when its record is taken back, so that the Mac's copy can be taken. */
+    suspend fun takeBack(noteId: String): Boolean {
+        var taken = false
+        session.background { taken = session.library().takeBackNote(noteId) }
+        return taken
+    }
+
+    /** The "Kept" line has been seen. */
+    suspend fun dismissKept(noteId: String) = session.work {
+        session.library().dismissKept(noteId)
+        session.update { it.copy(kept = it.kept - noteId) }
+    }
 
     /** Fills missing or stale card thumbnails one note at a time, so user actions interleave on the worker. */
     suspend fun loadThumbnails() {
@@ -166,6 +216,10 @@ class NotesRepository(
         check(session.note == null && !session.current.unsaved)
         session.update { it.copy(refused = null) }
         session.openNote(noteId)
+        if (noteId in session.current.kept) {
+            session.library().dismissKept(noteId)
+            session.update { it.copy(kept = it.kept - noteId) }
+        }
         val snapshot = checkNotNull(session.note).snapshot()
         if (OpenPage.hasFixedPages(snapshot)) {
             session.closeNote()
@@ -207,12 +261,45 @@ class NotesRepository(
         saveText(draft, flipped.text)
     }
 
-    /** The owner's tap, written by whoever wrote the note: the companion's own stay on its history, as on the Mac. */
-    suspend fun setResponseState(noteId: String, itemId: String, head: String, value: dev.syncr.core.MarginState) {
-        val companion = companionAuthor()
-        val theirs = state.value.snapshot?.companionItems?.firstOrNull { it.id == itemId }?.authorId == companion
-        if (editor.stageContent(noteId, agent = theirs) { TextCommands.state(it, itemId, head, value) }) retry()
-        check(!state.value.unsaved) { state.value.error ?: "Response change is queued but not yet saved." }
+    /**
+     * The owner's x: the answer [itemId], words and drawing, or the drawing alone. Always the owner's change, whoever began
+     * the answer, so plain Undo brings it back.
+     */
+    suspend fun removeAnswer(noteId: String, itemId: String) {
+        if (playing.value?.replayOf != null) playing.value = null
+        var before = emptyList<CompanionItemView>()
+        val removed = answerEdit(noteId) { before = TextCommands.parts(it, itemId); TextCommands.remove(it, itemId, id) }
+        if (removed) answers.add(noteId, undo = { answerEdit(noteId) { TextCommands.putBack(it, before, id) } },
+            redo = { answerEdit(noteId) { TextCommands.remove(it, itemId, id) } })
+    }
+
+    /** Folds, opens, drags or puts back the answer [itemId] is part of. */
+    suspend fun standAnswer(noteId: String, itemId: String, to: (Standing) -> StandTo) {
+        var anchor = ""
+        var was: Standing = Standing.InText
+        var now: Standing = Standing.InText
+        fun put(standing: Standing): suspend () -> Unit = {
+            answerEdit(noteId) { standCommand(it.companionItems, anchor, TextCommands.standTo(it, standing)) }
+        }
+        val changed = answerEdit(noteId) { note ->
+            val answer = companionAnswers(note.companionItems).firstOrNull { itemId in it.words || itemId in it.drawings } ?: return@answerEdit null
+            anchor = answer.anchorId
+            was = answer.stand
+            standCommand(note.companionItems, anchor, to(was))
+        }
+        if (!changed) return
+        session.current.snapshot?.let { note -> companionAnswers(note.companionItems).firstOrNull { it.anchorId == anchor }?.let { now = it.stand } }
+        answers.add(noteId, undo = put(was), redo = put(now))
+    }
+
+    /** The typing bar's and the answers' changes, in one order. */
+    internal val answers = AnswerHistory()
+
+    private suspend fun answerEdit(noteId: String, build: (NoteSnapshot) -> Command?): Boolean = try {
+        editor.stageContent(noteId, build = build).also { if (it) retry() }
+    } catch (e: IllegalArgumentException) {
+        message(e.message ?: "The answer didn't change. Try again.")
+        false
     }
 
     /**
@@ -251,10 +338,40 @@ class NotesRepository(
         check(!state.value.unsaved) { state.value.error ?: "The reply is queued but not yet saved." }
     }
 
-    suspend fun saveExplanation(draft: TextDraft, start: Int, end: Int, answer: String) {
-        if (editor.stageContent(draft.noteId) { TextCommands.explanation(it, draft, start, end, answer, id) }) retry()
+    suspend fun saveExplanation(draft: TextDraft, start: Int, end: Int, answer: String, agent: Boolean = false, began: Began? = null) {
+        if (editor.stageContent(draft.noteId, agent) { TextCommands.explanation(it, draft, start, end, answer, id, began) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "Response is queued but not yet saved." }
     }
+
+    /**
+     * Stores what Syncr said by itself as the companion's: under [passage] of [draft] as the note holds those words now, or
+     * over [region] of the page when the note has no words. Dropped when the passage is gone or another note is open.
+     */
+    suspend fun saveByItself(noteId: String, draft: TextDraft?, passage: dev.syncr.prototype.companion.PhoneCompanion.Span?,
+        region: dev.syncr.core.AnchorTarget.Canvas?, words: String, began: dev.syncr.core.Began) {
+        state.first { (!it.unsaved && !it.busy) || it.error != null }
+        val note = state.value.snapshot?.takeIf { it.noteId == noteId } ?: return
+        val (after, target) = if (draft != null && passage != null) {
+            val fresh = textDraft(draft.blockId, draft.place)
+            val quoted = draft.text.substring(passage.start, passage.end)
+            val start = nearest(fresh.text, quoted, passage.start) ?: return
+            checkNotNull(fresh.head) to dev.syncr.core.AnchorTarget.Text(checkNotNull(fresh.blockId),
+                fresh.text.substring(0, start).toByteArray().size.toUInt(),
+                fresh.text.substring(0, start + quoted.length).toByteArray().size.toUInt(), false)
+        } else {
+            val on = region ?: return
+            (note.sheets.firstOrNull { it.id == on.sheetId } ?: return).creationOperationId to on
+        }
+        if (editor.stageContent(noteId, agent = true) { TextCommands.response(after, target, words, began, id) }) retry()
+    }
+
+    // ---- What Syncr may read by itself ----
+
+    private val writing = HashMap<String, dev.syncr.prototype.companion.Written>()
+    /** What was written on this phone in [noteId] since Syncr last read it. Main thread. */
+    fun written(noteId: String) = writing.getOrPut(noteId) { dev.syncr.prototype.companion.Written() }
+    /** When the last read or ask went out, in the clock of `seconds()`. */
+    var lastRead: Double? = null
 
     // ---- Asks answered on the page ----
 
@@ -281,33 +398,115 @@ class NotesRepository(
         check(!state.value.unsaved) { state.value.error ?: "The companion setting is queued but not yet saved." }
     }
 
+    /** A drawing an answer's first line asked for, and [inWords], which answers without it when the core refuses it and there are no words. */
+    class Drawing(val target: SketchTarget, val source: suspend (feed: (ByteArray) -> Unit) -> Unit, val inWords: suspend () -> String)
+
     /**
      * Asks about [span] of [draft] with the answer arriving on the page: [source] reports the words so far and returns the
-     * whole answer, which is then stored under the passage as any ask is. A stop or a failure leaves nothing in the note.
+     * whole answer, which is then stored under the passage as any ask is. A first line that names a drawing has [draw] make
+     * it beside the words; the pen waits for the last word, and both are stored on one anchor. A [reply] goes on the end of
+     * that thread instead. A stop or a failure leaves nothing in the note.
      */
     suspend fun askInPlace(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span, question: String,
-        source: suspend (onText: (String) -> Unit) -> String) = coroutineScope {
+        draw: (suspend (about: String) -> Drawing?)? = null, reply: String? = null,
+        source: suspend (onText: (String) -> Unit) -> String): Unit = coroutineScope {
         if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
         cancelAsk()
-        val live = LiveAsk(id(), draft.noteId, requireNotNull(draft.blockId), draft.text.substring(span.start, span.end), span.start, question)
+        val live = LiveAsk(id(), draft.noteId, requireNotNull(draft.blockId), draft.text.substring(span.start, span.end), span.start, question, reply = reply)
         askRun = coroutineContext.job
         asked.value = live
+        stoppable = live to suspend {
+            val fresh = textDraft(live.blockId)
+            val at = nearest(fresh.text, live.passage, live.start)
+            if (at == null) message("The passage changed. Choose it again.")
+            else askInPlace(fresh, dev.syncr.prototype.companion.PhoneCompanion.Span(at, at + live.passage.length), question, draw, reply, source)
+        }
+        fun show(change: (LiveAsk) -> LiveAsk) = asked.update { if (it?.key == live.key) change(it) else it }
+        /** The passage as the note holds it now: words typed meanwhile move it. */
+        fun passageNow(): Pair<TextDraft, Int> {
+            val fresh = textDraft(live.blockId)
+            return fresh to checkNotNull(nearest(fresh.text, live.passage, live.start)) { "The passage changed while the answer was being written. Nothing was saved." }
+        }
+        val said = CompletableDeferred<String>()
+        var drawing: Deferred<Boolean>? = null
+        var parts = emptyList<String>()
+        var instead = ""
+        fun begin(about: String) {
+            if (drawing != null || draw == null) return
+            drawing = async {
+                val made = draw(about) ?: return@async false
+                drawSketch(made.target, made.source, inWords = { if (said.await().isEmpty()) instead = made.inWords() },
+                    words = said, brief = about, answer = live.key) { note, ink ->
+                    val words = parts.firstOrNull() ?: return@drawSketch SketchCommands.keep(note, ink, id)
+                    val (fresh, start) = passageNow()
+                    TextCommands.ask(note, fresh, start, start + live.passage.length, question, words, id, live.key, ink.record as CompanionBody.Sketch).command
+                }
+            }
+        }
         try {
-            val words = source { soFar -> asked.update { if (it?.key == live.key) it.copy(answer = soFar) else it } }.trim()
-            check(words.isNotBlank()) { "The answer was empty. Nothing was saved." }
+            val whole = source { soFar ->
+                val now = dev.syncr.prototype.companion.PhoneCompanion.decided(soFar, whole = false)
+                now.about?.let(::begin)
+                show { it.copy(answer = now.words) }
+            }
+            val decided = dev.syncr.prototype.companion.PhoneCompanion.decided(whole, whole = true)
+            decided.about?.let(::begin)
+            var words = decided.words.trim()
+            check(words.isNotEmpty() || drawing != null) { "The answer was empty. Nothing was saved." }
+            parts = TextCommands.pieces(words)
+            if (words.isNotEmpty()) {
+                show { it.copy(answer = words) }
+                delay(CURSOR_LINGERS_MS)
+                show { it.copy(done = true) }
+            }
+            said.complete(words)
+            var kept = drawing?.await() == true
+            if (!kept) {
+                if (words.isEmpty()) { words = instead.trim(); parts = TextCommands.pieces(words) }
+                if (words.isEmpty()) return@coroutineScope // the drawing was all there was, and it has said why it did not finish
+            }
             state.first { (!it.unsaved && !it.busy) || it.error != null }
             check(state.value.snapshot?.noteId == live.noteId) { "The note was closed before the answer arrived. Nothing was saved." }
-            val fresh = textDraft(live.blockId)
-            val start = checkNotNull(nearest(fresh.text, live.passage, live.start)) { "The passage changed while the answer was being written. Nothing was saved." }
-            val parts = TextCommands.pieces(words)
-            if (editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, parts.first(), id, live.key).command }) {
-                retry()
+            if (reply != null) { saveReply(live.noteId, reply, question, words); return@coroutineScope }
+            if (!kept) {
+                val (fresh, start) = passageNow()
+                kept = editor.stageContent(live.noteId) { TextCommands.ask(it, fresh, start, start + live.passage.length, question, parts.first(), id, live.key).command }
+                if (kept) retry() else message("The answer was not kept: this note is in read mode.")
+            }
+            if (kept) {
                 check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
                 storeMore(live.noteId, live.key, parts.drop(1))
-            } else message("The answer was not kept: this note is in read mode.")
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message(e.message ?: "Syncr couldn't finish the answer. Nothing was saved. Try again.") }
-        finally { asked.update { if (it?.key == live.key) null else it } }
+        finally {
+            drawing?.cancel()
+            asked.update { if (it?.key == live.key && it.stopped == null) null else it }
+        }
+    }
+
+    /** The owner's Stop: the words and the drawing still arriving. Nothing once they are being stored. */
+    fun stopAnswer() {
+        if (playing.value?.storing == true) return
+        val left = stoppable
+        cancelAsk()
+        cancelSketch()
+        sayStopped(left)
+    }
+
+    /** "Stopped" stands where the answer would have, with Ask again, until the owner writes on. */
+    private fun sayStopped(left: Pair<LiveAsk, suspend () -> Unit>?) {
+        stoppable = null
+        val written = state.value.snapshot?.takeIf { it.noteId == left?.first?.noteId }?.written() ?: return
+        again = left!!.second
+        asked.value = left.first.copy(answer = "", done = true, stopped = written)
+    }
+
+    suspend fun askAgain() {
+        val ask = again ?: return
+        again = null
+        asked.value = null
+        ask()
     }
 
     /** Stops the answer arriving: nothing of it is kept. */
@@ -326,11 +525,11 @@ class NotesRepository(
 
     // ---- Sketches ----
 
-    private class SketchRun(val key: String, val job: Job, val again: suspend (String, String) -> Unit, val earlier: String,
-        val played: CompletableDeferred<Unit> = CompletableDeferred()) {
-        /** A redirect came too late: said once the sketch is in the note. */
-        @Volatile var tooLate = false
-    }
+    private class SketchRun(val key: String, val job: Job, val played: CompletableDeferred<Unit> = CompletableDeferred())
+
+    /** What a Stop would leave behind, and how to ask it again. */
+    private var stoppable: Pair<LiveAsk, suspend () -> Unit>? = null
+    private var again: (suspend () -> Unit)? = null
 
     private val playing = MutableStateFlow<PlayingSketch?>(null)
     /** What the companion's pen is playing on the open note. */
@@ -338,23 +537,28 @@ class NotesRepository(
     @Volatile private var run: SketchRun? = null
 
     /**
-     * Draws one sketch. [source] hands over the drawing's bytes as they arrive and returns when the stream ended whole;
-     * the pen plays the strokes as they are made; once the drawing is whole and has been played ([sketchPlayed]) it is
-     * stored by one companion command. A cancel or a failure leaves nothing in the note. When the core refuses the drawing,
-     * [inWords] answers instead, with the pen still waiting at the passage. [again] starts this sketch over with what
-     * the owner typed under Change… ([redirectSketch]) and the lines it is a change of: the ones drawn so far, or
-     * [earlier], the ones this sketch was asked over.
+     * Plays the drawing [source] streams for [target], and stores it once it is whole and played. A drawing the core
+     * refuses is answered by [inWords]. True when it is in the note.
      */
-    suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {},
-        again: suspend (String, String) -> Unit = { _, _ -> }, earlier: String = "") = coroutineScope {
-        if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
+    internal suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {},
+        /** The words this drawing stands under, when they are still arriving: the pen waits for them, and it is the owner's answer. */
+        words: Deferred<String>? = null, brief: String? = null, answer: String? = null,
+        keep: (dev.syncr.core.NoteSnapshot, InkDraft) -> dev.syncr.core.Command = { note, ink -> SketchCommands.keep(note, ink, id) }): Boolean = coroutineScope {
+        if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope false }
         cancelSketch()
+        var stored = false
         InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
-            val mine = SketchRun(draft.key, coroutineContext.job, again, earlier)
+            val mine = SketchRun(draft.key, coroutineContext.job)
+            if (words == null) stoppable = target.takeIf { it.marks == null }?.let {
+                LiveAsk(draft.key, it.noteId, it.blockId, it.passage, it.start, "", done = true) to
+                    suspend { drawSketch(it, source, inWords, brief = brief, keep = keep); Unit }
+            }
             run = mine
-            playing.value = draft.sketch
-            fun publish() = playing.update { if (it?.key == draft.key) draft.sketch.copy(held = it.held) else it }
-            suspend fun released() { playing.first { it?.key != draft.key || !it.held } }
+            playing.value = draft.sketch.copy(waits = words != null, brief = brief, room = draft.sketch.room?.copy(answer = answer))
+            fun publish() = playing.update {
+                if (it?.key == draft.key) draft.sketch.copy(waits = it.waits, brief = brief, room = draft.sketch.room?.copy(answer = answer)) else it
+            }
+            val waiting = words?.let { launch { it.await(); playing.update { p -> if (p?.key == draft.key) p.copy(waits = false) else p } } }
             try {
                 try {
                     withContext(Dispatchers.Default) {
@@ -364,30 +568,27 @@ class NotesRepository(
                     }
                 } catch (refused: InkRefused) {
                     playing.update { if (it?.key == draft.key)
-                        PlayingSketch(draft.key, target.noteId, it.anchor, slot = it.slot, held = it.held, refused = true) else it }
-                    released()
+                        PlayingSketch(draft.key, target.noteId, it.anchor, refused = true) else it }
                     inWords(refused.reason)
                     return@use
                 }
                 mine.played.await()
-                // One step against holdSketch, so the redirect field is never open over a sketch being stored.
-                do { released(); state.first { !it.unsaved && !it.busy } }
-                while (playing.getAndUpdate { if (it == null || it.held) it else it.copy(storing = true) }?.held == true)
-                if (editor.stageContent(target.noteId, agent = true) { SketchCommands.keep(it, draft, id) }) {
+                state.first { !it.unsaved && !it.busy }
+                playing.update { if (it?.key == draft.key) it.copy(storing = true) else it }
+                if (editor.stageContent(target.noteId, agent = words == null) { keep(it, draft) }) {
+                    stored = true
                     retry()
                     state.first { !it.unsaved || it.error != null } // the pen's strokes stay on screen until the note holds them or saving fails
-                    if (mine.tooLate && !state.value.unsaved) message("The sketch was already saved.")
                 } else message("The sketch was not kept: this note is in read mode.")
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
-                released() // the open redirect field keeps what was typed; the failure is said once it closes
-                message(e.message ?: "The sketch didn't finish. Nothing was saved. Try again.")
-            }
+            catch (e: Exception) { message(e.message ?: "The sketch didn't finish. Nothing was saved. Try again.") }
             finally {
+                waiting?.cancel()
                 playing.update { if (it?.key == draft.key) null else it }
                 if (run === mine) run = null
             }
         }
+        stored
     }
 
     /** The pen has played everything of [key]. */
@@ -396,27 +597,18 @@ class NotesRepository(
         if (live?.key == key) live.played.complete(Unit) else playing.update { if (it?.key == key) null else it }
     }
 
-    /** Opens or closes the redirect field over the sketch being drawn: while open nothing draws and nothing is stored. */
-    fun holdSketch(held: Boolean) = playing.update { if (it != null && it.replayOf == null && !it.storing) it.copy(held = held) else it }
-
-    /** Drops the sketch being drawn, strokes and all, and asks for a new one of the same thing with [instruction]. */
-    suspend fun redirectSketch(instruction: String) {
-        val live = run ?: return
-        // Not said now: a message would end the wait for the save, and could cover its failure.
-        if (playing.value?.storing == true) { live.tooLate = true; return }
-        // A caption alone is no drawing yet.
-        val drawn = playing.value?.takeIf { it.strokes.isNotEmpty() }?.lines.orEmpty()
-        cancelSketch()
-        live.again(instruction, drawn.ifEmpty { live.earlier })
-    }
-
     /** The lines of the sketch above [target]'s passage, so that "bigger ears" has something to change; none for marks. */
     fun earlierLines(target: SketchTarget): String = state.value.snapshot
         ?.takeIf { target.marks == null && it.noteId == target.noteId }
         ?.let { earlierSketch(it.companionItems, target.blockId, target.end) }.orEmpty()
 
     /** The owner's Stop. Nothing once the sketch is being stored: cancelling then could leave its command unsaved. */
-    fun stopSketch() { if (playing.value?.storing != true) cancelSketch() }
+    fun stopSketch() {
+        if (playing.value?.storing == true) return
+        val left = stoppable
+        cancelSketch()
+        sayStopped(left)
+    }
 
     /** Stops the pen: a sketch not yet stored is dropped whole. */
     fun cancelSketch() {
@@ -438,14 +630,6 @@ class NotesRepository(
         val first = strokes.first().ink.channels
         playing.value = PlayingSketch(id(), note.noteId, first.x.first() to first.y.first(), strokes, captions,
             complete = true, replayOf = sketchId)
-    }
-
-    /** Removes a sketch as one undoable step. */
-    suspend fun removeSketch(noteId: String, sketchId: String) {
-        if (playing.value?.replayOf == sketchId) playing.value = null
-        try {
-            if (editor.stageContent(noteId) { SketchCommands.remove(it, sketchId, id) }) retry()
-        } catch (e: IllegalArgumentException) { message(e.message ?: "The sketch wasn't removed. Try again.") }
     }
 
     /** Moves the OPEN note; like rename it waits for saved changes. */
@@ -589,7 +773,7 @@ class NotesRepository(
                 imported = session.library().installCopy(path).id
                 session.reloadLibrary()
             } catch (_: CoreException.IdCollision) {
-                session.update { it.copy(error = "That document is already in your library or under Deleted, so nothing was imported.") }
+                session.update { it.copy(error = "That document is already in your library, or was deleted here, so nothing was imported.") }
             } catch (_: CoreException.UnsupportedVersion) {
                 session.update { it.copy(error = "That file was made by a different version of Syncr, so nothing was imported. Update Syncr on both devices and save a new copy.") }
             } catch (_: Exception) {
@@ -676,7 +860,7 @@ class NotesRepository(
         return copy
     }
 
-    /** Link v1: IDs of the notes this phone deleted, gone for good included: the Mac's copy of one is not asked for. */
+    /** Link v1: IDs of the notes this phone deleted: the Mac's copy of one is not asked for. */
     suspend fun trashIds(): List<String> {
         var ids = emptyList<String>()
         session.background { ids = session.library().goneNotes() }
@@ -709,6 +893,8 @@ class NotesRepository(
 
     companion object {
         private const val SAVE_WAIT_MS = 5_000L
+        /** The cursor stays this long after the last letter, and the pen starts after it. */
+        private const val CURSOR_LINGERS_MS = 500L
         private val appScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
         @Volatile private var shared: NotesRepository? = null
 

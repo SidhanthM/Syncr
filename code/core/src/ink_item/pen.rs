@@ -58,7 +58,7 @@ fn noise(values: &[f64; 64], x: f64) -> f64 {
 }
 
 /// Points every `step` along the path, ends kept.
-fn resample(path: &[P], step: f64) -> Vec<P> {
+pub(super) fn resample(path: &[P], step: f64) -> Vec<P> {
     let mut out = vec![path[0]];
     let mut carry = 0.0;
     for pair in path.windows(2) {

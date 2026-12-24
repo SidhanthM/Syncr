@@ -163,6 +163,7 @@ fn companion(d: &Device, block: &MarkId, picture: bool) {
                 end: 4,
                 detached: false,
             },
+            began: None,
         },
     }];
     m.push(CompanionMutation {
@@ -582,12 +583,7 @@ fn install_places_a_copy_and_refuses_deleted_notes() {
     let summary = lib.install_copy(path(&copy)).unwrap();
     assert_eq!(summary.id, r.note_id);
     assert_eq!(summary.local_sequence, 2);
-    lib.delete_note(r.note_id.clone()).unwrap();
-    assert!(matches!(
-        lib.install_copy(path(&copy)),
-        Err(CoreError::IdCollision { .. })
-    ));
-    lib.purge_note(r.note_id.clone()).unwrap();
+    lib.delete_note_forever(r.note_id.clone()).unwrap();
     assert!(matches!(
         lib.install_copy(path(&copy)),
         Err(CoreError::IdCollision { .. })
@@ -1197,6 +1193,7 @@ fn what_one_device_hangs_under_what_the_other_removed_merges_and_stays_hidden() 
                 end: 4,
                 detached: false,
             },
+            began: None,
         };
         let noted = CompanionBody::MarginNote {
             anchor_id: anchor.clone(),
@@ -1323,6 +1320,7 @@ fn places(d: &Device) -> Vec<(MarkId, u32, u32, bool)> {
                         detached,
                         ..
                     },
+                ..
             } => Some((v.id, start, end, detached)),
             _ => None,
         })
@@ -1337,7 +1335,10 @@ fn anchor_at(d: &Device, block: &MarkId, head: &OperationId, start: u32, end: u3
         end,
         detached: false,
     };
-    let body = CompanionBody::Anchor { target };
+    let body = CompanionBody::Anchor {
+        target,
+        began: None,
+    };
     put(d, &new_id().into(), false, body, vec![head.clone()]).unwrap();
 }
 

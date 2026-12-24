@@ -265,6 +265,8 @@ class LinkClient(
 
     fun notesChanged(notes: List<NoteMeta>) = post { session?.notesChanged(notes) }
 
+    fun deleted(note: dev.syncr.core.GoneNote) = post { session?.deleted(note) }
+
     /** What the app wants from the link: the store this client was given. */
     val wishes: LinkWishes get() = cfg.wishes
 

@@ -891,7 +891,7 @@ fn a_push_is_announced_the_ordinary_way_when_the_peer_refuses_it() {
 #[test]
 fn trash_and_deleted_notes_are_never_asked_for_or_sent() {
     for role in ROLES {
-        // Asked for: the platform leaves out what it holds in its own Recently deleted, and what it leaves out is never requested.
+        // Asked for: the platform leaves out what it has deleted, and what it leaves out is never requested.
         let p = Dialogue::new(role);
         let list = vec![note("keep", 1, Some("D")), note("trashed", 1, Some("D"))];
         let first = p.peer_notes(list, None);
@@ -1120,4 +1120,97 @@ fn what_arrives_for_a_transfer_that_is_already_over_says_nothing() {
         assert!(p.incoming_failed(7, "write".into()).is_empty());
         assert!(p.receiving());
     }
+}
+
+// ---- deletes ----
+
+fn deleted(id: &str) -> crate::GoneNote {
+    crate::GoneNote {
+        id: id.into(),
+        heads: vec![crate::GoneHead {
+            author_id: "a".into(),
+            newest_id: "o".into(),
+            count: 1,
+        }],
+    }
+}
+
+#[test]
+fn a_delete_is_told_and_nothing_of_the_note_is_left_waiting_to_go() {
+    let d = Dialogue::new(LinkRole::Mac);
+    let first = d.peer_want(vec!["x".into(), "y".into()], None);
+    let (ticket, id, ..) = first.export().expect("x goes first");
+    assert_eq!(id, "x");
+    let told = d.local_deletes(vec![deleted("y")]);
+    assert_eq!(
+        told.sent(),
+        vec![LinkMessage::Gone {
+            notes: vec![deleted("y")]
+        }]
+    );
+    let done = d.export_done(ticket, ExportResult::Gone, 0);
+    assert!(done.export().is_none(), "{done:?}");
+    d.closed();
+    assert!(d.local_deletes(vec![deleted("y")]).is_empty());
+}
+
+#[test]
+fn many_deletes_go_in_messages_that_can_be_written() {
+    let d = Dialogue::new(LinkRole::Phone);
+    let notes: Vec<_> = (0..1_000).map(|i| deleted(&format!("n{i}"))).collect();
+    let told = d.local_deletes(notes).sent();
+    assert!(told.len() > 1);
+    let mut count = 0;
+    for message in told {
+        if let LinkMessage::Gone { notes } = &message {
+            count += notes.len();
+        }
+        encode_link_message(message).unwrap();
+    }
+    assert_eq!(count, 1_000);
+}
+
+#[test]
+fn a_kept_note_is_asked_for_whole() {
+    let a = Dialogue::new(LinkRole::Phone);
+    assert_eq!(
+        a.ask_for_kept(vec!["x".into()]).sent(),
+        vec![LinkMessage::Want {
+            ids: vec!["x".into()],
+            base: None
+        }]
+    );
+    assert!(a.ask_for_kept(vec![]).is_empty());
+}
+
+#[test]
+fn a_note_wanted_whole_is_not_sent_as_the_rest_of_an_older_copy() {
+    let mac = Dialogue::new(LinkRole::Mac);
+    let first = mac.peer_want(vec!["a".into()], None);
+    mac.peer_want(
+        vec!["x".into()],
+        Some(HashMap::from([("x".to_string(), heads("a", "o"))])),
+    );
+    mac.peer_want(vec!["x".into()], None);
+    let (ticket, ..) = first.export().unwrap();
+    let next = mac.export_done(ticket, ExportResult::Gone, 0);
+    let (_, id, base, _) = next.export().expect("x is next");
+    assert_eq!((id.as_str(), base), ("x", None));
+}
+
+#[test]
+fn a_note_the_peer_asks_for_is_no_longer_in_its_deleted_list() {
+    let mac = Dialogue::new(LinkRole::Mac);
+    mac.peer_notes(vec![], Some(vec!["x".into()]));
+    assert!(
+        mac.tell(vec![note("x", 1, Some("d"))], false, false)
+            .announced()
+            .is_empty()
+    );
+    mac.peer_want(vec!["x".into()], None);
+    assert_eq!(
+        mac.tell(vec![note("x", 2, Some("e"))], false, false)
+            .announced(),
+        ["x"]
+    );
 }

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Log
 import dev.syncr.core.inkPrompt
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.*
@@ -28,6 +29,16 @@ class SubscriptionClient private constructor(context: Context) {
     private val vault = SubscriptionVault(this.context)
     private val mutex = Mutex()
     private val transport = SubscriptionTransport()
+    /** An ask past the day's limit waits here for the owner's yes or no; the app shows the question. */
+    val pastLimit = MutableStateFlow<CompletableDeferred<Boolean>?>(null)
+
+    /** Call once before anything the owner asked for: past the day's limit it asks first, and a no cancels. */
+    suspend fun allow() {
+        if (!MeterStore.now(context).reached) return
+        val answer = CompletableDeferred<Boolean>()
+        pastLimit.value = answer
+        try { if (!answer.await()) throw CancellationException("Not sent.") } finally { pastLimit.compareAndSet(answer, null) }
+    }
 
     private fun records(root: JSONObject): JSONObject = root.optJSONObject("accounts") ?: JSONObject().also { root.put("accounts", it) }
     suspend fun accounts(): List<Account> = mutex.withLock { withContext(Dispatchers.IO) {
@@ -157,12 +168,13 @@ class SubscriptionClient private constructor(context: Context) {
      * [onText] sees the output so far while it streams, on a background thread, for showing only. Returns the complete
      * output; throws when the stream did not finish, so nothing partial is ever saved. Never retried.
      */
-    suspend fun ask(model: String, input: String, onText: (String) -> Unit = {}): String {
+    suspend fun ask(model: String, input: String, onText: (String) -> Unit = {}, instructions: String = PhoneCompanion.INSTRUCTIONS,
+        png: ByteArray? = null, byItself: Boolean = false): String {
         require(input.isNotBlank() && input.toByteArray().size <= 120_000) { "That is too much to send. Choose a shorter passage." }
         val payload = JSONObject().put("model", model).put("store", false).put("stream", true)
-            .put("instructions", PhoneCompanion.INSTRUCTIONS)
-            .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", input)))
-        return responses(model, payload.toString(), onText = onText)
+            .put("instructions", instructions)
+            .put("input", JSONArray().put(JSONObject().put("role", "user").put("content", SubscriptionProtocol.content(input, png))))
+        return responses(model, payload.toString(), onText = onText, byItself = byItself)
     }
 
     /** A sketch on the signed-in plan: [onDelta] gets the drawing's lines as they stream. Throws when the stream did not finish. */
@@ -171,15 +183,21 @@ class SubscriptionClient private constructor(context: Context) {
         responses(model, SubscriptionProtocol.sketchBody(model, inkPrompt(), input, png), onDelta = onDelta)
     }
 
-    private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null): String {
+    /** Every request to a model goes through here, and is counted before it is made. */
+    private suspend fun responses(model: String, payload: String, onText: (String) -> Unit = {}, onDelta: ((String) -> Unit)? = null,
+        byItself: Boolean = false): String {
         val body = payload.toByteArray().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("${SubscriptionProtocol.RESOURCE}/responses").header("Authorization", "Bearer ${token()}")
             .header("Accept", "text/event-stream")
             .post(body).build()
         val timer = AskTimer(model, body.contentLength().toInt())
         var completed = false
+        // What Syncr begins by itself stops at its share, checked before each request.
+        check(!byItself || !MeterStore.now(context).reached(true)) { "Syncr won't answer by itself again today." }
+        MeterStore.update(context) { it.sent(byItself) }
         try {
-            return exchange(request) { SubscriptionTransport.stream(it, { text -> timer.text(); onText(text) }, onDelta) }
+            val cost = { tokens: Int -> MeterStore.update(context) { it.metered(tokens, byItself) } }
+            return exchange(request) { SubscriptionTransport.stream(it, { text -> timer.text(); onText(text) }, cost, onDelta) }
                 .also { completed = true }
         } finally {
             if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) Log.i("SyncrAsk", timer.line(completed))

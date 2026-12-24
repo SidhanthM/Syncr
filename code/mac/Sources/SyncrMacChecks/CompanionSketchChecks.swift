@@ -73,12 +73,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let stage = try SketchStage(request: request())
     _ = feed(CannedSketch.diagram, chunk: 16, into: stage)
     guard let staged = stage.staged else { throw CheckFailure(description: "store: staged") }
-    // The passage changed since the ask: nothing is written.
     let before = s.localSequence
-    s = try editAndWait(model, id) { note in
-        try check(!(try CompanionStore.storeSketch(staged, span: span, expectedText: "other", note: note)), "store: refused when the text moved on")
-    }
-    try check(s.localSequence == before && s.strokes.isEmpty, "store: a sketch for changed text leaves nothing")
     s = try editAndWait(model, id) { note in
         try check(try CompanionStore.storeSketch(staged, span: span, expectedText: text, note: note), "store: stored")
         let a = try note.agentSnapshot()
@@ -206,7 +201,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let above = "A new first paragraph.\n\n", added = UInt32(above.utf8.count)
     editor.show(document: MemoryTextDocument(above + text), title: "Sketch", width: 1600)
     layer.show(items: items.map { i in
-        guard case .anchor(.text(let block, let from, let to, let lost)) = i.body else { return i }
+        guard case .anchor(.text(let block, let from, let to, let lost), _) = i.body else { return i }
         var next = i; next.body = .anchor(target: .text(blockId: block, start: from + added, end: to + added, detached: lost)); return next
     }, colour: .systemRed, controller: RecordingCompanionActions())
     try check((offsets[staged.recordID]?.y ?? 0) - top > 20 && editor.imageGaps.values.reduce(0, +) == room, "edit: text above moves the edited sketch, room and all")
@@ -452,18 +447,12 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     layer.show(items: twoGaps, colour: .systemRed, controller: actions)
     let cShiftTwo = offsets[c.recordID]?.y ?? 0
     try check(cShiftTwo - cShiftOne > 100, "follows: two sketches on different offsets of one paragraph sum their gaps for paragraphs below (\(cShiftOne) -> \(cShiftTwo))")
-    // The drawing model: chosen for a person who has none, and an older build's own choice counts as none.
+    // One model answers and draws; a reading model the provider no longer offers is chosen again, as Settings has no row for it.
     var prefs = CompanionPreferences(); prefs.readingModel = "fast-mini"; prefs.askingModel = "big-sol"
-    var offered = [ProviderModel(id: "fast-mini", name: "Mini", inputCost: 0.1, outputCost: 0.2), ProviderModel(id: "big-sol", name: "Sol", inputCost: 2.0, outputCost: 6.0)]
+    let offered = [ProviderModel(id: "fast-mini", name: "Mini", inputCost: 0.1, outputCost: 0.2), ProviderModel(id: "big-sol", name: "Sol", inputCost: 2.0, outputCost: 6.0)]
     try check(!prefs.chooseDefaults(from: offered) && prefs.models.ink == "big-sol", "settings: it draws with the answering model (\(prefs.models.ink))")
-    offered.append(ProviderModel(id: "gemini-3-carbon", name: "Carbon", inputCost: 1, outputCost: 3))
-    try check(prefs.chooseDefaults(from: offered) && prefs.drawingModel == "gemini-3-carbon", "settings: Carbon where offered (\(prefs.drawingModel))")
-    for (saved, drawing) in [(#""inkModel":"a""#, ""), (#""inkModel":"c""#, "c"), (#""inkModel":"c","drawingModel":"a""#, "a"), (#""drawingModel":"""#, "")] {
-        let read = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"readingModel":"a","askingModel":"b",\#(saved)}"#.utf8))
-        try check(read.drawingModel == drawing, "settings: \(saved) is read as \(read.drawingModel)")
-        let written = String(decoding: try JSONEncoder().encode(read), as: UTF8.self)
-        try check(written.contains("drawingModel") && !written.contains("inkModel"), "settings: only the new key is written")
-    }
+    prefs.readingModel = "gone"
+    try check(prefs.chooseDefaults(from: offered) && prefs.readingModel == "fast-mini" && prefs.askingModel == "big-sol", "settings: a reading model no longer offered is chosen again")
 }
 
 @MainActor func sketchReducedMotionChecks() throws {

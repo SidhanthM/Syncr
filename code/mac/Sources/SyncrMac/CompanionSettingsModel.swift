@@ -3,39 +3,32 @@ import SyncrCompanion
 
 package struct CompanionPreferences: Codable, Equatable {
     package var provider = "codex"
-    /// The gate model (reading along) and the answer model (asking, replying).
+    /// The gate model (reading along, chosen by Syncr) and the one that answers and draws (Settings' Model row).
     package var readingModel = ""
     package var askingModel = ""
-    /// The model that draws; empty: the answering model, as the engine finds it.
-    package var drawingModel = ""
     package var tokenLimit = 100000
     package var requestLimit = 100
+    /// No daily limit: the two above are kept for when this is switched off again.
+    package var unlimited = false
     enum CodingKeys: String, CodingKey {
-        case provider, readingModel, askingModel, drawingModel, tokenLimit, requestLimit
+        case provider, readingModel, askingModel, tokenLimit, requestLimit, unlimited
     }
-    private enum OldKeys: String, CodingKey { case inkModel }
     package init() {}
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
         readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
         askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
-        if let chosen = try c.decodeIfPresent(String.self, forKey: .drawingModel) {
-            drawingModel = chosen
-        } else {
-            // Older builds chose the reading model by themselves, so that one counts as not chosen.
-            let old = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(String.self, forKey: .inkModel) ?? ""
-            drawingModel = old == readingModel ? "" : old
-        }
         // The Antigravity route is gone: a saved one opens on the default, and its model names mean nothing to it.
         if provider == "antigravity" { provider = CompanionPreferences().provider; forgetModels() }
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
         requestLimit = try c.decodeIfPresent(Int.self, forKey: .requestLimit) ?? requestLimit
+        unlimited = try c.decodeIfPresent(Bool.self, forKey: .unlimited) ?? false
     }
 
     /// A model is chosen for reading along and for asking: without both, nothing is sent.
     package var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
-    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: drawingModel.isEmpty ? nil : drawingModel) }
+    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel) }
     package func makeProvider() -> any CompanionProvider {
         switch provider {
         case "claude": return ClaudeProvider()
@@ -46,15 +39,15 @@ package struct CompanionPreferences: Codable, Equatable {
     }
 
     /// The model choices belong to the provider that offered them.
-    package mutating func forgetModels() { readingModel = ""; askingModel = ""; drawingModel = "" }
-    /// Fills a model that is not chosen from the provider's list. Whether anything changed.
+    package mutating func forgetModels() { readingModel = ""; askingModel = "" }
+    /// Fills a model that is not chosen from the provider's list, and the one that reads along again when it is no longer offered:
+    /// Settings has no row for it. Whether anything changed.
     package mutating func chooseDefaults(from offered: [ProviderModel]) -> Bool {
-        guard !hasBothModels || drawingModel.isEmpty, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
+        let gone = !offered.contains { $0.id == readingModel }
+        guard !hasBothModels || gone, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
         let before = self
-        if readingModel.isEmpty { readingModel = defaults.gate }
+        if gone { readingModel = defaults.gate }
         if askingModel.isEmpty { askingModel = defaults.answer }
-        // Carbon where offered; else left empty, so that it follows the answering model.
-        if drawingModel.isEmpty, defaults.ink.lowercased().contains("carbon") { drawingModel = defaults.ink }
         return self != before
     }
 
@@ -63,8 +56,25 @@ package struct CompanionPreferences: Codable, Equatable {
         package let provider, models: Bool
         package init(from old: CompanionPreferences, to new: CompanionPreferences) {
             provider = new.provider != old.provider
-            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel || new.drawingModel != old.drawingModel
+            models = new.readingModel != old.readingModel || new.askingModel != old.askingModel
         }
+    }
+}
+
+/// The day's limit as answers, which is how Settings says it; the exact numbers are on the page behind the row.
+package struct DailyAnswers: Equatable {
+    package let limit: Int, used: Int
+    /// What one answer is taken to cost until today has shown it. A guess.
+    static let guessedTokens = 2_500
+
+    package init(tokenLimit: Int, requestLimit: Int, meter: BudgetMeter) {
+        let metered = meter.requests - meter.unmeteredRequests
+        // shortcut: today's requests only, with the cheap reads averaged in; a kept history per answer when the figure is off.
+        let cost = metered > 0 && meter.tokens > 0 ? max(1, meter.tokens / metered) : Self.guessedTokens
+        let answers = Double(max(1, tokenLimit)) / Double(cost)
+        limit = answers < 5 ? max(1, Int(answers.rounded())) : Int((answers / 5).rounded()) * 5
+        let share = max(Double(meter.tokens) / Double(max(1, tokenLimit)), Double(meter.unmeteredRequests) / Double(max(1, requestLimit)))
+        used = Int((Double(limit) * share).rounded())
     }
 }
 
@@ -76,6 +86,7 @@ package struct CompanionPreferences: Codable, Equatable {
         var meter: BudgetMeter = read("companion-budget.json", model) ?? BudgetMeter(day: BudgetMeter.dayKey())
         meter.tokenLimit = max(1, preferences.tokenLimit)
         meter.requestLimit = max(1, preferences.requestLimit)
+        meter.unlimited = preferences.unlimited
         let readers = (try? Reader.load(at: readersFile(model))) ?? Reader.starters
         return (preferences, meter, readers)
     }

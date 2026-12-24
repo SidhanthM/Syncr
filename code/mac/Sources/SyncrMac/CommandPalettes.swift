@@ -70,19 +70,6 @@ import SyncrCore
         })
     }
 
-    func restoreDeleted(fail: @escaping (Error) -> Void) {
-        present("Restore deleted note", items: { [weak self] query in
-            guard let self else { return [] }
-            return self.model.deleted.compactMap { note in
-                Matching.score(query, in: self.workspace.displayTitle(note.title)) == nil ? nil
-                    : PaletteItem(id: note.id, title: self.workspace.displayTitle(note.title), detail: note.notebook ?? "Inbox")
-            }
-        }, choose: { [weak self] item in
-            guard let self else { return }
-            do { try self.workspace.restore(item.id) } catch { fail(error) }
-        })
-    }
-
     func find(in editor: DocumentEditor) {
         present("Find in this note", items: { query in
             guard !query.isEmpty else { return [] }

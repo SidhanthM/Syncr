@@ -16,7 +16,7 @@ import SyncrCore
 
     override func loadView() {
         name.field.setAccessibilityLabel("Name this view"); name.stringValue = suggestedName()
-        let save = SheetButton("Save view", role: .primary) { [weak self] in
+        let save = SheetButton("Save view", key: "\r") { [weak self] in
             guard let self else { return }
             self.onSave?(self.name.stringValue); self.name.stringValue = self.suggestedName()
         }

@@ -72,10 +72,8 @@ internal class CoreSession(
         val library = library()
         val notes = library.listNotes().sortedByDescending { it.modifiedAtMs }
         val notebooks = library.listNotebooks()
-        update { it.copy(notes = notes, notebooks = notebooks) }
-        // Separately: an unreadable deleted note reports an error but never hides the library.
-        val deleted = library.listDeletedNotes()
-        update { it.copy(deleted = deleted) }
+        val kept = library.keptNotes().toSet()
+        update { it.copy(notes = notes, notebooks = notebooks, kept = kept) }
     }
 
     /** Opens [noteId] in the editor. A side handle is closed durably first. */

@@ -35,7 +35,7 @@ internal val LocalEdgeSize = staticCompositionLocalOf { RegularButton }
 internal enum class Edge { NONE, DOTS, LINE }
 
 private const val DOT_PITCH = 4.4f
-private const val DOT_WIDTH = 1.35f
+internal const val DOT_WIDTH = 1.35f
 private const val LINE_WIDTH = 1.7f
 private const val CORNER = 17f
 
@@ -106,6 +106,9 @@ internal fun penLine(loop: FloatArray, width: Float = LINE_WIDTH): FloatArray {
     }
     return out
 }
+
+/** A dotted edge of a [w] by [h] box for a canvas that is not Compose's: the loop, and the space between its dots. */
+internal fun penDots(w: Float, h: Float): Pair<FloatArray, Float> = penLoop(w, h).let { it to dotPitch(lengthOf(it)) }
 
 private fun pathOf(points: FloatArray, scale: Float) = Path().apply {
     moveTo(points[0] * scale, points[1] * scale)

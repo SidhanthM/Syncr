@@ -21,7 +21,7 @@
     clippy::cast_possible_wrap
 )]
 use crate::{
-    CoreResult, LinkMessage, LinkRole, LinkTimings, NoteEntry,
+    CoreResult, GoneNote, LinkMessage, LinkRole, LinkTimings, NoteEntry,
     error::invalid,
     link::incoming::IncomingFile,
     link::link_policy::link_timings,
@@ -127,13 +127,13 @@ pub enum SyncAction {
     Send { message: LinkMessage },
     /// One log line (the platform adds its own prefix).
     Log { line: String },
-    /// Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
+    /// Read the digests of these notes (and, when asked, the deleted list) off the link thread, then `digests_read`.
     ReadDigests {
         ticket: u64,
         ids: Vec<String>,
         trash: bool,
     },
-    /// Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+    /// Say which of `notes` differ from this side's copy (and this side has not deleted), then `compared`.
     /// `from_have`: the one note is the peer's `have`, not a list it announced.
     Compare {
         ticket: u64,
@@ -501,6 +501,40 @@ impl SyncPlan {
         }
     }
 
+    // ------------------------------------------------------------------ deleted for good
+
+    /// Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
+    /// these notes waits to be sent any more.
+    pub fn local_deletes(&self, notes: Vec<GoneNote>) -> Vec<SyncAction> {
+        let mut s = lock(&self.state);
+        for n in &notes {
+            let id = n.id.as_str();
+            s.known.remove(id);
+            s.link.notes.remove(id);
+            s.link.queue.retain(|q| q != id);
+        }
+        if !s.link.connected {
+            return Vec::new();
+        }
+        gone_batches(notes)
+            .into_iter()
+            .map(|notes| send(LinkMessage::Gone { notes }))
+            .collect()
+    }
+
+    /// The peer kept notes deleted here (`LinkMessage::Kept`), and `take_back_note` took their records back: asks for each
+    /// whole.
+    pub fn ask_for_kept(&self, ids: Vec<String>) -> Vec<SyncAction> {
+        let mut s = lock(&self.state);
+        if !s.link.connected || ids.is_empty() {
+            return Vec::new();
+        }
+        for id in &ids {
+            s.link.notes.remove(id);
+        }
+        vec![send(LinkMessage::Want { ids, base: None })]
+    }
+
     // ------------------------------------------------------------------ asking
 
     /// The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
@@ -539,7 +573,7 @@ impl SyncPlan {
         }]
     }
 
-    /// The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+    /// The answer to a `Compare`: the ids among its notes that differ from this side's copy and it has not deleted.
     pub fn compared(&self, ticket: u64, ids: Vec<String>, now_ms: u64) -> Vec<SyncAction> {
         let mut s = lock(&self.state);
         let Some((notes, from_have)) = s.link.pending_compare.remove(&ticket) else {
@@ -595,10 +629,18 @@ impl SyncPlan {
             if !valid_id(&id) {
                 continue;
             }
-            if let Some(heads) = base.as_ref().and_then(|b| b.get(&id)) {
-                let note = s.link.note(&id);
+            // A note the peer asks for is not deleted there.
+            s.link.peer_trash.remove(&id);
+            let heads = base.as_ref().and_then(|b| b.get(&id));
+            let note = s.link.note(&id);
+            if let Some(heads) = heads {
                 note.base = Some(heads.clone());
                 note.peer_heads = Some(heads.clone());
+            } else {
+                // Asked for whole: what was known of the peer's copy no longer holds.
+                note.base = None;
+                note.peer_heads = None;
+                note.pushing = false;
             }
             let busy = s.link.active.as_ref().is_some_and(|a| a.id == id);
             if !busy && !s.link.queue.contains(&id) && s.link.queue.len() < MAX_QUEUE {
@@ -1346,6 +1388,30 @@ impl SyncPlan {
             pushed,
         }]
     }
+}
+
+/// Splits deletes into `gone` messages that fit, by the same budget as `notes`.
+fn gone_batches(notes: Vec<GoneNote>) -> Vec<Vec<GoneNote>> {
+    let mut out: Vec<Vec<GoneNote>> = Vec::new();
+    let mut size = 0usize;
+    for n in notes {
+        // An ID, and per author two IDs, a count and their punctuation.
+        let cost = 80 + n.heads.len() * 80;
+        match out.last_mut() {
+            Some(batch)
+                if size + cost <= NOTES_BATCH_BYTES as usize
+                    && batch.len() < NOTES_PER_MESSAGE as usize =>
+            {
+                batch.push(n);
+                size += cost;
+            }
+            _ => {
+                out.push(vec![n]);
+                size = cost;
+            }
+        }
+    }
+    out
 }
 
 /// Splits notes into `notes` messages that fit: at most the entry limit and a byte budget (titles are cut, and costed at their

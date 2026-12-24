@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.syncr.core.*
-import dev.syncr.prototype.companion.SubscriptionClient
+import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.editor.*
 import dev.syncr.prototype.notes.*
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,6 +124,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             try { repo.saveText(draft, text) }
             catch (e: CancellationException) { throw e }
             catch (e: IllegalStateException) { repo.settle() } // staged but not delivered yet: delivery goes on in the background
+            repo.written(draft.noteId).typed(draft.text, text, seconds())
             t2 = System.nanoTime()
             draft = repo.textDraft(draft.blockId, draft.place)
             if (draft.text != text) { error = "Could not save. Your text is still here."; return@withLock false }
@@ -200,13 +201,17 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     val rows = when { slash != null -> slashRows(slash.rows); wiki != null -> titles.map { PanelRow("[[", it, "") }; else -> emptyList() }
     val selected = slash?.selected ?: 0
 
-    var askSketch by rememberSaveable { mutableStateOf(false) }
     fun startAsk(sketch: Boolean = false) {
-        askSketch = sketch
         scope.launch {
-            val ok = flush()
-            if (!ok) return@launch
-            passage = repo.textDraft(draft.blockId, draft.place); askFrom = state.lo; askTo = state.hi; asking = true
+            if (!flush()) return@launch
+            val saved = repo.textDraft(draft.blockId, draft.place)
+            if (!sketch) { passage = saved; askFrom = state.lo; askTo = state.hi; asking = true; return@launch }
+            // /sketch draws at once: there is nothing to type.
+            val view = canvas ?: return@launch
+            val title = repo.state.value.snapshot?.title.orEmpty()
+            val span = PhoneCompanion.passage(saved.text, state.lo, state.hi)
+            afterwards { sketchOnPage(repo, context, view, title, saved, span, "") }
+            dismiss()
         }
     }
     fun pick(index: Int) {
@@ -266,10 +271,16 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
 
+    // Undo and Redo take the newest thing, typed or done to an answer.
+    fun newest(redo: Boolean) {
+        val typed = canvas?.typingHistory()
+        val change = if (redo) repo.answers.redo(initial.noteId, typed) else repo.answers.undo(initial.noteId, typed)
+        if (change != null) scope.launch { change() } else if (redo) canvas?.redoText() else canvas?.undoText()
+    }
     val formatOn = { f: Typing.Format -> Typing.active(state, f) }
     val buttons = listOf(
-        ToolButton(PenArtData.UNDO, "Undo", enabled = canUndo) { canvas?.undoText() },
-        ToolButton(PenArtData.REDO, "Redo", enabled = canRedo) { canvas?.redoText() },
+        ToolButton(PenArtData.UNDO, "Undo", enabled = canUndo || repo.answers.canUndo(initial.noteId)) { newest(redo = false) },
+        ToolButton(PenArtData.REDO, "Redo", enabled = canRedo || repo.answers.canRedo(initial.noteId)) { newest(redo = true) },
         ToolButton(PenArtData.SLASH, "Slash commands") { openSlash() },
         ToolButton(PenArtData.HEADING, "Heading") { apply(Typing::cycleHeading) },
         ToolButton(PenArtData.BOLD, "Bold", on = formatOn(Typing.Format.BOLD)) { apply { Typing.toggle(it, Typing.Format.BOLD) } },
@@ -279,7 +290,8 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         ToolButton(PenArtData.OUTDENT, "Outdent") { apply { Typing.tab(it, outdent = true) } },
         ToolButton(PenArtData.INDENT, "Indent") { apply { Typing.tab(it, outdent = false) } },
         ToolButton(PenArtData.AILASSO, "Ask Syncr") { startAsk() },
-        ToolButton(PenArtData.HIDEKEYS, "Hide keyboard") { hideKeyboard() },
+        // With no soft keyboard up the bar is there for a hardware one, and this ends the typing that holds it.
+        ToolButton(PenArtData.HIDEKEYS, "Hide keyboard") { if (imeVisible) hideKeyboard() else finish() },
     )
     val c = Syncr.colors
     Column(Modifier.fillMaxWidth().onSizeChanged { if (barShown) canvas?.setTextInset(it.height) }) {
@@ -300,13 +312,14 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
     if (asking) passage?.let { saved ->
-        val title = repo.state.value.snapshot?.title.orEmpty()
-        AskCompanion(repo, title, saved, askFrom, askTo,
-            dismiss = { asking = false }, saved = { asking = false; dismiss() }, initialSketch = askSketch) { span, question, model ->
-            // Where it goes is read from the page now, while this editor is still up.
-            val target = saved.blockId?.let { canvas?.sketchTarget(it, saved.text.substring(span.start, span.end), span.start) }
-            if (target == null) repo.message("The page is not ready for a sketch. Try again.")
-            else afterwards { askForSketch(repo, SubscriptionClient.get(context), target, title, saved, span, question, model) }
+        val span = remember(saved) { PhoneCompanion.passage(saved.text, askFrom, askTo) }
+        AskSheet(span?.let { saved.text.substring(it.start, it.end) }, reply = false, companionOn = repo.companionEnabled(), dismiss = { asking = false }) { question ->
+            asking = false
+            val view = canvas ?: return@AskSheet
+            val title = repo.state.value.snapshot?.title.orEmpty()
+            // The answer comes on the page: the typing session ends, so the field never lies over it.
+            afterwards { askOnPage(repo, context, view, title, saved, span, question) }
+            dismiss()
         }
     }
 }
@@ -339,43 +352,4 @@ private suspend fun storeLast(context: android.content.Context, repo: NotesRepos
         else repo.saveText(current, text)
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { repo.message(e.message ?: "The last words typed could not be saved.") }
-}
-
-@Composable
-internal fun ResponseInspector(repo: NotesRepository, note: NoteSnapshot, id: String, dismiss: () -> Unit) {
-    val item = note.companionItems.firstOrNull { it.id == id && !it.tombstone }
-    val margin = item?.body as? CompanionBody.MarginNote
-    val messages = note.companionItems.filter { !it.tombstone }.mapNotNull { it.body as? CompanionBody.ThreadMessage }
-        .filter { it.marginId == id }.sortedBy { it.order }
-    val text = if (messages.isNotEmpty()) messages.joinToString("\n\n") { it.text } else margin?.text.orEmpty()
-    val context = LocalContext.current; val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    // Capture the destination revision before interaction so sync cannot silently overwrite text.
-    val destination = rememberSaveable(saver = remember(repo) { draftSaver(repo) }) { repo.textDraft() }
-    fun run(action: suspend () -> Unit) {
-        busy = true; error = ""
-        scope.launch { try { action(); dismiss() } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Could not save." } finally { busy = false } }
-    }
-    SyncrDialog(onDismiss = { if (!busy) dismiss() }, title = "Answer", confirm = { TextAction("Close", dismiss, enabled = !busy) }) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
-            SelectionContainer { DialogText(text.ifEmpty { "This answer is no longer here." }) }
-            val sources = (margin?.sources.orEmpty() + messages.flatMap { it.sources }).distinctBy { it.url }
-            sources.forEach { source -> TextAction(source.url, {
-                val uri = Uri.parse(source.url)
-                if (uri.scheme in listOf("https", "http")) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-            }) }
-            if (error.isNotEmpty()) Text(error, style = Syncr.type.caption, color = Syncr.colors.destructive)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                TextAction("Copy", { copyText(context, text) }, enabled = text.isNotEmpty())
-                TextAction("Add to note", { run { repo.saveText(destination, destination.text.trimEnd() + "\n\n" + text + "\n") } },
-                    enabled = !busy && text.isNotEmpty())
-                if (margin != null) {
-                    TextAction(if (margin.state == MarginState.PINNED) "Unpin" else "Pin", { run { repo.setResponseState(note.noteId, id, item.head.operationId,
-                        if (margin.state == MarginState.PINNED) MarginState.OPEN else MarginState.PINNED) } }, enabled = !busy)
-                    TextAction("Dismiss answer", { run { repo.setResponseState(note.noteId, id, item.head.operationId, MarginState.DISMISSED) } }, enabled = !busy)
-                }
-            }
-        }
-    }
 }

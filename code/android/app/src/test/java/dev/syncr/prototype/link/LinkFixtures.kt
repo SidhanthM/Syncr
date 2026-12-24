@@ -1,5 +1,7 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.GoneNote
+import dev.syncr.core.PeerDelete
 import dev.syncr.core.InkSend
 import dev.syncr.core.FileOffer
 import dev.syncr.core.InkStroke
@@ -239,6 +241,13 @@ class NotesFixture : NoteSource {
     /** Whether the editor is mid-store for a note (typing); tests set it. */
     var editingNow: (String) -> Boolean = { false }
     override fun editing(id: String) = editingNow(id)
+    /** Deletes made here, what each of the Mac's comes to, and the kept notes whose record can be taken back. */
+    var madeHere: List<GoneNote> = emptyList()
+    var deleteOutcome: (GoneNote) -> PeerDelete = { PeerDelete.REMOVED }
+    val canTakeBack = HashSet<String>()
+    override fun deletes() = madeHere
+    override fun applyDelete(delete: GoneNote) = deleteOutcome(delete)
+    override fun takeBack(id: String) = id in canTakeBack
     override fun list() = notes.toList()
     override fun heads(id: String) = headsOf[id]
     override fun digests(ids: List<String>): Map<String, NoteDigest> = ids.mapNotNull { id -> digestsOf[id]?.let { id to it } }.toMap()

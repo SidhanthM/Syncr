@@ -5,7 +5,6 @@ import dev.syncr.core.Brush
 import dev.syncr.core.Command
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.CreateNoteRequest
-import dev.syncr.core.DeletedNoteSummary
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.NoteSummary
 import dev.syncr.core.NotebookSummary
@@ -88,28 +87,21 @@ sealed interface LibraryTask {
     /** Core rename is per-note and not atomic; retrying the same call moves the remainder. */
     data class RenameNotebook(val oldName: String, val newName: String) : LibraryTask
 
-    /** Moves a closed note to Recently deleted. The core call is idempotent, so a retry is the same call. */
+    /** Deletes a closed note for good. The core call is idempotent, so a retry is the same call. */
     data class DeleteNote(val noteId: String) : LibraryTask
 
-    data class RestoreNote(val noteId: String) : LibraryTask
-
-    /** Delete forever, from Recently deleted only. */
-    data class PurgeNote(val noteId: String) : LibraryTask
+    /** Its notes move to the Inbox, then the name goes; a retry moves the remainder. */
+    data class DeleteNotebook(val name: String) : LibraryTask
 }
 
 /** A note with fixed pages, which the app no longer opens. */
 data class RefusedNote(val noteId: String, val title: String)
 
-/** Recently deleted notes are purged after this long, on library load. */
-const val DELETED_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
-
 data class NotesState(
     val notes: List<NoteSummary> = emptyList(),
     val notebooks: List<NotebookSummary> = emptyList(),
-    /** Recently deleted, newest first; read back from the core. */
-    val deleted: List<DeletedNoteSummary> = emptyList(),
-    /** The note just moved to Recently deleted, for the "Undo" snackbar. */
-    val recentlyDeleted: String? = null,
+    /** Notes the Mac kept although they were deleted here; each card says so until opened or put away. */
+    val kept: Set<String> = emptySet(),
     val thumbnails: Map<String, Thumbnail> = emptyMap(),
     val libraryTask: LibraryTask? = null,
     val snapshot: NoteSnapshot? = null,

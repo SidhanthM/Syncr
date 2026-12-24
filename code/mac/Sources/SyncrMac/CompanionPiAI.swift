@@ -69,7 +69,7 @@ extension PiAIProvider: PiAIAccounts {}
     }
     private func readSignedIn() {
         do { signedIn = try accounts.signedInProviders() }
-        catch { signedIn = []; problem = "Your sign-ins could not be read from the Keychain. Unlock it and press Refresh." }
+        catch { signedIn = []; problem = "Your sign-ins could not be read from the Keychain. Unlock it and open Settings again." }
     }
 
     package func signIn(_ choice: Choice) {
@@ -168,7 +168,7 @@ extension PiAIProvider: PiAIAccounts {}
                     if entry?.prompt != prompt { entry = makeEntry(prompt) }
                     field = entry?.view
                     rows.append(entry!.view)
-                    buttons.append(SheetButton("Continue", role: .primary, key: "\r") { [weak self] in
+                    buttons.append(SheetButton("Continue", key: "\r") { [weak self] in
                         // A plain question may be answered blank (Copilot's "blank for github.com"); a code or key may not.
                         guard let self, let value = entry?.value(), !value.isEmpty || prompt.kind == .text else { return }
                         model.answer(value)

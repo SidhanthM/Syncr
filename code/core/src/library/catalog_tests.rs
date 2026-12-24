@@ -368,7 +368,7 @@ fn a_digest_or_reopen_of_a_busy_note_does_not_hold_the_catalog_lock() {
     let same = lib.open_note(id.clone()).unwrap();
     assert!(Arc::ptr_eq(&note, &same));
     assert!(matches!(
-        lib.delete_note(id.clone()),
+        lib.delete_note_forever(id.clone()),
         Err(CoreError::NoteLocked { .. })
     ));
     drop(writer);

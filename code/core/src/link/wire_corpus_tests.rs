@@ -490,6 +490,28 @@ fn messages() -> Vec<(&'static str, LinkMessage)> {
         ("file.bare", offer(false, None)),
         ("file.empty_heads", offer(false, Some(HashMap::new()))),
         ("file_end", M::FileEnd { xfer: 9 }),
+        (
+            "gone",
+            M::Gone {
+                notes: vec![crate::GoneNote {
+                    id: "A1".into(),
+                    heads: vec![
+                        crate::GoneHead {
+                            author_id: "zed".into(),
+                            newest_id: "9".into(),
+                            count: 2,
+                        },
+                        crate::GoneHead {
+                            author_id: "abe".into(),
+                            newest_id: "8".into(),
+                            count: 1,
+                        },
+                    ],
+                }],
+            },
+        ),
+        ("gone.none", M::Gone { notes: vec![] }),
+        ("kept", M::Kept { ids: vec![s("A1")] }),
         ("have.full", have(Some(HEX64), Some(1))),
         ("have.bare", have(None, None)),
         (

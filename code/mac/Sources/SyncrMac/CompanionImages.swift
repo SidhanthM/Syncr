@@ -93,7 +93,7 @@ struct NoteImageCopy: Sendable { let id: String; let data: Data; let mime: Strin
 enum NoteImagesNear {
     static func ids(_ snapshot: NoteSnapshot, text: String, passage: ByteSpan?, limit: Int = 3) -> [String] {
         let anchors = Dictionary(uniqueKeysWithValues: snapshot.companionItems.compactMap { item -> (String, Int)? in
-            if case .anchor(.text(_, let start, _, let detached)) = item.body, !detached, !item.tombstone { return (item.id, Int(start)) }; return nil
+            if case .anchor(.text(_, let start, _, let detached), _) = item.body, !detached, !item.tombstone { return (item.id, Int(start)) }; return nil
         })
         let centre = passage.map { ($0.start + $0.end) / 2 } ?? text.utf8.count
         return snapshot.images.compactMap { image -> (String, Int)? in

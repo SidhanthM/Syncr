@@ -240,12 +240,12 @@ private fun canvasAndNotebooks() {
     } finally { root.toFile().deleteRecursively() }
 }
 
-/** Archive metadata and Recently deleted (delete, restore, purge) through the generated API. */
-private fun archiveAndRecentlyDeleted() {
-    val root = Files.createTempDirectory("syncr-trash-smoke-")
+/** Archive metadata and the delete for good through the generated API. */
+private fun archiveAndDelete() {
+    val root = Files.createTempDirectory("syncr-delete-smoke-")
     try {
         openLibrary(root.toString()).use { library ->
-            val request = CreateNoteRequest(newId(), newId(), newId(), "Trash", null, NoteKind.NOTE)
+            val request = CreateNoteRequest(newId(), newId(), newId(), "Gone", null, NoteKind.NOTE)
             library.createNote(request)
             library.openNote(request.noteId).use { note ->
                 val head = note.snapshot().metadataHead.operationId
@@ -254,7 +254,7 @@ private fun archiveAndRecentlyDeleted() {
                 check(note.submit(archive).duplicate)
                 check(note.snapshot().archived && note.snapshot().undoTarget == null)
                 try {
-                    library.deleteNote(request.noteId)
+                    library.deleteNoteForever(request.noteId)
                     error("Deleted a note with a live handle")
                 } catch (error: CoreException.NoteLocked) {
                     checkDiagnostic(error, error.detail, error.retryable, "Close the note before deleting it", true)
@@ -262,24 +262,16 @@ private fun archiveAndRecentlyDeleted() {
                 note.closeNote()
             }
             check(library.listNotes().single().archived)
-            library.deleteNote(request.noteId)
-            library.deleteNote(request.noteId)
-            check(library.listNotes().isEmpty())
-            val deleted = library.listDeletedNotes().single()
-            check(deleted.id == request.noteId && deleted.title == "Trash" && deleted.deletedAtMs >= deleted.createdAtMs)
-            check(library.lookupCreation(request.operationId) is OperationLookup.Committed)
-            check(library.createNote(request).duplicate && library.listNotes().isEmpty())
-            library.restoreNote(request.noteId)
-            check(library.listNotes().single().archived && library.listDeletedNotes().isEmpty())
-            library.deleteNote(request.noteId)
-            library.purgeNote(request.noteId)
-            check(library.listDeletedNotes().isEmpty() && library.lookupCreation(request.operationId) is OperationLookup.NotRecorded)
+            val gone = library.deleteNoteForever(request.noteId)
+            check(gone.id == request.noteId && gone.heads.isNotEmpty() && library.deletesToSend() == listOf(gone))
+            check(library.listNotes().isEmpty() && library.goneNotes() == listOf(request.noteId))
+            check(library.lookupCreation(request.operationId) is OperationLookup.NotRecorded)
             try {
                 library.createNote(request)
-                error("A purged note was recreated")
+                error("A deleted note was recreated")
             } catch (_: CoreException.IdCollision) {}
         }
-        println("PASS: archive metadata, delete with live-handle refusal, Recently deleted listing, restore, purge and no resurrection")
+        println("PASS: archive metadata, delete with live-handle refusal, delete for good and no resurrection")
     } finally { root.toFile().deleteRecursively() }
 }
 
@@ -394,7 +386,7 @@ fun main() {
     syncSmoke()
     typedText()
     canvasAndNotebooks()
-    archiveAndRecentlyDeleted()
+    archiveAndDelete()
     strokeMesh()
     previewStream()
     val root = Files.createTempDirectory("syncr-jni-smoke-")

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.Began
 import dev.syncr.core.*
 import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.editor.TextSel
@@ -96,18 +97,78 @@ internal object TextCommands {
      * under its passage on both devices. [start] and [end] are UTF-16 offsets into [draft]'s text.
      */
     fun ask(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, question: String, answer: String, id: () -> String,
-        threadId: String? = null): AskCommand {
+        threadId: String? = null, drawing: CompanionBody.Sketch? = null): AskCommand {
         require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)
         val block = note.textBlocks.firstOrNull { it.id == draft.blockId && !it.tombstone }
         require(block != null && block.head.operationId == draft.head && block.text == draft.text) { "The passage changed while the answer was being written. Copy the answer or ask again." }
         val thread = threadId ?: id()
-        return AskCommand(readable { askThreadCommand(AskThreadInput(block.id, block.head.operationId, PhoneCompanion.utf8Offset(draft.text, start),
-            PhoneCompanion.utf8Offset(draft.text, end), thread, question, answer)) }, thread)
+        val words = readable { askThreadCommand(AskThreadInput(block.id, block.head.operationId, PhoneCompanion.utf8Offset(draft.text, start),
+            PhoneCompanion.utf8Offset(draft.text, end), thread, question, answer)) }
+        return AskCommand(if (drawing == null) words else joined(words, drawing, id), thread)
+    }
+
+    /** One answer in words and a drawing, in one step: the words hang from the drawing's anchor, so the two share it. */
+    private fun joined(words: Command, drawing: CompanionBody.Sketch, id: () -> String): Command {
+        val mutations = (words.body as CommandBody.CompanionMarks).mutations
+        val own = mutations.first { it.body is CompanionBody.Anchor }.id
+        val shared = mutations.map { m ->
+            val body = m.body
+            when {
+                m.id == own -> CompanionMutation(drawing.anchorId, m.base, m.tombstone, body)
+                body is CompanionBody.MarginNote -> CompanionMutation(m.id, m.base, m.tombstone, body.copy(anchorId = drawing.anchorId))
+                else -> m
+            }
+        }
+        return words.copy(body = CommandBody.CompanionMarks(shared + CompanionMutation(id(), Base.Absent, false, drawing)))
     }
 
     /** The command that pins, dismisses or reopens a margin note (the core's), refused in words the screen can show. */
     fun state(note: NoteSnapshot, itemId: String, expectedHead: String, state: MarginState): Command =
         readable { marginStateCommand(note.companionItems, itemId, expectedHead, state) }
+
+    /**
+     * What x takes away: the answer [itemId] (its words, and the drawing on the same anchor) or the drawing alone, in one
+     * step that depends on those items only, so that the owner's Undo brings it back whoever wrote it.
+     */
+    fun remove(note: NoteSnapshot, itemId: String, id: () -> String): Command? {
+        val item = note.companionItems.firstOrNull { it.id == itemId && !it.tombstone } ?: return null
+        val body = item.body as? CompanionBody.MarginNote ?: return SketchCommands.remove(note, itemId, id)
+        val dismiss = state(note, itemId, item.head.operationId, MarginState.DISMISSED)
+        val drawings = note.companionItems.filter { !it.tombstone && (it.body as? CompanionBody.Sketch)?.anchorId == body.anchorId }
+        if (drawings.isEmpty()) return dismiss
+        return dismiss.copy(dependencies = (dismiss.dependencies + drawings.map { it.head.operationId }).distinct().sorted(),
+            body = CommandBody.CompanionMarks((dismiss.body as CommandBody.CompanionMarks).mutations +
+                drawings.map { CompanionMutation(it.id, Base.Operation(it.head.operationId), true, it.body) }))
+    }
+
+    /** What [remove] changes: the item, and the drawings that hang where its words do. */
+    fun parts(note: NoteSnapshot, itemId: String): List<CompanionItemView> {
+        val item = note.companionItems.firstOrNull { it.id == itemId && !it.tombstone } ?: return emptyList()
+        val anchor = (item.body as? CompanionBody.MarginNote)?.anchorId
+        return listOf(item) + note.companionItems.filter { anchor != null && !it.tombstone && (it.body as? CompanionBody.Sketch)?.anchorId == anchor }
+    }
+
+    /** An x taken back: [before] as it was, for whatever of it is not that way now; null when all of it is. */
+    fun putBack(note: NoteSnapshot, before: List<CompanionItemView>, id: () -> String): Command? {
+        val changed = before.mapNotNull { was ->
+            note.companionItems.firstOrNull { it.id == was.id }?.takeIf { it.tombstone || it.body != was.body }?.let { it to was }
+        }
+        if (changed.isEmpty()) return null
+        return Command(id(), changed.map { it.first.head.operationId }.distinct().sorted(), CommandBody.CompanionMarks(
+            changed.map { (now, was) -> CompanionMutation(was.id, Base.Operation(now.head.operationId), false, was.body) }))
+    }
+
+    /** [standing], stored or about to be, as the change that makes it so: an aside answer's words are found where they are now. */
+    fun standTo(note: NoteSnapshot, standing: Standing): StandTo = when (standing) {
+        is Standing.InText -> StandTo.InText
+        is Standing.Folded -> StandTo.Folded
+        is Standing.Aside -> {
+            val target = (note.companionItems.firstOrNull { it.id == standing.by }?.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text
+            val block = note.textBlocks.firstOrNull { it.id == target?.blockId && !it.tombstone }
+            StandTo.Aside(if (target == null || block == null) null else StandWords(block.id, block.head.operationId, target.start, target.end),
+                standing.side, standing.x, standing.y)
+        }
+    }
 
     /** A refusal from the core as its detail text alone, without the class name `diagnostic` puts first: the screens show plain words. */
     private inline fun <T> readable(block: () -> T): T = try { block() } catch (e: CoreException) { throw IllegalArgumentException(diagnostic(e).removePrefix("${e.javaClass.simpleName}: "), e) }
@@ -161,15 +222,24 @@ internal object TextCommands {
     /** The most bytes a thread message holds, the core's limit. */
     private const val MAX_ANSWER_BYTES = 8_192
 
-    fun explanation(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, answer: String, id: () -> String): Command {
+    fun explanation(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, answer: String, id: () -> String, began: Began? = null): Command {
         require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)
         val block = note.textBlocks.firstOrNull { it.id == draft.blockId && !it.tombstone }
         require(block != null && block.head.operationId == draft.head && block.text == draft.text) { "The passage changed while generating. Copy the response or request it again." }
         require(answer.isNotBlank() && answer.toByteArray().size <= 64_000)
+        return response(block.head.operationId, AnchorTarget.Text(block.id, draft.text.substring(0, start).toByteArray().size.toUInt(),
+            draft.text.substring(0, end).toByteArray().size.toUInt(), false), answer, began, id)
+    }
+
+    /**
+     * A margin note on [target], which stands on the entity whose head is [after], with why Syncr began it (null: asked).
+     * One it only noticed arrives folded.
+     */
+    fun response(after: String, target: AnchorTarget, words: String, began: Began?, id: () -> String): Command {
         val anchor = id()
-        return Command(id(), listOf(block.head.operationId), CommandBody.CompanionMarks(listOf(
-            CompanionMutation(anchor, Base.Absent, false, CompanionBody.Anchor(AnchorTarget.Text(block.id,
-                draft.text.substring(0, start).toByteArray().size.toUInt(), draft.text.substring(0, end).toByteArray().size.toUInt(), false))),
-            CompanionMutation(id(), Base.Absent, false, CompanionBody.MarginNote(anchor, MarginKind.EXPLANATION, answer, "Companion", MarginState.OPEN, emptyList())))))
+        return Command(id(), listOf(after), CommandBody.CompanionMarks(listOfNotNull(
+            CompanionMutation(anchor, Base.Absent, false, CompanionBody.Anchor(target, began)),
+            CompanionMutation(id(), Base.Absent, false, CompanionBody.MarginNote(anchor, MarginKind.EXPLANATION, words, "Companion", MarginState.OPEN, emptyList())),
+            if (began == Began.NOTICED) CompanionMutation(id(), Base.Absent, false, CompanionBody.Stand(anchor, Standing.Folded)) else null)))
     }
 }

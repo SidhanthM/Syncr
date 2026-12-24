@@ -1,8 +1,12 @@
 import AppKit
+import SyncrCore
 
-/// Settings, as a panel laid over the main window (`SettingsOverlay`): not a window of its own.
+/// Settings, as a panel laid over the main window (`SettingsOverlay`): not a window of its own. It is one page of rows in named
+/// groups; a row with an arrow opens a page of its own, with a way back.
 @MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     package typealias Page = SettingsCategory
+    /// The rows that open a page of their own.
+    package static let pages: Set<SettingItem.ID> = [.provider, .limits, .readers, .phone, .lightTheme, .darkTheme, .hotkeys, .libraryFolder]
     private enum Filter: String, CaseIterable { case all = "All", assigned = "With keys", customized = "Changed", unassigned = "No keys" }
     private let store: HotkeyStore
     private unowned let host: NSWindow
@@ -12,21 +16,28 @@ import AppKit
     var onVisibility: ((Bool) -> Void)?
     private var focusWatch: NSKeyValueObservation?
     private weak var returnFocus: NSResponder?
+    /// The page behind a row that is open; nil for the one page.
+    package private(set) var opened: SettingItem.ID?
+    private let heading = NSTextField(labelWithString: "Settings")
+    private let findButton = SheetButton("Find"), backButton = SheetButton("Back"), closeButton = SheetButton("Close")
+    private let globalSearch = NSSearchField()
+    private var searchBox: NSView!
+    /// Find was pressed: the field stands where the button was.
+    private var finding = false
     private let search = NSSearchField()
     private let table = NSTableView()
     private let count = NSTextField(labelWithString: "")
     private let hotkeysPage = ThemedView()
     private let generalPage = ThemedView()
     private var filter: Filter = .all
+    private var filters: SettingsSegments!
     private var rows: [AppCommand] = []
-    private var chips: [FilterChip] = []
-    private let highlight = SettingsHighlight()
-    private var highlightTop: NSLayoutConstraint?
     private var recorder: HotkeyRecorder?
-    private var nav: [SettingsNavButton] = []
-    private let globalSearch = NSSearchField()
     private let contentStack = NSStackView()
     private let contentScroll = NSScrollView()
+    private var sections: [Page: NSView] = [:]
+    /// The phone's name and whether it is still to be paired, as the rows were last made.
+    private var shownPhone = ""
     private let preferences: AppPreferences
     private let themes: ThemeStore
     /// The theme of a person's own that is open in the editor.
@@ -34,15 +45,17 @@ import AppKit
     private var pasteFailure: String?
     /// Where Copy theme writes and Paste a theme reads; checks use one of their own.
     package var pasteboard = NSPasteboard.general
-    private var selectedPage: Page = .connection
     private let hotkeysScroll = NSScrollView()
-    /// Where the page showing at the last close was scrolled; kept while the app runs.
-    private var leftAt: (page: Page, at: NSPoint)?
+    /// Where the one page was scrolled when a row was opened.
+    private var listAt = NSPoint.zero
+    /// What was showing at the last close and where it was scrolled; kept while the app runs.
+    private var leftAt: (page: SettingItem.ID?, at: NSPoint)?
     var onCommand: ((AppCommand) -> Void)?
+    var onImport: (() -> Void)?
     var libraryFolder: (() -> URL)?
     package var companionContent: (() -> CompanionSettingsView?)?
     private var companionPage: CompanionSettingsView?
-    /// The phone link, for the Connection page.
+    /// The phone link, for the Phone rows.
     var link: (() -> LinkController?)?
     private lazy var connection = ConnectionRows { [weak self] in self?.link?() }
 
@@ -51,84 +64,61 @@ import AppKit
         themes = preferences === AppPreferences.shared ? .shared : ThemeStore(preferences: preferences)
         super.init()
         let root = overlay.card
-        let sidebar = ThemedView(); sidebar.fill = Theme.well; sidebar.rightLine = true
-        let heading = label("Settings", size: 26)
-        globalSearch.placeholderString = "Search settings…"
-        globalSearch.controlSize = .large; globalSearch.delegate = self
+        heading.font = .systemFont(ofSize: 22, weight: .semibold); heading.textColor = Theme.ink
+        globalSearch.placeholderString = "Find a setting"
+        globalSearch.delegate = self
         globalSearch.sendsSearchStringImmediately = true
         globalSearch.target = self; globalSearch.action = #selector(globalSearchChanged)
         globalSearch.setAccessibilityLabel("Search all settings")
-        nav = Page.allCases.map { category in
-            let button = SettingsNavButton(category)
-            button.onClick = { [weak self] in self?.select(category) }
-            return button
-        }
-        let searchBox = SettingsFieldBox(globalSearch, height: 32)
-        let navStack = NSStackView(views: [heading, searchBox] + nav)
-        navStack.orientation = .vertical; navStack.alignment = .leading; navStack.spacing = 6
-        navStack.setCustomSpacing(18, after: heading)
-        navStack.setCustomSpacing(18, after: searchBox)
-        highlight.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(highlight)
-        navStack.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(navStack)
-        let close = ChromeIconButton(PenArtData.close, label: "Close Settings")
-        close.toolTip = "Close Settings (Esc)"
-        close.onClick = { [weak self] in self?.close() }
+        searchBox = SettingsFieldBox(globalSearch, height: 28)
+        searchBox.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        findButton.run = { [weak self] in self?.find() }
+        backButton.run = { [weak self] in self?.back() }
+        closeButton.run = { [weak self] in self?.close() }
+        closeButton.setAccessibilityLabel("Close Settings"); closeButton.toolTip = "Close Settings (Esc)"
         overlay.onDismiss = { [weak self] in self?.close() }
-        for view in [sidebar, hotkeysPage, generalPage, close] {
+        let actions = NSStackView(views: [findButton, searchBox, backButton, closeButton]); actions.spacing = 10
+        let line = ThemedView(); line.topLine = true
+        for view in [heading, actions, line, hotkeysPage, generalPage] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor), sidebar.topAnchor.constraint(equalTo: root.topAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor), sidebar.widthAnchor.constraint(equalToConstant: 224),
-            navStack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16), navStack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 24),
-            navStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -16),
-            searchBox.widthAnchor.constraint(equalTo: navStack.widthAnchor),
-            close.topAnchor.constraint(equalTo: root.topAnchor, constant: 10), close.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            close.widthAnchor.constraint(equalToConstant: 30), close.heightAnchor.constraint(equalToConstant: 28)
-        ])
-        for button in nav { button.widthAnchor.constraint(equalTo: navStack.widthAnchor).isActive = true }
-        highlightTop = highlight.topAnchor.constraint(equalTo: nav[0].topAnchor)
-        NSLayoutConstraint.activate([
-            highlightTop!, highlight.leadingAnchor.constraint(equalTo: nav[0].leadingAnchor),
-            highlight.trailingAnchor.constraint(equalTo: nav[0].trailingAnchor), highlight.heightAnchor.constraint(equalTo: nav[0].heightAnchor)
+            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.side), heading.topAnchor.constraint(equalTo: root.topAnchor, constant: 28),
+            actions.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.side), actions.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
+            actions.leadingAnchor.constraint(greaterThanOrEqualTo: heading.trailingAnchor, constant: 16),
+            line.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16), line.heightAnchor.constraint(equalToConstant: 1),
+            line.leadingAnchor.constraint(equalTo: heading.leadingAnchor), line.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.side)
         ])
         for page in [hotkeysPage, generalPage] {
             page.fill = Theme.panel; page.wantsLayer = true
             NSLayoutConstraint.activate([
-                page.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor), page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                page.topAnchor.constraint(equalTo: close.bottomAnchor), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+                page.leadingAnchor.constraint(equalTo: root.leadingAnchor), page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                page.topAnchor.constraint(equalTo: line.bottomAnchor), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
             ])
         }
         buildHotkeys(); buildContentScroll()
-        globalSearchChanged()
+        render()
     }
-    /// One header on every page, at the same place.
-    private func pageHeader(_ text: String) -> NSTextField {
-        let title = SettingsUI.label(text, size: 28, weight: .semibold)
-        title.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return title
-    }
-    private static let pageSide: CGFloat = 32, pageTop: CGFloat = 6
+    private static let side: CGFloat = 44
     private func label(_ text: String, size: CGFloat, colour: NSColor = Theme.ink) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: size, weight: size >= 20 ? .semibold : .regular)
-        field.textColor = colour
+        field.font = .systemFont(ofSize: size); field.textColor = colour
         return field
     }
     private func buildContentScroll() {
         contentScroll.drawsBackground = false; contentScroll.hasVerticalScroller = true; contentScroll.autohidesScrollers = true
         contentScroll.translatesAutoresizingMaskIntoConstraints = false; generalPage.addSubview(contentScroll)
         let document = ThemedView(); document.translatesAutoresizingMaskIntoConstraints = false
-        contentStack.orientation = .vertical; contentStack.alignment = .leading; contentStack.spacing = 22
+        contentStack.orientation = .vertical; contentStack.alignment = .leading
         contentStack.translatesAutoresizingMaskIntoConstraints = false; document.addSubview(contentStack)
         contentScroll.documentView = document
         NSLayoutConstraint.activate([
             contentScroll.leadingAnchor.constraint(equalTo: generalPage.leadingAnchor), contentScroll.trailingAnchor.constraint(equalTo: generalPage.trailingAnchor),
             contentScroll.topAnchor.constraint(equalTo: generalPage.topAnchor), contentScroll.bottomAnchor.constraint(equalTo: generalPage.bottomAnchor),
             document.widthAnchor.constraint(equalTo: contentScroll.contentView.widthAnchor),
-            contentStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: Self.pageSide),
-            contentStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -Self.pageSide),
-            contentStack.topAnchor.constraint(equalTo: document.topAnchor, constant: Self.pageTop), contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -32)
+            contentStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: Self.side),
+            contentStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -Self.side),
+            contentStack.topAnchor.constraint(equalTo: document.topAnchor), contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -28)
         ])
     }
     private func addContent(_ view: NSView) {
@@ -138,118 +128,212 @@ import AppKit
         }
     }
     private var query: String { globalSearch.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private func renderContent() {
+
+    // MARK: The page
+
+    private func render() {
         closeList()
         for view in contentStack.arrangedSubviews { contentStack.removeArrangedSubview(view); view.removeFromSuperview() }
-        let searching = !query.isEmpty
-        if !searching, selectedPage == .appearance, let theme = themes.own.first(where: { $0.id == editingTheme }) {
-            addContent(pageHeader("Edit theme"))
-            addContent(editor(theme))
-            contentStack.needsLayout = true
-            return
-        }
-        // The permission row is only there while macOS has not allowed it; on its page it hides itself (`ConnectionRows`).
-        let matches = searching ? SettingsCatalog.results(query).filter { $0.id != .trackpadAccess || connection.blocksTrackpad }
-            : SettingsCatalog.items.filter { $0.category == selectedPage }
-        let commands = searching ? HotkeyStore.commands.filter { SettingsCatalog.matches(query, in: "Shortcuts Hotkeys keyboard shortcuts \($0.title) \($0.category) \(store.binding(for: $0)?.display ?? "")") } : []
-        let heading = searching ? "Search results" : selectedPage.title
-        addContent(pageHeader(heading))
-        if searching {
-            let resultCount = matches.count + commands.count
-            addContent(SettingsUI.label("\(resultCount) \(resultCount == 1 ? "result" : "results") for “\(query)”", size: 13, colour: Theme.muted))
-        }
-        if let warning = preferences.loadWarning { addContent(SettingsUI.label(warning, size: 12, colour: Theme.needsYou)) }
-        for category in Page.allCases {
-            let items = matches.filter { $0.category == category }
-            guard !items.isEmpty else { continue }
-            if category == .companion {
-                if companionPage == nil { companionPage = companionContent?() }
-                if let companionPage {
-                    companionPage.present(sections: Set(items.map(\.id)))
-                    addContent(companionPage)
-                }
-                continue
-            }
-            var caption: String? = searching ? category.title : nil
-            // The rows go in cards; the theme grids stand between them.
-            var waiting: [SettingItem] = []
-            func flush() {
-                guard !waiting.isEmpty else { return }
-                let group = NSStackView(); group.orientation = .vertical; group.alignment = .leading; group.spacing = 10
-                if let text = caption { group.addArrangedSubview(SettingsUI.label(text, size: 10, colour: Theme.muted, weight: .medium)); caption = nil }
-                let rows = waiting.enumerated().map { index, item in
-                    // The permission row can hide, so it carries the rule above itself.
-                    let separator = index < waiting.count - 1 && waiting[index + 1].id != .trackpadAccess
-                    let row = connection.row(item, separator: separator)
-                        ?? (item.id == .libraryFolder ? libraryRow(item, separator: separator) : nil)
-                        ?? SettingsUI.row(title: item.title, detail: item.detail, control: settingControl(item), separator: separator)
-                    if item.id == .trackpadAccess, index > 0 { (row as? ThemedView)?.topLine = true }
-                    return row
-                }
-                let card = SettingsCard(rows: rows); group.addArrangedSubview(card)
-                card.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true
-                addContent(group); waiting = []
-            }
-            for item in items {
-                if item.id == .themes { flush(); addThemeGrids(item) } else { waiting.append(item) }
-            }
-            flush()
-        }
-        if !commands.isEmpty {
-            let caption = SettingsUI.label("Shortcuts", size: 10, colour: Theme.muted, weight: .medium); addContent(caption)
-            let rows = commands.sorted { $0.title < $1.title }.enumerated().map { index, command in
-                let button = SettingsButton(store.binding(for: command)?.display ?? "Set shortcut", size: 11.5) { [weak self] in
-                    self?.select(.hotkeys); self?.filter = .all; self?.search.stringValue = command.title; self?.reload()
-                }
-                button.setAccessibilityLabel("Edit shortcut for \(command.title)")
-                return SettingsUI.row(title: command.title, detail: command.category, control: button, separator: index < commands.count - 1)
-            }
-            addContent(SettingsCard(rows: rows))
-        }
-        if searching, matches.isEmpty && commands.isEmpty {
-            addContent(SettingsCard(rows: [SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “shortcuts” or “models”. To search your notes, close Settings.", control: NSView(), separator: false)]))
-        }
+        sections = [:]
+        makeCompanion()
+        hotkeysPage.isHidden = opened != .hotkeys
+        generalPage.isHidden = opened == .hotkeys
+        findButton.isHidden = opened != nil || finding
+        searchBox.isHidden = opened != nil || !finding
+        backButton.isHidden = opened == nil
+        heading.stringValue = title
+        contentStack.spacing = opened == nil ? 0 : 14
+        contentStack.edgeInsets = NSEdgeInsets(top: opened == nil ? 0 : 16, left: 0, bottom: 0, right: 0)
+        if let opened { renderPage(opened) } else { renderList() }
         contentStack.needsLayout = true
     }
+    private var title: String {
+        guard let opened else { return "Settings" }
+        if editingTheme != nil { return "Edit theme" }
+        if opened == .hotkeys { return Page.hotkeys.title }
+        if opened == .phone, let phone = connection.state.phone { return phone }
+        return SettingsCatalog.items.first { $0.id == opened }?.title ?? "Settings"
+    }
+    private func makeCompanion() {
+        guard companionPage == nil, let view = companionContent?() else { return }
+        companionPage = view
+        view.onChange = { [weak self] in
+            guard let self, isShown, opened == nil else { return }
+            renderKeeping()
+        }
+    }
+    private func renderList() {
+        let searching = !query.isEmpty, found = SettingsCatalog.results(query), phone = connection.state
+        shownPhone = "\(phone.phone ?? "")|\(phone.needsPairing)"
+        if let warning = preferences.loadWarning { addContent(SettingsUI.label(warning, size: 12, colour: Theme.needsYou)) }
+        for category in Page.allCases {
+            var rows: [NSView]
+            // Before there is anything to set up, a group is its one first step. Find still reaches every row.
+            if !searching, category == .companion, companionPage?.needsSignIn == true { rows = [signInRow()] }
+            else if !searching, category == .connection, phone.needsPairing {
+                rows = [SettingsUI.row(title: "No phone yet", control: connection.pairButton { [weak self] in self?.onCommand?(.pairPhone) })]
+            } else { rows = found.filter { $0.category == category }.compactMap(row) }
+            if category == .hotkeys, searching { rows += commandRows() }
+            if !rows.isEmpty { addSection(category, rows) }
+        }
+        if sections.isEmpty {
+            addContent(SettingsUI.column([SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “keys” or “model”. To search your notes, close Settings.", control: NSView())]))
+        }
+    }
+    /// A group: its name in a column on the left, its rows beside it, a line above.
+    private func addSection(_ category: Page, _ rows: [NSView]) {
+        let view = ThemedView(); view.topLine = !sections.isEmpty
+        let name = SettingsUI.label(category.title, size: 14, weight: .semibold)
+        let column = SettingsUI.column(rows)
+        for child in [name, column] as [NSView] { child.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(child) }
+        NSLayoutConstraint.activate([
+            name.leadingAnchor.constraint(equalTo: view.leadingAnchor), name.widthAnchor.constraint(equalToConstant: 118),
+            name.centerYAnchor.constraint(equalTo: column.topAnchor, constant: 19),
+            column.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 128), column.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            column.topAnchor.constraint(equalTo: view.topAnchor, constant: 10), column.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10)
+        ])
+        sections[category] = view
+        addContent(view)
+    }
+    private func signInRow() -> NSView {
+        let button = SheetButton("Sign in", key: "\r") { [weak self] in self?.open(.provider) }
+        button.identifier = NSUserInterfaceItemIdentifier(SettingItem.ID.provider.rawValue)
+        return SettingsUI.row(title: "Syncr needs a sign-in before it can answer", control: button)
+    }
+    /// The words and arrow at the end of a row that opens a page.
+    private func opens(_ item: SettingItem, _ value: String) -> SheetButton {
+        let button = SheetButton(value, opens: true) { [weak self] in self?.open(item.id) }
+        button.setAccessibilityLabel("\(item.title): \(value)")
+        button.identifier = NSUserInterfaceItemIdentifier(item.id.rawValue)
+        return button
+    }
+    private func row(_ item: SettingItem) -> NSView? {
+        let values = preferences.values, companion = companionPage
+        let control: NSView
+        switch item.id {
+        case .provider:
+            guard let companion else { return nil }
+            control = opens(item, companion.providerTitle)
+        case .model:
+            guard let companion, companion.hasModelRow else { return nil }
+            control = companion.model
+        case .newNotes:
+            control = segments(item, AppPreferenceValues.NewNoteAnswers.allCases, values.newNoteAnswers, \.title) { $0.newNoteAnswers = $1 }
+        case .limits:
+            guard let companion, let answers = companion.answers else { return nil }
+            let unlimited = companion.unlimited
+            let button = opens(item, unlimited ? "No limit" : "About \(answers.limit) \(answers.limit == 1 ? "answer" : "answers")")
+            button.isEnabled = !unlimited
+            return SettingsUI.row(title: item.title, detail: "\(answers.used) used today" + (unlimited ? "" : ". After \(answers.limit) it asks first."), control: button)
+        case .unlimited:
+            guard let companion else { return nil }
+            control = SettingsSwitch(value: companion.unlimited, label: item.title) { [weak companion] in companion?.setUnlimited($0) }
+        case .readers:
+            guard let companion else { return nil }
+            control = opens(item, "\(companion.readerCount) \(companion.readerCount == 1 ? "reader" : "readers")")
+        case .voice:
+            guard let companion else { return nil }
+            control = companion.voice
+        case .speed:
+            guard let companion else { return nil }
+            control = companion.speedRow
+        case .phone, .phoneLink, .bluetoothInk, .trackpadAccess, .pairPhone:
+            return connection.row(item, open: { [weak self] in self?.open(.phone) }, pair: { [weak self] in self?.onCommand?(.pairPhone) })
+        case .appearance:
+            control = segments(item, AppPreferenceValues.Appearance.allCases, values.appearance, \.title) { $0.appearance = $1 }
+        case .lightTheme: control = opens(item, themes.chosen(dark: false).name)
+        case .darkTheme: control = opens(item, themes.chosen(dark: true).name)
+        case .reduceMotion: control = toggle(item, value: values.reduceMotion) { $0.reduceMotion = $1 }
+        case .textSize: control = segments(item, AppPreferenceValues.TextSize.allCases, values.textSize, \.title) { $0.textSize = $1 }
+        case .lineSpacing: control = segments(item, AppPreferenceValues.LineSpacing.allCases, values.lineSpacing, \.title) { $0.lineSpacing = $1 }
+        case .readableLineLength: control = toggle(item, value: values.readableLineLength) { $0.readableLineLength = $1 }
+        case .inkInMargins: control = toggle(item, value: values.inkInMargins) { $0.inkInMargins = $1 }
+        case .spellCheck: control = toggle(item, value: values.spellCheck) { $0.spellCheck = $1 }
+        case .naturalScroll: control = toggle(item, value: values.naturalScroll) { $0.naturalScroll = $1 }
+        case .restoreSession: control = toggle(item, value: values.restoreSession) { $0.restoreSession = $1 }
+        case .hotkeys:
+            let change = SheetButton("Change keys") { [weak self] in self?.showKeys("") }
+            change.identifier = NSUserInterfaceItemIdentifier(item.id.rawValue)
+            return SettingsUI.row(title: "\(HotkeyStore.commands.count) \(item.title.lowercased())", control: change)
+        case .libraryFolder: control = opens(item, libraryFolder?().lastPathComponent ?? "")
+        case .importNote:
+            let button = SheetButton("Import…") { [weak self] in self?.onImport?() }
+            button.setAccessibilityLabel("Import notes")
+            control = button
+        }
+        return SettingsUI.row(title: item.title, detail: item.detail, control: control)
+    }
+    /// Find also reaches each command by its name or keys.
+    private func commandRows() -> [NSView] {
+        HotkeyStore.commands.filter { SettingsCatalog.matches(query, in: "Shortcuts Hotkeys keyboard shortcuts \($0.title) \($0.category) \(store.binding(for: $0)?.display ?? "")") }
+            .sorted { $0.title < $1.title }.map { command in
+                let button = SheetButton(store.binding(for: command)?.display ?? "Set shortcut", small: true) { [weak self] in self?.showKeys(command.title) }
+                button.setAccessibilityLabel("Edit shortcut for \(command.title)")
+                return SettingsUI.row(title: command.title, detail: command.category, control: button)
+            }
+    }
+    private func showKeys(_ named: String) {
+        filter = .all; search.stringValue = named
+        open(.hotkeys)
+    }
+
+    // MARK: The pages behind rows
+
+    private func renderPage(_ page: SettingItem.ID) {
+        switch page {
+        case .lightTheme, .darkTheme:
+            if let theme = themes.own.first(where: { $0.id == editingTheme }) { addContent(editor(theme)) }
+            else { addThemeGrid(dark: page == .darkTheme) }
+        case .provider, .limits, .readers:
+            guard let companionPage else { return }
+            companionPage.present(page)
+            addContent(companionPage)
+        case .phone: addContent(connection.page())
+        case .libraryFolder: addLibraryFolder()
+        default: break
+        }
+    }
+    private func addLibraryFolder() {
+        let folder = libraryFolder?()
+        let path = SettingsUI.label((folder?.path as NSString?)?.abbreviatingWithTildeInPath ?? "", colour: Theme.soft)
+        path.isSelectable = true; path.toolTip = folder?.path
+        let show = SheetButton("Show in Finder") { if let folder { NSWorkspace.shared.open(folder) } }
+        show.setAccessibilityLabel("Show the library folder in Finder")
+        let change = SheetButton("Change…") { [weak self] in self?.onCommand?(.chooseFolder) }
+        change.setAccessibilityLabel("Change the library folder")
+        addContent(path); addContent(NSStackView(views: [show, change]))
+    }
+
     // MARK: Themes
 
-    private func addThemeGrids(_ item: SettingItem) {
-        let words = NSStackView(views: [SettingsUI.label(item.title, weight: .medium), SettingsUI.label(item.detail, size: 11.5, colour: Theme.muted)])
-        words.orientation = .vertical; words.alignment = .leading; words.spacing = 5
-        addContent(words)
-        for dark in [true, false] {
-            let chosen = themes.chosen(dark: dark), kind = dark ? "Dark" : "Light"
-            let edit = SettingsButton("Edit \(chosen.name)…") { [weak self] in self?.edit(themes: dark) }
-            edit.setAccessibilityLabel("Edit the \(kind.lowercased()) theme, \(chosen.name)")
-            let new = SettingsButton("Add custom \(kind.lowercased()) theme") { [weak self] in self?.addTheme(dark: dark) }
-            let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-            let head = NSStackView(views: [SettingsUI.label(kind, size: 10, colour: Theme.muted, weight: .medium), spacer, edit, new])
-            let grid = ThemeGrid(themes.themes(dark: dark), chosen: chosen.id, label: "\(kind) themes") { [weak self] in self?.choose($0) }
-            let group = NSStackView(views: [head, grid]); group.orientation = .vertical; group.alignment = .leading; group.spacing = 8
-            for view in [head, grid] { view.widthAnchor.constraint(equalTo: group.widthAnchor).isActive = true }
-            addContent(group)
-        }
-        let paste = SettingsButton("Paste a theme") { [weak self] in self?.pasteTheme() }
-        let row = NSStackView(views: [paste]); row.orientation = .vertical; row.alignment = .leading; row.spacing = 6
-        if let pasteFailure { row.addArrangedSubview(SettingsUI.label(pasteFailure, size: 11.5, colour: Theme.needsYou)) }
-        addContent(row)
+    private func addThemeGrid(dark: Bool) {
+        let chosen = themes.chosen(dark: dark), kind = dark ? "Dark" : "Light"
+        let edit = SheetButton("Edit \(chosen.name)…") { [weak self] in self?.edit(themes: dark) }
+        edit.setAccessibilityLabel("Edit the \(kind.lowercased()) theme, \(chosen.name)")
+        let new = SheetButton("Add custom \(kind.lowercased()) theme") { [weak self] in self?.addTheme(dark: dark) }
+        let paste = SheetButton("Paste a theme") { [weak self] in self?.pasteTheme() }
+        addContent(NSStackView(views: [edit, new, paste]))
+        if let pasteFailure { addContent(SettingsUI.label(pasteFailure, size: 12, colour: Theme.needsYou)) }
+        addContent(ThemeGrid(themes.themes(dark: dark), chosen: chosen.id, label: "\(kind) themes") { [weak self] in self?.choose($0) })
     }
-    /// Draws the page again where it was, with the keys on the tile they were on.
-    private func renderKeeping(tile: String? = nil) {
+    /// Draws the page again where it was, with the keys where they were.
+    private func renderKeeping() {
         let at = contentScroll.contentView.bounds.origin
-        renderContent()
+        let held = (host.firstResponder as? NSView).flatMap { $0.isDescendant(of: contentStack) ? Self.key($0) : nil }
+        render()
+        scroll(to: at)
+        if let held, let view = control(held) { host.makeFirstResponder(view) }
+    }
+    private static func key(_ view: NSView) -> String? { view.identifier?.rawValue ?? view.accessibilityLabel() }
+    private func control(_ key: String) -> NSView? { stops(in: contentStack).first { Self.key($0) == key } }
+    private func scroll(to at: NSPoint) {
         overlay.layoutSubtreeIfNeeded()
         contentScroll.contentView.scroll(to: at); contentScroll.reflectScrolledClipView(contentScroll.contentView)
-        func find(_ view: NSView) -> ThemeTile? {
-            if let found = view as? ThemeTile, found.theme.id == tile { return found }
-            return view.subviews.lazy.compactMap(find).first
-        }
-        if tile != nil, let found = find(contentStack) { host.makeFirstResponder(found) }
     }
     private func choose(_ theme: CoreTheme) {
         pasteFailure = nil
         do { try themes.choose(theme) } catch { SheetDialog.error(error, over: host) }
-        renderKeeping(tile: theme.id)
+        renderKeeping()
     }
     /// Edit: a preset is copied first and never changed. Either way it is chosen, so changes are seen.
     private func edit(themes dark: Bool) {
@@ -266,12 +350,14 @@ import AppKit
             try themes.choose(theme)
             editingTheme = theme.id
         } catch { SheetDialog.error(error, over: host); return }
-        renderContent()
-        contentScroll.contentView.scroll(to: .zero); contentScroll.reflectScrolledClipView(contentScroll.contentView)
+        render()
+        scroll(to: .zero)
     }
+    /// A pasted theme may be of the other kind: its own grid is where it shows.
     private func pasteTheme() {
         pasteFailure = nil
-        do { try themes.paste(pasteboard.string(forType: .string) ?? "") } catch { pasteFailure = ThemeStore.message(error) }
+        do { opened = try themes.paste(pasteboard.string(forType: .string) ?? "").dark ? .darkTheme : .lightTheme }
+        catch { pasteFailure = ThemeStore.message(error) }
         renderKeeping()
     }
     private func editor(_ theme: CoreTheme) -> ThemeEditor {
@@ -279,69 +365,25 @@ import AppKit
                     rekind: { [weak self] in self?.renderKeeping() },
                     remove: { [weak self] in
                         guard let self, let name = themes.own.first(where: { $0.id == theme.id })?.name else { return }
-                        SheetDialog.confirm(over: host, title: "Delete “\(name)”?", detail: "This theme is removed from this Mac.", ok: "Delete", destructive: true) { [weak self] ok in
+                        SheetDialog.confirm(over: host, title: "Delete “\(name)” for good?", detail: "This theme is removed from this Mac. Nothing can bring it back.",
+                                            ok: "Delete for good", destructive: true, keeps: true, cancel: "Keep it") { [weak self] ok in
                             guard ok, let self else { return }
-                            do { try themes.delete(theme.id); editingTheme = nil; renderContent() }
+                            do { try themes.delete(theme.id); editingTheme = nil; render() }
                             catch { SheetDialog.error(error, over: host) }
                         }
-                    },
-                    done: { [weak self] in self?.editingTheme = nil; self?.renderContent() })
+                    })
     }
 
-    /// Checks only: the Connection page as it is with `state`.
-    package func showConnection(_ state: ConnectionState?) { connection.shown = state }
+    // MARK: Phone and preferences
+
+    /// Checks only: the Phone rows as they are with `state`.
+    package func showConnection(_ state: ConnectionState?) { connection.shown = state; linkChanged() }
     /// The phone link's state changed.
-    func linkChanged() { if isShown { connection.refresh() } }
-    private func settingControl(_ item: SettingItem) -> NSView {
-        let values = preferences.values
-        switch item.id {
-        case .restoreSession: return toggle(item, value: values.restoreSession) { $0.restoreSession = $1 }
-        case .reduceMotion: return toggle(item, value: values.reduceMotion) { $0.reduceMotion = $1 }
-        case .spellCheck: return toggle(item, value: values.spellCheck) { $0.spellCheck = $1 }
-        case .inkInMargins:
-            let picture = SettingsDrawing(size: 48, label: "", on: values.inkInMargins) { SettingsDrawing.edges(on: $1, in: $0, progress: $2) }
-            picture.setAccessibilityElement(false)
-            return buttons([picture, toggle(item, value: values.inkInMargins) { [weak picture] in $0.inkInMargins = $1; picture?.on = $1 }])
-        case .readableLineLength: return toggle(item, value: values.readableLineLength) { $0.readableLineLength = $1 }
-        case .naturalScroll: return toggle(item, value: values.naturalScroll) { $0.naturalScroll = $1 }
-        case .appearance:
-            let picture = SettingsDrawing(size: 48, label: "") { rect, _, _ in SettingsDrawing.dayNight(in: rect) }
-            picture.setAccessibilityElement(false)
-            return buttons([picture, segments(item, AppPreferenceValues.Appearance.allCases, values.appearance, \.title) { $0.appearance = $1 }])
-        case .textSize:
-            return segments(item, AppPreferenceValues.TextSize.allCases, values.textSize, \.title) { $0.textSize = $1 }
-        case .lineSpacing:
-            return segments(item, AppPreferenceValues.LineSpacing.allCases, values.lineSpacing, \.title) { $0.lineSpacing = $1 }
-        case .pairPhone:
-            return buttons([connection.pairDrawing(), button("Show code…", spoken: "Show a pairing code") { [weak self] in self?.onCommand?(.pairPhone) }])
-        case .importNote:
-            return buttons([button("Syncr file…", spoken: "Import a Syncr file") { [weak self] in self?.onCommand?(.importExport) },
-                            button("Markdown…", spoken: "Import Markdown") { [weak self] in self?.onCommand?(.importMarkdown) }])
-        default:
-            return button("Open", spoken: "Open \(item.title)") { [weak self] in self?.select(item.category) }
-        }
-    }
-    private func button(_ title: String, spoken: String, run: @escaping () -> Void) -> SettingsButton {
-        let button = SettingsButton(title, run: run)
-        button.setAccessibilityLabel(spoken)
-        return button
-    }
-    private func buttons(_ views: [NSView]) -> NSStackView {
-        let stack = NSStackView(views: views); stack.spacing = 8
-        stack.setHuggingPriority(.required, for: .horizontal)
-        return stack
-    }
-    /// The folder's path is the line under the title, on one line with the middle left out.
-    private func libraryRow(_ item: SettingItem, separator: Bool) -> NSView {
-        let folder = libraryFolder?()
-        let path = NSTextField(labelWithString: (folder?.path as NSString?)?.abbreviatingWithTildeInPath ?? "")
-        path.font = .systemFont(ofSize: 11.5); path.textColor = Theme.muted
-        path.lineBreakMode = .byTruncatingMiddle; path.toolTip = folder?.path
-        path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let control = buttons([button("Show in Finder", spoken: "Show the library folder in Finder") {
-            if let folder { NSWorkspace.shared.open(folder) }
-        }, button("Change…", spoken: "Change the library folder") { [weak self] in self?.onCommand?(.chooseFolder) }])
-        return SettingsUI.row(title: item.title, hint: path, control: control, separator: separator)
+    func linkChanged() {
+        guard isShown else { return }
+        let phone = connection.state
+        if opened == nil, query.isEmpty, shownPhone != "\(phone.phone ?? "")|\(phone.needsPairing)" { renderKeeping() }
+        else { connection.refresh() }
     }
     private func toggle(_ item: SettingItem, value: Bool, change: @escaping (inout AppPreferenceValues, Bool) -> Void) -> NSView {
         SettingsSwitch(value: value, label: item.title) { [weak self] value in self?.changePreference { change(&$0, value) } }
@@ -354,84 +396,56 @@ import AppKit
     }
     private func changePreference(_ change: (inout AppPreferenceValues) -> Void) {
         do { try preferences.update(change); preferences.applyAppearance() }
-        catch { renderContent(); SheetDialog.error(error, over: host) }
+        catch { render(); SheetDialog.error(error, over: host) }
     }
-    @objc private func globalSearchChanged() { showPage(slide: false) }
-    private func showPage(slide: Bool) {
+
+    // MARK: Opening and closing
+
+    private func find() {
+        finding = true
+        render()
+        host.makeFirstResponder(globalSearch)
+    }
+    @objc private func globalSearchChanged() {
+        guard opened == nil else { return }
+        render(); scroll(to: .zero)
+    }
+    private func back() {
+        guard editingTheme != nil else { open(nil); return }
+        host.makeFirstResponder(overlay)
+        editingTheme = nil; render(); scroll(to: .zero)
+    }
+    /// Opens the page behind a row, or with nil goes back to the one page.
+    package func open(_ page: SettingItem.ID?, animated: Bool = true) {
+        let from = opened
         closeList()
-        hotkeysPage.isHidden = !query.isEmpty || selectedPage != .hotkeys
-        generalPage.isHidden = query.isEmpty && selectedPage == .hotkeys
-        for button in nav { button.selected = query.isEmpty && button.category == selectedPage }
-        placeHighlight(slide: slide)
-        if !generalPage.isHidden { renderContent(); contentScroll.contentView.scroll(to: .zero); contentScroll.reflectScrolledClipView(contentScroll.contentView) }
-    }
-    private func placeHighlight(slide: Bool) {
-        guard let button = nav.first(where: \.selected), let index = nav.firstIndex(of: button), let top = highlightTop else {
-            highlight.isHidden = true; return
+        // A field that has the keys is left, which keeps what is in it; then nothing typed goes along.
+        if isShown { host.makeFirstResponder(overlay) }
+        companionPage?.clearSensitiveInput()
+        if from == nil, page != nil { listAt = contentScroll.contentView.bounds.origin }
+        if page != from { editingTheme = nil; pasteFailure = nil }
+        dropGhosts()
+        let moving = animated && isShown && !AppPreferences.shared.reducedMotion && page != from
+        let leaving = moving ? picture(of: generalPage.isHidden ? hotkeysPage : generalPage) : nil
+        opened = page; finding = false; globalSearch.stringValue = ""
+        // Going to a page must not write over a preferences file that could not be read.
+        if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page?.rawValue } }
+        render()
+        scroll(to: page == nil ? listAt : .zero)
+        if page == .hotkeys { reload(); if isShown { host.makeFirstResponder(search) } }
+        else if page == nil, let from, isShown, let row = control(from.rawValue) { host.makeFirstResponder(row) }
+        if let leaving {
+            let arriving = page == .hotkeys ? hotkeysPage : generalPage
+            overlay.card.addSubview(leaving, positioned: .above, relativeTo: arriving)
+            fadeAway(leaving)
+            Dither.fade(arriving)
+            rise(arriving, by: 8)
         }
-        let offset = CGFloat(index) * (36 + 6)
-        // Coming back from search results there is no row to slide from.
-        if slide, !highlight.isHidden {
-            settingsAnimate(highlight, duration: Motion.standard) { animated in
-                if animated { top.animator().constant = offset } else { top.constant = offset }
-            }
-        } else { top.constant = offset }
-        highlight.isHidden = false
     }
-    private func buildHotkeys() {
-        let title = pageHeader(Page.hotkeys.title)
-        let resetAll = SettingsButton("Restore all") { [weak self] in self?.resetAll() }
-        let header = NSStackView(views: [title, NSView(), resetAll]); header.spacing = 12
-        search.placeholderString = "Search commands…"
-        search.controlSize = .large
-        search.delegate = self
-        search.sendsSearchStringImmediately = true
-        search.target = self; search.action = #selector(searchChanged)
-        search.setAccessibilityLabel("Search shortcuts")
-        chips = Filter.allCases.map { value in
-            let chip = FilterChip(title: value.rawValue)
-            chip.onClick = { [weak self] in self?.filter = value; self?.reload() }
-            return chip
-        }
-        let filters = NSStackView(views: chips); filters.spacing = 8
-        count.font = Theme.smallFont; count.textColor = Theme.muted
-        let searchBox = SettingsFieldBox(search, height: 34)
-        let toolbar = NSStackView(views: [header, searchBox, filters, count])
-        toolbar.orientation = .vertical; toolbar.alignment = .leading; toolbar.spacing = 12
-        toolbar.setCustomSpacing(20, after: header)
-        toolbar.translatesAutoresizingMaskIntoConstraints = false
-        hotkeysPage.addSubview(toolbar)
-        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("command"))
-        table.addTableColumn(column); table.headerView = nil
-        table.style = .plain; table.backgroundColor = .clear
-        table.rowHeight = 68; table.intercellSpacing = .zero
-        table.selectionHighlightStyle = .none
-        table.dataSource = self; table.delegate = self
-        let scroll = hotkeysScroll; scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
-        scroll.documentView = table
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        hotkeysPage.addSubview(scroll)
-        let footer = NSTextField(wrappingLabelWithString: "Click a shortcut to change it. × removes it, ↶ brings back the usual one. macOS keeps a few for itself.")
-        footer.font = Theme.smallFont; footer.textColor = Theme.muted
-        footer.translatesAutoresizingMaskIntoConstraints = false; hotkeysPage.addSubview(footer)
-        NSLayoutConstraint.activate([
-            toolbar.topAnchor.constraint(equalTo: hotkeysPage.topAnchor, constant: Self.pageTop),
-            toolbar.leadingAnchor.constraint(equalTo: hotkeysPage.leadingAnchor, constant: Self.pageSide),
-            toolbar.trailingAnchor.constraint(equalTo: hotkeysPage.trailingAnchor, constant: -Self.pageSide),
-            header.widthAnchor.constraint(equalTo: toolbar.widthAnchor), searchBox.widthAnchor.constraint(equalTo: toolbar.widthAnchor),
-            scroll.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
-            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
-            footer.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor), footer.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: hotkeysPage.bottomAnchor, constant: -18)
-        ])
-        reload()
-    }
-    /// With no page named: the page that was open last, scrolled as it was left. A named page opens at its top.
+    /// With no page named: what was showing last, scrolled as it was left. A named group is scrolled to; Shortcuts opens its page.
     package func show(page named: Page? = nil) {
         guard let content = host.contentView else { return }
         let opening = !isShown
-        let page = named ?? preferences.values.settingsPage.flatMap(Page.init(rawValue:)) ?? .connection
         if opening {
             dropGhosts()
             // A field editor goes away with its field: remember the field.
@@ -443,15 +457,27 @@ import AppKit
                 overlay.leadingAnchor.constraint(equalTo: content.leadingAnchor), overlay.trailingAnchor.constraint(equalTo: content.trailingAnchor),
                 overlay.topAnchor.constraint(equalTo: content.topAnchor), overlay.bottomAnchor.constraint(equalTo: content.bottomAnchor)
             ])
+            content.layoutSubtreeIfNeeded()
         }
-        if opening || named != nil { select(page, animated: !opening) }
-        if opening {
-            if named == nil, let leftAt, leftAt.page == page {
-                content.layoutSubtreeIfNeeded()
+        if named == .hotkeys {
+            showKeys("")
+        } else if let named {
+            listAt = .zero
+            open(nil, animated: !opening)
+            overlay.layoutSubtreeIfNeeded()
+            sections[named]?.scroll(.zero)
+        } else if opening {
+            var page = leftAt.map(\.page) ?? preferences.values.settingsPage.flatMap(SettingItem.ID.init(rawValue:))
+            if let found = page, !Self.pages.contains(found) { page = nil }
+            let left = leftAt
+            open(page, animated: false)
+            if let left, left.page == page {
                 let scroll = scroll(of: page)
-                scroll.contentView.scroll(to: leftAt.at); scroll.reflectScrolledClipView(scroll.contentView)
+                scroll.contentView.scroll(to: left.at); scroll.reflectScrolledClipView(scroll.contentView)
             }
-            if page != .hotkeys { host.makeFirstResponder(globalSearch) }
+        }
+        if opening {
+            if opened != .hotkeys { host.makeFirstResponder(overlay) }
             // Nothing behind the panel takes the keys while it is up: not by Tab, and not by a note that opens under it.
             focusWatch = host.observe(\.firstResponder, options: [.old, .new]) { [weak self] _, change in
                 let changed = [change.oldValue ?? nil, change.newValue ?? nil]
@@ -459,6 +485,7 @@ import AppKit
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.holdFocus() } }
             }
             onVisibility?(true)
+            companionPage?.opened()
             host.resetCursorRects() // what the panel covers gives the hand up
             // The scrim fades in and the panel rises a little onto it.
             Dither.fade(overlay)
@@ -467,17 +494,18 @@ import AppKit
         host.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
     }
-    /// ×, Escape, Cmd-W and a click on the dimmed window. A key typed but not saved is cleared.
+    /// Close, Escape, Cmd-W and a click on the dimmed window.
     package func close() {
         guard isShown else { return }
-        // Search results are not a place to come back to.
-        leftAt = query.isEmpty ? (selectedPage, scroll(of: selectedPage).contentView.bounds.origin) : nil
-        globalSearch.stringValue = ""
-        editingTheme = nil; pasteFailure = nil
         focusWatch = nil
         closeList()
         recorder?.finish()
+        // A field that has the keys is left, which keeps what is in it.
         host.makeFirstResponder(nil)
+        // Search results are not a place to come back to.
+        leftAt = query.isEmpty ? (opened, scroll(of: opened).contentView.bounds.origin) : nil
+        finding = false; globalSearch.stringValue = ""
+        editingTheme = nil; pasteFailure = nil
         // Before the picture that fades out is taken.
         companionPage?.clearSensitiveInput()
         dropGhosts()
@@ -496,31 +524,11 @@ import AppKit
         onVisibility?(false)
         host.resetCursorRects()
     }
-    private func scroll(of page: Page) -> NSScrollView { page == .hotkeys ? hotkeysScroll : contentScroll }
+    private func scroll(of page: SettingItem.ID?) -> NSScrollView { page == .hotkeys ? hotkeysScroll : contentScroll }
     private func holdFocus() {
         guard isShown, let first = host.firstResponder as? NSView else { return }
         let view = (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSView : nil } ?? first
         if !view.isDescendant(of: overlay) { host.makeFirstResponder(overlay) }
-    }
-    private func select(_ page: Page, animated: Bool = true) {
-        closeList()
-        let moving = animated && isShown && !AppPreferences.shared.reducedMotion && (page != selectedPage || !query.isEmpty)
-        // A typed key does not go along to another page, nor into the picture of this one.
-        if page != selectedPage { companionPage?.clearSensitiveInput(); editingTheme = nil; pasteFailure = nil }
-        dropGhosts()
-        let leaving = moving ? picture(of: generalPage.isHidden ? hotkeysPage : generalPage) : nil
-        selectedPage = page; globalSearch.stringValue = ""
-        // Going to a page must not write over a preferences file that could not be read.
-        if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page.rawValue } }
-        showPage(slide: animated)
-        if page == .hotkeys { reload(); if isShown { host.makeFirstResponder(search) } }
-        if let leaving {
-            let arriving = page == .hotkeys ? hotkeysPage : generalPage
-            overlay.card.addSubview(leaving, positioned: .above, relativeTo: arriving)
-            fadeAway(leaving)
-            Dither.fade(arriving)
-            rise(arriving, by: 8)
-        }
     }
 
     // MARK: Keys
@@ -613,6 +621,50 @@ import AppKit
         move.fromValue = -distance; move.toValue = 0; move.duration = Motion.standard; move.timingFunction = Motion.easeOut
         view.layer?.add(move, forKey: "rise")
     }
+    private func buildHotkeys() {
+        let resetAll = SheetButton("Restore all") { [weak self] in self?.resetAll() }
+        search.placeholderString = "Search commands…"
+        search.controlSize = .large
+        search.delegate = self
+        search.sendsSearchStringImmediately = true
+        search.target = self; search.action = #selector(searchChanged)
+        search.setAccessibilityLabel("Search shortcuts")
+        filters = SettingsSegments(titles: Filter.allCases.map(\.rawValue), selected: 0, label: "Which commands") { [weak self] index in
+            self?.filter = Filter.allCases[index]; self?.reload()
+        }
+        count.font = Theme.smallFont; count.textColor = Theme.muted
+        let searchBox = SettingsFieldBox(search, height: 30)
+        let top = NSStackView(views: [searchBox, resetAll]); top.spacing = 12
+        let toolbar = NSStackView(views: [top, filters, count])
+        toolbar.orientation = .vertical; toolbar.alignment = .leading; toolbar.spacing = 12
+        toolbar.translatesAutoresizingMaskIntoConstraints = false
+        hotkeysPage.addSubview(toolbar)
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("command"))
+        table.addTableColumn(column); table.headerView = nil
+        table.style = .plain; table.backgroundColor = .clear
+        table.rowHeight = 48; table.intercellSpacing = .zero
+        table.selectionHighlightStyle = .none
+        table.dataSource = self; table.delegate = self
+        let scroll = hotkeysScroll; scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
+        scroll.documentView = table
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        hotkeysPage.addSubview(scroll)
+        let footer = NSTextField(wrappingLabelWithString: "Click a shortcut to change it. × removes it, ↶ brings back the usual one. macOS keeps a few for itself.")
+        footer.font = Theme.smallFont; footer.textColor = Theme.muted
+        footer.translatesAutoresizingMaskIntoConstraints = false; hotkeysPage.addSubview(footer)
+        NSLayoutConstraint.activate([
+            toolbar.topAnchor.constraint(equalTo: hotkeysPage.topAnchor, constant: 14),
+            toolbar.leadingAnchor.constraint(equalTo: hotkeysPage.leadingAnchor, constant: Self.side),
+            toolbar.trailingAnchor.constraint(equalTo: hotkeysPage.trailingAnchor, constant: -Self.side),
+            top.widthAnchor.constraint(equalTo: toolbar.widthAnchor),
+            scroll.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: toolbar.bottomAnchor, constant: 8), scroll.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
+            footer.leadingAnchor.constraint(equalTo: toolbar.leadingAnchor), footer.trailingAnchor.constraint(equalTo: toolbar.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: hotkeysPage.bottomAnchor, constant: -18)
+        ])
+        reload()
+    }
     func reload() {
         let query = search.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         rows = HotkeyStore.commands.filter { command in
@@ -626,7 +678,7 @@ import AppKit
             }
             return matches && visible
         }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        for (index, chip) in chips.enumerated() { chip.selected = Filter.allCases[index] == filter }
+        filters.select(Filter.allCases.firstIndex(of: filter)!)
         count.stringValue = store.loadWarning ?? (rows.isEmpty ? "No matching commands" : "\(rows.count) \(rows.count == 1 ? "command" : "commands")")
         count.textColor = store.loadWarning == nil ? Theme.muted : Theme.needsYou
         table.reloadData()
@@ -641,10 +693,10 @@ import AppKit
         title.toolTip = command.title
         let category = label(command.category + (store.isCustomized(command) ? " · Changed" : ""), size: 10.5, colour: Theme.muted)
         let names = NSStackView(views: [title, category]); names.orientation = .vertical; names.alignment = .leading; names.spacing = 5
-        let binding = BindingButton(binding: store.binding(for: command))
-        binding.setContentHuggingPriority(.required, for: .horizontal)
-        binding.setContentCompressionResistancePriority(.required, for: .horizontal)
-        binding.onClick = { [weak self] in self?.record(command) }
+        let bound = store.binding(for: command)
+        let binding = SheetButton(bound?.display ?? "Click to set", small: true) { [weak self] in self?.record(command) }
+        binding.setAccessibilityLabel(bound?.display ?? "No shortcut. Click to set one.")
+        binding.toolTip = "Click to change the shortcut"
         let clear = ChromeIconButton(PenArtData.close, label: "Remove the shortcut for \(command.title)", points: 13)
         clear.isEnabled = store.binding(for: command) != nil
         clear.onClick = { [weak self] in self?.change { try self?.store.set(nil, for: command) } }
@@ -655,7 +707,7 @@ import AppKit
         NSLayoutConstraint.activate([
             names.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 2), names.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             names.trailingAnchor.constraint(lessThanOrEqualTo: binding.leadingAnchor, constant: -12),
-            binding.centerYAnchor.constraint(equalTo: view.centerYAnchor), binding.heightAnchor.constraint(equalToConstant: 36),
+            binding.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             clear.leadingAnchor.constraint(equalTo: binding.trailingAnchor, constant: 8), clear.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             clear.widthAnchor.constraint(equalToConstant: 26), clear.heightAnchor.constraint(equalToConstant: 28),
             reset.leadingAnchor.constraint(equalTo: clear.trailingAnchor, constant: 4), reset.centerYAnchor.constraint(equalTo: view.centerYAnchor),
@@ -701,7 +753,7 @@ package final class SettingsOverlay: NSView {
         registerForDraggedTypes([.fileURL, .png, .tiff, .string])
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
-        let wide = card.widthAnchor.constraint(equalToConstant: 1120), tall = card.heightAnchor.constraint(equalToConstant: 820)
+        let wide = card.widthAnchor.constraint(equalToConstant: 820), tall = card.heightAnchor.constraint(equalToConstant: 940)
         // Strong enough to beat the contents' own hugging, too weak to make the window grow.
         wide.priority = .dragThatCannotResizeWindow; tall.priority = .dragThatCannotResizeWindow
         NSLayoutConstraint.activate([
@@ -737,32 +789,4 @@ private final class SettingsPanelView: NSView {
 
 private final class SettingsGhost: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-}
-
-private final class FilterChip: HandButton {
-    private var hovering = false { didSet { needsDisplay = true } }
-    var selected = false { didSet { needsDisplay = true; setAccessibilityValue(selected ? "Selected" : "Not selected") } }
-    var onClick: (() -> Void)?
-    init(title: String) {
-        super.init(frame: .zero)
-        self.title = title; isBordered = false; target = self; action = #selector(clicked)
-        setAccessibilityLabel(title)
-        heightAnchor.constraint(equalToConstant: 28).isActive = true
-        widthAnchor.constraint(equalToConstant: (title as NSString).size(withAttributes: [.font: Theme.font]).width + 24).isActive = true
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override var acceptsFirstResponder: Bool { true }
-    override func updateTrackingAreas() { super.updateTrackingAreas(); trackHover() }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func draw(_ dirtyRect: NSRect) {
-        let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 13, yRadius: 13)
-        if selected || hovering || isHighlighted { (selected ? Theme.selected : Theme.hover).setFill(); path.fill() }
-        defer { drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 13) }
-        (selected ? Theme.hairlineStrong : Theme.hairline).setStroke(); path.stroke()
-        let attrs: [NSAttributedString.Key: Any] = [.font: Theme.font, .foregroundColor: selected ? Theme.ink : Theme.muted]
-        let size = (title as NSString).size(withAttributes: attrs)
-        (title as NSString).draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), withAttributes: attrs)
-    }
-    @objc private func clicked() { onClick?() }
 }

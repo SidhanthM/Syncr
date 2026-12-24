@@ -48,27 +48,55 @@ package enum CompanionStore {
         let head = s.companionSettings?.head ?? EntityHead(operationId: initial, confirmedRevision: nil)
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: .setCompanionSettings(settings: settings, base: .operation(operationId: head.operationId))))
     }
-    /// What a finished pass staged, written as one companion command.
-    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil) throws {
+    /// Where `span` of `old` stands in `new`: what was asked about may be edited while the answer is on its way, and the
+    /// answer still hangs in the same place. Words typed just outside the span stay outside it. When nothing of it is left,
+    /// the paragraph there; nil only in a blank note.
+    package static func moved(_ span: ByteSpan, from old: String, to new: String) -> ByteSpan? {
+        guard let splice = TextSplice.between(old, new) else { return span }
+        let at = Int(splice.offset), end = at + Int(splice.delete), grown = splice.insert.utf8.count, shift = grown - Int(splice.delete)
+        let start = span.start < at ? span.start : span.start >= end ? span.start + shift : at
+        let stop = span.end <= at ? span.end : span.end >= end ? span.end + shift : at + grown
+        if start < stop { return ByteSpan(start: start, end: stop) }
+        let place = String(decoding: Array(new.utf8).prefix(at), as: UTF8.self).utf16.count
+        return CompanionRequestBuilder.selection(NSRange(location: place, length: 0), in: new)
+    }
+    /// The anchor of an answer, with why Syncr began it (nil: asked). One it noticed by itself arrives folded.
+    static func anchorMutations(_ id: String, _ target: AnchorTarget, began: Began?) -> [CompanionMutation] {
+        let anchor = CompanionMutation(id: id, base: .absent, tombstone: false, body: .anchor(target: target, began: began))
+        guard began == .noticed else { return [anchor] }
+        return [anchor, CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .stand(anchorId: id, how: .folded))]
+    }
+    /// A noticed answer the owner has not opened: folded by Syncr, and nothing of the owner's says where it stands since.
+    package static func unopenedNoticed(_ items: [CompanionItemView]) -> Bool {
+        companionAnswers(items: items).contains { answer in
+            guard answer.began == .noticed, let author = items.first(where: { $0.id == answer.anchorId })?.authorId else { return false }
+            let stands = items.filter { if case .stand(answer.anchorId, _) = $0.body { return !$0.tombstone }; return false }
+            return !stands.isEmpty && stands.allSatisfy { $0.authorId == author }
+        }
+    }
+    /// What a finished pass staged, written as one companion command. `expectedText` is what was read: quotes are found in
+    /// it, and each place is carried to the note as it is now.
+    package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil, began: Began? = nil) throws {
         let s = try note.snapshot()
         let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone })
-        guard settings(s).mode != .off, (block?.text ?? "") == expectedText else { return }
+        guard settings(s).mode != .off else { return }
         let threadIDs = Set(s.companionItems.compactMap { v -> String? in if case .marginNote = v.body, !v.tombstone { return v.id }; return nil })
-        let plan = ResponsePlan.additions(items, markdown: block?.text ?? "", threadIDs: threadIDs, readingAlong: readingAlong, unpinnedNotes: unpinned(s), pageRegion: pageRegion, selection: selection)
+        let plan = ResponsePlan.additions(items, markdown: expectedText, threadIDs: threadIDs, readingAlong: readingAlong, unpinnedNotes: unpinned(s), pageRegion: pageRegion, selection: selection)
         var mutations: [CompanionMutation] = [], deps = Set(block.map { [$0.head.operationId] } ?? [])
         var nextOrders: [String: UInt32] = [:]
-        func anchor(_ span: ByteSpan) -> String {
-            let id = newId(); mutations.append(CompanionMutation(id: id, base: .absent, tombstone: false, body: .anchor(target: .text(blockId: block!.id, start: UInt32(span.start), end: UInt32(span.end), detached: false)))); return id
+        func anchor(_ asked: ByteSpan) -> String? {
+            guard let block, let span = moved(asked, from: expectedText, to: block.text) else { return nil }
+            let id = newId(); mutations += anchorMutations(id, .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), began: began); return id
         }
         for addition in plan {
             switch addition {
             case .margin(let span, let kind, let text, let sources):
-                let anchorID = anchor(span)
+                guard let anchorID = anchor(span) else { continue }
                 mutations.append(CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .marginNote(anchorId: anchorID, kind: kind == "flag" ? .flag : kind == "question" ? .question : .explanation, text: text, reader: reader, state: .open, sources: urls(sources))))
             case .canvasMargin(let region,let kind,let text,let sources):
                 guard let sheet = s.sheets.first else { continue }; deps.insert(sheet.creationOperationId)
                 let anchorID = newId()
-                mutations.append(CompanionMutation(id:anchorID,base:.absent,tombstone:false,body:.anchor(target:.canvas(sheetId:sheet.id,x:region.x,y:region.y,width:region.width,height:region.height))))
+                mutations += anchorMutations(anchorID, .canvas(sheetId:sheet.id,x:region.x,y:region.y,width:region.width,height:region.height), began: began)
                 mutations.append(CompanionMutation(id:newId(),base:.absent,tombstone:false,body:.marginNote(anchorId:anchorID,kind:kind == "flag" ? .flag : kind == "question" ? .question : .explanation,text:text,reader:reader,state:.open,sources:urls(sources))))
             case .reply(let id, let text, let sources):
                 guard let margin = s.companionItems.first(where: { $0.id == id }) else { continue }; deps.insert(margin.head.operationId)

@@ -425,7 +425,7 @@ fn limits_agree_with_what_the_codec_enforces() {
     );
     assert_eq!(
         (l.version, l.pointer_bound, l.reference_width),
-        (2, 2048.0, 4800.0)
+        (3, 2048.0, 4800.0)
     );
     assert!(l.notes_batch_bytes < l.max_message && l.max_datagram < 1500);
     // The pointer bound is the one the codec enforces.
@@ -580,4 +580,93 @@ fn a_selection_reads_back_and_one_without_its_list_is_ignored() {
         let bytes = encode_link_message(sent.clone()).unwrap();
         assert_eq!(decode_link_message(bytes).unwrap().message, Some(sent));
     }
+}
+
+// ---- deletes ----
+
+const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
+fn gone(entries: &str) -> (Vec<crate::GoneNote>, u32) {
+    let got = decoded(&format!(r#"{{"t":"gone","notes":[{entries}]}}"#));
+    let Some(LinkMessage::Gone { notes }) = got.message else {
+        panic!("{got:?}");
+    };
+    (notes, got.skipped)
+}
+
+#[test]
+fn a_delete_reads_back_as_written() {
+    let note = crate::GoneNote {
+        id: ID.into(),
+        heads: vec![crate::GoneHead {
+            author_id: ID.into(),
+            newest_id: ID.into(),
+            count: 3,
+        }],
+    };
+    let bytes = encode_link_message(LinkMessage::Gone {
+        notes: vec![note.clone()],
+    })
+    .unwrap();
+    assert_eq!(
+        body(&bytes),
+        format!(r#"{{"t":"gone","notes":[{{"id":"{ID}","heads":{{"{ID}":["{ID}",3]}}}}]}}"#)
+    );
+    assert_eq!(
+        decode_link_message(bytes).unwrap().message,
+        Some(LinkMessage::Gone { notes: vec![note] })
+    );
+}
+
+#[test]
+fn a_delete_that_does_not_read_whole_is_left_out() {
+    let good = format!(r#"{{"id":"{ID}","heads":{{"a":["b",1]}}}}"#);
+    let bad = [
+        "1".to_string(),
+        r#"{"heads":{"a":["b",1]}}"#.into(),
+        r#"{"id":"../x","heads":{"a":["b",1]}}"#.into(),
+        format!(r#"{{"id":"{ID}"}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{}}}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{"a":"b"}}}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{"a":["b"]}}}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{"a":["b",0]}}}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{"a":["b",4294967296]}}}}"#),
+        format!(r#"{{"id":"{ID}","heads":{{"a":["b",1],"c":["",1]}}}}"#),
+    ];
+    for entry in &bad {
+        let (notes, skipped) = gone(&format!("{entry},{good}"));
+        assert_eq!((notes.len(), skipped), (1, 1), "{entry}");
+    }
+    let authors: Vec<String> = (0..65).map(|i| format!(r#""a{i}":["b",1]"#)).collect();
+    let (notes, skipped) = gone(&format!(
+        r#"{{"id":"{ID}","heads":{{{}}}}}"#,
+        authors.join(",")
+    ));
+    assert_eq!((notes.len(), skipped), (0, 1));
+}
+
+#[test]
+fn a_delete_or_answer_with_too_much_in_it_is_refused() {
+    let ids = vec![format!(r#""{ID}""#); 5_001].join(",");
+    for json in [
+        r#"{"t":"gone"}"#.to_string(),
+        r#"{"t":"gone","notes":{}}"#.into(),
+        r#"{"t":"kept"}"#.into(),
+        format!(r#"{{"t":"gone","notes":[{ids}]}}"#),
+        format!(r#"{{"t":"kept","ids":[{ids}]}}"#),
+    ] {
+        assert!(
+            decode_link_message(control(&json)).is_err(),
+            "{}",
+            &json[..20]
+        );
+    }
+    let got = decoded(&format!(r#"{{"t":"kept","ids":["{ID}",1,"a b"]}}"#));
+    assert_eq!(got.skipped, 2);
+    assert_eq!(
+        got.message,
+        Some(LinkMessage::Kept {
+            ids: vec![ID.into()]
+        })
+    );
 }

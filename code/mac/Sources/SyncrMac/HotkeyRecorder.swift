@@ -1,66 +1,14 @@
 import AppKit
 
-/// Drawn keycaps stay crisp at any display scale and expose one readable accessibility label.
-@MainActor final class BindingButton: HandButton {
-    var binding: KeyBinding? { didSet { invalidateIntrinsicContentSize(); needsDisplay = true; setAccessibilityLabel(binding?.display ?? "No shortcut. Click to set one.") } }
-    private let keycapFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-    private var keycapWidths: [CGFloat] {
-        binding?.keycaps.map { max(25, ($0 as NSString).size(withAttributes: [.font: keycapFont]).width + 14) } ?? []
-    }
-    var onClick: (() -> Void)?
-    init(binding: KeyBinding?) {
-        self.binding = binding
-        super.init(frame: .zero)
-        isBordered = false
-        title = ""
-        target = self
-        action = #selector(clicked)
-        setAccessibilityLabel(binding?.display ?? "No shortcut. Click to set one.")
-        toolTip = "Click to change the shortcut"
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var intrinsicContentSize: NSSize {
-        let widths = keycapWidths
-        let width = binding == nil
-            ? ("Click to set" as NSString).size(withAttributes: [.font: keycapFont]).width
-            : widths.reduce(0, +) + CGFloat(max(0, widths.count - 1)) * 5
-        return NSSize(width: ceil(width) + 8, height: 36)
-    }
-    override func draw(_ dirtyRect: NSRect) {
-        let font = keycapFont
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 3), radius: 6)
-        guard let binding else {
-            let text = "Click to set" as NSString
-            let size = text.size(withAttributes: [.font: font])
-            text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), withAttributes: [.font: font, .foregroundColor: Theme.muted])
-            return
-        }
-        let widths = keycapWidths
-        var x = max(4, (bounds.width - widths.reduce(0, +) - CGFloat(widths.count - 1) * 5) / 2)
-        for (index, key) in binding.keycaps.enumerated() {
-            let rect = NSRect(x: x, y: (bounds.height - 24) / 2, width: widths[index], height: 24)
-            let cap = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
-            Theme.raised.setFill(); cap.fill()
-            Theme.hairlineStrong.setStroke(); cap.stroke()
-            let size = (key as NSString).size(withAttributes: [.font: font])
-            (key as NSString).draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: [.font: font, .foregroundColor: Theme.ink])
-            x += widths[index] + 5
-        }
-    }
-    @objc private func clicked() { onClick?() }
-}
-
 /// A local monitor consumes recording events before application menus or text views see them.
 /// It exists only for the sheet's lifetime; there is no global keyboard monitoring.
 @MainActor final class HotkeyRecorder: NSObject, NSWindowDelegate {
     private let panel: NSPanel
     private let store: HotkeyStore
     private let command: AppCommand
-    private let preview = BindingButton(binding: nil)
+    private let preview = NSTextField(labelWithString: "")
     private let message = NSTextField(wrappingLabelWithString: "Press a shortcut. Escape cancels.")
-    private let save = SheetButton("Save", role: .primary)
+    private let save = SheetButton("Save", key: "\r")
     private var candidate: KeyBinding?
     private var monitor: Any?
     private var focusObserver: NSObjectProtocol?
@@ -79,7 +27,8 @@ import AppKit
         title.font = .systemFont(ofSize: 19, weight: .semibold); title.textColor = Theme.ink
         let hint = NSTextField(wrappingLabelWithString: "Hold Ctrl, Option or Command and press a key. Try another before you save, if you like.")
         hint.font = Theme.font; hint.textColor = Theme.muted
-        preview.isEnabled = false
+        preview.font = .systemFont(ofSize: 22, weight: .medium); preview.textColor = Theme.ink; preview.alignment = .center
+        preview.setAccessibilityLabel("Keys pressed")
         message.font = Theme.font; message.textColor = Theme.muted
         save.isEnabled = false
         save.run = { [weak self] in self?.commit() }
@@ -117,8 +66,10 @@ import AppKit
     func record(_ event: NSEvent) {
         guard !event.isARepeat else { return }
         if event.keyCode == 53 { finish(); return }
+        // Return is the pen line's: it saves what was pressed.
+        if event.keyCode == 36, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]), save.isEnabled { commit(); return }
         guard let binding = KeyBinding(event: event) else { return }
-        candidate = binding; preview.binding = binding
+        candidate = binding; preview.stringValue = binding.display
         let error = binding.validationError(for: command) ?? store.conflict(for: binding, excluding: command).map { "“\($0.title)” already uses these keys. Remove them there first." }
         message.stringValue = error ?? "Ready to save. Press another combination to change it."
         message.textColor = error == nil ? Theme.muted : Theme.needsYou

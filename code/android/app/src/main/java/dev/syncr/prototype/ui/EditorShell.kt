@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -37,17 +38,17 @@ import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** What an open editor holds around its canvas view. All but the view starts again with each note. */
-internal class EditorState(view: MutableState<NoteCanvasView?>, content: MutableState<String?>, response: MutableState<Boolean>,
-    reply: MutableState<String?>) {
+internal class EditorState(view: MutableState<NoteCanvasView?>, content: MutableState<String?>, reply: MutableState<String?>) {
     var view by view
     /** The content open: a text block's ID, "" for the document; null when nothing is. */
     var contentId by content
-    /** [contentId] names a companion response to read, not text to type. */
-    var response by response
     /** A text field is open. */
-    val typingText get() = contentId != null && !response
+    val typingText get() = contentId != null
     var selected by mutableIntStateOf(0)
     var box by mutableStateOf<RectF?>(null)
     var dragging by mutableStateOf(false)
@@ -56,8 +57,12 @@ internal class EditorState(view: MutableState<NoteCanvasView?>, content: Mutable
     var barShown by mutableStateOf(false)
     var paste by mutableStateOf<Pair<Float, Float>?>(null)
     var temporaryEraser by mutableStateOf(false)
-    /** The thread being replied to. */
+    /** The answer being replied to. */
     var reply by reply
+    /** The answer a finger is held on, and where in the view. */
+    var held by mutableStateOf<Pair<String, androidx.compose.ui.geometry.Offset>?>(null)
+    /** The title was touched. */
+    var renaming by mutableStateOf(false)
     /** What is chosen on the page and where it is on screen, which the Ask pill sits by. */
     var pill by mutableStateOf<Pair<PillSubject, RectF>?>(null)
     /** Stores what is typed in the open field; false when it could not be. */
@@ -73,10 +78,7 @@ internal fun rememberEditorState(noteId: String): EditorState {
         restore = { mutableStateOf(if (it[0] == noteId) it[1] else null) })
     val content = rememberSaveable(noteId, saver = ofNote) { mutableStateOf<String?>(null) }
     val reply = rememberSaveable(noteId, saver = ofNote) { mutableStateOf<String?>(null) }
-    val response = rememberSaveable(noteId, saver = Saver(
-        save = { v -> if (v.value) noteId else null },
-        restore = { mutableStateOf(it == noteId) })) { mutableStateOf(false) }
-    return remember(noteId) { EditorState(view, content, response, reply) }
+    return remember(noteId) { EditorState(view, content, reply) }
 }
 
 /**
@@ -99,9 +101,23 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,
             { editor.paste = null }, dark)
         over()
+        editor.held?.let { (id, at) ->
+            AnswerMenu(snapshot, id, at, editor.view?.captionOf(id), replay = vm.repository::replaySketch) { editor.held = null }
+        }
         val context = LocalContext.current
-        if (!reading && vm.repository.companionEnabled(snapshot)) editor.pill?.let { (subject, box) -> CompanionPill(box, subject.passage != null) { choose(it, subject, vm, editor, context) } }
+        if (!reading && vm.repository.companionEnabled(snapshot)) editor.pill?.let { (subject, box) -> CompanionPill(box) { ask(subject, vm, editor, context) } }
         LaunchedEffect(editor.view) { vm.repository.asking.collect { editor.view?.stream(it) } }
+        // Before a note on screen is closed for the Mac's delete: the pen lifts, and what is typed is stored.
+        DisposableEffect(editor) {
+            val settle: suspend () -> Unit = {
+                withContext(Dispatchers.Main) {
+                    while (editor.view?.penDown == true) delay(50)
+                    editor.flush?.invoke()
+                }
+            }
+            vm.repository.settleScreen = settle
+            onDispose { if (vm.repository.settleScreen === settle) vm.repository.settleScreen = null }
+        }
         if (reading) {
             androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),
                 enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
@@ -126,11 +142,10 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         }
         EditorInput(tools, actions, editor.view, editor.selected > 0, style = editor.styleOpen, onCloseStyle = { editor.styleOpen = false })
     }
-    editor.reply?.let { id -> ReplyCompanion(vm.repository, snapshot, id) { editor.reply = null } }
+    editor.reply?.let { id -> ReplyCompanion(vm, snapshot, id, editor.view) { editor.reply = null } }
     SketchDebugHooks(vm, editor.view)
-    editor.contentId?.let { id ->
-        if (editor.response) ResponseInspector(vm.repository, snapshot, id) { editor.contentId = null }
-    }
+    if (editor.renaming) RenameDialog(snapshot.title, onDismiss = { editor.renaming = false },
+        onSave = { title -> editor.renaming = false; vm.run { vm.repository.rename(title) } })
 }
 
 /**

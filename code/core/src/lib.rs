@@ -12,6 +12,7 @@ mod ids;
 mod image;
 mod ink;
 mod ink_item;
+mod ink_sign;
 mod layout;
 mod library;
 mod link;
@@ -27,10 +28,11 @@ mod theme;
 mod types;
 
 pub use companion::{
-    AnchorTarget, AskThreadInput, CompanionBody, CompanionItemView, CompanionMode,
-    CompanionMutation, CompanionSettings, CompanionSettingsView, CompanionSource, CompanionWords,
-    MarginKind, MarginState, MessageWho, SketchEdit, SketchPart, ThreadMessageRow, ThreadView,
-    ask_thread_command, clip_ask_text, companion_threads, companion_words, margin_state_command,
+    AnchorTarget, AnswerView, AsideSide, AskThreadInput, Began, CompanionBody, CompanionItemView,
+    CompanionMode, CompanionMutation, CompanionSettings, CompanionSettingsView, CompanionSource,
+    CompanionWords, MarginKind, MarginState, MessageWho, SketchEdit, SketchPart, StandTo,
+    StandWords, Standing, ThreadMessageRow, ThreadView, ask_thread_command, clip_ask_text,
+    companion_answers, companion_threads, companion_words, margin_state_command, stand_command,
 };
 pub use editor_rules::{SlashCommandRow, TypingThrottleNumbers, slash_commands, typing_throttle};
 pub use error::{CoreError, CoreResult};
@@ -61,10 +63,12 @@ pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
     ClusterStroke, InkSketcher, SketchBeat, SketchChange, SketchEvent, SketchQuery,
     SketchQueryInput, SketchRect, SketchRequest, SketchStroke, SketchWaitInput, SketchWaitView,
-    StrokeCluster, SynthesizedSketch, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
+    StrokeCluster, SynthesizedSketch, WaitFrame, WaitInput, WaitPenInput, WaitPencil, WaitPoint,
+    WaitStroke, WaitWords, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
     edit_sketch, ink_pause_ms, ink_prompt, sketch_pens, sketch_starts, sketch_wait_view,
-    stroke_clusters, synthesize_sketch,
+    stroke_clusters, synthesize_sketch, wait_hop_ms, wait_pen, wait_words,
 };
+pub use ink_sign::{WrittenSign, written_sign};
 pub use layout::*;
 pub use library::{Note, SyncrLibrary, open_library};
 pub use link::link_policy::{

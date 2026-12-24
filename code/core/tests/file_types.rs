@@ -64,20 +64,14 @@ fn new_documents_take_their_kinds_extension_through_delete_and_restore() {
         n.submit(archive(&n)).unwrap();
         n.close_note().unwrap();
     }
-    lib.delete_note(canvas.note_id.clone()).unwrap();
-    let trashed: Vec<_> = std::fs::read_dir(root.path().join(".trash"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .collect();
-    assert!(trashed[0].ends_with(".scanvas") && trashed[0].starts_with(canvas.note_id.as_str()));
-    assert_eq!(lib.list_deleted_notes().unwrap().len(), 1);
-    lib.restore_note(canvas.note_id.clone()).unwrap();
+    lib.delete_note_forever(canvas.note_id.clone()).unwrap();
     assert!(
-        root.path()
+        !root
+            .path()
             .join(format!("{}.scanvas", canvas.note_id))
-            .is_file()
+            .exists()
     );
-    assert_eq!(lib.list_notes().unwrap().len(), 2);
+    assert_eq!(lib.list_notes().unwrap().len(), 1);
 }
 
 #[test]
@@ -91,7 +85,7 @@ fn one_id_under_both_extensions_uses_the_note_file_and_deletes_nothing() {
     let bytes = std::fs::read(&twin).unwrap();
     assert_eq!(lib.list_notes().unwrap().len(), 1);
     // Deleting moves the winner only; the twin stays put, untouched.
-    lib.delete_note(r.note_id.clone()).unwrap();
+    lib.delete_note_forever(r.note_id.clone()).unwrap();
     assert!(!file.exists());
     assert_eq!(std::fs::read(&twin).unwrap(), bytes);
 }
@@ -109,7 +103,7 @@ fn two_files_of_one_extension_with_one_id_are_a_collision() {
 }
 
 #[test]
-fn a_syncr_file_in_the_library_or_in_recently_deleted_is_ignored_and_untouched() {
+fn a_syncr_file_in_the_library_or_in_the_old_bin_is_ignored_and_untouched() {
     let source = tempfile::tempdir().unwrap();
     let src = open_library(path(source.path())).unwrap();
     let r = make(&src, NoteKind::Note);
@@ -124,11 +118,10 @@ fn a_syncr_file_in_the_library_or_in_recently_deleted_is_ignored_and_untouched()
 
     let lib = open_library(path(root.path())).unwrap();
     assert!(lib.list_notes().unwrap().is_empty());
-    assert!(lib.list_deleted_notes().unwrap().is_empty());
+    assert!(lib.gone_notes().unwrap().is_empty());
     for gone in [
         lib.open_note(r.note_id.clone()).map(drop),
-        lib.restore_note(r.note_id.clone()),
-        lib.delete_note(r.note_id.clone()),
+        lib.delete_note_forever(r.note_id.clone()).map(drop),
     ] {
         assert!(matches!(gone, Err(CoreError::NotFound { .. })));
     }

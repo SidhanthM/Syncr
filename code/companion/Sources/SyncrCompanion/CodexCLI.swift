@@ -8,7 +8,7 @@ public struct CodexCLIProvider: CompanionProvider, Sendable {
     public init(executable: String = "/opt/homebrew/bin/codex") { self.executable = executable }
     public func carriesInk(_ request: StreamRequest) -> Bool { false }
     public func signInState() async -> String {
-        guard FileManager.default.isExecutableFile(atPath: executable) else { return "Codex is not installed. Install it, then press Refresh." }
+        guard FileManager.default.isExecutableFile(atPath: executable) else { return "Codex is not installed. Install it, then open Settings again." }
         do { _ = try await ChildProcess.output(of: executable, ["login", "status"], timeout: 15); return "Signed in" }
         catch { return "Not signed in" }
     }

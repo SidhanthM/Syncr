@@ -1,7 +1,7 @@
 import AppKit
 
-/// The controls of the Settings panel, in the sheets' look: ink on paper, hairlines, and rose only for what is chosen or
-/// focused. Every one is reached by Tab (`SettingsWindow.moveFocus`) and draws its own ring.
+/// The controls of the Settings panel: the pen's two lines (`PenEdge`), and the accent only for what has the keys. Every one is
+/// reached by Tab (`SettingsWindow.moveFocus`) and draws its own ring.
 extension NSView {
     /// The rose ring of a focused control. `SettingsWindow` redraws a control when the focus comes or goes.
     func drawFocusRing(_ rect: NSRect, radius: CGFloat) {
@@ -31,19 +31,22 @@ private final class SettingsKnob: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        (on ? Theme.buttonText : Theme.muted).setFill()
-        NSBezierPath(ovalIn: bounds).fill()
+        let dot = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.7, dy: 0.7))
+        if on { Theme.button.setFill(); NSBezierPath(ovalIn: bounds).fill() }
+        else { Theme.muted.setStroke(); dot.lineWidth = 1.4; dot.stroke() }
     }
 }
 
-/// A drawn pill: ink when on, a hollow well when off. The knob slides.
+/// A small drawn switch, and the word beside it that says which. The knob slides.
 @MainActor package final class SettingsSwitch: HandView {
     var onChange: ((Bool) -> Void)?
     package var state: NSControl.StateValue { didSet { if state != oldValue { place() } } }
     package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.4; window?.invalidateCursorRects(for: self) } }
     package override var clickable: Bool { isEnabled }
     private let knob = SettingsKnob()
-    private static let size = NSSize(width: 40, height: 24)
+    /// The word's 22 points and a gap, then the pill of 38 by 22 with the keyboard's ring outside it.
+    private static let size = NSSize(width: 76, height: 28)
+    private var pill: NSRect { NSRect(x: 35, y: 3, width: 38, height: 22) }
 
     init(value: Bool, label: String, action: @escaping (Bool) -> Void) {
         state = value ? .on : .off
@@ -51,26 +54,32 @@ private final class SettingsKnob: NSView {
         onChange = action
         addSubview(knob)
         knob.frame = knobFrame; knob.on = value
-        // A switch and a link beside other things keep their own width.
+        // A switch and a button beside other things keep their own width.
         setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
         setAccessibilityElement(true); setAccessibilityRole(.checkBox); setAccessibilitySubrole(.switch); setAccessibilityLabel(label)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    private var knobFrame: NSRect { NSRect(x: state == .on ? 21 : 5, y: 5, width: 14, height: 14) }
+    private var knobFrame: NSRect { NSRect(x: pill.minX + (state == .on ? 21 : 5), y: pill.minY + 5, width: 12, height: 12) }
     private func place() {
         knob.on = state == .on
         settingsAnimate(self) { animated in if animated { knob.animator().frame = knobFrame } else { knob.frame = knobFrame } }
         needsDisplay = true
     }
-    package override var intrinsicContentSize: NSSize { Self.size }
+    package override var isFlipped: Bool { true }
+    /// The pill ends where a button's edge does: at the alignment rect, the keyboard's ring outside it.
+    package override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: PenEdge.ring) }
+    package override var intrinsicContentSize: NSSize { NSSize(width: Self.size.width - PenEdge.ring, height: Self.size.height) }
     package override var acceptsFirstResponder: Bool { isEnabled }
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
-        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 10, yRadius: 10)
-        (state == .on ? Theme.button : Theme.well).setFill(); pill.fill()
-        (state == .on ? Theme.button : Theme.hairlineStrong).setStroke(); pill.stroke()
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 11)
+        PenEdge.line(PenEdge.outline(pill.insetBy(dx: 0.8, dy: 0.8)), state == .on ? Theme.button : Theme.muted)
+        if window?.firstResponder === self { PenEdge.focusRing(pill.insetBy(dx: -2, dy: -2)) }
+        let word = (state == .on ? "On" : "Off") as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Theme.soft]
+        let size = word.size(withAttributes: attrs)
+        word.draw(at: NSPoint(x: pill.minX - 10 - size.width, y: pill.midY - size.height / 2), withAttributes: attrs)
     }
     package func performClick(_ sender: Any?) {
         guard isEnabled else { return }
@@ -87,14 +96,12 @@ private final class SettingsKnob: NSView {
 
 // MARK: Segments
 
+/// The pen line round the chosen word.
 private final class SettingsThumb: NSView {
+    override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
-    override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
-        Theme.lifted.setFill(); shape.fill()
-        Theme.hairlineStrong.setStroke(); shape.stroke()
-    }
+    override func draw(_ dirtyRect: NSRect) { PenEdge.line(PenEdge.outline(bounds.insetBy(dx: 0.8, dy: 0.8)), Theme.ink) }
 }
 
 private final class SettingsSegment: HandView {
@@ -104,8 +111,8 @@ private final class SettingsSegment: HandView {
     private var hovering = false { didSet { needsDisplay = true } }
     init(_ title: String) {
         self.title = title
-        let width = ceil((title as NSString).size(withAttributes: [.font: Theme.font]).width) + 22
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 26))
+        let width = ceil((title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 24
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 24))
         setAccessibilityElement(true); setAccessibilityRole(.radioButton); setAccessibilityLabel(title)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -120,19 +127,20 @@ private final class SettingsSegment: HandView {
     override func accessibilityPerformPress() -> Bool { run?(); return true }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        if hovering, !chosen { Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
-        let attrs: [NSAttributedString.Key: Any] = [.font: Theme.font, .foregroundColor: chosen ? Theme.ink : Theme.muted]
+        if hovering, !chosen { Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill() }
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: chosen ? Theme.ink : Theme.soft]
         let size = (title as NSString).size(withAttributes: attrs)
         (title as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
     }
 }
 
-/// A strip of choices in a well, with a thumb that slides to the chosen one.
+/// Pick one: one dotted edge round the words, and the pen line round the chosen one, which slides to the next.
 @MainActor package final class SettingsSegments: NSView {
     package private(set) var selected: Int
     var onChange: ((Int) -> Void)?
     private let thumb = SettingsThumb()
     private let segments: [SettingsSegment]
+    private static let height: CGFloat = 32
 
     init(titles: [String], selected: Int, label: String, action: @escaping (Int) -> Void) {
         self.selected = selected
@@ -140,36 +148,42 @@ private final class SettingsSegment: HandView {
         super.init(frame: .zero)
         onChange = action
         addSubview(thumb)
-        var x: CGFloat = 3
+        var x = PenEdge.ring + 5
         for (index, segment) in segments.enumerated() {
-            segment.setFrameOrigin(NSPoint(x: x, y: 3)); x = segment.frame.maxX
+            segment.setFrameOrigin(NSPoint(x: x, y: PenEdge.ring + 4)); x = segment.frame.maxX
             segment.chosen = index == selected
             segment.run = { [weak self] in self?.choose(index) }
             addSubview(segment)
         }
-        setFrameSize(NSSize(width: x + 3, height: 32))
+        setFrameSize(NSSize(width: x + 5 + PenEdge.ring, height: Self.height + PenEdge.ring * 2))
         thumb.frame = segments[selected].frame
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.required, for: .horizontal)
         setAccessibilityElement(true); setAccessibilityRole(.radioGroup); setAccessibilityLabel(label)
         setAccessibilityChildren(segments)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    private func choose(_ index: Int) {
-        guard index != selected, segments.indices.contains(index) else { return }
+    /// The chosen one, without telling `onChange`.
+    func select(_ index: Int) {
+        guard segments.indices.contains(index), index != selected else { return }
         selected = index
         for (i, segment) in segments.enumerated() { segment.chosen = i == index }
         let frame = segments[index].frame
         settingsAnimate(self) { animated in if animated { thumb.animator().frame = frame } else { thumb.frame = frame } }
+    }
+    private func choose(_ index: Int) {
+        guard index != selected, segments.indices.contains(index) else { return }
+        select(index)
         NSAccessibility.post(element: segments[index], notification: .valueChanged)
         onChange?(index)
     }
-    package override var intrinsicContentSize: NSSize { NSSize(width: (segments.last?.frame.maxX ?? 0) + 3, height: 32) }
+    package override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: PenEdge.ring, left: PenEdge.ring, bottom: PenEdge.ring, right: PenEdge.ring) }
+    package override var intrinsicContentSize: NSSize { NSSize(width: (segments.last?.frame.maxX ?? 0) + 5 - PenEdge.ring, height: Self.height) }
     package override var acceptsFirstResponder: Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
-        let well = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8)
-        Theme.well.setFill(); well.fill()
-        Theme.hairlineStrong.setStroke(); well.stroke()
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 8)
+        PenEdge.dots(PenEdge.outline(bounds.insetBy(dx: PenEdge.ring + 0.8, dy: PenEdge.ring + 0.8)), Theme.muted)
+        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1)) }
     }
     package override func keyDown(with event: NSEvent) {
         switch event.keyCode {
@@ -196,13 +210,17 @@ private final class SettingsSegment: HandView {
     package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.6; if !isEnabled { list?.close() }; window?.invalidateCursorRects(for: self) } }
     package override var clickable: Bool { isEnabled }
     private var list: SettingsList?
+    /// At the end of a row: plain words and a small arrow, no box.
+    fileprivate let plain: Bool
 
-    package init(label: String) {
+    package init(label: String, plain: Bool = false) {
+        self.plain = plain
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true); setAccessibilityRole(.popUpButton); setAccessibilityLabel(label)
-        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        heightAnchor.constraint(equalToConstant: SheetKit.controlHeight).isActive = true
+        setContentCompressionResistancePriority(plain ? .defaultHigh : .defaultLow, for: .horizontal)
+        if plain { setContentHuggingPriority(.required, for: .horizontal) }
+        heightAnchor.constraint(equalToConstant: plain ? 28 : SheetKit.controlHeight).isActive = true
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     package var selectedTitle: String? { items.first { $0.id == selectedID }?.title }
@@ -216,11 +234,13 @@ private final class SettingsSegment: HandView {
     fileprivate func pick(_ id: String) {
         guard id != selectedID else { return }
         selectedID = id; needsDisplay = true
+        if plain { invalidateIntrinsicContentSize() }
         NSAccessibility.post(element: self, notification: .valueChanged)
         onChange?(id)
     }
     package override var isFlipped: Bool { true }
     package override var intrinsicContentSize: NSSize {
+        if plain { return NSSize(width: ceil(((selectedTitle ?? placeholder) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 18, height: 28) }
         let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: Theme.font]).width }.max() ?? 0
         return NSSize(width: ceil(widest) + 48, height: SheetKit.controlHeight)
     }
@@ -228,6 +248,17 @@ private final class SettingsSegment: HandView {
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
+        if plain {
+            if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1)) }
+            let words: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Theme.soft]
+            let text = (selectedTitle ?? placeholder) as NSString, size = text.size(withAttributes: words)
+            let room = min(size.width, bounds.width - 18)
+            let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
+            text.draw(in: NSRect(x: bounds.maxX - 12 - room, y: bounds.midY - size.height / 2, width: ceil(room), height: size.height),
+                      withAttributes: words.merging([.paragraphStyle: paragraph]) { a, _ in a })
+            PenEdge.arrow(at: bounds.maxX - 7, midY: bounds.midY, Theme.soft)
+            return
+        }
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
         Theme.well.setFill(); shape.fill()
         Theme.hairlineStrong.setStroke(); shape.stroke()
@@ -326,7 +357,9 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         let height = min(wanted, max(Self.rowHeight + Self.pad * 2, down ? below : above))
         // At least a readable width, also in a form that has not been sized.
         let width = max(220, min(anchor.width, bounds.width - 16))
-        surface.frame = NSRect(x: min(anchor.minX, bounds.width - width - 8), y: down ? anchor.minY - 4 - height : anchor.maxY + 4,
+        // A row's words stand at the right, so their list ends where they do.
+        let left = picker.plain ? max(8, anchor.maxX - width) : min(anchor.minX, bounds.width - width - 8)
+        surface.frame = NSRect(x: left, y: down ? anchor.minY - 4 - height : anchor.maxY + 4,
                                width: width, height: height)
         addSubview(surface)
         let scroll = NSScrollView(frame: NSRect(x: Self.pad, y: Self.pad, width: width - Self.pad * 2, height: height - Self.pad * 2))
@@ -412,51 +445,7 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     }
 }
 
-// MARK: Links and fields
-
-/// A small outlined button for what a row or a page offers beside its one main action (`SheetButton`).
-@MainActor final class SettingsButton: HandButton {
-    var run: (() -> Void)?
-    private let size: CGFloat
-    /// It takes something away for good: its words say so by colour.
-    private let deletes: Bool
-    /// A link: no outline until the pointer is on it.
-    private let quiet: Bool
-    private var hovering = false { didSet { needsDisplay = true } }
-
-    init(_ title: String, size: CGFloat = 12, deletes: Bool = false, quiet: Bool = false, run: @escaping () -> Void) {
-        self.size = size; self.deletes = deletes; self.quiet = quiet; self.run = run
-        super.init(frame: .zero)
-        self.title = title
-        isBordered = false; focusRingType = .none; target = self; action = #selector(clicked)
-        setContentHuggingPriority(.required, for: .horizontal)
-        setAccessibilityLabel(title)
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    @objc private func clicked() { run?() }
-    private var words: [NSAttributedString.Key: Any] {
-        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.45) : deletes ? Theme.disconnected : quiet ? Theme.soft : Theme.ink]
-    }
-    override var intrinsicContentSize: NSSize {
-        let text = (title as NSString).size(withAttributes: words)
-        return NSSize(width: ceil(text.width) + 24, height: ceil(text.height) + 11)
-    }
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { isEnabled }
-    override var isEnabled: Bool { didSet { needsDisplay = true } }
-    override func updateTrackingAreas() { super.updateTrackingAreas(); trackHover() }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
-    override func draw(_ dirtyRect: NSRect) {
-        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 7, yRadius: 7)
-        if isEnabled { (isHighlighted ? Theme.pressed : hovering ? Theme.hover : .clear).setFill(); shape.fill() }
-        if !quiet { (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.stroke() }
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 6.5)
-        let text = (title as NSString).size(withAttributes: words)
-        (title as NSString).draw(at: NSPoint(x: (bounds.width - text.width) / 2, y: (bounds.height - text.height) / 2), withAttributes: words)
-    }
-}
+// MARK: Fields
 
 /// A `SheetField`'s box around a field this panel needs as AppKit's own kind (search, secure, number, or a text view's
 /// scroller): a well with a hairline that turns rose while you type in it.
@@ -535,21 +524,23 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     }
 }
 
-/// The voice speed: a hairline track, inked up to a paper knob.
+/// A slider: the part behind the knob drawn, the part ahead in dots, the same two lines as every button.
 final class SettingsSliderCell: NSSliderCell {
     override func drawBar(inside rect: NSRect, flipped: Bool) {
-        let track = NSRect(x: rect.minX, y: rect.midY - 1.5, width: rect.width, height: 3)
-        Theme.hairlineStrong.setFill(); NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
-        var inked = track; inked.size.width = max(0, knobRect(flipped: flipped).midX - track.minX)
-        Theme.ink.setFill(); NSBezierPath(roundedRect: inked, xRadius: 1.5, yRadius: 1.5).fill()
+        let x = knobRect(flipped: flipped).midX, y = rect.midY
+        let drawn = NSBezierPath()
+        drawn.move(to: NSPoint(x: rect.minX + 1, y: y + 0.4))
+        drawn.curve(to: NSPoint(x: max(rect.minX + 1, x - 6), y: y), controlPoint1: NSPoint(x: rect.minX + (x - rect.minX) * 0.35, y: y - 0.7),
+                    controlPoint2: NSPoint(x: rect.minX + (x - rect.minX) * 0.65, y: y - 0.7))
+        drawn.lineWidth = 1.7; drawn.lineCapStyle = .round
+        Theme.ink.setStroke(); drawn.stroke()
+        if x + 11 < rect.maxX - 1 { PenEdge.dots([NSPoint(x: x + 11, y: y), NSPoint(x: rect.maxX - 1, y: y)], Theme.muted, loop: false) }
     }
     override func drawKnob(_ knobRect: NSRect) {
-        let circle = NSRect(x: knobRect.midX - 7, y: knobRect.midY - 7, width: 14, height: 14)
-        let shape = NSBezierPath(ovalIn: circle)
-        Theme.lifted.setFill(); shape.fill()
-        Theme.ink.setStroke(); shape.lineWidth = 1.5; shape.stroke()
+        let circle = NSRect(x: knobRect.midX - 6, y: knobRect.midY - 6, width: 12, height: 12)
+        Theme.ink.setFill(); NSBezierPath(ovalIn: circle).fill()
         guard let view = controlView, view.window?.firstResponder === view else { return }
-        let ring = NSBezierPath(ovalIn: circle.insetBy(dx: -2.5, dy: -2.5))
+        let ring = NSBezierPath(ovalIn: circle.insetBy(dx: -3, dy: -3))
         Theme.accent.setStroke(); ring.lineWidth = 2; ring.stroke()
     }
 }

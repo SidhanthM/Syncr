@@ -1,8 +1,10 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.GoneNote
 import dev.syncr.core.InkOut
 import dev.syncr.core.InkSend
 import dev.syncr.core.InkStroke
+import dev.syncr.core.PeerDelete
 import dev.syncr.core.StrokeCommit
 import java.io.File
 
@@ -58,8 +60,17 @@ interface NoteSource {
     /** Operation-set digests of [ids] (absent when a note is gone). Blocking. */
     fun digests(ids: List<String>): Map<String, NoteDigest> = emptyMap()
 
-    /** IDs in this phone's Recently deleted. Blocking. */
+    /** IDs of the notes deleted here. Blocking. */
     fun trash(): List<String> = emptyList()
+
+    /** Every delete made here that the Mac is to be told of. Blocking. */
+    fun deletes(): List<GoneNote> = emptyList()
+
+    /** The Mac's delete; a note on screen is saved and closed first. Blocking. */
+    fun applyDelete(delete: GoneNote): PeerDelete = PeerDelete.NOTHING
+
+    /** The Mac kept a note deleted here: true when the record is taken back, so that its copy can be taken. Blocking. */
+    fun takeBack(id: String): Boolean = false
 
     /**
      * Puts a verified Mac copy of note [id], staged at [file], into the library: installs it, merges it into the

@@ -1,9 +1,15 @@
 import AppKit
+import SyncrCore
 
 /// Presentation only: never serialized into a note or shared with the phone.
 package struct AppPreferenceValues: Codable, Equatable {
     package enum Appearance: String, Codable, CaseIterable { case system, light, dark
         var title: String { rawValue.capitalized }
+    }
+    /// When Syncr answers in a note made on this Mac; each note keeps its own from then on.
+    package enum NewNoteAnswers: String, Codable, CaseIterable { case whenAsked, whenPaused, never
+        package var title: String { switch self { case .whenAsked: "When I ask"; case .whenPaused: "When I pause"; case .never: "Never" } }
+        package var mode: SyncrCore.CompanionMode { switch self { case .whenAsked: .whenAsked; case .whenPaused: .thinksWithYou; case .never: .off } }
     }
     package enum TextSize: Int, Codable, CaseIterable { case small = 85, standard = 100, large = 115, extraLarge = 130
         var title: String { switch self { case .small: "Small"; case .standard: "Normal"; case .large: "Large"; case .extraLarge: "Larger" } }
@@ -13,6 +19,7 @@ package struct AppPreferenceValues: Codable, Equatable {
         var multiplier: CGFloat { switch self { case .compact: 0.2; case .standard: 1.0 / 3.0; case .relaxed: 0.6 } }
     }
     package var appearance: Appearance = .system
+    package var newNoteAnswers: NewNoteAnswers = .whenAsked
     /// The chosen theme of each kind, by ID (`ThemeStore`); one that is gone falls back to the first of its kind.
     package var darkTheme = "syncr-dark"
     package var lightTheme = "syncr-light"
@@ -28,15 +35,16 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var inkInMargins = true
     /// The title bar's pin: the main window floats above other apps' windows.
     package var keepOnTop = false
-    /// The Settings page that was open last (`SettingsCategory`); nil before the first opening.
+    /// Where Settings was left (`SettingsWindow.show`); nil before the first opening.
     package var settingsPage: String?
     /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
 
     package init() {}
-    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, keepOnTop, settingsPage }
+    private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, keepOnTop, settingsPage, newNoteAnswers }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         appearance = (try? c.decode(Appearance.self, forKey: .appearance)) ?? .system
+        newNoteAnswers = (try? c.decode(NewNoteAnswers.self, forKey: .newNoteAnswers)) ?? .whenAsked
         darkTheme = (try? c.decode(String.self, forKey: .darkTheme)) ?? "syncr-dark"
         lightTheme = (try? c.decode(String.self, forKey: .lightTheme)) ?? "syncr-light"
         textSize = (try? c.decode(TextSize.self, forKey: .textSize)) ?? .standard

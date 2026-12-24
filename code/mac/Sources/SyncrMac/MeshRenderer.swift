@@ -100,7 +100,9 @@ package final class MeshRenderer {
     private struct Upload { let stroke: DrawStroke; let vertices: MTLBuffer; let indices: MTLBuffer }
     private var uploads: [Upload] = []
     private var sketchUploads: [(sketchID: String, uploads: [Upload])] = []
-    private struct CachedUploads { weak var owner: Drawing?; let uploads: [Upload]; let sketchUploads: [(sketchID: String, uploads: [Upload])]; let index: CanvasIndex; let extent: CGRect; let bytes: Int }
+    /// The `InkOverlay.placed` the uploads' strokes were taken at.
+    private var uploadsPlaced = 0
+    private struct CachedUploads { weak var owner: Drawing?; let uploads: [Upload]; let sketchUploads: [(sketchID: String, uploads: [Upload])]; let index: CanvasIndex; let extent: CGRect; let bytes: Int; let placed: Int }
     private var uploadCache: [UUID: CachedUploads] = [:]
     private var uploadOrder: [UUID] = []
     private var uploadCacheBytes = 0
@@ -247,7 +249,7 @@ package final class MeshRenderer {
                 if bytes <= Self.uploadCacheMaxBytes {
                     if let old = uploadCache.removeValue(forKey: prev) { uploadCacheBytes -= old.bytes }
                     uploadOrder.removeAll { $0 == prev }
-                    uploadCache[prev] = CachedUploads(owner: prevOwner, uploads: uploads, sketchUploads: sketchUploads, index: index, extent: uploadExtent, bytes: bytes)
+                    uploadCache[prev] = CachedUploads(owner: prevOwner, uploads: uploads, sketchUploads: sketchUploads, index: index, extent: uploadExtent, bytes: bytes, placed: uploadsPlaced)
                     uploadOrder.append(prev)
                     uploadCacheBytes += bytes
                     while uploadOrder.count > Self.uploadCacheLimit || uploadCacheBytes > Self.uploadCacheMaxBytes {
@@ -259,7 +261,7 @@ package final class MeshRenderer {
             if let nextId = drawing?.id, let cached = uploadCache.removeValue(forKey: nextId) {
                 uploadOrder.removeAll { $0 == nextId }
                 uploadCacheBytes -= cached.bytes
-                uploads = cached.uploads; sketchUploads = cached.sketchUploads; drawingID = nextId; currentDrawing = drawing; index = cached.index; uploadExtent = cached.extent
+                uploads = cached.uploads; sketchUploads = cached.sketchUploads; drawingID = nextId; currentDrawing = drawing; index = cached.index; uploadExtent = cached.extent; uploadsPlaced = cached.placed
             } else {
                 held = Dictionary(uploads.map { (ObjectIdentifier($0.stroke.meshIdentity), $0) }, uniquingKeysWith: { a, _ in a })
                 for group in sketchUploads { for u in group.uploads { held[ObjectIdentifier(u.stroke.meshIdentity)] = u } }
@@ -267,6 +269,16 @@ package final class MeshRenderer {
             }
         } else if currentDrawing == nil {
             currentDrawing = drawing
+        }
+        // Ink shown somewhere else keeps its buffers: only where each stroke stands is taken again.
+        if let drawing, drawing.overlay.placed != uploadsPlaced {
+            uploadsPlaced = drawing.overlay.placed
+            uploads = zip(uploads, drawing.strokes).map { Upload(stroke: $1, vertices: $0.vertices, indices: $0.indices) }
+            index = CanvasIndex(); uploadExtent = .null
+            for u in uploads {
+                let box = Self.box(u.stroke)
+                index.append(box); uploadExtent = uploadExtent.union(box)
+            }
         }
         // Progressive loading only appends strokes. A new note/reload has a new Drawing ID.
         for stroke in (drawing?.strokes ?? []).dropFirst(uploads.count) {
@@ -281,8 +293,7 @@ package final class MeshRenderer {
                 uploads.append(Upload(stroke: stroke, vertices: vertices, indices: indices))
                 bufferBuildCount += 2
             }
-            let box = CGRect(x: CGFloat(mesh.minX + stroke.originX), y: CGFloat(mesh.minY + stroke.originY),
-                             width: CGFloat(mesh.maxX - mesh.minX), height: CGFloat(mesh.maxY - mesh.minY))
+            let box = Self.box(stroke)
             index.append(box); uploadExtent = uploadExtent.union(box)
         }
         if let sketches = drawing?.sketches, sketchUploads.count != sketches.count {
@@ -306,6 +317,11 @@ package final class MeshRenderer {
             }
             sketchUploads = nextSketches
         }
+    }
+
+    /// Where a stroke stands.
+    private static func box(_ s: DrawStroke) -> CGRect {
+        CGRect(x: CGFloat(s.mesh.minX + s.originX), y: CGFloat(s.mesh.minY + s.originY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
 
     /// A single 4x MSAA pass for either output. Pass a drawable to present without blocking, or `completion` alone to draw

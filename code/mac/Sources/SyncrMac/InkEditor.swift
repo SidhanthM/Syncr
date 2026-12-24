@@ -58,6 +58,8 @@ package struct ThicknessPreview {
     package var readOnly: () -> Bool = { true }
     /// Something covers the note (Settings): a selection takes no keys.
     var covered = false
+    /// New homes for strokes a gesture is about to move (`InkPage.rehome`).
+    var rehome: (Set<String>, Affine) -> InkWrite? = { _, _ in nil }
     /// Canvas units per view point at the zoom on screen.
     package var unitsPerPoint: () -> Float = { 1 }
     var visibleRect: () -> CGRect = { .zero }
@@ -595,7 +597,8 @@ package struct ThicknessPreview {
         }
         changed()
         let places = drawing.sketchPlaces
-        submit(note: note, reload: true, work: { _, stored in
+        let shifts = drawing.shifts(of: ids), home = rehome(ids, gesture)
+        submit(note: note, reload: true, work: { handle, stored in
             let sketch = try SketchInk(stored, ids: ids, places: places)
             var snapshot = stored; snapshot.strokes += sketch.strokes
             let strokes = snapshot.strokes.filter { ids.contains($0.id) && !$0.tombstone }
@@ -604,7 +607,8 @@ package struct ThicknessPreview {
             var mutations: [MarkMutation] = [], deps = Set<String>()
             for stroke in strokes {
                 guard snapshot.sheets.contains(where: { $0.id == stroke.sheetId }) else { throw InkEditError.stale }
-                let local = InkAffine.local(gesture: gesture, origin: (0, 0))
+                let shift = shifts[stroke.id] ?? .zero
+                let local = InkAffine.local(gesture: gesture, origin: (Double(shift.x), Double(shift.y)))
                 let next = InkAffine.compose(local, stroke.transform)
                 guard InkAffine.isValid(next) else { throw InkEditError.badTransform }
                 mutations.append(.transformStroke(markId: stroke.id, base: NotebookController.base(stroke.head), transform: next))
@@ -618,6 +622,10 @@ package struct ThicknessPreview {
                 guard InkAffine.isValid(next) else { continue }
                 mutations.append(.transformText(markId: block.id, base: NotebookController.base(block.head), transform: next))
                 deps.insert(block.head.operationId)
+            }
+            if let home, let (records, head) = try? home.against(handle) {
+                mutations += records.map { .setCompanionItem(mutation: $0) }
+                deps.insert(head)
             }
             return try sketch.commands(mutations, after: deps)
         }, failed: { [weak self] in
@@ -692,11 +700,12 @@ package struct ThicknessPreview {
         if !alreadyHidden && !strokeIds.isEmpty { drawing?.setOverlay { $0.hidden.formUnion(strokeIds) }; redraw() }
         let clip = WorkerBox<Clip?>(nil)
         let places = drawing?.sketchPlaces ?? [:]
+        let shifts = drawing?.shifts(of: ids) ?? [:]
         submit(note: note, reload: true, work: { handle, stored in
             let sketch = try SketchInk(stored, ids: ids, places: places)
             var snapshot = stored; snapshot.strokes += sketch.strokes
             if let textRects {
-                clip.set(try SelectionCommands.clip(snapshot: snapshot, ids: ids, textRects: textRects,
+                clip.set(try SelectionCommands.clip(snapshot: snapshot, ids: ids, shifts: shifts, textRects: textRects,
                                                     samples: { try decodeSamples(blob: sketch.samples[$0] ?? handle.getSamples(markId: $0)) }))
             }
             var mutations: [MarkMutation] = [], deps = Set<String>()
@@ -722,12 +731,12 @@ package struct ThicknessPreview {
     /// The selection's marks as a clip: samples, brush, transform and text, in canvas units. Reads the samples on the worker.
     private func makeClip(_ s: InkSelectionState, note: String, done: @escaping @MainActor (Clip?) -> Void) {
         guard let model, let drawing else { done(nil); return }
-        let ids = s.ids, texts = s.texts, places = drawing.sketchPlaces
+        let ids = s.ids, texts = s.texts, places = drawing.sketchPlaces, shifts = drawing.shifts(of: ids)
         model.readNote(id: note, work: { handle -> Clip in
             var snapshot = try handle.snapshot()
             let sketch = try SketchInk(snapshot, ids: ids, places: places)
             snapshot.strokes += sketch.strokes
-            return try SelectionCommands.clip(snapshot: snapshot, ids: ids, textRects: texts,
+            return try SelectionCommands.clip(snapshot: snapshot, ids: ids, shifts: shifts, textRects: texts,
                                               samples: { try decodeSamples(blob: sketch.samples[$0] ?? handle.getSamples(markId: $0)) })
         }, completion: { [weak self] result in
             switch result {

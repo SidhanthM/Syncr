@@ -4,7 +4,7 @@
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap
 )]
-use crate::{Affine, AuthorId, MarkId, OperationId};
+use crate::{Affine, AuthorId, MarkId, NoteId, OperationId};
 
 /// Identity of a note's operation set: equal sets give equal digests whatever the log order.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
@@ -71,4 +71,32 @@ pub struct StrokePlace {
 pub struct DeltaMerge {
     pub report: MergeReport,
     pub complete: bool,
+}
+
+/// How far a deleted note's copy had come with one author's operations: the newest one, and how many there were.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, uniffi::Record)]
+pub struct GoneHead {
+    pub author_id: AuthorId,
+    pub newest_id: OperationId,
+    pub count: u32,
+}
+
+/// A note deleted for good, as the other device is told. A copy holding anything `heads` does not cover is kept there.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct GoneNote {
+    pub id: NoteId,
+    pub heads: Vec<GoneHead>,
+}
+
+/// What another device's delete did here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum PeerDelete {
+    /// The note was removed, and cannot come back.
+    Removed,
+    /// This copy has newer writing and stays: tell the other device (`LinkMessage::Kept`).
+    Kept,
+    /// The note is open: close it, then apply the delete again.
+    Open,
+    /// Nothing to do: the note is not here, or the delete says nothing to judge it by.
+    Nothing,
 }

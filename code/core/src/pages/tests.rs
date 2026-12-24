@@ -307,6 +307,7 @@ fn a_new_page_and_a_new_mark_never_share_an_id_in_either_order() {
                         width: 1.0,
                         height: 1.0,
                     },
+                    began: None,
                 },
             }],
         },

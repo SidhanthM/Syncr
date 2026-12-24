@@ -38,18 +38,18 @@ import SyncrMacKit
             _ = try note.submit(command: NotebookController.command(block.head,.spliceText(markId:block.id,base:NotebookController.base(block.head),offset:0,delete:0,insert:"Above\n")))
         }
         let anchor = s.companionItems.first { if case .anchor = $0.body { return true }; return false }!
-        guard case .anchor(.text(_,let start,let end,_)) = anchor.body else { throw CheckFailure(description:"anchor") }
+        guard case .anchor(.text(_,let start,let end,_), _) = anchor.body else { throw CheckFailure(description:"anchor") }
         try check(start == UInt32("Above\n# Thinking\n".utf8.count),"anchor follows Unicode text insertion above")
         s = try editAndWait(model,id) { note in
             let block = try note.snapshot().textBlocks[0]
             _ = try note.submit(command: NotebookController.command(block.head,.spliceText(markId:block.id,base:NotebookController.base(block.head),offset:start,delete:end-start,insert:"")))
         }
-        try check(s.companionItems.contains { if case .anchor(.text(_,_,_,let detached)) = $0.body { return detached }; return false },"passage deletion detaches margin")
+        try check(s.companionItems.contains { if case .anchor(.text(_,_,_,let detached), _) = $0.body { return detached }; return false },"passage deletion detaches margin")
         s = try editAndWait(model,id) { note in
             let user = try note.snapshot()
             _ = try note.submit(command:Command(operationId:newId(),dependencies:user.undoDependencies,body:.undo(targetOperationId:user.undoTarget!)))
         }
-        try check(s.companionItems.contains { if case .anchor(.text(_,_,_,let detached)) = $0.body { return !detached }; return false },"typing undo restores anchor without removing agent margin")
+        try check(s.companionItems.contains { if case .anchor(.text(_,_,_,let detached), _) = $0.body { return !detached }; return false },"typing undo restores anchor without removing agent margin")
         let bytes = s.textBlocks[0].text
         s = try editAndWait(model,id) { note in
             let agent = try note.agentSnapshot()
@@ -64,6 +64,21 @@ import SyncrMacKit
             try CompanionStore.apply([.margin(quote:"Above",kind:"flag",text:"Off must refuse")],note:note,reader:"Editor",expectedText:bytes)
         }
         try check(s.companionItems.filter { if case .marginNote = $0.body { return !$0.tombstone }; return false }.count == 1,"Off refuses adapter mutations")
+        // An answer to words that were edited meanwhile still hangs in the same place.
+        let asked = "Zero.\n\nOne two.\n\nThree.", two = ByteSpan(start: 7, end: 15)
+        func moved(_ now: String) -> ByteSpan? { CompanionStore.moved(two, from: asked, to: now) }
+        try check(moved(asked) == two, "moved: unchanged")
+        try check(moved("A.\n\n" + asked) == ByteSpan(start: 11, end: 19), "moved: words above push it down")
+        try check(moved(asked + " More.") == two, "moved: words below leave it")
+        try check(moved("Zero.\n\nOne two. And.\n\nThree.") == two, "moved: words typed after it stay outside")
+        try check(moved("Zero.\n\nOne, two.\n\nThree.") == ByteSpan(start: 7, end: 16), "moved: words typed inside it go with it")
+        try check(moved("Zero.\n\nThree.") != nil && CompanionStore.moved(two, from: asked, to: "") == nil, "moved: cut out, the paragraph there; nothing in a blank note")
+        s = try editAndWait(model,id) { note in
+            var settings = CompanionStore.settings(try note.snapshot()); settings.mode = .whenAsked
+            try CompanionStore.saveSettings(settings,note:note)
+            try CompanionStore.apply([.margin(quote:"Above",kind:"flag",text:"Still here")],note:note,reader:"Editor",expectedText:bytes + " typed over since")
+        }
+        try check(s.companionItems.filter { if case .marginNote = $0.body { return !$0.tombstone }; return false }.count == 2,"an edit since the ask keeps the answer")
     }
     do {
         let model = LibraryModel(folder:dir)

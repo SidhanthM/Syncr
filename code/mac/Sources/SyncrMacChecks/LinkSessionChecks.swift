@@ -343,7 +343,7 @@ func pairingChecks() throws {
     try check(clockExpiry.closed && clockExpiry.controls.last == .bye(reason: "expired") && clockExpiry.codeEnds == 1, "the code expires on the clock")
 
     // Version, bad identity, silence, hostile order.
-    for other in [0, 1, 3] {
+    for other in [0, 1, 2, 4] {
         let version = SessionRig(); version.hello(v: other)
         try check(version.controls == [.bye(reason: "version")] && version.closed, "version \(other): bye and close")
     }

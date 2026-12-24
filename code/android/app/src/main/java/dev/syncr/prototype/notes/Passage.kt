@@ -11,9 +11,14 @@ data class Passage(val blockId: String?, val start: Int, val text: String)
 /** What the Ask pill is for: typed words, handwriting (its crop and clusters, being made ahead of the tap), or both. */
 data class PillSubject(val passage: Passage?, val ink: kotlinx.coroutines.Deferred<TaggedCrop?>? = null)
 
-/** An ask being answered on the page: none of it is in the note until the answer is whole. [key] becomes the thread's ID. */
+/**
+ * An ask being answered on the page: none of it is in the note until the answer is whole. [key] becomes the thread's ID,
+ * unless it is a [reply], which goes on the end of that thread. [done]: the last letter is here and the cursor has left.
+ */
 data class LiveAsk(val key: String, val noteId: String, val blockId: String, val passage: String, val start: Int,
-    val question: String, val answer: String = "")
+    val question: String, val answer: String = "", val reply: String? = null, val done: Boolean = false,
+    /** Stopped by the owner: what was written then ([written]); it says so until more is. */
+    val stopped: Any? = null)
 
 /** Where [passage] is in [text] now, nearest to [start]: words may have been typed round it meanwhile. Null when it is gone. */
 internal fun nearest(text: String, passage: String, start: Int): Int? =
@@ -69,3 +74,6 @@ internal fun lassoPassage(areas: List<TextArea>, polygon: List<Pt>, shaper: Shap
     }
     return null
 }
+
+/** Changes when the owner writes: typed or by hand. */
+internal fun dev.syncr.core.NoteSnapshot.written(): Any = textBlocks.map { it.head.operationId } to strokes.size

@@ -54,7 +54,7 @@ private func warmProcessChecks(tmp: URL) async throws {
     try await Task.sleep(nanoseconds: 300_000_000)
     var slow = pi; slow.instruction = "SIMULATE_SLOW"
     let slowStream = try await warmed.events(for: .ask(slow), at: 2); let slowReader = Task { for await _ in slowStream {} }
-    try await Task.sleep(nanoseconds: 150_000_000); await warmed.activity(at: 3); await slowReader.value   // typing cancels it
+    try await Task.sleep(nanoseconds: 150_000_000); await warmed.cancel(); await slowReader.value
     try await Task.sleep(nanoseconds: 600_000_000)
     _ = try await run(warmed, .ask(pi), at: 30); try check(cold(t3) == "0", "a cancelled pass leaves a warm process for the next ask")
     await warmed.shutdown()

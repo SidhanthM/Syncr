@@ -22,15 +22,16 @@ interface LibraryAccess {
     fun setNotebookGlyph(name: String, glyph: String)
     fun deleteNotebook(name: String)
     fun renameNotebook(oldName: String, newName: String)
-    /** Moves a closed note to Recently deleted (core refuses with NoteLocked while it is open). Idempotent. */
-    fun deleteNote(id: String)
-    fun listDeletedNotes(): List<DeletedNoteSummary>
-    /** Every note deleted here, whether still in Recently deleted or gone for good. */
-    fun goneNotes(): List<String> = listDeletedNotes().map { it.id }
-    /** Back into the library; idempotent once restored. */
-    fun restoreNote(id: String)
-    /** Permanent; only for notes in Recently deleted. */
-    fun purgeNote(id: String)
+    /** Deletes a closed note for good (NoteLocked while it is open) and returns what the Mac is to be told. Idempotent. */
+    fun deleteNoteForever(id: String): GoneNote
+    /** Every note deleted here: none of them is taken from the Mac again. */
+    fun goneNotes(): List<String> = emptyList()
+    fun deletesToSend(): List<GoneNote> = emptyList()
+    fun applyPeerDelete(delete: GoneNote): PeerDelete = PeerDelete.NOTHING
+    fun takeBackNote(id: String): Boolean = false
+    /** Notes that are back because the Mac had newer writing, until opened or put away. */
+    fun keptNotes(): List<String> = emptyList()
+    fun dismissKept(id: String) {}
     /** Link v1 sync: places a validated copy of a note the library lacks. */
     fun installCopy(path: String): NoteSummary = throw UnsupportedOperationException("sync")
     /** Link v1 sync: rebuilds the CLOSED note as the copy plus this file's own operations that still apply. */
@@ -75,11 +76,13 @@ class GeneratedCoreAdapter : CoreAdapter {
         override fun setNotebookGlyph(name: String, glyph: String) = handle.setNotebookGlyph(name, glyph)
         override fun deleteNotebook(name: String) = handle.deleteNotebook(name)
         override fun renameNotebook(oldName: String, newName: String) = handle.renameNotebook(oldName, newName)
-        override fun deleteNote(id: String) = handle.deleteNote(id)
-        override fun listDeletedNotes() = handle.listDeletedNotes()
+        override fun deleteNoteForever(id: String) = handle.deleteNoteForever(id)
         override fun goneNotes() = handle.goneNotes()
-        override fun restoreNote(id: String) = handle.restoreNote(id)
-        override fun purgeNote(id: String) = handle.purgeNote(id)
+        override fun deletesToSend() = handle.deletesToSend()
+        override fun applyPeerDelete(delete: GoneNote) = handle.applyPeerDelete(delete)
+        override fun takeBackNote(id: String) = handle.takeBackNote(id)
+        override fun keptNotes() = handle.keptNotes()
+        override fun dismissKept(id: String) = handle.dismissKept(id)
         override fun installCopy(path: String) = handle.installCopy(path)
         override fun rebaseOntoCopy(noteId: String, path: String) = handle.rebaseOntoCopy(noteId, path)
         override fun noteSyncDigest(noteId: String) = handle.noteSyncDigest(noteId)

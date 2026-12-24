@@ -14,7 +14,7 @@
     clippy::cast_sign_loss,
     clippy::cast_possible_wrap
 )]
-use crate::{BrushSize, CoreError, CoreResult, PenLook, error::invalid};
+use crate::{BrushSize, CoreError, CoreResult, GoneHead, GoneNote, PenLook, error::invalid};
 use serde::{
     Serialize, Serializer,
     ser::{Error as _, SerializeMap},
@@ -55,7 +55,8 @@ const MAX_TOKEN: usize = 128;
 const MAX_ID: usize = 64;
 const POINTER_BOUND: f64 = 2048.0;
 /// The link version both sides speak; each refuses any but its own. 2 (2026-12-22): ink and paths are in canvas units only.
-const LINK_VERSION: i32 = 2;
+/// 3 (2026-12-24): deletes travel (`gone`, `kept`).
+const LINK_VERSION: i32 = 3;
 const REFERENCE_WIDTH: f64 = 4800.0;
 const RECT_BOUND_UNITS: i64 = 10_000_000;
 const RECT_BOUND: f64 = RECT_BOUND_UNITS as f64;
@@ -408,7 +409,7 @@ pub enum LinkMessage {
         #[uniffi(default = None)]
         now_us: Option<i64>,
     },
-    /// `trash` (phone to Mac): IDs in the phone's Recently deleted.
+    /// `trash` (phone to Mac): IDs the phone has deleted.
     Notes {
         notes: Vec<NoteEntry>,
         #[uniffi(default = None)]
@@ -422,6 +423,14 @@ pub enum LinkMessage {
     },
     File {
         offer: FileOffer,
+    },
+    /// Either way, on every connection and right after a delete: notes deleted for good.
+    Gone {
+        notes: Vec<GoneNote>,
+    },
+    /// The answer to `gone`: these have newer writing here and stay, so the other side takes them back whole.
+    Kept {
+        ids: Vec<String>,
     },
     FileEnd {
         xfer: i64,
@@ -665,6 +674,21 @@ impl Serialize for LayoutBlock {
     }
 }
 
+/// `{"id": .., "heads": {author: [newest, count]}}`, authors sorted.
+impl Serialize for GoneNote {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let heads: BTreeMap<&str, (&str, u32)> = self
+            .heads
+            .iter()
+            .map(|h| (h.author_id.as_str(), (h.newest_id.as_str(), h.count)))
+            .collect();
+        let mut m = serializer.serialize_map(None)?;
+        m.serialize_entry("id", self.id.as_str())?;
+        m.serialize_entry("heads", &heads)?;
+        m.end()
+    }
+}
+
 /// A card goes as `[id, x, y, w, h]`.
 impl Serialize for LayoutCard {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -735,6 +759,8 @@ impl Serialize for LinkMessage {
                 });
                 some!("base": base);
             }
+            M::Gone { notes } => put!("t": "gone", "notes": notes),
+            M::Kept { ids } => put!("t": "kept", "ids": ids),
             M::File { offer } => {
                 put!("t": "file", "xfer": offer.xfer, "id": offer.id, "seq": offer.seq);
                 put!("size": offer.size, "sha256": offer.sha256, "chunks": offer.chunks);
@@ -1300,6 +1326,38 @@ fn note_entry(item: &Value) -> Option<NoteEntry> {
     })
 }
 
+fn gone_note(item: &Value) -> Option<GoneNote> {
+    let Value::Object(m) = item else { return None };
+    let e = Obj(m);
+    let Value::Object(raw) = e.get("heads")? else {
+        return None;
+    };
+    if raw.is_empty() || raw.len() > MAX_AUTHORS {
+        return None;
+    }
+    let heads = raw
+        .iter()
+        .map(|(author, head)| {
+            let Value::Array(pair) = head else {
+                return None;
+            };
+            let [Value::String(newest), count] = pair.as_slice() else {
+                return None;
+            };
+            let count = u32::try_from(uint_of(count)?).ok()?;
+            (valid_id(author) && valid_id(newest) && count > 0).then(|| GoneHead {
+                author_id: author.as_str().into(),
+                newest_id: newest.as_str().into(),
+                count,
+            })
+        })
+        .collect::<Option<_>>()?;
+    Some(GoneNote {
+        id: e.id("id").ok()?.into(),
+        heads,
+    })
+}
+
 fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
     use LinkMessage as M;
     Ok(Some(match t {
@@ -1357,6 +1415,21 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
         "want" => M::Want {
             ids: id_list(m.list("ids")?, skipped),
             base: m.get("base").and_then(base_of),
+        },
+        "gone" => {
+            let list = m.list("notes")?;
+            let mut notes = Vec::with_capacity(list.len());
+            for item in list {
+                // An entry that does not read is left out: that note is kept.
+                match gone_note(item) {
+                    Some(n) => notes.push(n),
+                    None => *skipped += 1,
+                }
+            }
+            M::Gone { notes }
+        }
+        "kept" => M::Kept {
+            ids: id_list(m.list("ids")?, skipped),
         },
         "file" => M::File {
             offer: FileOffer {

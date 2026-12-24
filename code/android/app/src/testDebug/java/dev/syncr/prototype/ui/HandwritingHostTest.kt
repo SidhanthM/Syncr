@@ -74,7 +74,7 @@ class HandwritingHostTest {
             repo.replaySketch(record.id)
             assertTrue(name, repo.sketch.value!!.strokes.isNotEmpty())
             repo.sketchPlayed(repo.sketch.value!!.key)
-            repo.removeSketch(repo.note().noteId, record.id)
+            repo.removeAnswer(repo.note().noteId, record.id)
             assertTrue(name, repo.note().companionItems.none { !it.tombstone && it.body is CompanionBody.Sketch })
         }
     }
@@ -99,7 +99,7 @@ class HandwritingHostTest {
         // The owner's strokes are as they were, and no text makes room for pinned marks.
         assertTrue(before.all { (id, head) -> repo.note().strokes.single { it.id == id }.head.operationId == head })
         assertTrue(sketchRooms(repo.note(), emptyList()).isEmpty())
-        repo.removeSketch(repo.note().noteId, record.id)
+        repo.removeAnswer(repo.note().noteId, record.id)
         assertEquals(6, repo.live().first)
         assertTrue(repo.note().companionItems.none { !it.tombstone && it.body is CompanionBody.Sketch })
     }

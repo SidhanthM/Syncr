@@ -108,7 +108,7 @@ package enum StrokeAnswer: Equatable, Sendable {
 
     private func commit(_ commit: StrokeCommit) {
         // The live target decides only what is drawn as live ink. A commit is judged against the library: the note must exist, not be in
-        // the trash and be writable. Then it is written into that note, whichever note is shown.
+        // deleted, and be writable. Then it is written into that note, whichever note is shown.
         if let why = refusalWhy(for: commit.noteId) {
             engine.finishCommit(strokeId: commit.strokeId, .refused); onWake?()
             onStrokeResolved?(commit.strokeId, .refused(why))
@@ -149,7 +149,7 @@ package enum StrokeAnswer: Equatable, Sendable {
         }
     }
 
-    /// Why the library will not take a stroke for this note before even trying: it is in the trash, or not a note here.
+    /// Why the library will not take a stroke for this note before even trying: it was deleted, or is not a note here.
     private func refusalWhy(for noteId: String) -> String? {
         if model.library == nil { return nil } // unavailable: the write fails and the answer is "later"
         if model.isWritable(noteId) { return nil }

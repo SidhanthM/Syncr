@@ -1,37 +1,35 @@
 import Foundation
 import SyncrCore
 
-/// The pages of Settings. The raw values are what a preferences file holds.
+/// The groups of the one page of Settings, in its order. The raw values are what a preferences file and the debug control hold.
 package enum SettingsCategory: String, CaseIterable, Identifiable {
-    case connection, appearance, editor, hotkeys, companion, library
+    case companion, connection, appearance, editor, hotkeys, library
     package var id: String { rawValue }
     package var title: String {
         switch self {
+        case .companion: "Companion"
         case .connection: "Phone"
         case .appearance: "Appearance"
         case .editor: "Writing"
         case .hotkeys: "Shortcuts"
-        case .companion: "Companion"
         case .library: "Library"
-        }
-    }
-    var art: PenArtData.Art {
-        switch self {
-        case .connection: PenArtData.tablet
-        case .appearance: PenArtData.style
-        case .editor: PenArtData.caret
-        case .hotkeys: PenArtData.key
-        case .companion: PenArtData.ailasso
-        case .library: PenArtData.book
         }
     }
 }
 
+/// A row of Settings.
 package struct SettingItem: Identifiable {
-    package enum ID: String { case phoneLink, pairPhone, bluetoothInk, trackpadAccess, appearance, themes, reduceMotion, textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll, hotkeys, provider, models, readers, limits, voice, restoreSession, libraryFolder, importNote }
+    package enum ID: String {
+        case provider, model, newNotes, limits, unlimited, readers, voice, speed
+        case phone, phoneLink, bluetoothInk, trackpadAccess, pairPhone
+        case appearance, lightTheme, darkTheme, reduceMotion
+        case textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll
+        case hotkeys, restoreSession, libraryFolder, importNote
+    }
     package let id: ID
     package let category: SettingsCategory
     let title: String
+    /// The line under the title; some rows say their own.
     let detail: String
     let keywords: String
     func matches(_ query: String) -> Bool {
@@ -40,30 +38,35 @@ package struct SettingItem: Identifiable {
 }
 
 package enum SettingsCatalog {
+    private static let themeNames = presetThemes().map(\.name).joined(separator: " ")
     package static let items: [SettingItem] = [
-        .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "Whether your phone is connected, and by which radios.", keywords: "status connected wifi wi-fi bluetooth on off"),
-        .init(id: .pairPhone, category: .connection, title: "Pair a phone", detail: "Scan a code with your phone's camera.", keywords: "phone link qr code scan connect android wifi"),
-        .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls, and lets your phone write here with no Wi-Fi at all.", keywords: "for live ink ble radio hitch gap lag stall wifi wireless offline no network pen"),
-        .init(id: .trackpadAccess, category: .connection, title: "Let your phone move the pointer", detail: "macOS asks you to allow this once, for Trackpad.", keywords: "trackpad permission accessibility mouse cursor privacy security allow"),
+        .init(id: .provider, category: .companion, title: "Who answers", detail: "", keywords: "& AI provider sign-in authentication account API keychain credentials subscription codex copilot chatgpt claude openai xai pi-ai agent"),
+        .init(id: .model, category: .companion, title: "Model", detail: "Answers and draws", keywords: "& AI models answering asking drawing sketching inference"),
+        .init(id: .newNotes, category: .companion, title: "In new notes, answer", detail: "", keywords: "AI when I ask pause never automatically reading along companion off"),
+        .init(id: .limits, category: .companion, title: "Daily limit", detail: "", keywords: "AI usage budget daily tokens unmetered requests limits answers"),
+        .init(id: .unlimited, category: .companion, title: "Unlimited", detail: "Never stops to ask. Every answer uses your own account.", keywords: "AI daily limit budget usage no limit"),
+        .init(id: .readers, category: .companion, title: "Readers", detail: "Points of view to choose from in a note", keywords: "AI reader personas descriptions instructions name"),
+        .init(id: .voice, category: .companion, title: "Voice", detail: "", keywords: "speech audio read aloud dictation microphone"),
+        .init(id: .speed, category: .companion, title: "Speech speed", detail: "", keywords: "voice speech slower faster rate read aloud"),
+        .init(id: .phone, category: .connection, title: "Your phone", detail: "", keywords: "status connected wifi wi-fi bluetooth phone link"),
+        .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "", keywords: "status connected wifi wi-fi on off"),
+        .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls", keywords: "for live ink ble radio hitch gap lag stall wifi wireless offline no network pen phone"),
+        .init(id: .trackpadAccess, category: .connection, title: "Let your phone move the pointer", detail: "", keywords: "trackpad permission accessibility mouse cursor privacy security allow macOS"),
+        .init(id: .pairPhone, category: .connection, title: "Another phone", detail: "", keywords: "pair a phone link qr code scan connect android wifi"),
         .init(id: .appearance, category: .appearance, title: "Colour mode", detail: "", keywords: "theme appearance system light dark color follow mac"),
-        .init(id: .themes, category: .appearance, title: "Themes", detail: "One for dark, one for light. The page stays paper.",
-              keywords: "theme colour color palette accent button dark light custom edit copy paste hex window \(presetThemes().map(\.name).joined(separator: " "))"),
-        .init(id: .reduceMotion, category: .appearance, title: "Reduce motion", detail: "Things appear without moving.", keywords: "animation accessibility pulse movement sidebar transitions"),
-        .init(id: .textSize, category: .editor, title: "Text size", detail: "How big typed text looks here. Your notes don't change.", keywords: "font typography zoom size reading editor"),
+        .init(id: .lightTheme, category: .appearance, title: "Light theme", detail: "", keywords: "themes colour color palette accent button custom edit copy paste hex window \(themeNames)"),
+        .init(id: .darkTheme, category: .appearance, title: "Dark theme", detail: "", keywords: "themes colour color palette accent button custom edit copy paste hex window \(themeNames)"),
+        .init(id: .reduceMotion, category: .appearance, title: "Reduce motion", detail: "", keywords: "animation accessibility pulse movement sidebar transitions"),
+        .init(id: .textSize, category: .editor, title: "Text size", detail: "", keywords: "font typography zoom size reading editor"),
         .init(id: .lineSpacing, category: .editor, title: "Line spacing", detail: "", keywords: "line height paragraph leading density compact relaxed"),
-        .init(id: .readableLineLength, category: .editor, title: "Keep lines short", detail: "Easier to read in a wide window.", keywords: "readable line length maximum width column wide"),
-        .init(id: .inkInMargins, category: .editor, title: "Write past the edges", detail: "Ink may go beside the page of a note.", keywords: "ink in margins margin bounded page edge sides"),
+        .init(id: .readableLineLength, category: .editor, title: "Keep lines short", detail: "", keywords: "readable line length maximum width column wide"),
+        .init(id: .inkInMargins, category: .editor, title: "Write past the edges", detail: "", keywords: "ink in margins margin bounded page edge sides"),
         .init(id: .spellCheck, category: .editor, title: "Check spelling as you type", detail: "", keywords: "spellcheck spelling language proofread"),
-        .init(id: .naturalScroll, category: .editor, title: "Natural scrolling on a canvas", detail: "The canvas moves with your fingers.", keywords: "trackpad gestures scroll direction invert pan zoom"),
-        .init(id: .hotkeys, category: .hotkeys, title: "Shortcuts", detail: "Change the keys for any command.", keywords: "customize hotkeys keyboard bindings keys commands"),
-        .init(id: .provider, category: .companion, title: "Who answers", detail: "ChatGPT, Claude, OpenAI, another sign-in or your own agent.", keywords: "& AI provider sign-in authentication account API keychain credentials subscription codex copilot chatgpt xai pi-ai"),
-        .init(id: .models, category: .companion, title: "Models", detail: "Reading along, answering and drawing.", keywords: "& AI reading asking sketching inference model refresh"),
-        .init(id: .readers, category: .companion, title: "Readers", detail: "Points of view to choose from in a note's reader menu.", keywords: "AI reader personas descriptions instructions name"),
-        .init(id: .limits, category: .companion, title: "Daily limit", detail: "How much the companion may use in a day.", keywords: "AI usage budget daily tokens unmetered requests limits"),
-        .init(id: .voice, category: .companion, title: "Voice", detail: "The voice that reads answers aloud, and how fast.", keywords: "speech audio dictation microphone speed slower faster rate"),
+        .init(id: .naturalScroll, category: .editor, title: "Natural scrolling on a canvas", detail: "", keywords: "trackpad gestures scroll direction invert pan zoom"),
+        .init(id: .hotkeys, category: .hotkeys, title: "Commands", detail: "", keywords: "change customize hotkeys keyboard bindings keys shortcuts"),
         .init(id: .restoreSession, category: .library, title: "Open the last note at start", detail: "", keywords: "general startup launch restore session reopen remember"),
         .init(id: .libraryFolder, category: .library, title: "Library folder", detail: "", keywords: "storage location directory files path choose change show reveal in finder"),
-        .init(id: .importNote, category: .library, title: "Import", detail: "A Syncr note or canvas, or Markdown files.", keywords: "note canvas file snote scanvas md obsidian vault backup saved snapshot phone"),
+        .init(id: .importNote, category: .library, title: "Notes from elsewhere", detail: "A Syncr note or canvas, or Markdown files", keywords: "import file snote scanvas md obsidian vault backup saved snapshot phone"),
     ]
     package static func matches(_ query: String, in text: String) -> Bool {
         let normalized = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)

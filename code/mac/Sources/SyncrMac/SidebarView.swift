@@ -12,8 +12,7 @@ import AppKit
     func sidebarMove(note id: String, to notebook: String?)
     func sidebarDelete(note id: String)
     func sidebarDelete(notebook name: String)
-    func sidebarRestore(note id: String)
-    func sidebarPurge(note id: String)
+    func sidebarPutAway(note id: String)
     func sidebarNotebookNames() -> [String]
 }
 
@@ -34,7 +33,7 @@ private final class RowView: NSTableRowView {
     override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); tint() }
     private func tint() {
         for case let cell as NSTableCellView in subviews where cell.identifier?.rawValue == "note" {
-            cell.textField?.textColor = isSelected ? Theme.ink : (cell.textField?.tag == 1 ? Theme.muted : Theme.soft)
+            cell.textField?.textColor = isSelected ? Theme.ink : Theme.soft
         }
     }
 }
@@ -160,7 +159,7 @@ private final class Outline: NSOutlineView {
         outline.reloadData()
         for item in items where item.section.expanded { outline.expandItem(item) }
         selectActive(active)
-        showEmpty(items.allSatisfy { $0.section.kind == .trash || $0.section.notes.isEmpty })
+        showEmpty(items.allSatisfy { $0.section.notes.isEmpty })
     }
 
     /// An empty library or a filter that matches nothing gets a small drawing and a line, in place of a bare list.
@@ -172,7 +171,7 @@ private final class Outline: NSOutlineView {
 
     private func selectActive(_ id: String?) {
         guard let id else { outline.deselectAll(nil); return }
-        for item in items where item.section.kind != .trash {
+        for item in items {
             if let child = children[ObjectIdentifier(item)]?.first(where: { $0.note?.id == id }) {
                 let row = outline.row(forItem: child)
                 if row >= 0 { outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
@@ -197,7 +196,8 @@ private final class Outline: NSOutlineView {
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { RowView() }
 
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-        (item as? Item)?.note == nil ? 30 : 24
+        guard let note = (item as? Item)?.note else { return 30 }
+        return note.kept ? Self.keptRowHeight : 24
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -223,23 +223,21 @@ private final class Outline: NSOutlineView {
         cell.identifier = NSUserInterfaceItemIdentifier("note")
         field.stringValue = note.title
         field.font = Theme.font
-        let quiet = item.section.kind == .trash
-        field.tag = quiet ? 1 : 0
         // A small note or canvas glyph before the title (the kind comes from the library, never from the file name).
         var titleLeading: CGFloat = 18
         if let kind = note.kind {
             let glyph = NSImageView(image: PenGlyphView.image(kind == .canvas ? PenArtData.canvas : PenArtData.note, points: 15))
             glyph.setAccessibilityLabel(kind == .canvas ? "Canvas" : "Note")
-            glyph.contentTintColor = quiet ? Theme.muted : Theme.soft
+            glyph.contentTintColor = Theme.soft
             glyph.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(glyph)
             NSLayoutConstraint.activate([
-                glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18), glyph.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18), glyph.centerYAnchor.constraint(equalTo: field.centerYAnchor),
                 glyph.widthAnchor.constraint(equalToConstant: 15)
             ])
             titleLeading = 36
         }
-        field.textColor = quiet ? Theme.muted : Theme.soft
+        field.textColor = Theme.soft
         field.identifier = NSUserInterfaceItemIdentifier(note.id)
         let mark = phoneMark(live: note.id == liveNote, readOnly: note.readOnly) ?? {
             let count = NSTextField(labelWithString: note.detail ?? "")
@@ -251,12 +249,29 @@ private final class Outline: NSOutlineView {
         cell.addSubview(mark)
         NSLayoutConstraint.activate([
             field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: titleLeading),
-            field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            note.kept ? field.topAnchor.constraint(equalTo: cell.topAnchor, constant: 4) : field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             mark.leadingAnchor.constraint(greaterThanOrEqualTo: field.trailingAnchor, constant: 6),
             mark.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),
             mark.centerYAnchor.constraint(equalTo: field.centerYAnchor)
         ])
+        if note.kept { addKeptLine(to: cell, under: field, note: note) }
         return cell
+    }
+
+    /// Under the title: why a note deleted here is back, until it is opened or put away.
+    private static let keptRowHeight: CGFloat = 96
+    package static let keptLine = "Kept: written on your phone after you deleted it here."
+    private func addKeptLine(to cell: NSView, under title: NSView, note: SidebarNote) {
+        let line = NSTextField(wrappingLabelWithString: Self.keptLine)
+        line.font = .systemFont(ofSize: 10); line.textColor = Theme.muted; line.maximumNumberOfLines = 3; line.isSelectable = false
+        let away = SheetButton("Put away", small: true) { [weak self] in self?.delegate?.sidebarPutAway(note: note.id) }
+        away.setAccessibilityLabel("Put away the line on \(note.title)")
+        for view in [line, away] { view.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(view) }
+        NSLayoutConstraint.activate([
+            line.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
+            line.leadingAnchor.constraint(equalTo: title.leadingAnchor), line.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),
+            away.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 2), away.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+        ])
     }
 
     // MARK: Selection and expansion
@@ -264,13 +279,13 @@ private final class Outline: NSOutlineView {
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !quiet, outline.selectedRow >= 0, let item = outline.item(atRow: outline.selectedRow) as? Item else { return }
         if let note = item.note {
-            if item.section.kind != .trash { delegate?.sidebarOpen(note: note.id) }
+            delegate?.sidebarOpen(note: note.id)
             return
         }
         switch item.section.kind {
         case .inbox: delegate?.sidebarSelectNotebook(nil)
         case .notebook(let name): delegate?.sidebarSelectNotebook(name)
-        case .tags, .trash: break
+        case .tags: break
         }
         // A folder row toggles on click, like the Obsidian file tree.
         if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
@@ -337,12 +352,8 @@ private final class Outline: NSOutlineView {
         }
         if let note = item.note {
             if item.section.kind == .tags { return nil }
-            if item.section.kind == .trash {
-                menu.addItem(MenuAction("Restore") { d.sidebarRestore(note: note.id) })
-                menu.addItem(MenuAction("Delete Permanently") { d.sidebarPurge(note: note.id) })
-                return menu
-            }
             menu.addItem(MenuAction("Open") { d.sidebarOpen(note: note.id) })
+            if note.kept { menu.addItem(MenuAction("Put Away") { d.sidebarPutAway(note: note.id) }) }
             menu.addItem(.separator())
             menu.addItem(MenuAction("Rename", enabled: !note.readOnly) { [weak self] in self?.beginRename(note: note.id) })
             let move = NSMenuItem(title: "Move to", action: nil, keyEquivalent: "")
@@ -364,7 +375,7 @@ private final class Outline: NSOutlineView {
             menu.addItem(MenuAction("Rename Notebook") { [weak self] in self?.beginRename(notebook: name) })
             menu.addItem(MenuAction("Delete Notebook") { d.sidebarDelete(notebook: name) })
             menu.addItem(.separator())
-        case .tags, .trash: return nil
+        case .tags: return nil
         }
         menu.addItem(MenuAction("New Notebook") { d.sidebarNewNotebook() })
         return menu

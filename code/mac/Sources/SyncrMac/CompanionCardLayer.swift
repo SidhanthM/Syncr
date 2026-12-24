@@ -77,6 +77,19 @@ import SyncrCore
     package var streamingAsk: String? { didSet { if streamingAsk != oldValue { onStreamingAskChanged?() } } }
     package var onStreamingAskChanged: (() -> Void)?
     private var companionGaps: [Int: CGFloat] = [:]
+    /// The room ink keeps under paragraphs (`InkPage`), by UTF-16 offset. It never glides: the strokes move with it, at once.
+    package private(set) var inkGaps: [Int: CGFloat] = [:]
+    package func setInkGaps(_ gaps: [Int: CGFloat]) {
+        guard gaps != inkGaps else { return }
+        inkGaps = gaps; applyGaps()
+    }
+    private func withInk(_ gaps: [Int: CGFloat]) -> [Int: CGFloat] {
+        let ns = documentEditor.textView.string as NSString
+        return inkGaps.reduce(into: gaps) { out, ink in
+            let start = ns.length > 0 ? ns.paragraphRange(for: NSRange(location: min(max(0, ink.key), ns.length - 1), length: 0)).location : 0
+            out[start, default: 0] += ink.value
+        }
+    }
     private var streamGap: (offset: Int, height: CGFloat)?
     /// What the answer being written last showed, so an unchanged refresh leaves the card and its stipple alone.
     private var streamShown: (end: Int, text: String, step: String?)?
@@ -93,6 +106,8 @@ import SyncrCore
     /// Paragraph gaps as laid out right now, gliding towards `targetGaps` when an answer grows or settles.
     private var shownGaps: [Int: CGFloat] = [:]
     private var targetGaps: [Int: CGFloat] = [:]
+    /// The same without ink's room: what the glide moves to.
+    private var glideTargets: [Int: CGFloat] = [:]
     private var openingGap: Int?
     private var glide: Timer?
     private var streamText: NSTextField?
@@ -126,7 +141,7 @@ import SyncrCore
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
     /// The note's document went away: what was known about its cards goes too.
-    func forgetNote() { pendingMarks = nil; revealing = nil; folded = []; replies = [:]; streamSpot = nil; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil; stripTop = nil; stripSlot = nil }
+    func forgetNote() { pendingMarks = nil; revealing = nil; folded = []; replies = [:]; streamSpot = nil; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil; sketchHeights = [:]; sketchRoom = [:]; sketchRoomAll = [:]; pendingSketch = nil; stripTop = nil; stripSlot = nil; inkGaps = [:] }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
@@ -195,7 +210,7 @@ import SyncrCore
         func utf16(_ byte: UInt32) -> Int { let bytes = Array(text.utf8); guard Int(byte) <= bytes.count else { return 0 }; return String(decoding: bytes[..<Int(byte)], as: UTF8.self).utf16.count }
         // Stored images take their height as space after the paragraph they sit under.
         let anchorEnd = Dictionary(uniqueKeysWithValues: items.compactMap { item -> (String, UInt32)? in
-            if case .anchor(.text(_,_,let end,let lost)) = item.body, !item.tombstone, !lost { return (item.id, end) }; return nil
+            if case .anchor(.text(_,_,let end,let lost), _) = item.body, !item.tombstone, !lost { return (item.id, end) }; return nil
         })
         var gaps: [Int: CGFloat] = [:], imageSpots: [(ImageMarkView, Int)] = []
         // Sketches come first under their paragraph, stacked in anchor-ID order (as on the phone), the one being drawn last; images and
@@ -244,7 +259,7 @@ import SyncrCore
             guard case .marginNote(let a, _, _, _, _, _) = item.body, var (content, inMargin) = CompanionStore.thread(item, among: views) else { continue }
             let anchor = itemByID[a].flatMap { $0.tombstone ? nil : $0 }
             var marginAnchor = MarginAnchor.none, detached = true, range = NSRange(location: 0, length: 0), end: UInt32?
-            if let anchor, case .anchor(let target) = anchor.body {
+            if let anchor, case .anchor(let target, _) = anchor.body {
                 switch target {
                 case .text(_, let start, let stop, let lost):
                     marginAnchor = .text(offset: UInt32(utf16(start))); detached = lost; range = NSRange(location: utf16(start), length: max(0, utf16(stop) - utf16(start)))
@@ -333,7 +348,7 @@ import SyncrCore
         }
         for item in items where !item.tombstone {
             guard case .sketch(let a, _, _, _, _, _, _) = item.body, let anchor = itemByID[a], !anchor.tombstone,
-                  case .anchor(.canvas(_, let x, let y, let w, let h)) = anchor.body else { continue }
+                  case .anchor(.canvas(_, let x, let y, let w, let h), _) = anchor.body else { continue }
             under(CGRect(x: x, y: y, width: w, height: h), bottom: sketchBottom(item.id), caption: sketchCaption(item.id), id: item.id)
         }
         if let p = pendingMarks, !items.contains(where: { $0.id == p.record }) { under(p.box, bottom: nil, caption: p.caption, id: nil) }
@@ -398,7 +413,8 @@ import SyncrCore
             let start = ns.length > 0 ? ns.paragraphRange(for: NSRange(location: min(max(0, offset), ns.length - 1), length: 0)).location : 0
             merged[start, default: 0] += gap
         }
-        targetGaps = merged
+        targetGaps = withInk(merged)
+        glideTargets = merged
         // A gap whose height changes glides (an answer growing line by line, or settling into its stored card), and so
         // does the one an answer opens as it starts. Any other gap is set at once: typing moves their offsets, and a
         // note being opened should not slide into place.
@@ -407,18 +423,18 @@ import SyncrCore
         for (start, gap) in merged { next[start] = still ? gap : shownGaps[start] ?? (start == openingGap ? 0 : gap) }
         openingGap = nil
         shownGaps = next
-        documentEditor.imageGaps = next
+        documentEditor.imageGaps = withInk(next)
         if next == merged { glide?.invalidate(); glide = nil } else if glide == nil {
             let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] timer in
                 let finished = MainActor.assumeIsolated {
                     guard let self else { return true }
                     for (start, gap) in self.shownGaps {
-                        let target = self.targetGaps[start] ?? gap
+                        let target = self.glideTargets[start] ?? gap
                         self.shownGaps[start] = abs(target - gap) < 2 ? target : gap + (target - gap) * 0.45
                     }
-                    self.documentEditor.imageGaps = self.shownGaps
+                    self.documentEditor.imageGaps = self.withInk(self.shownGaps)
                     self.onReposition()
-                    if self.shownGaps == self.targetGaps { self.glide = nil; return true }
+                    if self.shownGaps == self.glideTargets { self.glide = nil; return true }
                     return false
                 }
                 if finished { timer.invalidate() }

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.text.font.FontWeight
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,12 +52,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.syncr.core.StandTo
+import dev.syncr.core.Standing
 import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
-import dev.syncr.core.CompanionBody
-import dev.syncr.core.MarginState
 import dev.syncr.prototype.notes.CardAction
 import dev.syncr.prototype.notes.CardControl
 import dev.syncr.prototype.notes.ReadyIds
@@ -133,7 +136,9 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
         delay(wait)
         band = band.tick(SystemClock.uptimeMillis())
     }
+    var titleLine by remember(snapshot.noteId) { mutableStateOf<Float?>(null) }
     val screen = CanvasCallbacks(
+        onTitleLine = { titleLine = it },
         onTitleVisible = { band = band.masthead(it) }, onContentUnderTop = { underTop = it },
         onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
         onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), editor.view?.lastWriteY.underBand(bandBottom)) },
@@ -148,7 +153,12 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
             }
         },
         over = {
-            StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter)) { band = band.statusTapped() }
+            val line = titleLine
+            val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
+            if (!reading) Answers(vm, snapshot, editor, Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (line ?: 0f).toInt()) },
+                shown = line != null && line > statusBar)
+            StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter),
+                onRename = if (reading) null else ({ editor.renaming = true })) { band = band.statusTapped() }
         })
 }
 
@@ -163,7 +173,7 @@ private fun Float?.underBand(bottom: Float) = this != null && this >= 0f && this
  * bar. It comes and goes behind a soft front ([Motion.TITLE_MS]); while hidden, a tap on the status strip brings it back.
  */
 @Composable
-private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifier: Modifier, onStatusTap: () -> Unit) {
+private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifier: Modifier, onRename: (() -> Unit)?, onStatusTap: () -> Unit) {
     val c = Syncr.colors
     val reduced = Syncr.reducedMotion
     val progress = remember { Animatable(0f) }
@@ -177,7 +187,8 @@ private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifi
         Row(modifier.fillMaxWidth().dissolve { progress.value }.background(c.desk.copy(alpha = 0.94f)).padding(top = top)
             .height(top + TITLE_BAND_HEIGHT).padding(horizontal = Space.l),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-            Column(Modifier.weight(1f).semantics { contentDescription = "$shown, in $notebook" }, verticalArrangement = Arrangement.Center) {
+            Column(Modifier.weight(1f).then(if (onRename == null) Modifier else Modifier.clickable(onClickLabel = "Rename the note", onClick = onRename))
+                .semantics(mergeDescendants = true) { contentDescription = "$shown, in $notebook" }, verticalArrangement = Arrangement.Center) {
                 Text(shown, style = Syncr.type.noteTitle, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(notebook.uppercase(), style = Syncr.type.meta, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -204,7 +215,6 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     LaunchedEffect(tools.brush) { link.usePen(tools.brush) }
     val fanUi = remember { PenFanUi() }
     val sketch by repo.sketch.collectAsState()
-    var sketchSlot by remember { mutableStateOf<android.graphics.PointF?>(null) }
     Box(Modifier.fillMaxSize()) {
     val c = Syncr.colors
     AndroidView(factory = { ctx -> NoteCanvasView(ctx).also { canvas ->
@@ -232,12 +242,12 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                     }
                 },
                 onError = repo::message,
-                onContent = { if (editor.contentId == null) { editor.contentId = it.id; editor.response = it.response } },
+                onContent = { if (editor.contentId == null) editor.contentId = it.id },
                 onSketchPlayed = repo::sketchPlayed,
-                onSketchSlot = { sketchSlot = it },
                 onSelection = { editor.selected = it },
                 onSelectionBox = { r, d, i -> editor.box = r; editor.dragging = d; editor.ink = i },
                 onPasteOffer = { editor.paste = it },
+                onAnswerHeld = { id, x, y -> editor.held = id to androidx.compose.ui.geometry.Offset(x, y) },
                 onPill = { subject, box -> editor.pill = if (subject != null && box != null) subject to box else null },
                 companionAuthor = repo::companionAuthor,
                 onTouchStart = { if (tools.barOpen) actions.onTools(tools.folded()) },
@@ -247,10 +257,13 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                 onStroke = { sheetId, channels, usedBrush ->
                     // A mirrored stroke is saved under the ID the Mac's preview already carries.
                     val preview = InkPreview(canvas.mirroredStrokeId ?: ReadyIds.next(), sheetId, channels, usedBrush)
-                    if (repo.stageStroke(preview)) { vm.run { repo.retry() }; preview } else null
+                    if (repo.stageStroke(preview)) {
+                        state.snapshot?.let { repo.written(it.noteId).stroke(sheetId, channels, seconds()) }
+                        vm.run { repo.retry() }; preview
+                    } else null
                 },
                 onMarks = { edit -> repo.stageMarks(edit).also { staged -> if (staged) vm.run { repo.retry() } } },
-                onControl = { pressed(vm, editor, it) },
+                onControl = { pressed(vm, editor, it, canvas.context) },
                 onTap = { command ->
                     when (command) {
                         TapCommand.UNDO -> if (gestures.twoFingerUndo) { canvas.deselect(); vm.run { repo.history(false) } }
@@ -266,38 +279,22 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
             canvas.play(sketch)
         })
     PenFanOverlay(fanUi, InkTool.of(inkPrefs.penLook).head())
-    // Only an explicit Sketch of this note has a strip: a replay and the companion's quiet passes have none.
-    val planned = sketch?.takeIf { it.replayOf == null && it.noteId == state.snapshot?.noteId }
-    val at = sketchSlot
-    if (planned != null && at != null) androidx.compose.runtime.key(planned.key) {
-        SketchStrip(planned, at, onStop = repo::stopSketch, onHold = repo::holdSketch,
-            onRedirect = { words -> vm.run { repo.redirectSketch(words) } })
-    }
     }
 }
 
-/** What a glyph on the page does, other than folding and the gutter ring (the view's own). */
-private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardControl) {
+/** What a button on the page does, other than folding and the gutter ring (the view's own). */
+private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardControl, context: android.content.Context) {
     val repo = vm.repository
     val note = repo.state.value.snapshot ?: return
-    fun set(state: (MarginState) -> MarginState) {
-        val item = note.companionItems.firstOrNull { it.id == control.id && !it.tombstone } ?: return
-        val body = item.body as? CompanionBody.MarginNote ?: return
-        vm.run {
-            try { repo.setResponseState(note.noteId, item.id, item.head.operationId, state(body.state)) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { repo.message(e.message ?: "Could not change the thread.") }
-        }
-    }
     when (control.action) {
-        CardAction.PIN -> set { if (it == MarginState.PINNED) MarginState.OPEN else MarginState.PINNED }
-        CardAction.DISMISS -> set { MarginState.DISMISSED }
+        CardAction.DISMISS -> vm.run { repo.removeAnswer(note.noteId, control.id) }
         CardAction.REPLY -> editor.reply = control.id
-        CardAction.MORE -> { editor.contentId = control.id; editor.response = true }
-        CardAction.REPLAY -> repo.replaySketch(control.id)
-        CardAction.REMOVE -> vm.run { repo.removeSketch(note.noteId, control.id) }
-        CardAction.STOP -> if (control.id == repo.asking.value?.key) repo.cancelAsk() else repo.stopSketch()
-        CardAction.FOLD, CardAction.ASK -> Unit // the view's own
+        CardAction.QUIET -> vm.run { repo.setCompanionMode(dev.syncr.core.CompanionMode.WHEN_ASKED) }
+        CardAction.STOP -> if (repo.asking.value?.let { control.id == it.key || control.id == it.reply } == true) repo.stopAnswer() else repo.stopSketch()
+        CardAction.RENAME -> editor.renaming = true
+        CardAction.FOLD -> vm.run { repo.standAnswer(note.noteId, control.id) { if (it is Standing.Folded) StandTo.InText else StandTo.Folded } }
+        CardAction.ASK_AGAIN -> vm.run { dev.syncr.prototype.companion.SubscriptionClient.get(context).allow(); repo.askAgain() }
+        CardAction.ASK -> Unit // the view's own
     }
 }
 

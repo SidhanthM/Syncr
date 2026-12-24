@@ -61,20 +61,3 @@ fun relativeDate(millis: Long, now: Long, zone: ZoneId = ZoneId.systemDefault())
         else -> monthDayYear.format(then)
     }
 }
-
-/**
- * Caption for a note in Recently deleted: "Deleted today", "Deleted 1 day ago", "Deleted N days ago",
- * then when it will be removed for good ([retentionDays] after deletion, purged on library load).
- * Whole elapsed days, not calendar days; a future time (clock change) reads "today".
- */
-fun deletedCaption(deletedAtMs: Long, now: Long, retentionDays: Int = 30): String {
-    val days = maxOf(0L, (now - deletedAtMs) / 86_400_000L)
-    val deleted = when (days) { 0L -> "Deleted today"; 1L -> "Deleted 1 day ago"; else -> "Deleted $days days ago" }
-    val left = retentionDays - days
-    val removal = when {
-        left <= 0L -> "removed on next launch"
-        left == 1L -> "removed tomorrow"
-        else -> "removed in $left days"
-    }
-    return "$deleted · $removal"
-}

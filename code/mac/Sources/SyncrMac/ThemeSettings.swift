@@ -193,8 +193,8 @@ private final class ThemeSwatch: NSView {
     private let failure = SettingsUI.label("", size: 11.5, colour: Theme.needsYou)
     private var focusWatch: NSKeyValueObservation?
 
-    /// `rekind`: Dark or Light changed. `done` and `remove` are the two ways out.
-    init(_ theme: CoreTheme, store: ThemeStore, pasteboard: NSPasteboard, rekind: @escaping () -> Void, remove: @escaping () -> Void, done: @escaping () -> Void) {
+    /// `rekind`: Dark or Light changed. `remove`: the theme is to go. Every change is kept as it is typed; the page's way back leaves.
+    init(_ theme: CoreTheme, store: ThemeStore, pasteboard: NSPasteboard, rekind: @escaping () -> Void, remove: @escaping () -> Void) {
         self.theme = theme; self.store = store; preview = ThemePreview(theme)
         super.init(frame: .zero)
         orientation = .vertical; alignment = .leading; spacing = 14
@@ -208,7 +208,7 @@ private final class ThemeSwatch: NSView {
             self.keep(next) { try self.store.choose($0) }
             rekind()
         }
-        add(SettingsCard(rows: [
+        add(SettingsUI.column([
             SettingsUI.row(title: "Name", detail: "What it is called in the grid.", control: nameBox, separator: true),
             SettingsUI.row(title: "Dark or light", detail: "The grid it is in. The page follows it.", control: kind, separator: false),
         ]))
@@ -222,16 +222,16 @@ private final class ThemeSwatch: NSView {
         let side = NSStackView(views: [preview, caption]); side.orientation = .vertical; side.alignment = .leading; side.spacing = 8
         for view in [preview, caption] as [NSView] { view.widthAnchor.constraint(equalTo: side.widthAnchor).isActive = true }
         caption.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        add(ThemeWorkbench(list: SettingsCard(rows: rows), side: side))
+        add(ThemeWorkbench(list: SettingsUI.column(rows), side: side))
 
         add(warnings); add(failure)
-        let copy = SettingsButton("Copy theme") { [weak self] in
+        let copy = SheetButton("Copy theme") { [weak self] in
             guard let self, let text = try? themeToText(theme: self.theme) else { return }
             pasteboard.clearContents(); pasteboard.setString(text, forType: .string)
         }
-        let delete = SettingsButton("Delete…", deletes: true, run: remove)
+        let delete = SheetButton("Delete…", bad: true, run: remove)
         let spacer = NSView(); spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let foot = NSStackView(views: [copy, delete, spacer, SheetButton("Done", role: .primary, run: done)]); foot.spacing = 10
+        let foot = NSStackView(views: [copy, delete, spacer]); foot.spacing = 10
         add(foot)
         failure.isHidden = true
         warn(); light(nil)

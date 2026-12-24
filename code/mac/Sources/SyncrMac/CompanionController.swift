@@ -15,6 +15,9 @@ import SyncrCompanion
     var start = 0.0
     var firstText: Double?
     var ended = false
+    /// A read-along: why Syncr began, and whether it has started to write.
+    var began: PauseRule.Began?
+    var writing = false
     /// A direct ask: the thread the answer goes to, the UTF-16 offset where the asked passage ends, and the named step.
     var askThread: String?; var passageEnd = 0; var step: String?
     /// The ask or Challenge this pass started: if it is never answered, it is taken out again.
@@ -89,8 +92,15 @@ import SyncrCompanion
         var meter = shownMeter; meter.rollover(day: BudgetMeter.dayKey()); return meter
     }
     private var previousPassText = ""
-    private var lastActivity = -TimeInterval.infinity; private var pendingChange = false
-    private var changedSincePause = false; private var lastPause = -TimeInterval.infinity
+    var lastActivity = -TimeInterval.infinity; var pendingChange = false
+    /// Writing made here since the last read, by note; and when the last request of any kind went out.
+    var written: [String: Written] = [:]
+    /// The snapshot in which a noticed line was last seen unopened.
+    var heldAt: UInt64?
+    package var lastRead = -TimeInterval.infinity
+    /// What the rule cannot know by itself; the checks answer these.
+    package var inFront: () -> Bool = { NSApp.isActive }
+    package var online: () -> Bool = { CompanionController.network.currentPath.status == .satisfied }
     private var folder: URL
     /// The linked agent's route: where it meets the engine, and the socket it connects through (open only while it is the provider).
     package let agentLink = AgentLink()
@@ -101,7 +111,7 @@ import SyncrCompanion
     private var renderItems: [CompanionItemView] = []; private var renderText = ""; private var renderImages: [ImageMarkView] = []
     private var renderColour: InkColour?
     private var savedBudget: Data?
-    private var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
+    private(set) var shownMeter = BudgetMeter(day: BudgetMeter.dayKey())
     private let streamRefresh = Coalescer()
     package private(set) var status = "Ready"; private var lastWireWindow: NSWindow?
     private(set) var lastTiming = "none"
@@ -138,6 +148,9 @@ import SyncrCompanion
         voice.status = { [weak self] in self?.setStatus($0) }
         voice.install()
         detail.onCompanionActivity = { [weak self] ink in self?.activity(ink: ink) }
+        detail.onCompanionTyped = { [weak self] text in self?.typed(text) }
+        detail.answers.onChoose = { [weak self] mode in self?.choose(mode) }
+        model.onStroke = { [weak self] commit in self?.wrote(commit) }
         detail.companionPage.available = { [weak self] in self?.canBeAsked == true }
         detail.companionPage.ask = { [weak self] in self?.ask() }
         detail.companionPage.sketch = { [weak self] in self?.sketch() }
@@ -193,7 +206,7 @@ import SyncrCompanion
         return next
     }
     /// Tells the engine what the owner did since it last heard: typing, or only movement.
-    private func reportActivity(to engine: CompanionEngine) {
+    func reportActivity(to engine: CompanionEngine) {
         let time = lastActivity, dirty = pendingChange; pendingChange = false
         inOrder { if dirty { await engine.activity(at: time) } else { await engine.idleActivity(at: time) } }
     }
@@ -206,6 +219,7 @@ import SyncrCompanion
     /// configured for the mode.
     private func run(_ mode: SyncrCompanion.CompanionMode, unpinned: Int, for id: String) {
         setReadingAlong(mode != .off)
+        if mode != .thinksWithYou { dropRead(evenWriting: true) }
         guard mode != .off else {
             discardPass()
             if let engine = engines.removeValue(forKey: id) {
@@ -227,7 +241,7 @@ import SyncrCompanion
         if folder != model.folder {
             folder = model.folder
             discardPass(forceSketch: true); closeEngines(saveSpend: false); setReadingAlong(false)
-            noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1
+            noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; written = [:]; heldAt = nil
             let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
             updateAgentEndpoint()
@@ -246,13 +260,14 @@ import SyncrCompanion
         guard let id = workspace.active, model.shownNote == id, model.isWritable(id) else {
             if noteID != nil { discardPass(forceSketch: true); setReadingAlong(false); noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1 }
             detail.showCompanion(items: [], colour: CompanionOverlay.colour(.blue), controller: self)
+            showAnswers()
             return
         }
         if noteID != id {
             discardPass(forceSketch: true); setReadingAlong(false)
             voice.stop(); voice.silence()
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
-            previousPassText = detail.documentEditor.textView.string; pendingChange = false; changedSincePause = false
+            previousPassText = detail.documentEditor.textView.string; pendingChange = false
             renderText = ""; renderItems = []; renderImages = []; renderColour = nil
             detail.showCompanion(items: [], colour: CompanionOverlay.colour(.blue), controller: self)
         }
@@ -267,7 +282,6 @@ import SyncrCompanion
     /// A read of the shown note arrived (after a change made here, or a phone's merge), unless a newer one already has.
     package func adopt(_ s: NoteSnapshot) {
         guard s.noteId == noteID, s.localSequence >= (snapshot?.localSequence ?? 0) else { return }
-        if let old = snapshot, old.strokes != s.strokes { activity() }
         if snapshot == nil { spoken.formUnion(s.companionItems.map(\.id)) }
         snapshot = s; updateUI()
         detail.companionPage.refresh()
@@ -297,10 +311,11 @@ import SyncrCompanion
             showAll()
         }
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
+        showAnswers()
     }
     func saveNoteSettings(_ settings: CompanionSettings) {
         guard let s = snapshot, let id = noteID else { return }
-        requestGeneration += 1
+        // What was asked for still comes: only the switch to Off drops it (`run`).
         run(CompanionStore.mode(settings.mode), unpinned: CompanionStore.unpinned(s), for: id)
         edit(id) { try CompanionStore.saveSettings(settings, note: $0) }
     }
@@ -317,31 +332,22 @@ import SyncrCompanion
     // MARK: Activity and reading along
 
     func activity(ink:Bool = false) {
-        guard noteID != nil else { return }
+        guard let id = noteID else { return }
         // The pen callback only updates a timestamp. Diffing, disk and provider work happen later.
         lastActivity = ProcessInfo.processInfo.systemUptime
         if !ink {
-            pendingChange = true; changedSincePause = true; requestGeneration += 1
-            discardSketch()
-            // Typing drops the pass in flight now; the engine confirms with `.cancelled`, nothing is written.
-            if let pass, !pass.ended, let id = noteID, let engine = engines[id] {
-                discardPass(); let time = lastActivity; inOrder { await engine.activity(at: time) }
-            }
+            pendingChange = true; written[id]?.at = lastActivity
+            stopReplay()
+            // What was asked for goes on while they write.
+            dropRead()
+            carryPlaces()
         }
-    }
-    private func readAlong() {
-        guard let id = noteID, let s = snapshot, let engine = engines[id] else { return }
-        reportActivity(to: engine)
-        let now = ProcessInfo.processInfo.systemUptime
-        let mode = CompanionStore.mode(CompanionStore.settings(s).mode)
-        guard pass == nil, TriggerMachine.pauseDue(now: now, lastActivity: lastActivity, lastPause: lastPause, changed: changedSincePause, mode: mode), CompanionStore.unpinned(s) < 3 else { return }
-        lastPause = now; changedSincePause = false
-        startPass(.pause)
     }
     package func ask(all: Bool = false) { ask(all: all, under: nil) }
     /// `under`: words of the note to ask about, in place of what is selected. `about`: what the person asked an agent for, when one starts it.
     func ask(all: Bool, under: String?, about: String? = nil) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        dropRead(evenWriting: true)
         // Handwriting alone is answered by marking it; typed text caught with it is asked about as text.
         if !all, under == nil, let choice = detail.companionPage.ink, choice.text == nil { sketchMarks(choice, instruction: CompanionStore.words.markInstruction); return }
         detail.documentEditor.flush()
@@ -353,12 +359,14 @@ import SyncrCompanion
         }
     }
     private func askReaders(_ remaining:[Reader],text:String,passage:ByteSpan?,generation:Int,confirmed:Bool = false) {
-        guard let first = remaining.first, generation == requestGeneration, detail.documentEditor.textView.string == text else { return }
-        startPass(.ask, reader: first, passage: passage, confirmed: confirmed) { [weak self] confirmed in self?.askReaders(Array(remaining.dropFirst()),text:text,passage:passage,generation:generation,confirmed:confirmed) }
+        guard let first = remaining.first, generation == requestGeneration else { return }
+        let here = passage.flatMap { CompanionStore.moved($0, from: text, to: detail.documentEditor.textView.string) }
+        startPass(.ask, reader: first, passage: here, confirmed: confirmed) { [weak self] confirmed in self?.askReaders(Array(remaining.dropFirst()),text:text,passage:passage,generation:generation,confirmed:confirmed) }
     }
     /// "Challenge": the companion asks the owner about the passage, in a thread in the margin.
     package func challenge() {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        dropRead(evenWriting: true)
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in if ok { self?.startDirectAsk(challenge: true) } }
     }
@@ -403,15 +411,15 @@ import SyncrCompanion
         })
     }
 
-    func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, askedFor: String? = nil, sketch: SketchRun? = nil, done: ((Bool) -> Void)? = nil) {
+    func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, askedFor: String? = nil, sketch: SketchRun? = nil, began: PauseRule.Began? = nil, done: ((Bool) -> Void)? = nil) {
         guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id) else { done?(confirmed); return }
         let settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(confirmed); return }
         var reading = false; if case .pause = kind { reading = true }
         let text = detail.documentEditor.textView.string
         let stored = s.textBlocks.first(where:{$0.role == .document && !$0.tombstone})?.text ?? ""
-        // With nothing to quote only the ink page can be read, and only when asked; its notes point at regions of the page.
-        if text.isEmpty { guard !reading, s.strokes.contains(where: { !$0.tombstone }) else { done?(confirmed); return } }
+        // With nothing to quote only the ink page can be read; its notes point at regions of the page.
+        if text.isEmpty { guard s.strokes.contains(where: { !$0.tombstone }) else { done?(confirmed); return } }
         guard !reading || text == stored else { done?(confirmed); return }
         let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
         if recordedProvider == nil, !preferences.hasBothModels {
@@ -427,16 +435,22 @@ import SyncrCompanion
                                            threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread ?? replyThread,
                                            namedReader: explicit != nil))
         input.noteTitle = s.title
+        if reading && text.isEmpty { input.instruction = CompanionRequestBuilder.instruction(.pause) }
+        // The strokes made here since the last read: the first look sees them alone.
+        let new = reading ? Set(written[id]?.strokes ?? []) : []
         if case .sketch = kind { input.instruction = sketch?.instruction ?? "" }
         let state = CompanionPass(noteID: id, reader: reader, text: text, generation: requestGeneration, reading: reading)
         state.done = done; state.confirmed = confirmed; state.selection = input.selection
-        state.asked = askThread
+        state.asked = askThread; state.began = began
         state.sketchOnly = kind == .sketch
         if let thread = askThread ?? replyThread, let span = input.selection ?? (replyThread == nil ? nil : ByteSpan(start: 0, end: 0)) {
             state.askThread = thread
             state.passageEnd = CompanionRequestBuilder.passageEnd(span, in: text)
         }
         pass = state
+        lastRead = ProcessInfo.processInfo.systemUptime
+        // An ask is a read too: Syncr does not answer the same writing again by itself.
+        if !reading { written[id]?.read() }
         agentLink.expect(askedFor)
         detail.companionPage.refresh()
         // A Sketch draws into its run; an ask on a passage may draw after its words, and a pause instead of them, under the same passage.
@@ -444,12 +458,15 @@ import SyncrCompanion
         else if kind == .ask || reading, !text.isEmpty, sketchRun == nil, !detail.sketchPen.active, let span = input.selection,
                 !CompanionRequestBuilder.passage(span, in: text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             state.sketch = makeSketchRun(id, text: text, span: span)
+            state.sketch?.began = began.map(Self.stored)
         }
         if let run = state.sketch { sketchRun = run; if kind == .sketch, !run.begun { beginSketchPen(run) } }
         input.earlier = state.sketch?.earlier ?? ""
         let ink = state.sketch.map { CoreInkReader.support($0.stage.request) }
         detail.onStreamingAskChanged = { [weak self] in self?.showAll() }
-        setStatus(reading ? "Deciding…" : "Thinking…"); state.step = reading ? "Deciding" : "Thinking"
+        // Nothing shows while Syncr reads by itself.
+        if !reading { setStatus("Thinking…") }
+        state.step = reading ? "Deciding" : "Thinking"
         if state.askThread != nil { scheduleStreamRefresh(state) }
         let engine = self.engine(for: id), previous = previousPassText
         let event: (RequestInput) -> EngineEvent = { value in
@@ -465,9 +482,13 @@ import SyncrCompanion
             let tagged = sketch?.crop != nil
             if !tagged, let drawing = self.model.drawing, !drawing.strokes.isEmpty {
                 let ownerStrokes = drawing.strokes
-                let region = CompanionPage.region(snapshot: s, selection: input.selection, strokes: ownerStrokes, visible: self.detail.visibleCanvas, gaps: self.detail.documentEditor.imageGaps)
+                let fresh = ownerStrokes.filter { $0.markId.map(new.contains) ?? false }
+                // A read looks where the new writing is, wherever the caret was left.
+                let region = fresh.isEmpty ? CompanionPage.region(snapshot: s, selection: input.selection, strokes: ownerStrokes, visible: self.detail.visibleCanvas, gaps: self.detail.documentEditor.imageGaps)
+                    : CompanionPage.around(fresh)
+                if !fresh.isEmpty { input.writingPNG = await CompanionPage.writing(fresh, paper: s.pageStyle?.style?.paper ?? s.canvasBackground?.paper) }
                 let band = CGRect(x: region.x, y: region.y, width: region.width, height: region.height)
-                let hasOwnerInkNear = text.isEmpty || ownerStrokes.contains { stroke in
+                let hasOwnerInkNear = text.isEmpty || !fresh.isEmpty || ownerStrokes.contains { stroke in
                     let m = stroke.mesh
                     return band.intersects(CGRect(x: CGFloat(m.minX + stroke.originX), y: CGFloat(m.minY + stroke.originY),
                                                   width: CGFloat(m.maxX - m.minX), height: CGFloat(m.maxY - m.minY)))
@@ -521,7 +542,7 @@ import SyncrCompanion
                         if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, askedFor: askedFor, sketch: sketch, done: done) }
                         else if let askThread { self.dropUnanswered(askThread, in: id) }
                     }
-                } else { self.end(state, commit: false); self.setStatus(error.localizedDescription) }
+                } else { self.end(state, commit: false); if !reading { self.setStatus(error.localizedDescription) } }
             }
         }
     }
@@ -547,7 +568,11 @@ import SyncrCompanion
         guard pass === state, !state.ended else { return }
         switch output {
         case .step(let step):
-            state.step = Self.stepLabel(step); setStatus(Self.stepLabel(step) + "…"); scheduleStreamRefresh(state)
+            // The first look has the new writing now.
+            if step == .deciding { written[state.noteID]?.read() }
+            if step == .writing { state.writing = true }
+            state.step = Self.stepLabel(step)
+            if !state.reading || state.writing { setStatus(Self.stepLabel(step) + "…"); scheduleStreamRefresh(state) }
         case .firstToken(let seconds): state.firstText = seconds
         case .textPreview(let preview):
             state.preview = preview; scheduleStreamRefresh(state)
@@ -559,9 +584,7 @@ import SyncrCompanion
         case .sketchBrief(let about):
             guard let run = state.sketch, sketchRun === run else { break }
             plan(run) { if !about.isEmpty { $0.brief = about } }
-        case .gate(let decision, _):
-            setStatus(decision.speaks ? "Syncr has something to say" : "Syncr stayed quiet")
-        case .usage: break
+        case .gate, .usage: break
         case .ink(_, let event):
             guard let run = state.sketch, sketchRun === run else { break }
             if event.kind == .restart { run.kept = []; restartSketch(run); break }
@@ -585,7 +608,9 @@ import SyncrCompanion
             sketchEvents(events, run, wordsFollow: true)
         case .finished: end(state, commit: true)
         case .cancelled: end(state, commit: false)
-        case .failed(let message): setStatus("Syncr could not answer. " + message); end(state, commit: true)
+        case .failed(let message):
+            if !state.reading || state.writing { setStatus("Syncr could not answer. " + message) }
+            end(state, commit: true)
         }
     }
     /// Provisional words (staged complete items first, then the text still arriving) as one quiet block at the margin; replies go
@@ -642,6 +667,10 @@ import SyncrCompanion
         let seconds = state.firstText.map { String(format: "%.2f", $0) } ?? "-"
         lastTiming = "pass reading=\(state.reading) first-text=\(seconds) last=\(String(format: "%.2f", elapsed(state))) staged=\(state.staged.count) committed=\(commit)"
         inOrder { [self] in await updateMeter() }
+        // A read that had nothing to say waits twice as long before the next one without a sign.
+        if commit, state.reading, let began = state.began, let note = written[state.noteID] {
+            written[state.noteID]?.nothingToSay = PauseRule.nothingToSay(note.nothingToSay, after: began, spoke: !state.staged.isEmpty || state.sketch?.begun == true)
+        }
         guard commit, noteID == state.noteID, requestGeneration == state.generation, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else {
             if let asked = state.asked { dropUnanswered(asked, in: state.noteID) }
             state.done?(state.confirmed); return
@@ -651,12 +680,13 @@ import SyncrCompanion
         let seen = state.imageIDs, asked = state.asked
         guard !(items.isEmpty && seen.isEmpty) else {
             if let asked = state.asked { dropUnanswered(asked, in: state.noteID) }
-            setStatus(state.reading && state.sketch?.begun != true ? "Syncr stayed quiet" : status); state.done?(state.confirmed); return
+            state.done?(state.confirmed); return
         }
         previousPassText = text
+        let began = state.began.map(Self.stored)
         if !items.isEmpty { setStatus("Syncr answered") }
         edit(state.noteID, work: {
-            try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region, selection: selection)
+            try CompanionStore.apply(items, note: $0, reader: reader.name, expectedText: text, readingAlong: reading, pageRegion: region, selection: selection, began: began)
             try NoteImageStore.markSeen(seen, in: $0)
             if let asked { try CompanionStore.dropUnanswered(asked, note: $0) }
         }, done: { state.done?(state.confirmed) })
@@ -670,7 +700,7 @@ import SyncrCompanion
         guard let id = noteID, let engine = engines[id] else { return }
         keep(await engine.meter())
     }
-    private func keep(_ meter: BudgetMeter) {
+    func keep(_ meter: BudgetMeter) {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let data = try? encoder.encode(meter), data != savedBudget {
@@ -678,11 +708,13 @@ import SyncrCompanion
             model.writeState("companion-budget.json", data)
         }
         shownMeter = meter
+        showAnswers()
         settingsView?.updateUsage()
         updateStatus()
     }
     /// The status bar's words: nothing until half of either limit is used.
     package static func budgetLine(_ meter: BudgetMeter) -> String {
+        if meter.unlimited { return "" }
         if meter.reached { return "Syncr has used all of today’s limit" }
         let share = max(Double(meter.tokens) / Double(max(1, meter.tokenLimit)), Double(meter.unmeteredRequests) / Double(max(1, meter.requestLimit)))
         return share < 0.5 ? "" : "Syncr has used \(Int(share * 100))% of today’s limit"
@@ -753,7 +785,7 @@ import SyncrCompanion
     /// The passage a thread hangs from, while it still reads in the text.
     private func span(ofThread id: String) -> ByteSpan? {
         guard let items = snapshot?.companionItems, let item = items.first(where: { $0.id == id }), case .marginNote(let a, _, _, _, _, _) = item.body,
-              let anchor = items.first(where: { $0.id == a }), case .anchor(.text(_, let start, let end, false)) = anchor.body,
+              let anchor = items.first(where: { $0.id == a }), case .anchor(.text(_, let start, let end, false), _) = anchor.body,
               Int(end) <= detail.documentEditor.textView.string.utf8.count else { return nil }
         return ByteSpan(start: Int(start), end: Int(end))
     }
@@ -761,6 +793,7 @@ import SyncrCompanion
     /// The field clears when this says yes; `restore` gives it its words back if the write is then refused, and nothing is asked.
     @discardableResult package func reply(_ id: String, text: String, restore: @escaping (String) -> Void = { _ in }) -> Bool {
         guard let note = noteID, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { setStatus("Companion is off for this note"); return false }
+        dropRead(evenWriting: true)
         guard pass == nil else { setStatus("Syncr is still writing"); return false }
         edit(note,work:{try CompanionStore.userReply(id,text:text,note:$0)},stored:{ [weak self] ok in
             guard let self else { return }
@@ -850,11 +883,11 @@ import SyncrCompanion
         // Only a new provider or model drops the answer being written; a limit has nothing to do with it.
         if change.provider { preferences.forgetModels(); catalog.clear(); discardPass(); closeEngines(); requestGeneration += 1 }
         else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { inOrder { await engine.setModels(models) } }; requestGeneration += 1 }
-        let limits = (preferences.tokenLimit, preferences.requestLimit)
+        let limits = (preferences.tokenLimit, preferences.requestLimit, preferences.unlimited)
         // The meter every new engine starts from keeps the limits too, whether or not the shown note has an engine.
-        shownMeter.tokenLimit = max(1, limits.0); shownMeter.requestLimit = max(1, limits.1)
+        shownMeter.tokenLimit = max(1, limits.0); shownMeter.requestLimit = max(1, limits.1); shownMeter.unlimited = limits.2
         inOrder { [self] in
-            for engine in engines.values { await engine.setLimits(tokens: limits.0, requests: limits.1) }
+            for engine in engines.values { await engine.setLimits(tokens: limits.0, requests: limits.1, unlimited: limits.2) }
             await updateMeter()
         }
         settingsView?.updateUsage(); updateStatus()

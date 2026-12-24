@@ -94,6 +94,25 @@ fn heads_of(db: &Connection) -> CoreResult<Vec<AuthorHead>> {
         .map_err(storage)
 }
 
+/// What a delete of this log tells another device it covers: per author, the newest operation and how many there are. The
+/// count is what finds an operation older than the newest that the deleting side never had.
+pub(super) fn gone_heads(db: &Connection) -> CoreResult<Vec<GoneHead>> {
+    let mut statement = db
+        .prepare("SELECT author_id, MAX(id), COUNT(*) FROM operations GROUP BY author_id ORDER BY author_id")
+        .map_err(storage)?;
+    statement
+        .query_map([], |r| {
+            Ok(GoneHead {
+                author_id: r.get(0)?,
+                newest_id: r.get(1)?,
+                count: r.get(2)?,
+            })
+        })
+        .map_err(storage)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(storage)
+}
+
 pub(super) fn heads(note: &Note) -> CoreResult<Vec<AuthorHead>> {
     let r = lock(&note.runtime)?;
     heads_of(r.db()?)

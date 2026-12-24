@@ -42,7 +42,7 @@ class NoteTextHostTest {
                 assertTrue(texts.contains("Two sum"))
                 assertTrue(texts.contains("Use a map."))
                 assertTrue(texts.any { it.startsWith("Hash maps") })
-                assertTrue(texts.contains("How do I do it?") && texts.contains("Companion"))
+                assertTrue("a reply to what Syncr wrote is shown, unlabelled", texts.contains("How do I do it?") && "Companion" !in texts)
                 assertTrue(texts.contains("seen = {}")) // the fenced code block
                 assertTrue(texts.contains("target - n")) // inline code
                 // The picture an older build stored is kept in the note and not shown.

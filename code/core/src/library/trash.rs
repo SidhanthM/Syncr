@@ -1,17 +1,16 @@
-//! Recently deleted. A deleted note is its own file moved to
-//! `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.<ext>`: the deletion time is in the name, so the
-//! one atomic rename records it. The trash sits inside the root so that rename never
-//! crosses filesystems. It is never scanned as part of the library or cleaned at startup.
+//! The old bin and the records of deletes. Earlier builds moved a deleted note to
+//! `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.<ext>`; `gone.rs` empties that once, and a file that
+//! could not be removed stays and still counts as deleted.
 //!
-//! Purging removes the file and records the note and creation IDs in `library.sqlite3`'s
+//! Removing a file for good and records the note and creation IDs in `library.sqlite3`'s
 //! `purged` table, so a stale creation retry gets `IdCollision` instead of recreating it.
 use super::{
     SyncrLibrary,
     catalog::{Catalog, creation_retry},
-    lock,
+    delta, lock,
 };
 use crate::{
-    error::{collision, internal, invalid, io, locked, missing, storage},
+    error::{collision, internal, io, storage},
     fault::crash_point,
     files,
     model::reducer::State,
@@ -19,21 +18,20 @@ use crate::{
     store, *,
 };
 use rusqlite::{Connection, params};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const TRASH_DIR: &str = ".trash";
-const UNREADABLE_TITLE: &str = "Unreadable note";
 
-/// One file in Recently deleted, described by its name alone.
-struct Trashed {
-    path: PathBuf,
-    note_id: NoteId,
+/// One file in the old bin, or on its way out of the library (`gone.rs`), described by its name alone.
+pub(super) struct Trashed {
+    pub(super) path: PathBuf,
+    pub(super) note_id: NoteId,
     deleted_at_ms: i64,
 }
 
 impl Trashed {
     /// Parses `<NOTE_ID>.<deleted_at_ms>.<ext>` (any document extension); any other entry is ignored.
-    fn from_path(path: PathBuf) -> Option<Self> {
+    pub(super) fn from_path(path: PathBuf) -> Option<Self> {
         if !files::is_document(&path) || !path.is_file() {
             return None;
         }
@@ -60,18 +58,18 @@ impl Trashed {
 }
 
 impl Catalog {
-    fn record_purge(&self, note_id: &NoteId, creation: Option<OperationId>) -> CoreResult<()> {
+    /// `heads`: what the deleted copy held. Without them the delete never travels to another device.
+    pub(super) fn record_purge(
+        &self,
+        note_id: &NoteId,
+        creation: Option<OperationId>,
+        heads: Option<String>,
+    ) -> CoreResult<()> {
         self.db
             .execute(
-                "INSERT OR REPLACE INTO purged VALUES (?1,?2,?3)",
-                params![note_id, creation, store::now_ms()],
+                "INSERT OR REPLACE INTO purged(note_id,creation_operation_id,purged_at_ms,heads) VALUES (?1,?2,?3,?4)",
+                params![note_id, creation, store::now_ms(), heads],
             )
-            .map_err(storage)?;
-        Ok(())
-    }
-    fn clear_purge(&self, note_id: &NoteId) -> CoreResult<()> {
-        self.db
-            .execute("DELETE FROM purged WHERE note_id=?1", [note_id])
             .map_err(storage)?;
         Ok(())
     }
@@ -117,9 +115,14 @@ impl SyncrLibrary {
         self.root.join(TRASH_DIR)
     }
 
-    /// Recently deleted entries, from file names only (no note is opened), newest first.
-    fn scan_trash(&self) -> CoreResult<Vec<Trashed>> {
-        let entries = match std::fs::read_dir(self.trash_dir()) {
+    /// The old bin's entries, from file names only (no note is opened), newest first.
+    pub(super) fn scan_trash(&self) -> CoreResult<Vec<Trashed>> {
+        Self::scan_dir(&self.trash_dir())
+    }
+
+    /// The documents of `dir` named as deleted ones are, newest first; none when there is no such folder.
+    pub(super) fn scan_dir(dir: &Path) -> CoreResult<Vec<Trashed>> {
+        let entries = match std::fs::read_dir(dir) {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
             Err(e) => return Err(io(e)),
@@ -139,13 +142,15 @@ impl SyncrLibrary {
         Ok(result)
     }
 
-    /// Whether the note is in Recently deleted or was purged (sync never brings it back).
+    /// Whether the note is deleted, its file still waiting to go or gone (sync never brings it back).
     pub(super) fn is_deleted_or_purged(
         &self,
         catalog: &Catalog,
         note_id: &NoteId,
     ) -> CoreResult<bool> {
-        Ok(!self.trashed(note_id)?.is_empty() || catalog.is_purged(note_id)?)
+        Ok(!self.trashed(note_id)?.is_empty()
+            || catalog.is_purged(note_id)?
+            || self.deleting()?.iter().any(|t| t.note_id == *note_id))
     }
 
     fn trashed(&self, note_id: &NoteId) -> CoreResult<Vec<Trashed>> {
@@ -154,24 +159,36 @@ impl SyncrLibrary {
         Ok(entries)
     }
 
-    /// Permanently removes one trash entry. The purge is recorded first, so a crash leaves
-    /// at worst a recorded purge whose file is still listed (purging again finishes it).
-    fn purge_entry(&self, catalog: &Catalog, entry: &Trashed) -> CoreResult<()> {
-        let creation = match entry.read(|_, state| Ok(state.creation)) {
+    /// Permanently removes one deleted file. The delete is recorded first, so a crash leaves at worst a recorded one whose
+    /// file is still there (removing it again finishes it). `travel`: record what the copy held, for the other device.
+    pub(super) fn remove_deleted(
+        &self,
+        catalog: &Catalog,
+        entry: &Trashed,
+        travel: bool,
+    ) -> CoreResult<()> {
+        let read = entry.read(|db, state| {
+            let heads = travel.then(|| delta::gone_heads(db)).transpose()?;
+            Ok((state.creation, heads))
+        });
+        let (creation, heads) = match read {
             // A note of another schema version is never removed.
             Err(e @ CoreError::UnsupportedVersion { .. }) => return Err(e),
-            // Any other unreadable file is still purgeable; it just records no creation ID.
-            read => read.ok(),
+            // Any other unreadable file is still removable; it just records no creation ID and no heads.
+            Err(_) => (None, None),
+            Ok((creation, heads)) => (Some(creation), heads),
         };
-        catalog.record_purge(&entry.note_id, creation)?;
-        crash_point("purge_after_record");
-        files::remove_with_sidecars(&entry.path)?;
+        let heads = heads.map(|h| store::json(&h)).transpose()?;
+        catalog.record_purge(&entry.note_id, creation, heads)?;
+        crash_point("gone_after_record");
         // Whole copies of it, kept from before a sync conflict was settled.
         let backups = self.root.join(store::BACKUP_DIR);
         if backups.is_dir() {
             files::remove_prefixed(&backups, &store::rebase_backup(&entry.note_id))?;
         }
-        files::sync(&self.trash_dir())
+        crash_point("gone_after_backups");
+        files::remove_with_sidecars(&entry.path)?;
+        files::sync(files::parent(&entry.path))
     }
 
     /// A creation retry of a deleted note, or `IdCollision` if its note ID is taken. An
@@ -221,121 +238,20 @@ impl SyncrLibrary {
     }
 }
 
-pub(super) fn delete_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
-    validation::id(note_id.as_str())?;
-    let mut catalog = lock(&library.catalog)?;
-    if catalog.open_handle(&note_id)?.is_some() {
-        return Err(locked("Close the note before deleting it"));
-    }
-    let Some(published) = library.find_published(&mut catalog, &note_id)? else {
-        return if library.trashed(&note_id)?.is_empty() {
-            Err(missing())
-        } else {
-            Ok(())
-        };
-    };
-    store::fold_journal(&published.path)?;
-    let trash = library.trash_dir();
-    if !trash.is_dir() {
-        std::fs::create_dir_all(&trash).map_err(io)?;
-        files::sync(&library.root)?;
-    }
-    // A clock that is behind does not date the deletion before the note's last change: the 30 days would be over at once.
-    let destination = trash.join(format!(
-        "{note_id}.{}.{}",
-        store::now_ms().max(published.note.modified_at_ms),
-        files::extension_of(&published.path)
-    ));
-    crash_point("delete_before_rename");
-    files::move_noreplace(&published.path, &destination)?;
-    crash_point("delete_after_rename");
-    files::remove_idle_sidecars(&published.path);
-    // Refresh the cache only; the delete itself already succeeded.
-    let _ = library.scan(&mut catalog);
-    Ok(())
-}
-
-/// Every note this library has deleted, whether it is still in Recently deleted or gone for good.
+/// Every note this library has deleted, whether a file of it is still waiting to go or not. A file of a note that is
+/// also in the library is no delete of it.
 pub(super) fn gone_notes(library: &SyncrLibrary) -> CoreResult<Vec<NoteId>> {
     let catalog = lock(&library.catalog)?;
     let mut gone = catalog.purged()?;
-    gone.extend(library.scan_trash()?.into_iter().map(|t| t.note_id));
+    gone.extend(
+        library
+            .scan_trash()?
+            .into_iter()
+            .chain(library.deleting()?)
+            .map(|t| t.note_id)
+            .filter(|id| !library.note_path(id, NoteKind::Note).is_file()),
+    );
     gone.sort();
     gone.dedup();
     Ok(gone)
-}
-
-pub(super) fn list_deleted_notes(library: &SyncrLibrary) -> CoreResult<Vec<DeletedNoteSummary>> {
-    let _catalog = lock(&library.catalog)?;
-    let summary = |entry: Trashed| {
-        let read = entry.read(|db, state| {
-            if state.note_id != entry.note_id {
-                return Err(internal());
-            }
-            let (created_at_ms, _) = store::times(db, &state)?;
-            Ok(DeletedNoteSummary {
-                id: state.note_id,
-                title: state.title,
-                notebook: state.notebook,
-                deleted_at_ms: entry.deleted_at_ms,
-                created_at_ms,
-            })
-        });
-        // A damaged file, or one of another schema version, is listed by what its name says: it neither vanishes nor keeps the
-        // library from loading.
-        read.unwrap_or(DeletedNoteSummary {
-            id: entry.note_id,
-            title: UNREADABLE_TITLE.into(),
-            notebook: None,
-            deleted_at_ms: entry.deleted_at_ms,
-            created_at_ms: entry.deleted_at_ms,
-        })
-    };
-    Ok(library.scan_trash()?.into_iter().map(summary).collect())
-}
-
-pub(super) fn restore_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
-    validation::id(note_id.as_str())?;
-    let mut catalog = lock(&library.catalog)?;
-    let in_library = library.find_published(&mut catalog, &note_id)?.is_some();
-    let entries = library.trashed(&note_id)?;
-    let entry = match entries.as_slice() {
-        [] if in_library => return Ok(()),
-        [] => return Err(missing()),
-        [entry] if !in_library => entry,
-        _ => return Err(collision()),
-    };
-    // A file that cannot be read is not moved: in the library it would fail every scan.
-    entry.read(|_, _| Ok(()))?;
-    // The file comes back under the extension it was deleted with.
-    let destination = library
-        .root
-        .join(format!("{note_id}.{}", files::extension_of(&entry.path)));
-    files::move_noreplace(&entry.path, &destination)?;
-    crash_point("restore_after_rename");
-    files::remove_idle_sidecars(&entry.path);
-    // A purge recorded just before a crash no longer applies to a restored note.
-    catalog.clear_purge(&note_id)?;
-    // Refresh the cache only; the restore itself already succeeded.
-    let _ = library.scan(&mut catalog);
-    Ok(())
-}
-
-pub(super) fn purge_note(library: &SyncrLibrary, note_id: NoteId) -> CoreResult<()> {
-    validation::id(note_id.as_str())?;
-    let mut catalog = lock(&library.catalog)?;
-    let entries = library.trashed(&note_id)?;
-    if entries.is_empty() {
-        if catalog.is_purged(&note_id)? {
-            return Ok(());
-        }
-        if library.find_published(&mut catalog, &note_id)?.is_some() {
-            return Err(invalid("Only notes in Recently deleted can be purged"));
-        }
-        return Err(missing());
-    }
-    for entry in &entries {
-        library.purge_entry(&catalog, entry)?;
-    }
-    Ok(())
 }

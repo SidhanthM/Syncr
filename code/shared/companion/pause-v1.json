@@ -1,0 +1,33 @@
+{
+ "version": 1,
+ "note": "When Syncr may speak by itself (answers-v1). PauseRule in code/companion and the phone copy of it run these. due: why it speaks (question, sum, noticed), or null for silence.",
+ "cases": [
+  {"name": "a question is not yet due", "moment": {"still": 2.4, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "a question opens after 2.5 s", "moment": {"still": 2.5, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "question"},
+  {"name": "a typed question mark is enough writing", "moment": {"still": 2.5, "nothingToSay": 0, "sign": "question", "strokes": 0, "letters": 1, "busy": false, "unopened": false, "shareUsed": false}, "due": "question"},
+  {"name": "an equals sign is not yet due", "moment": {"still": 5.9, "nothingToSay": 0, "sign": "equals", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "an equals sign opens after 6 s", "moment": {"still": 6, "nothingToSay": 0, "sign": "equals", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "sum"},
+  {"name": "a sign with nothing new since the last read", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 0, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "twelve strokes and no sign, not yet", "moment": {"still": 29.9, "nothingToSay": 0, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "twelve strokes and no sign leave a noticed line", "moment": {"still": 30, "nothingToSay": 0, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "noticed"},
+  {"name": "eleven strokes and 39 letters are too little", "moment": {"still": 600, "nothingToSay": 0, "sign": "none", "strokes": 11, "letters": 39, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "forty letters are enough", "moment": {"still": 30, "nothingToSay": 0, "sign": "none", "strokes": 0, "letters": 40, "busy": false, "unopened": false, "shareUsed": false}, "due": "noticed"},
+  {"name": "quiet once, twice as long: not yet", "moment": {"still": 59.9, "nothingToSay": 1, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "quiet once, twice as long", "moment": {"still": 60, "nothingToSay": 1, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "noticed"},
+  {"name": "quiet often, no longer than 4 minutes: not yet", "moment": {"still": 239, "nothingToSay": 9, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "quiet often, no longer than 4 minutes", "moment": {"still": 240, "nothingToSay": 9, "sign": "none", "strokes": 12, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "noticed"},
+  {"name": "being quiet does not slow a question", "moment": {"still": 2.5, "nothingToSay": 9, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false}, "due": "question"},
+  {"name": "within 20 s of the last read", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false, "sinceRead": 19.9}, "due": null},
+  {"name": "20 s after the last read", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": false, "sinceRead": 20}, "due": "question"},
+  {"name": "silent while the pen or keys go", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": true, "unopened": false, "shareUsed": false}, "due": null},
+  {"name": "silent while a noticed line is unopened", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": true, "shareUsed": false}, "due": null},
+  {"name": "silent once its share of the day is used", "moment": {"still": 60, "nothingToSay": 0, "sign": "question", "strokes": 2, "letters": 0, "busy": false, "unopened": false, "shareUsed": true}, "due": null}
+ ],
+ "nothingToSay": [
+  {"count": 0, "began": "noticed", "spoke": false, "then": 1},
+  {"count": 1, "began": "noticed", "spoke": false, "then": 2},
+  {"count": 3, "began": "noticed", "spoke": true, "then": 0},
+  {"count": 2, "began": "question", "spoke": false, "then": 2},
+  {"count": 2, "began": "sum", "spoke": true, "then": 2}
+ ]
+}

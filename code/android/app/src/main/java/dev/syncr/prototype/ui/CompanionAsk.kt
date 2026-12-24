@@ -1,27 +1,20 @@
 package dev.syncr.prototype.ui
 
 import android.content.Context
+import kotlinx.coroutines.delay
+import dev.syncr.prototype.notes.NoteCanvasView
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,16 +26,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import dev.syncr.core.AnchorTarget
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.MessageWho
@@ -59,7 +45,6 @@ import dev.syncr.prototype.notes.nearest
 import dev.syncr.prototype.notes.Utf16Offsets
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
-import dev.syncr.prototype.ui.theme.TouchTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -68,10 +53,10 @@ import kotlinx.coroutines.launch
 /**
  * The ChatGPT account the companion on this phone uses. Sign-in happens in the browser and comes back here; tokens stay
  * in the phone's keystore-encrypted store and are never shown. Syncr picks a model at sign-in (Settings > Model changes
- * it), and [onModel] hears the usable one, or null while there is none. Used in Settings and inside the ask sheet.
+ * it). Shown in Settings.
  */
 @Composable
-internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {}) {
+internal fun CompanionAccount() {
     val c = Syncr.colors
     val context = LocalContext.current
     val client = remember { SubscriptionClient.get(context) }
@@ -84,7 +69,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
     var job by remember { mutableStateOf<Job?>(null) }
     val signedIn = accounts.firstOrNull { it.client == active }?.signedIn == true
 
-    fun choose(next: SubscriptionClient.Model?) { model = next; client.model = next; onModel(next.takeIf { signedIn || accounts.any { it.signedIn } }) }
+    fun choose(next: SubscriptionClient.Model?) { model = next; client.model = next }
     suspend fun reload() { accounts = client.accounts(); active = client.active() }
     suspend fun loadModels() {
         val models = client.models()
@@ -102,11 +87,8 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
         }
     }
     LaunchedEffect(Unit) {
-        try {
-            reload()
-            val ready = accounts.firstOrNull { it.client == active }?.signedIn == true
-            onModel(model.takeIf { ready })
-        } catch (_: Exception) { status = "The saved sign-in could not be read. Sign in again." }
+        try { reload() }
+        catch (_: Exception) { status = "The saved sign-in could not be read. Sign in again." }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -130,7 +112,7 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
                 TextAction("Sign out", {
                     run("Signing out…") {
                         val revoked = client.signOut()
-                        reload(); onModel(null)
+                        reload()
                         if (!revoked) error("Signed out on this phone. ChatGPT did not confirm it; remove Syncr under Settings in ChatGPT to be sure.")
                     }
                 }, enabled = !busy, tone = ActionTone.DESTRUCTIVE)
@@ -150,162 +132,94 @@ internal fun CompanionAccount(onModel: (SubscriptionClient.Model?) -> Unit = {})
 }
 
 /**
- * Ask about a passage of the open note, on the phone's own ChatGPT sign-in. The answer streams in, and once it is
- * complete it is saved under the passage, where the note shows it on the phone and on the Mac. Nothing is sent until
- * Ask is tapped, nothing partial is saved, and nothing is retried.
- * With [reply] it is a reply in that thread: the thread so far goes with the question, and both go on its end.
+ * The ask sheet: the passage, a line to write on, and Return. Nothing is sent until then; the sheet closes and the answer
+ * comes on the page. A [reply] is the same sheet on an answer.
  */
 @Composable
-internal fun AskCompanion(repo: NotesRepository, title: String, draft: TextDraft, selectionStart: Int, selectionEnd: Int,
-    dismiss: () -> Unit, saved: () -> Unit, initialSketch: Boolean = false, reply: ReplyThread? = null,
-    /** Starts a sketch of the passage; the sheet then closes so the pen can be watched. */
-    sketch: (PhoneCompanion.Span, String, SubscriptionClient.Model) -> Unit) {
+internal fun AskSheet(passage: String?, reply: Boolean, companionOn: Boolean, dismiss: () -> Unit, send: (String) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
-    val client = remember { SubscriptionClient.get(context) }
-    val scope = rememberCoroutineScope()
-    val vm = androidx.lifecycle.viewmodel.compose.viewModel<NotesViewModel>()
-    val run = vm.askRun
-    // A new sheet starts clean; one that comes back after a turn of the phone picks its ask up where it was.
-    val resumed = rememberSaveable { mutableStateOf(false) }
-    remember { if (!resumed.value) { resumed.value = true; if (!run.busy) run.reset() } }
-    val passage = remember(draft) {
-        if (reply != null && selectionEnd <= selectionStart) null else PhoneCompanion.passage(draft.text, selectionStart, selectionEnd)
-    }
     var question by rememberSaveable { mutableStateOf("") }
-    var model by remember { mutableStateOf<SubscriptionClient.Model?>(null) }
-    var sketching by rememberSaveable { mutableStateOf(initialSketch) }
-    var account by remember { mutableStateOf(false) }
-    val streamed = run.streamed
-    val answer = run.answer
-    val status = run.status
-    val busy = run.busy
-    val reduced = Syncr.reducedMotion
-    val presence = remember { Presence(reduced) }
-    val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-    val companionOff = !repo.companionEnabled()
-    val canAsk = !companionOff && !busy && (model != null || recorded) && (question.isNotBlank() || (reply == null && passage != null))
-
-    fun ask() {
-        if (!repo.companionEnabled()) { run.status = "Companion is off for this note."; return }
-        val using = model
-        if (using == null && !recorded) return
-        scope.launch {
-            // An answer already shown dissolves out (two thirds of the time it took to arrive) before the next one comes.
-            if (streamed.isNotEmpty() || answer != null) presence.leave()
-            // The request runs in the view model's scope, so a turn of the phone does not cancel it.
-            run.start(vm::launch, request = { stream ->
-                if (using == null) StippleDebug.playRecording { stream(it) }
-                else client.ask(using.id, PhoneCompanion.request(title, draft.text, passage, question, reply?.said.orEmpty())) { stream(it) }
-            }, save = { words ->
-                if (reply != null) repo.saveReply(draft.noteId, reply.id, question, words) else repo.saveAsk(draft, passage, question, words)
-            })
-        }
+    val signedIn = remember { SubscriptionClient.get(context).model != null || StippleDebug.answersFromRecording(context) }
+    val blocked = when {
+        !companionOn -> "Companion is off for this note."
+        !signedIn -> "To ask, sign in to ChatGPT in Settings, Companion."
+        else -> null
     }
-    LaunchedEffect(run.saved) { if (run.saved) { run.reset(); saved() } }
-
-    Dialog(onDismissRequest = { if (!busy) { run.reset(); dismiss() } }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        SheetSystemBars(c.dark)
-        Column(Modifier.fillMaxSize().background(c.surface2).safeDrawingPadding().imePadding()
-            .verticalScroll(rememberScrollState()).padding(horizontal = Space.xl).padding(top = Space.s, bottom = Space.xl),
-            verticalArrangement = Arrangement.spacedBy(Space.l)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (reply != null) "Reply" else "Ask Syncr", style = Syncr.type.subheading, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
-                TextAction(if (busy) "Stop" else "Close", { if (busy) run.job?.cancel() else { run.reset(); dismiss() } })
-            }
-            if (passage != null) Row {
-                Box(Modifier.width(2.dp).heightIn(min = 24.dp).background(c.accent))
-                Text(draft.text.substring(passage.start, passage.end), style = Syncr.type.body, color = c.muted,
-                    maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = Space.m))
-            }
-            reply?.said?.forEach { (who, words) ->
-                Text("$who: $words", style = Syncr.type.caption, color = c.muted, maxLines = 6, overflow = TextOverflow.Ellipsis)
-            }
-            SyncrTextField(question, { if (it.length <= PhoneCompanion.MAX_QUESTION) question = it }, Modifier.fillMaxWidth(),
-                enabled = !busy, minLines = 2,
-                placeholder = if (reply != null) "Reply to Syncr"
-                    else if (passage != null) "Ask about this, or leave empty to have it explained" else "Ask a question; it becomes the note's next line")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (reply == null) Chip("Sketch", selected = sketching, enabled = !busy,
-                    description = if (sketching) "A diagram is drawn under the passage. Turn off" else "Draw a diagram of the passage instead") { sketching = !sketching }
-                Spacer(Modifier.weight(1f))
-                if (sketching) PrimaryAction("Sketch", enabled = !companionOff && !busy && model != null && passage != null) {
-                    val using = model; val about = passage
-                    if (using != null && about != null) { sketch(about, question, using); run.reset(); saved() }
-                }
-                else PrimaryAction(if (busy) "Asking…" else if (answer != null) "Ask again" else "Ask", enabled = canAsk) { ask() }
-            }
-            if (companionOff) Text("Companion is off for this note.", style = Syncr.type.caption, color = c.attention)
-            if (sketching && model == null) Text("To sketch on this phone, sign in to ChatGPT. Or sketch on your Mac and the drawing comes here.",
-                style = Syncr.type.caption, color = c.attention)
-            if (sketching && passage == null) Text("Write or select a passage to sketch first.", style = Syncr.type.caption, color = c.attention)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(model?.let { "ChatGPT · ${it.name}" } ?: "Not signed in yet", style = Syncr.type.caption, color = c.muted, modifier = Modifier.weight(1f))
-                if (model != null) TextAction(if (account) "Hide account" else "Account", { account = !account }, enabled = !busy)
-            }
-            // Always composed, so it can say whether a sign-in exists; shown when there is none or when asked for.
-            Box(if (account || model == null) Modifier else Modifier.heightIn(max = 0.dp).clip(RoundedCornerShape(0.dp))) {
-                CompanionAccount { model = it }
-            }
-            if (reply == null && passage == null && draft.text.isBlank()) Text("This note has no text yet. Your question is added to it and the answer goes underneath.",
-                style = Syncr.type.caption, color = c.muted)
-            val words = answer ?: streamed.trim()
-            val has = words.isNotEmpty()
-            LaunchedEffect(has) { if (has) presence.arrive() }
-            // Waiting: the drifting band, until the first words.
-            if (busy && !has) StippleBand()
-            if (has) Column(Modifier.dissolve { presence.progress.value }.fillMaxWidth().border(1.dp, c.dots, RoundedCornerShape(12.dp)).padding(Space.l),
-                verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                SelectionContainer { Text(words, style = Syncr.type.body, color = c.ink) }
-                if (answer != null && !busy) Row { TextAction("Copy", { copyText(context, words) }) }
-            }
-            if (status.isNotEmpty()) Text(status, style = Syncr.type.caption, color = if (busy) c.muted else c.attention)
-            Text("Only this note's text and your question are sent to OpenAI, and only when you tap Ask.", style = Syncr.type.caption, color = c.faint)
-        }
-    }
-}
-
-/** One ask in flight. The view model holds it, so a turn of the phone leaves it running; the sheet only shows it. */
-internal class AskRun {
-    var streamed by mutableStateOf("")
-    var answer by mutableStateOf<String?>(null)
-    var status by mutableStateOf("")
-    var busy by mutableStateOf(false)
-    /** The answer is stored: the sheet closes. */
-    var saved by mutableStateOf(false)
-    var job: Job? = null
-
-    fun reset() { streamed = ""; answer = null; status = ""; busy = false; saved = false }
-
-    /** Runs [request], which hands the words so far to its argument, then [save] on what it returns; nothing partial is saved. */
-    fun start(launch: (suspend () -> Unit) -> Job, request: suspend ((String) -> Unit) -> String, save: suspend (String) -> Unit) {
-        reset(); busy = true
-        job = launch {
-            try {
-                val words = request { streamed = it }.trim()
-                answer = words
-                status = "Saving…"
-                save(words)
-                saved = true
-            } catch (e: CancellationException) { status = "Stopped. Nothing was saved."; throw e }
-            catch (e: Exception) { status = e.message ?: "Syncr couldn't finish the answer. Nothing was saved. Try again." }
-            finally { busy = false }
-        }
+    val focus = remember { FocusRequester() }
+    SyncrSheet(dismiss, title = if (reply) "Reply" else "Ask Syncr") {
+        if (passage != null) Text(passage, style = Syncr.type.body, color = c.muted, maxLines = 6, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(vertical = Space.s))
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        SyncrTextField(question, { if (it.length <= PhoneCompanion.MAX_QUESTION) question = it }, Modifier.fillMaxWidth().focusRequester(focus),
+            placeholder = if (reply) "Reply to Syncr" else if (passage != null) "Ask about this, or leave empty to have it explained"
+                else "Ask a question; it becomes the note's next line",
+            singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { if (blocked == null && (question.isNotBlank() || (!reply && passage != null))) send(question) }))
+        if (blocked != null) Text(blocked, style = Syncr.type.caption, color = c.attention, modifier = Modifier.padding(top = Space.s))
+        Text("Only this note's text and your question are sent to OpenAI, and only when you press Return.",
+            style = Syncr.type.caption, color = c.faint, modifier = Modifier.padding(top = Space.l))
     }
 }
 
 /** A thread being replied to: its root item and what has been said, each line with who said it. */
 internal class ReplyThread(val id: String, val said: List<Pair<String, String>>)
 
-/** The ask sheet on thread [id] of the open note: its passage and what has been said, then the reply. */
+/**
+ * Asks about [passage] of [draft] on the phone's own sign-in (or plays a recorded answer in a debug build): the answer comes
+ * on the page, in words, a drawing or both, as Syncr decides. With no passage the question becomes the note's next line
+ * first. A [reply] and a challenge are answered in words.
+ */
+internal suspend fun askOnPage(repo: NotesRepository, context: Context, view: NoteCanvasView, title: String, draft: TextDraft,
+    passage: PhoneCompanion.Span?, typed: String, reply: ReplyThread? = null) {
+    val client = SubscriptionClient.get(context)
+    val model = client.model
+    val recorded = StippleDebug.answersFromRecording(context) // debug builds only
+    if (model == null && !recorded) { repo.message("To ask, sign in to ChatGPT in Settings, Companion."); return }
+    val question = typed.trim().ifEmpty { PhoneCompanion.DEFAULT_QUESTION }
+    var on = draft
+    var span = passage
+    if (span == null && reply == null) {
+        val asked = TextCommands.plain(question)
+        val text = draft.text.trimEnd().let { if (it.isEmpty()) asked else it + "\n\n" + asked }
+        try { repo.saveText(draft, text) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { repo.message(e.message ?: "Couldn't add your question to the note."); return }
+        repo.state.first { !it.unsaved && !it.busy }
+        on = repo.textDraft(draft.blockId)
+        span = PhoneCompanion.Span(text.length - asked.length, text.length)
+    }
+    val at = span ?: PhoneCompanion.Span(0, 0)
+    val draws = model != null && !recorded && reply == null && question != PhoneCompanion.CHALLENGE_QUESTION
+    client.allow()
+    repo.askInPlace(on, at, question, reply = reply?.id, draw = if (!draws) null else { about ->
+        val passageText = on.text.substring(at.start, at.end)
+        // The page may still be catching up with the last words.
+        var target = view.sketchTarget(checkNotNull(on.blockId), passageText, at.start)
+        var tries = 0
+        while (target == null && tries++ < 20) { delay(50); target = view.sketchTarget(on.blockId!!, passageText, at.start) }
+        target?.let { t -> NotesRepository.Drawing(t, source = { feed ->
+            val input = PhoneCompanion.sketchInput(title, on.text, at, "Draw: $about".take(PhoneCompanion.MAX_QUESTION), t.request(), repo.earlierLines(t))
+            client.sketch(model!!.id, input) { feed(it.toByteArray()) }
+        }, inWords = { client.ask(model!!.id, PhoneCompanion.request(title, on.text, at, question)) }) }
+    }) { onText ->
+        if (recorded) StippleDebug.playRecording(onText)
+        else client.ask(model!!.id, PhoneCompanion.request(title, on.text, span, question, reply?.said.orEmpty()),
+            onText, if (draws) PhoneCompanion.ASK_INSTRUCTIONS else PhoneCompanion.INSTRUCTIONS)
+    }
+}
+
+/** Reply on the answer [id] of the open note: words about words, and a new drawing about a drawing. */
 @Composable
-internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: String, dismiss: () -> Unit) {
+internal fun ReplyCompanion(vm: NotesViewModel, note: NoteSnapshot, id: String, view: NoteCanvasView?, dismiss: () -> Unit) {
+    val repo = vm.repository
+    val context = LocalContext.current
     // Read once: a sync arriving mid-reply must not restart the sheet.
     val opened = remember(id) {
         val byId = note.companionItems.filter { !it.tombstone }.associateBy { it.id }
         val body = byId[id]?.body
-        val anchor = (if (body is CompanionBody.MarginNote) byId[body.anchorId]?.body else body) as? CompanionBody.Anchor
-        val target = anchor?.target as? AnchorTarget.Text
+        val anchorId = when (body) { is CompanionBody.MarginNote -> body.anchorId; is CompanionBody.Sketch -> body.anchorId; else -> id }
+        val target = (byId[anchorId]?.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text
         val draft = runCatching { repo.textDraft(target?.blockId) }.getOrNull() ?: repo.textDraft()
         val offsets = Utf16Offsets(draft.text)
         val said = byId.values.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == id }.sortedBy { it.order }
@@ -313,11 +227,35 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
         // A margin note's own words begin its thread; an ask's root holds only the thread's header.
         val asked = companionThreads(note.companionItems).any { it.rootId == id && it.isAsk }
         val first = (body as? CompanionBody.MarginNote)?.takeIf { !asked }?.let { listOf("Companion" to it.text) }.orEmpty()
-        val span = target?.takeIf { !it.detached }?.let { offsets.at(it.start) to offsets.at(it.end) } ?: (0 to 0)
-        Triple(draft, span, ReplyThread(id, first + said))
+        val span = target?.takeIf { !it.detached }?.let { PhoneCompanion.passage(draft.text, offsets.at(it.start), offsets.at(it.end)) }
+        Triple(draft, span, ReplyThread(id, first + said) to (body is CompanionBody.Sketch))
     }
-    val (draft, span, thread) = opened
-    AskCompanion(repo, note.title, draft, span.first, span.second, dismiss = dismiss, saved = dismiss, reply = thread) { _, _, _ -> }
+    val (draft, span, rest) = opened
+    val (thread, drawing) = rest
+    AskSheet(span?.let { draft.text.substring(it.start, it.end) }, reply = true, companionOn = repo.companionEnabled(note), dismiss = dismiss) { words ->
+        dismiss()
+        val canvas = view ?: return@AskSheet
+        vm.run {
+            if (!drawing) { askOnPage(repo, context, canvas, note.title, draft, span, words, thread); return@run }
+            sketchOnPage(repo, context, canvas, note.title, draft, span, words)
+        }
+    }
+}
+
+/** A drawing of [passage] with no words asked for: a reply to a drawing, or /sketch. */
+internal suspend fun sketchOnPage(repo: NotesRepository, context: Context, view: NoteCanvasView, title: String, draft: TextDraft,
+    passage: PhoneCompanion.Span?, instruction: String) {
+    val client = SubscriptionClient.get(context)
+    val model = client.model
+    val blockId = draft.blockId
+    if (model == null) { repo.message("To sketch, sign in to ChatGPT in Settings, Companion."); return }
+    if (passage == null || blockId == null) { repo.message("Write or select a passage to sketch first."); return }
+    val quoted = draft.text.substring(passage.start, passage.end)
+    var target = view.sketchTarget(blockId, quoted, passage.start)
+    var tries = 0
+    while (target == null && tries++ < 20) { delay(50); target = view.sketchTarget(blockId, quoted, passage.start) }
+    target?.let { askForSketch(repo, client, it, title, draft, passage, instruction, model) }
+        ?: repo.message("The page is not ready for a sketch. Try again.")
 }
 
 /**
@@ -325,10 +263,10 @@ internal fun ReplyCompanion(repo: NotesRepository, note: NoteSnapshot, id: Strin
  * words by the answering model, saved under it like any ask. Run in a scope that outlives the sheet.
  */
 internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
-    passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model,
-    /** A redirect's lines; a new ask takes those of the sketch above the passage. */
-    redirected: String? = null) {
-    val earlier = redirected ?: repo.earlierLines(target)
+    passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model) {
+    client.allow()
+    // A new ask is a change of the sketch above the passage, when there is one.
+    val earlier = repo.earlierLines(target)
     repo.drawSketch(target, source = { feed ->
         val input = PhoneCompanion.sketchInput(title, draft.text, passage, question, target.request(), earlier)
         client.sketch(answering.id, input) { feed(it.toByteArray()) }
@@ -336,7 +274,7 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
         val words = client.ask(answering.id, PhoneCompanion.request(title, draft.text, passage, question)).trim()
         repo.state.first { !it.unsaved && !it.busy }
         repo.saveAskFound(draft, passage, question, words)
-    }, again = { words, lines -> askForSketch(repo, client, target, title, draft, passage, words, answering, lines) }, earlier = earlier)
+    })
 }
 
 /**
@@ -345,13 +283,14 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
  */
 internal suspend fun markHandwriting(repo: NotesRepository, client: SubscriptionClient, crop: TaggedCrop, title: String, draft: TextDraft?,
     passage: PhoneCompanion.Span?, instruction: String, answering: SubscriptionClient.Model) {
+    client.allow()
     val target = SketchTarget.over(crop)
     repo.drawSketch(target, source = { feed ->
         val input = PhoneCompanion.sketchInput(title, draft?.text.orEmpty(), passage, instruction, target.request())
         client.sketch(answering.id, input, crop.png) { feed(it.toByteArray()) }
     }, inWords = {
         answerRefusedMarks(repo, title, draft, passage, instruction) { client.ask(answering.id, it) }
-    }, again = { words, _ -> markHandwriting(repo, client, crop, title, draft, passage, words, answering) })
+    })
 }
 
 /**

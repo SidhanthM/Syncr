@@ -4,10 +4,12 @@ import dev.syncr.core.ApplyResult
 import dev.syncr.core.CoreException
 import dev.syncr.core.ExportResult
 import dev.syncr.core.FileOffer
+import dev.syncr.core.GoneNote
 import dev.syncr.core.IncomingStep
 import dev.syncr.core.LinkMessage
 import dev.syncr.core.LinkRole
 import dev.syncr.core.OwnDigest
+import dev.syncr.core.PeerDelete
 import dev.syncr.core.SyncAction
 import dev.syncr.core.SyncMemory
 import dev.syncr.core.SyncPlan
@@ -149,6 +151,46 @@ internal class SyncEngine(
         }
     }
 
+    // ---- deletes ----
+
+    /** After the manifest: every delete made here, for the Mac to apply. */
+    fun sendDeletes() {
+        val at = generation
+        loop.background {
+            val notes = try { source.deletes() } catch (e: Exception) { log("deletes read failed: ${e.javaClass.simpleName}"); return@background }
+            loop.post { if (at == generation) run(plan.localDeletes(notes)) }
+        }
+    }
+
+    /** One delete, right after it is made. */
+    fun deleted(note: GoneNote) = run(plan.localDeletes(listOf(note)))
+
+    /** The Mac's `gone`: each is applied, and the ones this phone keeps are answered once. */
+    fun onGone(notes: List<GoneNote>) {
+        val at = generation
+        onMerge {
+            val kept = notes.filter { note ->
+                try { source.applyDelete(note) == PeerDelete.KEPT } catch (e: Exception) { log("delete id=${note.id} failed: ${e.javaClass.simpleName}"); false }
+            }.map { it.id }
+            if (kept.isNotEmpty()) loop.post { if (at == generation) scheduler.sendControl(LinkMessage.Kept(kept)) }
+        }
+    }
+
+    /** The Mac kept notes deleted here: their records are taken back, then each is asked for whole. */
+    fun onKept(ids: List<String>) {
+        val at = generation
+        onMerge {
+            val taken = ids.filter { id -> try { source.takeBack(id) } catch (e: Exception) { log("take back id=$id failed: ${e.javaClass.simpleName}"); false } }
+            loop.post { if (at == generation) run(plan.askForKept(taken)) }
+        }
+    }
+
+    /** Runs [block] where Mac files are merged: it may wait for the editor. */
+    private fun onMerge(block: () -> Unit) {
+        val work = Runnable(block)
+        applier?.let { try { it.execute(work) } catch (_: java.util.concurrent.RejectedExecutionException) { } } ?: loop.background(work)
+    }
+
     // ---- from the Mac ----
 
     fun onNotes(notes: List<NoteMeta>) = run(plan.peerNotes(notes, null))
@@ -264,7 +306,7 @@ internal class SyncEngine(
         }
     }
 
-    /** Which of the Mac's notes differ from the phone's copy, leaving out what the phone holds in its Recently deleted. */
+    /** Which of the Mac's notes differ from the phone's copy, leaving out what was deleted here. */
     private fun compare(a: SyncAction.Compare) {
         loop.background {
             val differing = try {
@@ -399,7 +441,7 @@ internal class SyncEngine(
                 run(plan.applied(a.ticket, resultOf(t.offer, outcome), now()))
             }
         }
-        applier?.let { try { it.execute(merge) } catch (_: java.util.concurrent.RejectedExecutionException) { } } ?: loop.background(merge)
+        onMerge(merge::run)
     }
 
     /** What the merge came to, in the plan's terms. */

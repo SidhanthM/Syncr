@@ -35,6 +35,11 @@ import SyncrCore
         let link = LinkController(model: model, workspace: workspace, live: live)
         self.link = link
         link.onStatus = { [weak self] in self?.linkChanged() }
+        link.settle = { [weak self] id in
+            guard let self else { return false }
+            return await notebook.settle(id, penDown: { self.live?.engine.strokeOpen == true || NSEvent.pressedMouseButtons != 0 },
+                                         flushShown: { self.detail.flushText() })
+        }
         detail.padBar.attach(link.tools)
         detail.attach(link.tools)
         detail.padBar.bindings = { [weak self] in self?.hotkeys.binding(for: $0) }

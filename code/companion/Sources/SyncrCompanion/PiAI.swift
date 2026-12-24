@@ -174,7 +174,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
 
     public func signInState() async -> String {
         if let problem = await helper.nodeProblem() { return problem }
-        guard let signed = try? helper.signedIn() else { return "Your sign-ins could not be read from the Keychain. Unlock it and press Refresh." }
+        guard let signed = try? helper.signedIn() else { return "Your sign-ins could not be read from the Keychain. Unlock it and open Settings again." }
         return signed.isEmpty ? "Not signed in" : "Signed in"
     }
 
@@ -182,7 +182,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
     public func models() async throws -> [ProviderModel] {
         guard try !helper.signedIn().isEmpty else { return [] }
         let last = try await helper.exchange(["type": "models"], timeout: 30)
-        guard last["type"] as? String == "models", let rows = last["models"] as? [[String: Any]] else { throw CompanionError.unavailable("The list of models did not come. Press Refresh.") }
+        guard last["type"] as? String == "models", let rows = last["models"] as? [[String: Any]] else { throw CompanionError.unavailable("The list of models did not come. Open Settings again.") }
         // Handwriting goes as a picture: a model that takes none is not offered.
         return rows.compactMap { row in
             guard row["vision"] as? Bool != false, let provider = row["provider"] as? String, let id = row["id"] as? String else { return nil }

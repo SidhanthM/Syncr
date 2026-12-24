@@ -589,6 +589,11 @@ uint64_t uniffi_syncr_core_fn_clone_syncrlibrary(uint64_t handle, RustCallStatus
 void uniffi_syncr_core_fn_free_syncrlibrary(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_APPLY_PEER_DELETE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_APPLY_PEER_DELETE
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_apply_peer_delete(uint64_t ptr, RustBuffer delete, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_AUTHOR_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_AUTHOR_ID
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_author_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -609,14 +614,24 @@ RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_create_note(uint64_t ptr, Ru
 void uniffi_syncr_core_fn_method_syncrlibrary_create_notebook(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTE
-void uniffi_syncr_core_fn_method_syncrlibrary_delete_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTE_FOREVER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTE_FOREVER
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_delete_note_forever(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 void uniffi_syncr_core_fn_method_syncrlibrary_delete_notebook(uint64_t ptr, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETES_TO_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DELETES_TO_SEND
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_deletes_to_send(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DISMISS_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_DISMISS_KEPT
+void uniffi_syncr_core_fn_method_syncrlibrary_dismiss_kept(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_GONE_NOTES
@@ -629,9 +644,9 @@ RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_gone_notes(uint64_t ptr, Rus
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_install_copy(uint64_t ptr, RustBuffer copy_path, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_LIST_DELETED_NOTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_LIST_DELETED_NOTES
-RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_list_deleted_notes(uint64_t ptr, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_KEPT_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_KEPT_NOTES
+RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_kept_notes(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_LIST_NOTEBOOKS
@@ -669,11 +684,6 @@ RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_note_sync_heads(uint64_t ptr
 uint64_t uniffi_syncr_core_fn_method_syncrlibrary_open_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_PURGE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_PURGE_NOTE
-void uniffi_syncr_core_fn_method_syncrlibrary_purge_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_REBASE_ONTO_COPY
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_REBASE_ONTO_COPY
 RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(uint64_t ptr, RustBuffer note_id, RustBuffer copy_path, RustCallStatus *_Nonnull out_status
@@ -684,14 +694,14 @@ RustBuffer uniffi_syncr_core_fn_method_syncrlibrary_rebase_onto_copy(uint64_t pt
 void uniffi_syncr_core_fn_method_syncrlibrary_rename_notebook(uint64_t ptr, RustBuffer old_name, RustBuffer new_name, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_RESTORE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_RESTORE_NOTE
-void uniffi_syncr_core_fn_method_syncrlibrary_restore_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
 void uniffi_syncr_core_fn_method_syncrlibrary_set_notebook_glyph(uint64_t ptr, RustBuffer name, RustBuffer glyph, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_TAKE_BACK_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCRLIBRARY_TAKE_BACK_NOTE
+int8_t uniffi_syncr_core_fn_method_syncrlibrary_take_back_note(uint64_t ptr, RustBuffer note_id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_CLONE_LINKWATCH
@@ -870,6 +880,11 @@ uint64_t uniffi_syncr_core_fn_constructor_syncplan_with_timings(RustBuffer role,
 RustBuffer uniffi_syncr_core_fn_method_syncplan_applied(uint64_t ptr, uint64_t ticket, RustBuffer result, uint64_t now_ms, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_ASK_FOR_KEPT
+RustBuffer uniffi_syncr_core_fn_method_syncplan_ask_for_kept(uint64_t ptr, RustBuffer ids, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_CLOSED
 void uniffi_syncr_core_fn_method_syncplan_closed(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -918,6 +933,11 @@ RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_failed(uint64_t ptr, in
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_HASHED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_INCOMING_HASHED
 RustBuffer uniffi_syncr_core_fn_method_syncplan_incoming_hashed(uint64_t ptr, int64_t xfer, RustBuffer sha256, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_DELETES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_DELETES
+RustBuffer uniffi_syncr_core_fn_method_syncplan_local_deletes(uint64_t ptr, RustBuffer notes, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_METHOD_SYNCPLAN_LOCAL_NOTES
@@ -1005,6 +1025,16 @@ RustBuffer uniffi_syncr_core_fn_func_document_file_name(RustBuffer title, RustBu
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_NEW_ID
 RustBuffer uniffi_syncr_core_fn_func_new_id(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_COMPANION_ANSWERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_COMPANION_ANSWERS
+RustBuffer uniffi_syncr_core_fn_func_companion_answers(RustBuffer items, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_STAND_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_STAND_COMMAND
+RustBuffer uniffi_syncr_core_fn_func_stand_command(RustBuffer items, RustBuffer anchor_id, RustBuffer to, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ASK_THREAD_COMMAND
@@ -1205,10 +1235,66 @@ RustBuffer uniffi_syncr_core_fn_func_ink_prompt(RustCallStatus *_Nonnull out_sta
 RustBuffer uniffi_syncr_core_fn_func_sketch_wait_view(RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_WORDS
+RustBuffer uniffi_syncr_core_fn_func_wait_words(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_HOP_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_HOP_MS
+uint32_t uniffi_syncr_core_fn_func_wait_hop_ms(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_PEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_PEN
+RustBuffer uniffi_syncr_core_fn_func_wait_pen(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WRITTEN_SIGN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WRITTEN_SIGN
+RustBuffer uniffi_syncr_core_fn_func_written_sign(RustBuffer strokes, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ASIDE_BOX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ASIDE_BOX
+RustBuffer uniffi_syncr_core_fn_func_aside_box(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ASIDE_DROP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ASIDE_DROP
+RustBuffer uniffi_syncr_core_fn_func_aside_drop(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_PAGE_RULES
 RustBuffer uniffi_syncr_core_fn_func_page_rules(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ANSWER_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_ANSWER_HANDLE
+RustBuffer uniffi_syncr_core_fn_func_answer_handle(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HANDLE_SHAPE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_HANDLE_SHAPE
+RustBuffer uniffi_syncr_core_fn_func_handle_shape(RustBuffer answer, int8_t right, float x, float y, RustBuffer level, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_HOME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_HOME
+RustBuffer uniffi_syncr_core_fn_func_ink_home(RustBuffer input, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_TIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_TIES
+RustBuffer uniffi_syncr_core_fn_func_ink_ties(RustBuffer items, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_INK
+RustBuffer uniffi_syncr_core_fn_func_layout_ink(RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_MARGINS
@@ -1614,6 +1700,18 @@ uint16_t uniffi_syncr_core_checksum_func_new_id(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_COMPANION_ANSWERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_COMPANION_ANSWERS
+uint16_t uniffi_syncr_core_checksum_func_companion_answers(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_STAND_COMMAND
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_STAND_COMMAND
+uint16_t uniffi_syncr_core_checksum_func_stand_command(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASK_THREAD_COMMAND
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASK_THREAD_COMMAND
 uint16_t uniffi_syncr_core_checksum_func_ask_thread_command(void
@@ -1842,9 +1940,75 @@ uint16_t uniffi_syncr_core_checksum_func_sketch_wait_view(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_WORDS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_WORDS
+uint16_t uniffi_syncr_core_checksum_func_wait_words(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_HOP_MS
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_HOP_MS
+uint16_t uniffi_syncr_core_checksum_func_wait_hop_ms(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_PEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WAIT_PEN
+uint16_t uniffi_syncr_core_checksum_func_wait_pen(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WRITTEN_SIGN
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_WRITTEN_SIGN
+uint16_t uniffi_syncr_core_checksum_func_written_sign(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASIDE_BOX
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASIDE_BOX
+uint16_t uniffi_syncr_core_checksum_func_aside_box(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASIDE_DROP
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ASIDE_DROP
+uint16_t uniffi_syncr_core_checksum_func_aside_drop(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_PAGE_RULES
 uint16_t uniffi_syncr_core_checksum_func_page_rules(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ANSWER_HANDLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_ANSWER_HANDLE
+uint16_t uniffi_syncr_core_checksum_func_answer_handle(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HANDLE_SHAPE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_HANDLE_SHAPE
+uint16_t uniffi_syncr_core_checksum_func_handle_shape(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_HOME
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_HOME
+uint16_t uniffi_syncr_core_checksum_func_ink_home(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_TIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_TIES
+uint16_t uniffi_syncr_core_checksum_func_ink_ties(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_INK
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_INK
+uint16_t uniffi_syncr_core_checksum_func_layout_ink(void
     
 );
 #endif
@@ -2304,6 +2468,12 @@ uint16_t uniffi_syncr_core_checksum_method_note_sync_heads(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_APPLY_PEER_DELETE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_APPLY_PEER_DELETE
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_apply_peer_delete(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_AUTHOR_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_AUTHOR_ID
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_author_id(void
@@ -2328,15 +2498,27 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTE
-uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_delete_note(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTE_FOREVER
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTE_FOREVER
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_delete_note_forever(void
     
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETE_NOTEBOOK
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETES_TO_SEND
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DELETES_TO_SEND
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_deletes_to_send(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DISMISS_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_DISMISS_KEPT
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_dismiss_kept(void
     
 );
 #endif
@@ -2352,9 +2534,9 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_install_copy(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_LIST_DELETED_NOTES
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_LIST_DELETED_NOTES
-uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_KEPT_NOTES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_KEPT_NOTES
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_kept_notes(void
     
 );
 #endif
@@ -2400,12 +2582,6 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_open_note(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_PURGE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_PURGE_NOTE
-uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_purge_note(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_REBASE_ONTO_COPY
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_REBASE_ONTO_COPY
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy(void
@@ -2418,15 +2594,15 @@ uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_RESTORE_NOTE
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_RESTORE_NOTE
-uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_restore_note(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_SET_NOTEBOOK_GLYPH
 uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_TAKE_BACK_NOTE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCRLIBRARY_TAKE_BACK_NOTE
+uint16_t uniffi_syncr_core_checksum_method_syncrlibrary_take_back_note(void
     
 );
 #endif
@@ -2556,6 +2732,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncplan_applied(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR_KEPT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_ASK_FOR_KEPT
+uint16_t uniffi_syncr_core_checksum_method_syncplan_ask_for_kept(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CLOSED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_CLOSED
 uint16_t uniffi_syncr_core_checksum_method_syncplan_closed(void
@@ -2613,6 +2795,12 @@ uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_failed(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_HASHED
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_INCOMING_HASHED
 uint16_t uniffi_syncr_core_checksum_method_syncplan_incoming_hashed(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_DELETES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_METHOD_SYNCPLAN_LOCAL_DELETES
+uint16_t uniffi_syncr_core_checksum_method_syncplan_local_deletes(void
     
 );
 #endif

@@ -50,12 +50,16 @@ data class CanvasCallbacks(
     val onContent: (ContentTarget) -> Unit = {},
     /** A tap on a glyph control of a thread, margin card or sketch. Folding is the view's own and is not reported. */
     val onControl: (CardControl) -> Unit = {},
+    /** A finger held on an answer or a drawing without moving, at this point of the view. */
+    val onAnswerHeld: (String, Float, Float) -> Unit = { _, _, _ -> },
     /** The pen has played the whole of the sketch with this key. */
     val onSketchPlayed: (String) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
     val onTask: (String, Int) -> Unit = { _, _ -> },
     /** Hears whether the page's own title is on screen (the title chip hides while it is). */
     val onTitleVisible: (Boolean) -> Unit = {},
+    /** Where the line under the page's title is on screen; not on a canvas. */
+    val onTitleLine: (Float) -> Unit = {},
     /** Hears whether the page is scrolled, so that content sits under the status bar. */
     val onContentUnderTop: (Boolean) -> Unit = {},
     /** Hears the page scroll: positive pixels when it moves toward the end of the note (reading down), negative back up. */
@@ -75,8 +79,6 @@ data class CanvasCallbacks(
     /** Number of selected strokes; 0 when nothing is selected. */
     val onSelection: (Int) -> Unit = {},
     /** Hears the selection box's place on screen (null when nothing is selected) and whether a gesture is moving it. */
-    /** Where the plan strip of the sketch being drawn stands, in screen pixels; null when there is none. */
-    val onSketchSlot: (android.graphics.PointF?) -> Unit = {},
     val onSelectionBox: (android.graphics.RectF?, Boolean, Brush?) -> Unit = { _, _, _ -> },
     /** Hears what is chosen on the page and where it is on screen, for the Ask pill; nulls when there is nothing. */
     val onPill: (PillSubject?, android.graphics.RectF?) -> Unit = { _, _ -> },

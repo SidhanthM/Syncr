@@ -4,7 +4,7 @@ import Foundation
 /// filtering live here so they can be checked without a window.
 package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
-    case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote, restoreNote
+    case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote
     case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
     case askSyncr, askAllReaders, sketchSelection, sketchWithInstruction, challengeSelection, choosePassage, aiLasso, toggleCompanionOff, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
@@ -59,7 +59,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .renameNote: "Rename Note"
         case .moveNote: "Move Note to Notebook…"
         case .deleteNote: "Delete Note"
-        case .restoreNote: "Restore Deleted Note…"
         case .goBack: "Go Back"
         case .goForward: "Go Forward"
         case .toggleSidebar: "Toggle Left Sidebar"

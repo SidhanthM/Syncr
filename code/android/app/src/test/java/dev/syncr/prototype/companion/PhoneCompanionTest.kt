@@ -28,6 +28,17 @@ class PhoneCompanionTest {
         assertNull(PhoneCompanion.passage("", 0, 0)); assertNull(PhoneCompanion.passage(" \n \n", 1, 1))
     }
 
+    @Test fun theFirstLineDecidesWhetherThereIsADrawing() {
+        fun read(answer: String, whole: Boolean = false) = PhoneCompanion.decided(answer, whole).let { it.about to it.words }
+        val line = "{\"type\":\"sketch\",\"about\":\"Drawing a kite\"}"
+        assertEquals(null to "A kite", read("A kite"))
+        assertEquals("nothing shows of a line that may still name one", null to "", read(line.take(12)))
+        assertEquals("Drawing a kite" to "It flies.", read("$line\nIt flies."))
+        assertEquals("a drawing may say it all", "Drawing a kite" to "", read(line, whole = true))
+        assertEquals("a brace of the answer's own is words", null to "{a} and {b}\nare sets", read("{a} and {b}\nare sets"))
+        assertTrue("FIRST line" in PhoneCompanion.ASK_INSTRUCTIONS && "do not draw" !in PhoneCompanion.ASK_INSTRUCTIONS)
+    }
+
     @Test fun requestCarriesTheNoteThePassageAndTheQuestion() {
         val span = PhoneCompanion.passage(note, note.indexOf("Why"), note.indexOf("Why"))
         val r = PhoneCompanion.request("Mechanics", note, span, "  ")

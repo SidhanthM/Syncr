@@ -25,13 +25,17 @@ internal object SubscriptionProtocol {
      * think briefly. [png] is the tagged crop of a sketch over handwriting.
      */
     fun sketchBody(model: String, prompt: String, input: String, png: ByteArray? = null): String {
-        val content: Any = if (png == null) input else JSONArray().put(JSONObject().put("type", "input_text").put("text", input))
-            .put(JSONObject().put("type", "input_image").put("image_url", "data:image/png;base64," + Base64.getEncoder().encodeToString(png)))
+        val content = content(input, png)
         return JSONObject().put("model", model).put("store", false).put("stream", true)
             .put("reasoning", JSONObject().put("effort", "low"))
             .put("input", JSONArray().put(JSONObject().put("role", "developer").put("content", prompt))
                 .put(JSONObject().put("role", "user").put("content", content))).toString()
     }
+
+    /** A user message's content: the words, and the picture beside them when there is one. */
+    fun content(input: String, png: ByteArray?): Any = if (png == null) input else JSONArray()
+        .put(JSONObject().put("type", "input_text").put("text", input))
+        .put(JSONObject().put("type", "input_image").put("image_url", "data:image/png;base64," + Base64.getEncoder().encodeToString(png)))
 
     fun identity(token: String, jwks: String, client: String, nonce: String?, subject: String? = null, now: Long = System.currentTimeMillis()): Pair<String, String> {
         val jwt = SignedJWT.parse(token)
@@ -63,7 +67,9 @@ internal object SubscriptionProtocol {
  */
 internal class ResponseStream(private val onText: ((String) -> Unit)? = null, private val everyMs: Long = 60,
     /** Every piece as it arrives, for a reader that takes bytes as they come (a sketch's); what it throws ends the stream. */
-    private val onDelta: ((String) -> Unit)? = null, private val now: () -> Long = System::currentTimeMillis) {
+    private val onDelta: ((String) -> Unit)? = null,
+    /** What the request cost in tokens, when the last event says. */
+    private val onCost: (Int) -> Unit = {}, private val now: () -> Long = System::currentTimeMillis) {
     private val text = StringBuilder()
     private var bytes = 0
     private var completed = false
@@ -83,6 +89,10 @@ internal class ResponseStream(private val onText: ((String) -> Unit)? = null, pr
             "response.failed", "response.incomplete", "error" -> error(failure(e))
             "response.completed" -> {
                 require(e.optJSONObject("response")?.optString("status") == "completed") { "The answer was cut off. Nothing was saved. Try again." }
+                e.optJSONObject("response")?.optJSONObject("usage")?.let { u ->
+                    val cost = u.optInt("total_tokens", u.optInt("input_tokens") + u.optInt("output_tokens"))
+                    if (cost > 0) onCost(cost)
+                }
                 completed = true
             }
         }

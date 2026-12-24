@@ -23,9 +23,11 @@ import dev.syncr.prototype.stipple.PageChange
 import dev.syncr.prototype.stipple.Front
 import dev.syncr.prototype.stipple.SoftFront
 import dev.syncr.prototype.stipple.Stipple
+import dev.syncr.prototype.ui.DOT_WIDTH
 import dev.syncr.prototype.ui.PenArt
 import dev.syncr.prototype.ui.PenArtData
 import dev.syncr.prototype.ui.PenOutline
+import dev.syncr.prototype.ui.penDots
 import dev.syncr.prototype.ui.theme.CodeColours
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.PaperPalette
@@ -68,6 +70,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     private class Request(val note: NoteSnapshot, val key: Long, val dark: Boolean, val hide: String?, val title: TitleDisplay?, val cell: Float, val mine: Int,
         val canvas: Boolean = false, val paper: Int? = null, val mac: MacLayout? = null,
         val sketches: List<SketchRoom> = emptyList(), val folded: Set<String>? = null, val live: LiveAsk? = null,
+        val rows: Set<String>? = null, val syncr: String? = null,
         val at: Long = System.nanoTime())
     private val latest = LatestWork<Request>(executor, ::process)
     /** Jobs that started and jobs that gave up halfway, for the tests. */
@@ -101,15 +104,16 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
      * of the sheet it shows: the text is placed by it where its words are the Mac's.
      */
     internal fun show(note: NoteSnapshot?, dark: Boolean, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
-        sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null) {
+        sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null,
+        rows: Set<String>? = null, syncr: String? = null) {
         if (note == null) { clear(); return }
         val key = ((((fingerprint(note) * 31 + (title?.hashCode() ?: 0)) * 31 + (mac?.key ?: 0L)) * 31 + sketches.hashCode()) * 31 +
-            folded.hashCode()) * 31 + live.hashCode()
+            folded.hashCode()) * 31 + live.hashCode() + rows.hashCode() * 961L + syncr.hashCode()
         if (note.noteId == queuedNote && key == queuedKey && dark == queuedDark && hide == queuedHide) return
         if (note.noteId != queuedNote) { done = null; onExtent(0f) }
         queuedNote = note.noteId; queuedKey = key; queuedDark = dark; queuedHide = hide
         val mine = ++generation
-        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, canvasMode, paper, mac, sketches, folded, live))
+        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, canvasMode, paper, mac, sketches, folded, live, rows, syncr))
     }
 
     private fun process(r: Request) {
@@ -143,6 +147,9 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
 
     /** The sketch places of the scene on screen; the last ones stand while a newer layout is made. */
     internal fun sketchPlaces(): Map<String, Pt> = done?.scene?.sketchPlaces.orEmpty()
+    internal fun joinedDrawings(): Set<String> = done?.scene?.joined.orEmpty()
+    internal fun waiting(): Wait? = done?.scene?.wait
+    internal fun foldedDrawings(): Set<String> = done?.scene?.foldedDrawings.orEmpty()
     internal fun sketchUnder(): List<Float> = done?.takeIf { it.key == queuedKey }?.scene?.sketchUnder.orEmpty()
 
     /** The glyph controls of the scene on screen; a newer layout in the making does not take them away (Stop must work). */
@@ -266,8 +273,8 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         if (stale()) return null
         val shaper = AndroidShaper()
         val builder = NoteTextSceneBuilder(shaper)
-        val scene = if (r.canvas) builder.buildCanvas(note, hide, r.mac, r.sketches, r.folded, r.live)
-            else builder.build(note, hide, title, r.mac, r.sketches, r.folded, r.live)
+        val scene = if (r.canvas) builder.buildCanvas(note, hide, r.mac, r.sketches, r.folded, r.live, r.rows, r.syncr)
+            else builder.build(note, hide, title, r.mac, r.sketches, r.folded, r.live, r.rows, r.syncr)
         if (stale()) return null
         val painter = TextPainter(dark)
         if (r.canvas) {
@@ -379,6 +386,9 @@ internal class AndroidShaper : Shaper {
     }
 }
 
+/** Canvas units to a dp with the page fitted to a phone's width (1600 units across 360 dp): the edge of a button on the page is drawn in these. */
+private const val UNITS_PER_DP = 4.4f
+
 /** Fills a feathered glyph [size] square, centred at ([x], [y]). Its path is built once; any thread may draw. */
 internal fun drawGlyph(canvas: Canvas, art: PenArt, x: Float, y: Float, size: Float, paint: Paint) {
     val path = glyphPaths.getOrPut(art) {
@@ -449,6 +459,7 @@ internal class TextPainter(private val dark: Boolean) {
                 paint.color = colour(p.tok)
                 drawGlyph(canvas, p.art, p.x, p.y, p.size, paint)
             }
+            is Prim.Button -> button(canvas, p)
             is Prim.Line -> {
                 paint.reset(); paint.isAntiAlias = true
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = p.width; paint.color = colour(p.tok)
@@ -456,6 +467,28 @@ internal class TextPainter(private val dark: Boolean) {
                 canvas.drawLine(p.x1, p.y1, p.x2, p.y2, paint)
             }
         }
+    }
+
+    private fun button(canvas: Canvas, p: Prim.Button) {
+        val (loop, pitch) = penDots(p.w / UNITS_PER_DP, p.h / UNITS_PER_DP)
+        val path = Path()
+        for (i in loop.indices step 2) {
+            val x = p.x + loop[i] * UNITS_PER_DP; val y = p.y + loop[i + 1] * UNITS_PER_DP
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        paint.reset(); paint.isAntiAlias = true
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = DOT_WIDTH * UNITS_PER_DP
+        paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
+        paint.color = colour(Tok.MUTED)
+        // A dash of almost no length with round ends is a dot.
+        paint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(0.01f, pitch * UNITS_PER_DP - 0.01f), 0f)
+        canvas.drawPath(path, paint)
+        paint.reset(); paint.isAntiAlias = true
+        configure(paint, p.attr)
+        paint.color = colour(p.attr.tok)
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(p.label, p.x + p.w / 2, p.y + p.h / 2 - (paint.ascent() + paint.descent()) / 2, paint)
     }
 
     private fun text(canvas: Canvas, p: Prim.Text) {

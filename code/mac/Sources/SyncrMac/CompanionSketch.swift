@@ -157,14 +157,12 @@ package struct StagedSketch: Sendable {
     package let strokes: [SketchStroke]
     package let record: CompanionBody
     /// The whole parametric sketch in one `Marks` command (2 companion items, zero `AddStroke` rows), so one undo takes it back.
-    package func command(block: TextBlockView, span: ByteSpan, sheet: SheetView) -> Command {
-        command(target: .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), after: [block.head.operationId], sheet: sheet)
+    package func command(block: TextBlockView, span: ByteSpan, sheet: SheetView, began: Began? = nil) -> Command {
+        command(anchor: CompanionStore.anchorMutations(anchorID, .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), began: began), after: [block.head.operationId], sheet: sheet)
     }
-    func command(target: AnchorTarget, after: [String], sheet: SheetView) -> Command {
-        let mutations: [MarkMutation] = [
-            .setCompanionItem(mutation: CompanionMutation(id: anchorID, base: .absent, tombstone: false, body: .anchor(target: target))),
-            .setCompanionItem(mutation: CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)),
-        ]
+    func command(anchor: [CompanionMutation], after: [String], sheet: SheetView) -> Command {
+        let record = CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)
+        let mutations = (anchor + [record]).map { MarkMutation.setCompanionItem(mutation: $0) }
         return Command(operationId: newId(), dependencies: after + [sheet.creationOperationId], body: .marks(mutations: mutations))
     }
 }
@@ -172,24 +170,25 @@ package struct StagedSketch: Sendable {
 extension CompanionStore {
     /// Stores a finished sketch as the companion, if the passage still reads as it did when it was asked. Returns whether it did.
     @discardableResult
-    package static func storeSketch(_ sketch: StagedSketch, span: ByteSpan, expectedText: String, note: Note) throws -> Bool {
+    package static func storeSketch(_ sketch: StagedSketch, span: ByteSpan, expectedText: String, note: Note, began: Began? = nil) throws -> Bool {
         let s = try note.snapshot()
         guard settings(s).mode != .off, let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone }),
-              block.text == expectedText, let sheet = s.sheets.first else { return false }
-        _ = try note.submitAgent(command: sketch.command(block: block, span: span, sheet: sheet))
+              let here = moved(span, from: expectedText, to: block.text), let sheet = s.sheets.first else { return false }
+        _ = try note.submitAgent(command: sketch.command(block: block, span: here, sheet: sheet, began: began))
         return true
     }
     /// Stores marks on handwriting, hung from the place on the canvas that was chosen, if every stroke of the picture's clusters is
     /// still as it was. Returns whether it did.
     @discardableResult
-    package static func storeMarks(_ sketch: StagedSketch, over crop: TaggedCrop, note: Note) throws -> Bool {
+    package static func storeMarks(_ sketch: StagedSketch, over crop: TaggedCrop, note: Note, began: Began? = nil) throws -> Bool {
         let s = try note.snapshot()
         let now = Dictionary(s.strokes.filter { !$0.tombstone }.map { ($0.id, $0.head.operationId) }, uniquingKeysWith: { a, _ in a })
         guard settings(s).mode != .off, let sheet = s.sheets.first(where: { $0.id == crop.sheetID }),
               crop.clusters.flatMap(\.strokes).allSatisfy({ now[$0] != nil && now[$0] == crop.heads[$0] }) else { return false }
         let box = crop.chosen
-        _ = try note.submitAgent(command: sketch.command(target: .canvas(sheetId: sheet.id, x: Double(box.minX), y: Double(box.minY), width: Double(box.width), height: Double(box.height)),
-                                                         after: [], sheet: sheet))
+        // Marks stay on the handwriting, so nothing of them arrives folded.
+        let anchor = CompanionMutation(id: sketch.anchorID, base: .absent, tombstone: false, body: .anchor(target: .canvas(sheetId: sheet.id, x: Double(box.minX), y: Double(box.minY), width: Double(box.width), height: Double(box.height)), began: began))
+        _ = try note.submitAgent(command: sketch.command(anchor: [anchor], after: [], sheet: sheet))
         return true
     }
     /// Removes a parametric sketch as the owner, in one single-mutation undoable step.

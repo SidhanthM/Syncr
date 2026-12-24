@@ -207,7 +207,7 @@ fn a_lost_creation_reply_is_recovered_from_published_metadata() {
     assert_eq!(lib.list_notes().unwrap().len(), 1);
 }
 #[test]
-fn delete_folds_an_unfolded_wal_so_restore_keeps_every_commit() {
+fn a_delete_counts_the_commits_still_only_in_the_wal() {
     let (root, library, request, note) = setup();
     let command = crate::library::failure_tests::large_add(&note, &request);
     note.submit(command.clone()).unwrap();
@@ -222,16 +222,13 @@ fn delete_folds_an_unfolded_wal_so_restore_keeps_every_commit() {
     let wal = files::sidecar(&note.path, "-wal");
     assert!(std::fs::metadata(&wal).unwrap().len() > 0);
     // The handle is no longer live (closed), so deleting is allowed.
-    library.delete_note(request.note_id.clone()).unwrap();
+    let gone = library
+        .delete_note_forever(request.note_id.clone())
+        .unwrap();
     assert!(!note.path.exists());
     assert!(!std::fs::metadata(&wal).is_ok_and(|m| m.len() > 0));
-    library.restore_note(request.note_id.clone()).unwrap();
-    let reopened = library.open_note(request.note_id.clone()).unwrap();
-    let mut after = reopened.snapshot().unwrap();
-    after.cursor = before.cursor.clone();
-    assert_eq!(after, before);
-    assert!(reopened.submit(command).unwrap().duplicate);
-    reopened.close_note().unwrap();
+    let counted: u64 = gone.heads.iter().map(|h| u64::from(h.count)).sum();
+    assert_eq!(counted, before.local_sequence);
     drop(root);
 }
 #[test]

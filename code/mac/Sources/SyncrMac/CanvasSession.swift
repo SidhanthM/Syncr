@@ -63,12 +63,14 @@ import SyncrCore
         noteId = note; active = true; restored = false
         items = []   // the last canvas's boxes are not this one's
         views = CanvasLastViews.load(loadViews?())
-        controls.isHidden = false; minimap.isHidden = !showsMinimap
+        stripTimer?.invalidate(); controls.isHidden = !NSWorkspace.shared.isVoiceOverEnabled
+        minimap.isHidden = !showsMinimap
         applyOpeningView()
     }
 
     package func close() {
         flushViews()
+        stripTimer?.invalidate()
         noteId = nil; active = false; restored = false
         controls.isHidden = true; minimap.isHidden = true
         popover?.close()
@@ -96,19 +98,40 @@ import SyncrCore
     // MARK: Moving
 
     func set(_ next: CanvasCamera) { camera = next }
-    func scroll(points dx: Double, _ dy: Double) { camera = camera.panned(byPoints: dx, dy) }
-    func step(_ direction: Int) { camera = camera.stepped(direction, in: viewSize) }
-    func fitAll() { camera = .fitAll(content: content, in: viewSize) }
-    func centre(on unit: CGPoint) { camera = .centred(on: unit, zoom: camera.zoom, in: viewSize) }
+    package func scroll(points dx: Double, _ dy: Double) { moved(); camera = camera.panned(byPoints: dx, dy) }
+    func step(_ direction: Int) { moved(); camera = camera.stepped(direction, in: viewSize) }
+    func fitAll() { moved(); camera = .fitAll(content: content, in: viewSize) }
+    func centre(on unit: CGPoint) { moved(); camera = .centred(on: unit, zoom: camera.zoom, in: viewSize) }
     func zoom(to value: Double, around anchor: CGPoint? = nil) {
-        camera = camera.zoomed(to: value, around: anchor ?? CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+        moved(); camera = camera.zoomed(to: value, around: anchor ?? CGPoint(x: viewSize.width / 2, y: viewSize.height / 2))
+    }
+
+    // MARK: The strip
+
+    /// It shows while the canvas is zoomed or moved, then goes (answers-v1 D).
+    package var stripShown: Bool { !controls.isHidden }
+    private static let stripStays = 1.5
+    private var stripTimer: Timer?
+
+    private func moved() {
+        guard active else { return }
+        controls.isHidden = false
+        stripTimer?.invalidate()
+        stripTimer = Timer.scheduledTimer(withTimeInterval: Self.stripStays, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.restStrip() } }
+    }
+
+    /// Stays while it is pointed at or has a panel open, and for VoiceOver, which has no "while".
+    package func restStrip() {
+        stripTimer?.invalidate()
+        let pointed = controls.window.map { controls.bounds.contains(controls.convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        if panelOpen || pointed { moved() } else if !NSWorkspace.shared.isVoiceOverEnabled { controls.isHidden = true }
     }
 
     /// `anchor` in view points from the top left.
     func pinchBegan(at anchor: CGPoint) { pinchStart = camera; pinchAnchor = anchor }
     func pinchChanged(magnification: Double) {
         guard let start = pinchStart else { return }
-        camera = start.zoomed(to: start.zoom * max(0.01, 1 + magnification), around: pinchAnchor)
+        moved(); camera = start.zoomed(to: start.zoom * max(0.01, 1 + magnification), around: pinchAnchor)
     }
     func pinchEnded() { pinchStart = nil }
 
@@ -155,7 +178,7 @@ import SyncrCore
         }
         panel.onJump = { [weak self] w in
             guard let self else { return }
-            self.camera = CanvasWaypoints.camera(w, in: self.viewSize)
+            self.moved(); self.camera = CanvasWaypoints.camera(w, in: self.viewSize)
         }
         panel.onRemove = { [weak self, weak panel] w in
             guard let self else { return }

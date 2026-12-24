@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Which sheet or note dialog is open over the app; one at a time. */
-private enum class Overlay { NONE, SETTINGS, MORE, RENAME, MOVE }
+private enum class Overlay { NONE, SETTINGS, MORE, RENAME, MOVE, DELETE }
 
 /**
  * Screen switching, the sheets, and the closure guard. Every path that leaves a note goes through
@@ -78,8 +78,8 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
         val finishLibrary: () -> Unit = { vm.run { repo.releaseLibrary(); onFinish() } }
         closeNote(if (state.snapshot != null) ({}) else finishLibrary)
     }
-    // Back from Archived or Recently deleted returns to All rather than leaving the app.
-    BackHandler(enabled = state.snapshot == null && (filter == LibraryFilter.Archived || filter == LibraryFilter.Deleted)) {
+    // Back from Archived returns to All rather than leaving the app.
+    BackHandler(enabled = state.snapshot == null && filter == LibraryFilter.Archived) {
         filter = LibraryFilter.All
     }
     // Registered later, so it wins: back first folds away the tool bar.
@@ -152,16 +152,15 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onMove = { overlay = Overlay.MOVE },
             onExport = { guard.confirmExport = true },
             onPointer = { overlay = Overlay.NONE; closeNote(onPointer) },
-            onFit = { overlay = Overlay.NONE; paper?.fit() },
             onLibrary = { overlay = Overlay.NONE; closeNote {} },
             onArchive = { archived -> vm.run { repo.archiveOpenNote(archived) } },
-            // Close through the guard (unsaved changes), then delete the now-closed note; the library offers Undo.
-            onDelete = { val id = snapshot.noteId; overlay = Overlay.NONE; closeNote { vm.run { repo.deleteNote(id) } } },
-            onZoom = { up -> paper?.zoomStep(up) },
-            zoomPercent = { paper?.zoomPercent() ?: 100 },
+            onDelete = { overlay = Overlay.DELETE },
             reading = reading, onReading = { on -> overlay = Overlay.NONE; setReading(on) }))
         overlay == Overlay.RENAME -> RenameDialog(snapshot.title, onDismiss = { overlay = Overlay.NONE },
             onSave = { title -> overlay = Overlay.NONE; vm.run { repo.rename(title) } })
+        // Close through the guard (unsaved changes), then delete the now-closed note.
+        overlay == Overlay.DELETE -> DeleteNoteDialog(snapshot.title, onKeep = { overlay = Overlay.NONE },
+            onDelete = { val id = snapshot.noteId; overlay = Overlay.NONE; closeNote { vm.run { repo.deleteNote(id) } } })
         overlay == Overlay.MOVE -> MoveNoteDialog(snapshot.title, snapshot.notebook, state.notebooks.map { it.name },
             onDismiss = { overlay = Overlay.NONE },
             onPick = { target -> overlay = Overlay.NONE; if (target != snapshot.notebook) vm.run { repo.moveOpenNote(target) } })
@@ -170,6 +169,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
         FixedPagesDialog(refused.title, onClose = { repo.dismissRefused() })
     }
     PairingHost()
+    PastLimitDialog()
     ClosureGuardDialogs(guard, state, onChooseExport = {
         export.launch("Syncr-${snapshot?.noteId ?: "unsaved"}.syncr-recovery.json")
     })
@@ -213,10 +213,7 @@ private fun libraryActions(vm: NotesViewModel, filter: LibraryFilter, onFilter: 
         onRenameNote = { id, title -> vm.run { repo.renameNote(id, title) } },
         onArchiveNote = { id, archived -> vm.run { repo.archiveNote(id, archived) } },
         onDeleteNote = { id -> vm.run { repo.deleteNote(id) } },
-        onRestoreNote = { id -> vm.run { repo.restoreNote(id) } },
-        onPurgeNote = { id -> vm.run { repo.purgeNote(id) } },
-        onUndoDelete = { vm.run { repo.undoDelete() } },
-        onDismissDeleted = { repo.dismissDeleted() },
+        onDismissKept = { id -> vm.run { repo.dismissKept(id) } },
         onShare = documentFiles.onShare,
         onSaveCopy = documentFiles.onSaveCopy,
         onImport = documentFiles.onImport,
@@ -250,7 +247,7 @@ private fun rememberLibraryReady(state: NotesState): Boolean {
     LaunchedEffect(Unit) { delay(600); graceOver = true }
     LaunchedEffect(state.busy) { if (state.busy) sawBusy = true }
     val loaded = !state.busy && (sawBusy || graceOver || state.error != null || state.notes.isNotEmpty() ||
-        state.notebooks.isNotEmpty() || state.deleted.isNotEmpty())
+        state.notebooks.isNotEmpty())
     LaunchedEffect(loaded) { if (loaded) ready = true }
     return ready || loaded
 }

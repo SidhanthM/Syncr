@@ -39,6 +39,10 @@ import AppKit
         }
     }
     var onActivity: (() -> Void)?
+    /// What the person typed or pasted, before `onActivity`; a deletion is empty.
+    var onWritten: ((String) -> Void)?
+    /// The room at the right of the title that the answers control takes, in page units.
+    var titleTaken: CGFloat = 0 { didSet { if titleTaken != oldValue, !isFree { title.frame.size.width = max(0, textWidth - titleTaken) } } }
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?
     /// The selection or the caret moved: the pill follows it.
@@ -247,7 +251,7 @@ import AppKit
     private func resizeText() {
         let width = textWidth
         lastLayoutWidth = width
-        title.frame = isFree ? CGRect(x: 0, y: 0, width: 60, height: 42) : CGRect(x: columnLeft, y: 70, width: width, height: 110 * AppPreferences.shared.textScale)
+        title.frame = isFree ? CGRect(x: 0, y: 0, width: 60, height: 42) : CGRect(x: columnLeft, y: 70, width: max(0, width - titleTaken), height: 110 * AppPreferences.shared.textScale)
         title.font = isFree ? .systemFont(ofSize: 32, weight: .medium) : DocumentLayout.titleFont
         textView.textContainer?.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)
         textView.layoutManager?.ensureLayout(for: textView.textContainer!)
@@ -403,6 +407,7 @@ import AppKit
     }
     package func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard !quiet, let replacementString else { return true }
+        onWritten?(replacementString)
         let normalized = replacementString.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         if !normalized.utf8.elementsEqual(replacementString.utf8) {
             apply(MarkdownEditing.replace(textView.string, affectedCharRange, normalized)); return false

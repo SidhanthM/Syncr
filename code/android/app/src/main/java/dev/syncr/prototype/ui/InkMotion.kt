@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,6 +119,8 @@ internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syn
     val elapsed = remember { Animatable(0f) } // ms since the ripple left the finger
     val shown = remember { Animatable(0f) } // how much of the sonar shows: 1 while held, then fading
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // The dots are lit and put out from the composition: a press whose handler is torn down midway still ends them.
+    val scope = rememberCoroutineScope()
     this.pointerInput(enabled, reduced) {
         if (!enabled) return@pointerInput
         kotlinx.coroutines.coroutineScope {
@@ -125,19 +128,22 @@ internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syn
                 val down = awaitPointerEventScope { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial) }
                 origin = down.position
                 val far = reach(down.position, size.width.toFloat(), size.height.toFloat())
-                val spreading = launch {
+                val spreading = scope.launch {
                     delay(Motion.PRESS_HOLD_MS)
                     elapsed.snapTo(0f); shown.snapTo(1f)
                     if (!reduced) { val end = Sonar.endMs(far, Sonar.BAND_DP * density, crossMs); elapsed.animateTo(end, Motion.linear(end.toInt())) }
                 }
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(PointerEventPass.Final)
-                        if (e.changes.all { !it.pressed } || e.changes.any { it.isConsumed && it.positionChanged() }) break
+                try {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Final)
+                            if (e.changes.all { !it.pressed } || e.changes.any { it.isConsumed && it.positionChanged() }) break
+                        }
                     }
+                } finally {
+                    spreading.cancel()
+                    scope.launch { shown.animateTo(0f, Motion.sonarFade(reduced)) }
                 }
-                spreading.cancel()
-                launch { shown.animateTo(0f, Motion.sonarFade(reduced)) }
             }
         }
     }.drawWithCache {

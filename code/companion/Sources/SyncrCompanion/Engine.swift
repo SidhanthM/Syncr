@@ -44,8 +44,12 @@ public actor CompanionEngine {
         if mode != .off { provider.warmUp(model: models.answer) }
         if mode == .off || (readingPass && (mode != .thinksWithYou || unpinnedNotes >= 3)) { await cancel() }
     }
-    /// The owner is typing: an ask or a pause is likely next, so get the provider's process ready now (it is cheap when already ready).
-    public func activity(at time: TimeInterval) async { trigger.activity(at: time); if trigger.mode != .off { provider.warmUp(model: models.answer) }; await cancel() }
+    /// The owner is writing: an ask or a pause is likely next, so get the provider's process ready now (it is cheap when already ready).
+    /// What was asked for goes on. A pass Syncr began by itself is dropped, unless it has started to write.
+    public func activity(at time: TimeInterval) async {
+        trigger.activity(at: time); if trigger.mode != .off { provider.warmUp(model: models.answer) }
+        if readingPass && lastStep != .writing { await cancel() }
+    }
     /// A Sketch looks likely (a selection was made, the command is opening): start the ink model's process now, so the first
     /// sketch does not pay the cold start. Nothing keeps one otherwise; an unused one retires on the provider's idle rule.
     public func prepareSketch() { if trigger.mode != .off { provider.warmUp(model: models.ink) } }
@@ -119,7 +123,8 @@ public actor CompanionEngine {
             var sketching = sketch, sketched = original
             if reading {
                 try step(.deciding, id: id)
-                let start = Date(); var gateInput = input; gateInput.web = false; gateInput.pagePNG = nil; gateInput.images = []
+                // The first look may see the new writing, and nothing else of the page.
+                let start = Date(); var gateInput = input; gateInput.web = false; gateInput.pagePNG = nil; gateInput.images = []; gateInput.clusters = []
                 var request = try StreamRequest(model: models.gate, input: gateInput, purpose: .gate)
                 request.trace = pass?.leg("gate"); request.trace?.mark(.requestBuilt)
                 var text = ""
@@ -324,10 +329,13 @@ public actor CompanionEngine {
         if input.isInkOnly && input.clusters.isEmpty { return false }   // handwriting can be marked only through its tagged clusters
         var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink)
         guard provider.carriesInk(request), var reader = try? ink.reader(input) else { return false }
-        request.check = { text in
-            guard let trial = try? ink.reader(input) else { return nil }
-            for event in trial.feed(Data(text.utf8)) + trial.finish() { if case .refused(let why) = event.kind { return why } }
-            return nil
+        // A drawing nobody asked for is one request: a route that can ask again is not told what was wrong.
+        if !byItself {
+            request.check = { text in
+                guard let trial = try? ink.reader(input) else { return nil }
+                for event in trial.feed(Data(text.utf8)) + trial.finish() { if case .refused(let why) = event.kind { return why } }
+                return nil
+            }
         }
         request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
         lastRequest = try provider.streamPreview(request)
@@ -347,10 +355,11 @@ public actor CompanionEngine {
             if made > 1 && active == id { pass?.fact("ink_retry", String(made - 1)) }
         }
         /// One more request is allowed: of this sketch's attempts, and of the budget with everything in flight counted.
+        /// A drawing nobody asked for has no backup and no retry.
         func another() -> Bool {
             var meter = budget
-            for _ in 0..<inFlight { meter.record(Usage(reported: false), day: BudgetMeter.dayKey(), byItself: byItself) }
-            return made < limits.attempts && (!meter.reached(byItself: byItself) || confirmedBudget)
+            for _ in 0..<inFlight { meter.record(Usage(reported: false), day: BudgetMeter.dayKey()) }
+            return !byItself && made < limits.attempts && (!meter.reached || confirmedBudget)
         }
         func arm(_ seconds: Double, hedge: Bool = false) {
             timer?.cancel(); armed += 1; let generation = armed; hedging = hedge

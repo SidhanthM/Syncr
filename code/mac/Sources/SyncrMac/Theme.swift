@@ -57,9 +57,8 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
     static let pressed = dynamic { $0.pressed }
     /// What dims the window behind the Settings panel.
     static let scrim = dynamic { $0.scrim }
-    /// The button that goes ahead and a switch that is on, and the words or knob on it.
+    /// The pen line of the button that goes ahead, and a switch that is on.
     package static let button = dynamic { $0.button }
-    static let buttonText = dynamic { $0.buttonText }
     package static let connected = dynamic { $0.connected }
     /// Errors, a pairing code wanted.
     static let needsYou = dynamic { $0.needsYou }

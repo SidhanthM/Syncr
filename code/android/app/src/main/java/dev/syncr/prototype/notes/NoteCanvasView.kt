@@ -19,8 +19,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import dev.syncr.prototype.canvas.CanvasMode
 import dev.syncr.prototype.canvas.UnitRect
+import dev.syncr.core.NoteSnapshot
+import dev.syncr.core.companionAnswers
+import dev.syncr.core.Standing
 import dev.syncr.core.Affine
 import dev.syncr.core.Brush
+import dev.syncr.core.CompanionBody
+import dev.syncr.core.MarginState
 import dev.syncr.prototype.link.InkMirror
 import dev.syncr.prototype.ui.TITLE_BAND_HEIGHT
 import dev.syncr.prototype.canvas.MinimapColours
@@ -79,6 +84,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     internal fun currentText() = typer.input.current()
     /** What the open field holds; null when none is open. */
     internal fun typedText(): String? = if (typer.input.active) typer.input.current().text else null
+    /** The open field's own steps, to order them against the changes to answers. */
+    internal fun typingHistory() = typer.input.history
     internal fun undoText() = typer.input.undo()
     internal fun redoText() = typer.input.redo()
     internal fun resetText(value: String, caret: Int = value.length) = typer.input.reset(value, caret)
@@ -93,7 +100,26 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     fun setTextEditingEnabled(enabled: Boolean) = typer.input.setEnabled(enabled)
 
     /** The text layer shows the note as it is, leaving out the words of [editing], which the field above it shows. */
-    internal fun showText(editing: String?) { textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking) } }
+    internal fun showText(editing: String?) {
+        textSnapshot?.let { text.show(it, contentDark, editing, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking, rows = shownRows(), syncr = syncr) }
+    }
+
+    private val answerRows = AnswerRows()
+    /** The companion's author in the open note: what it wrote by itself offers "Only when I ask". */
+    private var syncr: String? = null
+
+    /** The rows that show; all of them while TalkBack explores, which has no tap to bring one back. */
+    private fun shownRows(): Set<String>? = answerRows.shown.takeUnless {
+        (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as android.view.accessibility.AccessibilityManager).isTouchExplorationEnabled
+    }
+
+    /** A tap on an answer brings its buttons. */
+    private fun showRow(id: String) {
+        answerRows.tapped(id)
+        sketches.rows = shownRows()
+        showText(typer.editingBlock)
+        invalidate()
+    }
 
     private var asking: LiveAsk? = null
     /** More of an answer arrived while the pen was down: it is laid out once the pen lifts. */
@@ -103,7 +129,20 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     /** The answer arriving on the page. Nothing of it is laid out or drawn while the owner's pen is down. */
     internal fun stream(ask: LiveAsk?) {
-        if (ask == asking) return
+        if (ask == (arriving ?: asking)) return
+        if (ask != null && ask.key == arriving?.key) { arriving = ask; return }
+        // The first words wait while the waiting pen's line runs into them.
+        val first = ask != null && ask.stopped == null && ask.key == asking?.key && asking?.answer?.isBlank() == true &&
+            ask.answer.isNotBlank() && !reducedMotion
+        arriving = ask.takeIf { first }
+        if (!first) { take(ask); return }
+        waitView.arrive()
+        postDelayed({ arriving?.takeIf { it.key == ask?.key }?.let { arriving = null; take(it) } }, dev.syncr.core.waitHopMs().toLong())
+    }
+
+    private var arriving: LiveAsk? = null
+
+    private fun take(ask: LiveAsk?) {
         if (ask != null && ask.key != asking?.key) askToReveal = ask.key
         asking = ask
         if (activePointer != -1) askHeld = true else showText(typer.editingBlock)
@@ -117,23 +156,37 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     /** Scrolls across to a new thread in the margin, which the page at its fit does not show. */
     private fun revealAsk() {
-        val stop = text.controls().firstOrNull { it.id == askToReveal } ?: return
+        val stop = text.controls().firstOrNull { it.action == CardAction.STOP } ?: return
         val m = viewport.mapping ?: return
         askToReveal = null
-        val right = m.toScreen(stop.x + CardControl.PITCH / 2, stop.y).first
+        // The card stands to the right of Stop.
+        val right = m.toScreen(stop.x - stop.w / 2 + NoteTextSceneBuilder.MARGIN_CARD_WIDTH, stop.y).first
         if (canvasMode == null && right > width) viewport.navigate(width - right, 0f, 1f, 0f, 0f)
     }
 
-    /** The threads and cards of this note folded on this device. */
-    private var folded = emptySet<String>()
+    private var foldedOf: Pair<NoteSnapshot?, Set<String>> = null to emptySet()
+    /** The parts of the answers the note stores as folded, on both devices. */
+    private val folded: Set<String> get() {
+        val note = textSnapshot
+        if (note !== foldedOf.first) foldedOf = note to note?.companionItems?.let(::companionAnswers).orEmpty()
+            .filter { it.stand is Standing.Folded }.flatMap { it.words + it.drawings }.toSet()
+        return foldedOf.second
+    }
 
     private fun controls(): List<CardControl> = text.controls() + sketches.controls + listOfNotNull(ringControl())
 
     private fun controlAt(sx: Float, sy: Float): CardControl? {
         val m = viewport.mapping ?: return null
         val (x, y) = m.toSheet(sx, sy)
-        return CardControl.hit(controls(), x, y, 24f * density / m.scale)
+        val control = CardControl.hit(controls(), x, y, 24f * density / m.scale) ?: return null
+        // A button's reach ends where the owner's own words begin: a tap on those always goes to them.
+        val onWords = control.away(x, y) > 0f && text.lines().any { y >= it.top && y < it.bottom } && x >= MacMetrics.TEXT_X
+        return control.takeUnless { onWords }
     }
+
+    fun captionOf(id: String): String? = sketches.captionOf(id)
+
+    private fun drawingAt(sx: Float, sy: Float): String? = viewport.mapping?.toSheet(sx, sy)?.let { (x, y) -> sketches.answerAt(x, y) }
 
     private fun press(control: CardControl) {
         if (control.action == CardAction.ASK) {
@@ -142,18 +195,38 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             invalidate()
             return
         }
-        if (control.action != CardAction.FOLD) { callbacks.onControl(control); return }
-        val note = scene.noteId ?: return
-        folded = if (control.id in folded) folded - control.id else folded + control.id
-        NoteViewStore.setFolded(context, note, folded)
-        showText(typer.editingBlock)
+        callbacks.onControl(control)
+        if (control.action == CardAction.FOLD) showRow(control.id)
     }
 
-    private val nodes = ControlNodes(this, ::controls, spot = { c -> viewport.mapping?.toScreen(c.x, c.y) }) { control ->
+    private val nodes = ControlNodes(this, { controls().filterNot { it.quiet } }, spot = { c -> viewport.mapping?.toScreen(c.x, c.y) },
+        hold = { c -> (c.action != CardAction.ASK && c.action != CardAction.RENAME && c.action != CardAction.STOP).also {
+            if (it) viewport.mapping?.toScreen(c.x, c.y)?.let { (x, y) -> callbacks.onAnswerHeld(c.id, x, y) }
+        } }) { control ->
         (!props.reading || control.action == CardAction.FOLD).also { if (it) press(control) }
     }
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodes
+
+    /** The waiting line: of an ask whose answer has not begun, or of a drawing alone before its first stroke. */
+    private fun updateWait() {
+        val playing = sketches.playingSketch?.takeIf { it.noteId == textSnapshot?.noteId && it.replayOf == null && !it.storing && it.strokes.isEmpty() }
+        val next = text.waiting()?.copy(decision = playing?.brief) ?: playing?.takeIf { !it.waits && it.room?.answer == null }?.let { pen ->
+            val decision = if (pen.refused) "Answering in words" else pen.brief
+            val marked = pen.marked
+            if (marked != null) Wait(pen.key, listOf(dev.syncr.core.SketchRect(marked.left, marked.top, marked.width, marked.height)), true,
+                marked.left, marked.bottom + WaitView.TEXT + 24f, marked.width, decision)
+            else pen.room?.let { text.sketchPlaces()[it.id] }?.let { (x, y) ->
+                Wait(pen.key, listOf(dev.syncr.core.SketchRect(x, y - 60f, pen.underline, 60f)), false, x, y + WaitView.TEXT, pen.underline, decision)
+            }
+        }
+        waitView.still = reducedMotion
+        waitView.ink = dev.syncr.prototype.notes.TextPainter(contentDark).colour(Tok.INK)
+        waitView.paper = dev.syncr.prototype.ui.theme.PaperPalette.paper(contentDark)
+        waitView.accent = themeAccent
+        waitView.show(next)
+        waitView.invalidate()
+    }
 
     /** The room under paragraphs: the stored sketches', and the one being drawn. */
     private fun sketchRooms(): List<SketchRoom> {
@@ -164,6 +237,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** Sketches follow their text: their live anchor places update directly from the page layout. */
     private fun followText() {
         val places = text.sketchPlaces()
+        post(::updateWait)
+        sketches.joined = text.joinedDrawings()
+        sketches.hiddenDrawings = text.foldedDrawings()
         sketches.follow(places)
         if (places == scene.sketchPlaces) return
         scene.sketchPlaces = places
@@ -177,10 +253,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     var mirroredStrokeId: String? = null
         private set
 
+    private var titleLine = Float.NaN
     private var titleVisible = true
     private var underTop = false
     private var lastTy = Float.NaN
     private var penTouching = false
+    /** The pen is on the glass. */
+    val penDown get() = penTouching
     /** Screen y of the last pen contact or typing tap: where the writer's attention was, for the title band to keep clear. */
     var lastWriteY = -1f
         private set
@@ -292,7 +371,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             width = maxOf(200f, block.width - 200f)
         } else {
             val box = text.bounds(blockId) ?: return null
-            under = box.bottom + sketchRooms().filter { it.blockId == blockId }.sumOf { it.height.toDouble() }.toFloat()
+            under = box.bottom + sketchRooms().filter { it.blockId == blockId }.sumOf { it.alone(folded).toDouble() }.toFloat()
             x = box.left; width = maxOf(box.width(), SKETCH_WIDTH)
         }
         val end = block.text.substring(0, start + passage.length).toByteArray().size.toUInt()
@@ -305,6 +384,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     private val wet = WetInkBridge(context, onFinished = dry::adoptWetStroke, invalidate = ::invalidate)
     /** A note's scrollbar, over the ink; a canvas has none. */
     private val bar = ScrollBarView(context, accent)
+    private val waitView = WaitView(context, { viewport.mapping }, { text.penBusy() })
     private val windowSpot = IntArray(2)
 
     /** What [renderer] asks of this view while it draws the note: the field's cut-out, the pen's and selection's changes to the ink, and the live stroke. */
@@ -316,7 +396,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         override val movingBy: Affine? get() = selection.gesture
         override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
         override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id) || sketches.hidden(id)
-        override fun sketchHidden(id: String): Boolean = sketches.isReplaying(id)
+        override fun sketchHidden(id: String): Boolean = sketches.isHidden(id)
         override fun placed(id: String, affine: Affine): Affine {
             var placed = affine
             selection.gesture?.let { gesture -> if (id in selection.ids) placed = compose(gesture, placed) }
@@ -369,6 +449,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     init {
         ReadyIds.warm()
         setWillNotDraw(false)
+        addView(waitView, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(wet.view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         addView(bar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         contentDescription = "Note canvas. Stylus draws; one finger scrolls, pinch zooms. " +
@@ -475,7 +556,13 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         reducedMotion = runCatching { dev.syncr.prototype.ui.theme.Motion.reducedMotion(context) }.getOrDefault(false)
         text.reduced = reducedMotion
         text.cellUnits = dev.syncr.prototype.stipple.Stipple.cellUnits(viewport.mapping?.scale ?: 1f, density)
-        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking)
+        state.snapshot?.let { note ->
+            val answers = note.companionItems.filter { !it.tombstone && ((it.body as? CompanionBody.MarginNote)?.state.let { s -> s != null && s != MarginState.DISMISSED } || it.body is CompanionBody.Sketch) }
+            answerRows.see(note.noteId, answers.map { it.id }.toSet(), note.textBlocks.map { it.head.operationId } to note.strokes.size)
+        }
+        sketches.folded = folded
+        sketches.rows = shownRows()
+        text.show(state.snapshot, contentDark, typer.editingBlock, titleDisplay, sketches = sketchRooms(), folded = folded, live = asking, rows = shownRows(), syncr = syncr)
         dry.show(scene.previews, contentDark)
         sketches.show(state.snapshot)
         canvasMode?.let {
@@ -516,9 +603,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         viewport.zoomTo(target, width / 2f, height / 2f)
         invalidate()
     }
-
-    /** Zoom as xnotes percent, for the label. */
-    fun zoomPercent(): Int = Math.round(Xn.zoomOf(viewport.mapping?.scale ?: 1f) * 100f)
 
     /** Back to the phone column. Ignored while the pen is down. */
     fun fit() {
@@ -605,7 +689,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         deselect()
         forgetChosen()
         hovered = null
-        folded = noteId?.let { NoteViewStore.folded(context, it) }.orEmpty()
+        syncr = null
+        if (noteId != null) scope.launch { syncr = callbacks.companionAuthor().takeIf { it.isNotEmpty() }; showText(typer.editingBlock) }
         viewport.reset(if (canvasMode != null) null else restoredViewport?.takeIf { it.first == noteId }?.second)
         if (canvasMode != null) { initialViewPending = true; autoMapping = null; viewSaved = null }
     }
@@ -669,6 +754,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         // The page's own title (canvas y 70 to about 165) hides the floating title chip while any of it is on screen.
         val titleShown = real.toScreen(0f, MacMetrics.TITLE_Y + 100f).second > 24f * density
         if (titleShown != titleVisible) { titleVisible = titleShown; post { callbacks.onTitleVisible(titleShown) } }
+        val line = real.toScreen(0f, MacMetrics.TITLE_Y + 90f).second
+        if (!(kotlin.math.abs(line - titleLine) < 0.5f)) { titleLine = line; post { callbacks.onTitleLine(line) } }
         if (!lastTy.isNaN() && real.ty != lastTy) callbacks.onScrolled(lastTy - real.ty)
         lastTy = real.ty
         showBar(real)
@@ -684,7 +771,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         drawLassoAndSelection(canvas, m)
         drawRing(canvas, m)
         showPill(m)
-        reportSlot(m)
         mode?.drawMinimap(canvas, width, height, m, minimapColours)
     }
 
@@ -866,6 +952,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val below = ((system?.bottom ?: 0) - (rootView.height - windowSpot[1] - height)).coerceAtLeast(0)
         val end = ScrollBarView.END_INSET_DP * density
         val range = ((viewport.geometry as? OpenPageGeometry)?.lowestInk ?: 0f) * m.scale
+        waitView.invalidate()
         bar.show(scrollThumb(range, height, (system?.top ?: 0) + TITLE_BAND_HEIGHT.value * density + end, height - below - end,
             m.ty, ScrollBarView.MIN_LENGTH_DP * density), m.ty, m.scale)
     }
@@ -911,13 +998,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         }
 
     private var reportedSlot: Pt? = null
-    /** Tells the screen where the plan strip stands, once per change and after this draw. */
-    private fun reportSlot(mapping: SheetMapping) {
-        val at = sketches.slot?.let { mapping.toScreen(it.first, it.second) }
-        if (at == reportedSlot) return
-        reportedSlot = at
-        post { callbacks.onSketchSlot(at?.let { android.graphics.PointF(it.first, it.second) }) }
-    }
 
     /** Tells the screen where the box is, once per change and after this draw (it is Compose state). */
     private fun reportBox(box: RectF?, dragging: Boolean, ink: dev.syncr.core.Brush?) {
@@ -950,8 +1030,12 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onInterceptHoverEvent(event: MotionEvent) = true
 
+    /** The pen is over the page: Syncr does not read while it is. */
+    var penNear = false
+        private set
+
     override fun onHoverEvent(event: MotionEvent): Boolean {
-        if (isPenTool(event.getToolType(0))) PenPresence.shared.stylusSeen()
+        if (isPenTool(event.getToolType(0))) { PenPresence.shared.stylusSeen(); penNear = event.actionMasked != MotionEvent.ACTION_HOVER_EXIT }
         if (nodes.explore(event)) return true
         if (props.reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
         stylus.hover(event, this)
@@ -1338,7 +1422,9 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 // A glyph takes its tap first; in read mode only folding, which changes nothing in the note.
                 val control = if (tapped && !selectionAtDown && !chromeAtDown) controlAt(event.x, event.y)
                     ?.takeIf { !props.reading || it.action == CardAction.FOLD } else null
+                val drawing = if (tapped && control == null && !selectionAtDown && !chromeAtDown && strokeAt(event.x, event.y) == null) drawingAt(event.x, event.y) else null
                 if (control != null) press(control)
+                else if (drawing != null) showRow(drawing)
                 else if (tapped && !props.reading) {
                     viewport.mapping?.let { mapping ->
                         val (cx, cy) = mapping.toSheet(event.x, event.y)
@@ -1356,7 +1442,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                         when (action) {
                             TapAction.Ignored -> Unit
                             is TapAction.Task -> callbacks.onTask(action.block, action.line)
-                            is TapAction.Content -> { typer.tappedContent(event.x, event.y); lastWriteY = event.y; callbacks.onContent(action.target) }
+                            is TapAction.Content -> if (action.target.response) showRow(action.target.id)
+                                else { typer.tappedContent(event.x, event.y); lastWriteY = event.y; callbacks.onContent(action.target) }
                             is TapAction.Type -> {
                                 if (canvasMode != null) lastWriteY = event.y
                                 typer.tappedEmpty(event.x, event.y, x, y, action.wish)
@@ -1428,8 +1515,16 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val start = tapStart ?: return
         if (fingerMode != FingerMode.PAN || !tapCandidate || activePointer != -1) return
         tapCandidate = false
-        val id = strokeAt(start.first, start.second) ?: return
         val m = viewport.mapping ?: return
+        val id = strokeAt(start.first, start.second)
+        if (id == null) {
+            // One hold on an answer: what can be done with it.
+            val (x, y) = m.toSheet(start.first, start.second)
+            val answer = text.hit(x, y)?.takeIf { it.response }?.id ?: sketches.answerAt(x, y) ?: return
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            callbacks.onAnswerHeld(answer, start.first, start.second)
+            return
+        }
         if (!selection.selectStroke(id, m)) return
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         // Keep holding and drag: the long-pressed stroke moves.

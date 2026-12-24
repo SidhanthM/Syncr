@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -123,18 +124,13 @@ private fun NameDialog(heading: String, fieldLabel: String, initial: String, pro
     }
 }
 
-/** Deleting is only allowed for an empty notebook; otherwise explain what to do instead. */
+/** One question: the notebook's notes are kept, in the Inbox. */
 @Composable
 fun DeleteNotebookDialog(name: String, noteCount: Long, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    if (noteCount > 0) SyncrDialog(onDismiss, title = "Can't delete ${quoted(name)}",
-        confirm = { TextAction("OK", onDismiss) }) {
-        DialogText("It still has ${if (noteCount == 1L) "1 note" else "$noteCount notes"}. Move them to Inbox or another " +
-            "notebook first: long-press a note to move it.")
-    }
-    else SyncrDialog(onDismiss, title = "Delete ${quoted(name)}?",
-        confirm = { TextAction("Delete", onDelete, tone = ActionTone.DESTRUCTIVE) },
+    SyncrDialog(onDismiss, title = "Delete ${quoted(name)}?",
+        confirm = { PrimaryAction("Delete", tone = ActionTone.DESTRUCTIVE, onClick = onDelete) },
         dismiss = { TextAction("Cancel", onDismiss) }) {
-        DialogText("It's empty, so no notes are affected.")
+        DialogText(if (noteCount > 0) "Its notes move to the Inbox." else "It's empty, so no notes are affected.")
     }
 }
 
@@ -160,13 +156,20 @@ fun MoveNoteDialog(title: String, current: String?, notebooks: List<String>, onD
     }
 }
 
-/** The only permanent step: confirmed every time, from Recently deleted. */
+/**
+ * The one question before a note is deleted for good. Keeping it is the safe answer: it has the pen's line and the focus, so
+ * Return presses it, and Back or Esc leave the note too.
+ */
 @Composable
-fun PurgeDialog(title: String, onCancel: () -> Unit, onDelete: () -> Unit) {
-    SyncrDialog(onCancel, title = "Delete ${quoted(title)} forever?",
-        confirm = { TextAction("Delete forever", onDelete, tone = ActionTone.DESTRUCTIVE) },
-        dismiss = { TextAction("Cancel", onCancel) }) {
-        DialogText("The note and its handwriting are removed from this phone. This can't be undone.")
+fun DeleteNoteDialog(title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mac = remember(context) { dev.syncr.prototype.link.android.LinkController.get(context) }.state.collectAsState().value.pairedMac
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    SyncrDialog(onKeep, title = "Delete ${quoted(title)} for good?",
+        confirm = { TextAction("Delete for good", onDelete, tone = ActionTone.DESTRUCTIVE) },
+        dismiss = { PrimaryAction("Keep it", modifier = Modifier.focusRequester(focus), onClick = onKeep) }) {
+        DialogText((if (mac == null) "" else "It goes from this phone and from $mac. ") + "Nothing can bring it back.")
     }
 }
 

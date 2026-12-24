@@ -1,6 +1,7 @@
 //! Margin annotation layout: which lane a note takes, where it sits beside its passage, and
 //! the rectangle that is both its drawing frame and its hit target. Canvas units throughout;
 //! the left lane has negative x whenever the column sits near the page edge.
+use crate::SketchRect;
 
 /// How wide a view the layout is for. `Desktop` keeps a lane on each side of the column.
 /// `Phone` keeps the right lane only: by policy, since the phone's window cannot show the
@@ -63,6 +64,10 @@ pub struct MarginInput {
     pub default_top: f32,
     pub lines: Vec<MarginLine>,
     pub items: Vec<MarginItem>,
+    /// What the owner put at the side: no card lies on it.
+    #[serde(default)]
+    #[uniffi(default = [])]
+    pub taken: Vec<SketchRect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
@@ -108,9 +113,10 @@ fn passage_top(input: &MarginInput, anchor: &MarginAnchor) -> f32 {
     }
 }
 
-/// Places every item in one pass. Each card goes in the lane whose last card ends higher
-/// (ties go left) so it stays closest to its passage, at its passage's top or `spacing` under
-/// the lane's last card, whichever is lower. Same input, same output on every platform.
+/// Places every item in one pass. Each card goes at its passage's top or `spacing` under
+/// the lane's last card and under whatever is `taken` there, in the lane where that is higher;
+/// where both give the same place, in the lane whose last card ends higher (ties go left).
+/// Same input, same output on every platform.
 #[uniffi::export]
 pub fn layout_margins(input: MarginInput) -> MarginLayout {
     let left_x = input.column_left - input.gap - input.card_width;
@@ -129,11 +135,31 @@ pub fn layout_margins(input: MarginInput) -> MarginLayout {
     let mut bottoms = [input.lane_top; 2];
     let mut bottom = 0f32;
     let mut placements = Vec::with_capacity(order.len());
+    let mut taken: Vec<&SketchRect> = input.taken.iter().collect();
+    taken.sort_by(|a, b| a.y.total_cmp(&b.y));
     for (i, top) in order {
         let item = &input.items[i];
-        let right = input.policy == MarginPolicy::Phone || bottoms[0] > bottoms[1];
+        // By top, so one pass: a box below the card's foot cannot be met after the card has moved down past a higher one.
+        let place = |lane: usize| {
+            let x = [left_x, right_x][lane];
+            let mut y = top.max(bottoms[lane] + input.spacing);
+            for t in &taken {
+                if t.x < x + input.card_width
+                    && t.x + t.width > x
+                    && t.y < y + item.height + input.spacing
+                    && t.y + t.height + input.spacing > y
+                {
+                    y = t.y + t.height + input.spacing;
+                }
+            }
+            y
+        };
+        let right = input.policy == MarginPolicy::Phone || {
+            let (l, r) = (place(0), place(1));
+            r < l || (r == l && bottoms[0] > bottoms[1])
+        };
         let lane = usize::from(right);
-        let y = top.max(bottoms[lane] + input.spacing);
+        let y = place(lane);
         bottoms[lane] = y + item.height;
         bottom = bottom.max(bottoms[lane]);
         placements.push(MarginPlacement {

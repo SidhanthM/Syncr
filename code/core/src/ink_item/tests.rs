@@ -424,6 +424,7 @@ fn a_change_is_asked_of_the_nearest_drawing_above_without_what_was_erased() {
             end: start + 4,
             detached,
         },
+        began: None,
     };
     let sketch = |anchor_id: u32, lines: &str| {
         let mut body = record(&run(lines, 64));
@@ -556,6 +557,7 @@ fn keep(note: &Note, request: &CreateNoteRequest, events: &[SketchEvent]) -> (Co
                     width: 1400.0,
                     height: 100.0,
                 },
+                began: None,
             },
         ),
         item(&sketch, record),
@@ -1415,6 +1417,7 @@ fn the_companion_cannot_undo_the_owners_removal_or_move_an_edited_sketchs_anchor
     let retargeted = |mut body: CompanionBody| {
         let CompanionBody::Anchor {
             target: AnchorTarget::Canvas { x, .. },
+            ..
         } = &mut body
         else {
             panic!()

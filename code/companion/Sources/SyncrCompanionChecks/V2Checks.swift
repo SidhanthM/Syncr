@@ -114,16 +114,16 @@ private func engineDeathAndCancelChecks(tmp: URL) async throws {
     let stagedEngine=CompanionEngine(provider:stagedProvider,models:ModelSettings(gate:"s",answer:"a"))
     let stagedEvents=try await stagedEngine.events(for:.ask(input),at:0)
     let stagingHost=Task { var staged:[StreamItem]=[]; var stored:[StreamItem]=[]
-        for await value in stagedEvents { switch value { case .item(let item):staged.append(item);await stagedEngine.activity(at:1);case .cancelled:staged=[];case .finished:stored+=staged;default:break } }; return stored
+        for await value in stagedEvents { switch value { case .item(let item):staged.append(item);await stagedEngine.cancel();case .cancelled:staged=[];case .finished:stored+=staged;default:break } }; return stored
     }
-    try check(await stagingHost.value == [],"host staging discards even complete pass items on typing cancellation")
+    try check(await stagingHost.value == [],"host staging discards even complete pass items on cancellation")
     let slow = RecordedStreamProvider(passes:[RecordedStreamPass(frames:[RecordedStreamFrame(.text("{\"type\":\"margin\"")),RecordedStreamFrame(.text(margin),afterNanoseconds:300_000_000)])])
     let slowEngine = CompanionEngine(provider:slow,models:ModelSettings(gate:"s",answer:"a"))
     let stream = try await slowEngine.events(for:.ask(input),at:0)
     let reader = Task { var result:[EngineOutput]=[]; for await value in stream { result.append(value) }; return result }
     try await Task.sleep(nanoseconds:20_000_000)
     try await expectError("overlapping engine pass") { _ = try await slowEngine.events(for:.ask(input),at:1) }
-    await slowEngine.activity(at:1)
+    await slowEngine.cancel()
     let cancelled = await reader.value
     try check(cancelled.contains { if case .cancelled = $0 { return true }; return false } && !cancelled.contains { if case .item = $0 { return true }; return false }, "cancel mid-item applies nothing")
 }

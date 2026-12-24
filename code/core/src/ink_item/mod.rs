@@ -13,6 +13,7 @@ mod prompt;
 mod tests;
 mod tidy;
 mod wait;
+mod waiting;
 
 pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
 pub use edit::{SketchChange, edit_sketch};
@@ -21,7 +22,12 @@ pub use prompt::{
     SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
     ink_prompt,
 };
-pub use wait::{SketchWaitInput, SketchWaitView, sketch_wait_view};
+pub use wait::{
+    SketchWaitInput, SketchWaitView, WaitInput, WaitWords, sketch_wait_view, wait_words,
+};
+pub use waiting::{
+    WaitFrame, WaitPenInput, WaitPencil, WaitPoint, WaitStroke, wait_hop_ms, wait_pen,
+};
 
 use crate::{
     Brush, BrushFamily, BrushSize, CANVAS_PHONE_COLUMN, CompanionBody, CoreResult, InkColour,

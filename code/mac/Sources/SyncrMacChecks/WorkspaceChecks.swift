@@ -33,7 +33,7 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     w.onChange = { changes += 1 }
     w.restoreSession()
 
-    // Empty library: Inbox only, no trash section.
+    // Empty library: Inbox only.
     try check(w.sidebar.map(\.title) == ["Inbox"], "fresh sidebar is just the Inbox")
 
     // Notebooks: create / rename / delete, with the sidebar following each step.
@@ -65,18 +65,10 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try w.renameNotebook("Work", to: "Projects")
     try check(names(w)["Projects"] == ["Plan"] && names(w)["Work"] == nil && w.selectedNotebook == "Projects", "notebook rename moves notes and selection")
 
-    // Delete to trash takes the note out of Back; restore brings it back.
+    // A delete takes the note out of Back, and it is gone for good.
     try w.delete(a)
-    try check(w.back.isEmpty && names(w)["Projects"] == [] && names(w)["Deleted"] == ["Plan"], "delete drops it from Back and fills trash")
+    try check(w.back.isEmpty && names(w)["Projects"] == [] && model.gone.contains(a) && !model.isWritable(a), "delete drops it from Back and for good")
     try check(w.active == b, "the shown note stays")
-    try w.restore(a, open: false)
-    try check(names(w)["Projects"] == ["Plan"] && w.sidebar.last?.kind != .trash, "restore returns note to its notebook; trash hides when empty")
-    try w.delete(a); try w.delete(b)
-    try check(w.back.isEmpty && w.active == nil && activations.last == .some(nil), "deleting the last note clears the open note")
-    try w.purge(a)
-    try check(!model.isWritable(a) && model.deleted.map(\.id) == [b], "purge removes note and its ownership record")
-    try w.restore(b)
-    try check(w.active == b && w.back.isEmpty, "restore with open reopens it")
 
     // Deleting a notebook moves its notes to the Inbox first.
     try w.move(b, to: "Projects")
@@ -138,20 +130,20 @@ private func phoneExport(into dir: URL, title: String) throws -> (id: String, fi
     try check(w.active == meet && w.back == [budget], "a deleted note leaves Back, and the two visits it separated become one")
     try w.delete(meet)
     try check(w.active == budget && w.back.isEmpty, "deleting the shown note goes back")
-    try w.purge(meet)
     try w.delete(budget)
     try check(w.active == nil && w.back.isEmpty && w.forward.isEmpty, "and to nothing when there is nowhere to go")
-    try w.restore(budget, open: false); try w.restore(list, open: false)
-    w.open(list); w.open(budget); w.goBack()
-    try w.delete(budget)
-    try check(w.active == list && w.forward.isEmpty, "a deleted note leaves Forward too")
-    try w.restore(budget)
+    let plan = try model.createNote(title: "Plan", notebook: nil), draft = try model.createNote(title: "Draft", notebook: nil)
+    w.libraryChanged()
+    w.open(plan); w.open(draft); w.goBack()
+    try w.delete(draft)
+    try check(w.active == plan && w.forward.isEmpty, "a deleted note leaves Forward too")
+    w.open(ids["Notes on reading"]!)
 
     // Command palette: filtering honours availability.
     let none = AppCommand.matching("", available: Workspace(model: LibraryModel(folder: dir.appendingPathComponent("empty"))).availableCommands())
     try check(!none.contains(.renameNote) && !none.contains(.goBack) && none.contains(.newNote), "no note open: only global commands")
     let open = AppCommand.matching("", available: w.availableCommands())
-    try check(open.contains(.renameNote) && open.contains(.goBack) && !open.contains(.restoreNote), "note open: note commands; no restore without trash")
+    try check(open.contains(.renameNote) && open.contains(.goBack), "note open: note commands")
     try check(AppCommand.matching("new", available: w.availableCommands()).prefix(2) == [.newNote, .newCanvas], "palette orders prefix matches by declaration")
     try check(Set(AppCommand.matching("import", available: w.availableCommands())) == [.importExport, .importMarkdown], "import lives in the palette")
     try check(Set(AppCommand.matching("sidebar", available: w.availableCommands())) == [.toggleSidebar], "left sidebar is a single toggle command")

@@ -2917,12 +2917,18 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64)  -> [SyncAction]
     
     /**
+     * The peer kept notes deleted here (`LinkMessage::Kept`), and `take_back_note` took their records back: asks for each
+     * whole.
+     */
+    func askForKept(ids: [String])  -> [SyncAction]
+    
+    /**
      * The connection ended. Late results of work started on it are dropped.
      */
     func closed() 
     
     /**
-     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and it has not deleted.
      */
     func compared(ticket: UInt64, ids: [String], nowMs: UInt64)  -> [SyncAction]
     
@@ -2971,6 +2977,12 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
      * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
      */
     func incomingHashed(xfer: Int64, sha256: String) throws  -> IncomingStep
+    
+    /**
+     * Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
+     * these notes waits to be sent any more.
+     */
+    func localDeletes(notes: [GoneNote])  -> [SyncAction]
     
     /**
      * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
@@ -3139,6 +3151,20 @@ open func applied(ticket: UInt64, result: ApplyResult, nowMs: UInt64) -> [SyncAc
 }
     
     /**
+     * The peer kept notes deleted here (`LinkMessage::Kept`), and `take_back_note` took their records back: asks for each
+     * whole.
+     */
+open func askForKept(ids: [String]) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_ask_for_kept(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * The connection ended. Late results of work started on it are dropped.
      */
 open func closed()  {try! rustCall() {
@@ -3150,7 +3176,7 @@ open func closed()  {try! rustCall() {
 }
     
     /**
-     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and are not in its Recently deleted.
+     * The answer to a `Compare`: the ids among its notes that differ from this side's copy and it has not deleted.
      */
 open func compared(ticket: UInt64, ids: [String], nowMs: UInt64) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
@@ -3277,6 +3303,20 @@ open func incomingHashed(xfer: Int64, sha256: String)throws  -> IncomingStep  {
             self.uniffiCloneHandle(),
         FfiConverterInt64.lower(xfer),
         FfiConverterString.lower(sha256),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
+     * these notes waits to be sent any more.
+     */
+open func localDeletes(notes: [GoneNote]) -> [SyncAction]  {
+    return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncplan_local_deletes(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeGoneNote.lower(notes),uniffiCallStatus
     )
 })
 }
@@ -3515,6 +3555,11 @@ public func FfiConverterTypeSyncPlan_lower(_ value: SyncPlan) -> UInt64 {
 
 public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     
+    /**
+     * Applies the other device's delete: removes the note unless this copy has writing the delete does not cover.
+     */
+    func applyPeerDelete(delete: GoneNote) throws  -> PeerDelete
+    
     func authorId()  -> AuthorId
     
     /**
@@ -3531,11 +3576,10 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func createNotebook(name: String) throws 
     
     /**
-     * Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
-     * folded first so the moved file holds every commit. `NoteLocked` while a live handle
-     * has it open. Idempotent: an already-deleted note returns Ok.
+     * Deletes a closed note for good, and returns what the other device is to be told. Finished at the next start if the
+     * process dies part way. `NoteLocked` while a live handle has it open. Idempotent.
      */
-    func deleteNote(noteId: NoteId) throws 
+    func deleteNoteForever(noteId: NoteId) throws  -> GoneNote
     
     /**
      * Removes only the registry entry. Notes must be moved out first.
@@ -3543,21 +3587,32 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func deleteNotebook(name: String) throws 
     
     /**
-     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     * Every delete the other device is to be told of, on each connection. Deletes made before there was one call for the whole
+     * of it (the old bin included) are never among them.
+     */
+    func deletesToSend() throws  -> [GoneNote]
+    
+    /**
+     * The line has been seen.
+     */
+    func dismissKept(noteId: NoteId) throws 
+    
+    /**
+     * Every note deleted here, file still waiting or gone: what sync must neither ask for nor bring back.
      */
     func goneNotes() throws  -> [NoteId]
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `IdCollision` when the note is published, left in the old bin or deleted;
      * `UnsupportedVersion` for a copy of another note schema version.
      */
     func installCopy(copyPath: String) throws  -> NoteSummary
     
     /**
-     * Recently deleted, newest deletion first.
+     * Notes that are back because the other device had newer writing, for the line that says so.
      */
-    func listDeletedNotes() throws  -> [DeletedNoteSummary]
+    func keptNotes() throws  -> [NoteId]
     
     /**
      * Registered names plus every name used by a note, sorted case-insensitively.
@@ -3567,7 +3622,7 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func listNotes() throws  -> [NoteSummary]
     
     /**
-     * Committed for notes in the library AND in Recently deleted (the creation happened and
+     * Committed for notes in the library AND left in the old bin (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
     func lookupCreation(operationId: OperationId) throws  -> OperationLookup
@@ -3591,13 +3646,6 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func openNote(noteId: NoteId) throws  -> Note
     
     /**
-     * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). A file of another note
-     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
-     */
-    func purgeNote(noteId: NoteId) throws 
-    
-    /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
@@ -3615,17 +3663,15 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func renameNotebook(oldName: String, newName: String) throws 
     
     /**
-     * Moves a deleted note back into the library, under the extension it was deleted with,
-     * without overwriting. A library note with the same ID (or file name) returns
-     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
-     * already back in the library returns Ok.
-     */
-    func restoreNote(noteId: NoteId) throws 
-    
-    /**
      * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
      */
     func setNotebookGlyph(name: String, glyph: String) throws 
+    
+    /**
+     * The other device kept a note deleted here: takes the record of the delete back, so the whole note can be installed.
+     * False, changing nothing, when this library has no delete of its own to take back.
+     */
+    func takeBackNote(noteId: NoteId) throws  -> Bool
     
 }
 open class SyncrLibrary: SyncrLibraryProtocol, @unchecked Sendable {
@@ -3681,6 +3727,19 @@ open class SyncrLibrary: SyncrLibraryProtocol, @unchecked Sendable {
     
 
     
+    /**
+     * Applies the other device's delete: removes the note unless this copy has writing the delete does not cover.
+     */
+open func applyPeerDelete(delete: GoneNote)throws  -> PeerDelete  {
+    return try  FfiConverterTypePeerDelete_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_apply_peer_delete(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeGoneNote_lower(delete),uniffiCallStatus
+    )
+})
+}
+    
 open func authorId() -> AuthorId  {
     return try!  FfiConverterTypeAuthorId_lift(try! rustCall() {
         uniffiCallStatus in
@@ -3725,17 +3784,17 @@ open func createNotebook(name: String)throws   {try rustCallWithError(FfiConvert
 }
     
     /**
-     * Moves a closed note into Recently deleted with one no-overwrite rename. Its WAL is
-     * folded first so the moved file holds every commit. `NoteLocked` while a live handle
-     * has it open. Idempotent: an already-deleted note returns Ok.
+     * Deletes a closed note for good, and returns what the other device is to be told. Finished at the next start if the
+     * process dies part way. `NoteLocked` while a live handle has it open. Idempotent.
      */
-open func deleteNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+open func deleteNoteForever(noteId: NoteId)throws  -> GoneNote  {
+    return try  FfiConverterTypeGoneNote_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncrlibrary_delete_note(
+    uniffi_syncr_core_fn_method_syncrlibrary_delete_note_forever(
             self.uniffiCloneHandle(),
         FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
     )
-}
+})
 }
     
     /**
@@ -3751,7 +3810,32 @@ open func deleteNotebook(name: String)throws   {try rustCallWithError(FfiConvert
 }
     
     /**
-     * Every note deleted here, in Recently deleted or gone for good: what sync must neither ask for nor bring back.
+     * Every delete the other device is to be told of, on each connection. Deletes made before there was one call for the whole
+     * of it (the old bin included) are never among them.
+     */
+open func deletesToSend()throws  -> [GoneNote]  {
+    return try  FfiConverterSequenceTypeGoneNote.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_deletes_to_send(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The line has been seen.
+     */
+open func dismissKept(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_dismiss_kept(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Every note deleted here, file still waiting or gone: what sync must neither ask for nor bring back.
      */
 open func goneNotes()throws  -> [NoteId]  {
     return try  FfiConverterSequenceTypeNoteId.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3764,7 +3848,7 @@ open func goneNotes()throws  -> [NoteId]  {
     
     /**
      * Places a validated copy of a note this library does not have, never overwriting.
-     * `IdCollision` when the note is published, in Recently deleted or purged;
+     * `IdCollision` when the note is published, left in the old bin or deleted;
      * `UnsupportedVersion` for a copy of another note schema version.
      */
 open func installCopy(copyPath: String)throws  -> NoteSummary  {
@@ -3778,12 +3862,12 @@ open func installCopy(copyPath: String)throws  -> NoteSummary  {
 }
     
     /**
-     * Recently deleted, newest deletion first.
+     * Notes that are back because the other device had newer writing, for the line that says so.
      */
-open func listDeletedNotes()throws  -> [DeletedNoteSummary]  {
-    return try  FfiConverterSequenceTypeDeletedNoteSummary.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+open func keptNotes()throws  -> [NoteId]  {
+    return try  FfiConverterSequenceTypeNoteId.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncrlibrary_list_deleted_notes(
+    uniffi_syncr_core_fn_method_syncrlibrary_kept_notes(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3811,7 +3895,7 @@ open func listNotes()throws  -> [NoteSummary]  {
 }
     
     /**
-     * Committed for notes in the library AND in Recently deleted (the creation happened and
+     * Committed for notes in the library AND left in the old bin (the creation happened and
      * its record still exists; lookup never restores the note). NotRecorded once purged.
      */
 open func lookupCreation(operationId: OperationId)throws  -> OperationLookup  {
@@ -3876,20 +3960,6 @@ open func openNote(noteId: NoteId)throws  -> Note  {
 }
     
     /**
-     * Permanently removes a deleted note's file and SQLite sidecars. Only notes in Recently
-     * deleted can be purged (`InvalidInput` for a library note). A file of another note
-     * schema version is left (`UnsupportedVersion`). Idempotent once purged.
-     */
-open func purgeNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncrlibrary_purge_note(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
-    )
-}
-}
-    
-    /**
      * Phone side of a conflict: rebuilds the closed note as the copy plus this file's own
      * operations that still apply, after a backup. `rejected` holds the local operations
      * that were dropped. `NoteLocked` while a handle is open.
@@ -3924,21 +3994,6 @@ open func renameNotebook(oldName: String, newName: String)throws   {try rustCall
 }
     
     /**
-     * Moves a deleted note back into the library, under the extension it was deleted with,
-     * without overwriting. A library note with the same ID (or file name) returns
-     * `IdCollision`; a file that cannot be read stays where it is. Idempotent: a note that is
-     * already back in the library returns Ok.
-     */
-open func restoreNote(noteId: NoteId)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_method_syncrlibrary_restore_note(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
-    )
-}
-}
-    
-    /**
      * Chooses the glyph a notebook wears on this device, one of `NOTEBOOK_GLYPHS`; `InvalidInput` for any other name.
      */
 open func setNotebookGlyph(name: String, glyph: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3949,6 +4004,20 @@ open func setNotebookGlyph(name: String, glyph: String)throws   {try rustCallWit
         FfiConverterString.lower(glyph),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * The other device kept a note deleted here: takes the record of the delete back, so the whole note can be installed.
+     * False, changing nothing, when this library has no delete of its own to take back.
+     */
+open func takeBackNote(noteId: NoteId)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_method_syncrlibrary_take_back_note(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeNoteId_lower(noteId),uniffiCallStatus
+    )
+})
 }
     
 
@@ -4066,6 +4135,357 @@ public func FfiConverterTypeAffine_lift(_ buf: RustBuffer) throws -> Affine {
 #endif
 public func FfiConverterTypeAffine_lower(_ value: Affine) -> RustBuffer {
     return FfiConverterTypeAffine.lower(value)
+}
+
+
+/**
+ * The words and drawings that hang from one anchor: what folds, moves and is removed together.
+ */
+public struct AnswerView: Equatable, Hashable {
+    public var anchorId: MarkId
+    /**
+     * Margin notes, in stored order.
+     */
+    public var words: [MarkId]
+    /**
+     * Drawings, in stored order. One that marks handwriting is no part of an answer.
+     */
+    public var drawings: [MarkId]
+    public var stand: Standing
+    /**
+     * Why Syncr began it by itself; None: the owner asked.
+     */
+    public var began: Began?
+    /**
+     * Where the words an aside answer hangs from are now.
+     */
+    public var by: AnchorTarget?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(anchorId: MarkId, 
+        /**
+         * Margin notes, in stored order.
+         */words: [MarkId], 
+        /**
+         * Drawings, in stored order. One that marks handwriting is no part of an answer.
+         */drawings: [MarkId], stand: Standing, 
+        /**
+         * Why Syncr began it by itself; None: the owner asked.
+         */began: Began?, 
+        /**
+         * Where the words an aside answer hangs from are now.
+         */by: AnchorTarget?) {
+        self.anchorId = anchorId
+        self.words = words
+        self.drawings = drawings
+        self.stand = stand
+        self.began = began
+        self.by = by
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AnswerView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerView {
+        return
+            try AnswerView(
+                anchorId: FfiConverterTypeMarkId.read(from: &buf), 
+                words: FfiConverterSequenceTypeMarkId.read(from: &buf), 
+                drawings: FfiConverterSequenceTypeMarkId.read(from: &buf), 
+                stand: FfiConverterTypeStanding.read(from: &buf), 
+                began: FfiConverterOptionTypeBegan.read(from: &buf), 
+                by: FfiConverterOptionTypeAnchorTarget.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerView, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.anchorId, into: &buf)
+        FfiConverterSequenceTypeMarkId.write(value.words, into: &buf)
+        FfiConverterSequenceTypeMarkId.write(value.drawings, into: &buf)
+        FfiConverterTypeStanding.write(value.stand, into: &buf)
+        FfiConverterOptionTypeBegan.write(value.began, into: &buf)
+        FfiConverterOptionTypeAnchorTarget.write(value.by, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerView_lift(_ buf: RustBuffer) throws -> AnswerView {
+    return try FfiConverterTypeAnswerView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerView_lower(_ value: AnswerView) -> RustBuffer {
+    return FfiConverterTypeAnswerView.lower(value)
+}
+
+
+public struct AsideBoxInput: Equatable, Hashable {
+    public var side: AsideSide
+    public var x: Float
+    public var y: Float
+    public var columnLeft: Float
+    public var columnRight: Float
+    /**
+     * The top of the line that holds the end of the words it hangs from, now; 0 without any.
+     */
+    public var byTop: Float
+    public var width: Float
+    public var height: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(side: AsideSide, x: Float, y: Float, columnLeft: Float, columnRight: Float, 
+        /**
+         * The top of the line that holds the end of the words it hangs from, now; 0 without any.
+         */byTop: Float, width: Float, height: Float) {
+        self.side = side
+        self.x = x
+        self.y = y
+        self.columnLeft = columnLeft
+        self.columnRight = columnRight
+        self.byTop = byTop
+        self.width = width
+        self.height = height
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AsideBoxInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAsideBoxInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AsideBoxInput {
+        return
+            try AsideBoxInput(
+                side: FfiConverterTypeAsideSide.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                columnLeft: FfiConverterFloat.read(from: &buf), 
+                columnRight: FfiConverterFloat.read(from: &buf), 
+                byTop: FfiConverterFloat.read(from: &buf), 
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AsideBoxInput, into buf: inout [UInt8]) {
+        FfiConverterTypeAsideSide.write(value.side, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.columnLeft, into: &buf)
+        FfiConverterFloat.write(value.columnRight, into: &buf)
+        FfiConverterFloat.write(value.byTop, into: &buf)
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideBoxInput_lift(_ buf: RustBuffer) throws -> AsideBoxInput {
+    return try FfiConverterTypeAsideBoxInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideBoxInput_lower(_ value: AsideBoxInput) -> RustBuffer {
+    return FfiConverterTypeAsideBoxInput.lower(value)
+}
+
+
+public struct AsideDropInput: Equatable, Hashable {
+    public var policy: MarginPolicy
+    public var columnLeft: Float
+    public var columnRight: Float
+    /**
+     * The document's paragraphs as they lie once the answer has left the text.
+     */
+    public var paragraphs: [InkParagraph]
+    /**
+     * The answer's box where it was let go.
+     */
+    public var dropped: SketchRect
+    /**
+     * Ink and other things aside: on top of one, it lands just below.
+     */
+    public var obstacles: [SketchRect]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(policy: MarginPolicy, columnLeft: Float, columnRight: Float, 
+        /**
+         * The document's paragraphs as they lie once the answer has left the text.
+         */paragraphs: [InkParagraph], 
+        /**
+         * The answer's box where it was let go.
+         */dropped: SketchRect, 
+        /**
+         * Ink and other things aside: on top of one, it lands just below.
+         */obstacles: [SketchRect]) {
+        self.policy = policy
+        self.columnLeft = columnLeft
+        self.columnRight = columnRight
+        self.paragraphs = paragraphs
+        self.dropped = dropped
+        self.obstacles = obstacles
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AsideDropInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAsideDropInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AsideDropInput {
+        return
+            try AsideDropInput(
+                policy: FfiConverterTypeMarginPolicy.read(from: &buf), 
+                columnLeft: FfiConverterFloat.read(from: &buf), 
+                columnRight: FfiConverterFloat.read(from: &buf), 
+                paragraphs: FfiConverterSequenceTypeInkParagraph.read(from: &buf), 
+                dropped: FfiConverterTypeSketchRect.read(from: &buf), 
+                obstacles: FfiConverterSequenceTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AsideDropInput, into buf: inout [UInt8]) {
+        FfiConverterTypeMarginPolicy.write(value.policy, into: &buf)
+        FfiConverterFloat.write(value.columnLeft, into: &buf)
+        FfiConverterFloat.write(value.columnRight, into: &buf)
+        FfiConverterSequenceTypeInkParagraph.write(value.paragraphs, into: &buf)
+        FfiConverterTypeSketchRect.write(value.dropped, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.obstacles, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideDropInput_lift(_ buf: RustBuffer) throws -> AsideDropInput {
+    return try FfiConverterTypeAsideDropInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideDropInput_lower(_ value: AsideDropInput) -> RustBuffer {
+    return FfiConverterTypeAsideDropInput.lower(value)
+}
+
+
+public struct AsideDropped: Equatable, Hashable {
+    public var side: AsideSide
+    public var x: Float
+    public var y: Float
+    /**
+     * Where it lands.
+     */
+    public var landed: SketchRect
+    /**
+     * The words it hangs from, as byte offsets in the document (`StandWords`); None: it has none to hang from.
+     */
+    public var start: UInt32?
+    public var end: UInt32?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(side: AsideSide, x: Float, y: Float, 
+        /**
+         * Where it lands.
+         */landed: SketchRect, 
+        /**
+         * The words it hangs from, as byte offsets in the document (`StandWords`); None: it has none to hang from.
+         */start: UInt32?, end: UInt32?) {
+        self.side = side
+        self.x = x
+        self.y = y
+        self.landed = landed
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AsideDropped: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAsideDropped: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AsideDropped {
+        return
+            try AsideDropped(
+                side: FfiConverterTypeAsideSide.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                landed: FfiConverterTypeSketchRect.read(from: &buf), 
+                start: FfiConverterOptionUInt32.read(from: &buf), 
+                end: FfiConverterOptionUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AsideDropped, into buf: inout [UInt8]) {
+        FfiConverterTypeAsideSide.write(value.side, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterTypeSketchRect.write(value.landed, into: &buf)
+        FfiConverterOptionUInt32.write(value.start, into: &buf)
+        FfiConverterOptionUInt32.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideDropped_lift(_ buf: RustBuffer) throws -> AsideDropped {
+    return try FfiConverterTypeAsideDropped.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideDropped_lower(_ value: AsideDropped) -> RustBuffer {
+    return FfiConverterTypeAsideDropped.lower(value)
 }
 
 
@@ -5572,87 +5992,6 @@ public func FfiConverterTypeDecodedMessage_lower(_ value: DecodedMessage) -> Rus
 }
 
 
-/**
- * A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
- */
-public struct DeletedNoteSummary: Equatable, Hashable {
-    public var id: NoteId
-    public var title: String
-    /**
-     * None = Inbox.
-     */
-    public var notebook: String?
-    /**
-     * Wall-clock Unix ms of the deletion, recorded in the trash file name.
-     */
-    public var deletedAtMs: Int64
-    public var createdAtMs: Int64
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: NoteId, title: String, 
-        /**
-         * None = Inbox.
-         */notebook: String?, 
-        /**
-         * Wall-clock Unix ms of the deletion, recorded in the trash file name.
-         */deletedAtMs: Int64, createdAtMs: Int64) {
-        self.id = id
-        self.title = title
-        self.notebook = notebook
-        self.deletedAtMs = deletedAtMs
-        self.createdAtMs = createdAtMs
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension DeletedNoteSummary: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeDeletedNoteSummary: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeletedNoteSummary {
-        return
-            try DeletedNoteSummary(
-                id: FfiConverterTypeNoteId.read(from: &buf), 
-                title: FfiConverterString.read(from: &buf), 
-                notebook: FfiConverterOptionString.read(from: &buf), 
-                deletedAtMs: FfiConverterInt64.read(from: &buf), 
-                createdAtMs: FfiConverterInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: DeletedNoteSummary, into buf: inout [UInt8]) {
-        FfiConverterTypeNoteId.write(value.id, into: &buf)
-        FfiConverterString.write(value.title, into: &buf)
-        FfiConverterOptionString.write(value.notebook, into: &buf)
-        FfiConverterInt64.write(value.deletedAtMs, into: &buf)
-        FfiConverterInt64.write(value.createdAtMs, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDeletedNoteSummary_lift(_ buf: RustBuffer) throws -> DeletedNoteSummary {
-    return try FfiConverterTypeDeletedNoteSummary.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeDeletedNoteSummary_lower(_ value: DeletedNoteSummary) -> RustBuffer {
-    return FfiConverterTypeDeletedNoteSummary.lower(value)
-}
-
-
 public struct DeltaMerge: Equatable, Hashable {
     public var report: MergeReport
     public var complete: Bool
@@ -6016,6 +6355,467 @@ public func FfiConverterTypeFileOffer_lower(_ value: FileOffer) -> RustBuffer {
 }
 
 
+/**
+ * How far a deleted note's copy had come with one author's operations: the newest one, and how many there were.
+ */
+public struct GoneHead: Equatable, Hashable {
+    public var authorId: AuthorId
+    public var newestId: OperationId
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(authorId: AuthorId, newestId: OperationId, count: UInt32) {
+        self.authorId = authorId
+        self.newestId = newestId
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GoneHead: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGoneHead: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GoneHead {
+        return
+            try GoneHead(
+                authorId: FfiConverterTypeAuthorId.read(from: &buf), 
+                newestId: FfiConverterTypeOperationId.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GoneHead, into buf: inout [UInt8]) {
+        FfiConverterTypeAuthorId.write(value.authorId, into: &buf)
+        FfiConverterTypeOperationId.write(value.newestId, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGoneHead_lift(_ buf: RustBuffer) throws -> GoneHead {
+    return try FfiConverterTypeGoneHead.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGoneHead_lower(_ value: GoneHead) -> RustBuffer {
+    return FfiConverterTypeGoneHead.lower(value)
+}
+
+
+/**
+ * A note deleted for good, as the other device is told. A copy holding anything `heads` does not cover is kept there.
+ */
+public struct GoneNote: Equatable, Hashable {
+    public var id: NoteId
+    public var heads: [GoneHead]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: NoteId, heads: [GoneHead]) {
+        self.id = id
+        self.heads = heads
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension GoneNote: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGoneNote: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GoneNote {
+        return
+            try GoneNote(
+                id: FfiConverterTypeNoteId.read(from: &buf), 
+                heads: FfiConverterSequenceTypeGoneHead.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GoneNote, into buf: inout [UInt8]) {
+        FfiConverterTypeNoteId.write(value.id, into: &buf)
+        FfiConverterSequenceTypeGoneHead.write(value.heads, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGoneNote_lift(_ buf: RustBuffer) throws -> GoneNote {
+    return try FfiConverterTypeGoneNote.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGoneNote_lower(_ value: GoneNote) -> RustBuffer {
+    return FfiConverterTypeGoneNote.lower(value)
+}
+
+
+public struct HandleInput: Equatable, Hashable {
+    /**
+     * The whole answer's box.
+     */
+    public var answer: SketchRect
+    public var columnLeft: Float
+    public var columnRight: Float
+    /**
+     * Words (a box a line), ink, and other things aside, but not the answer itself.
+     */
+    public var writing: [SketchRect]
+    /**
+     * The phone's visible page, at home. None: no edge to mind, and where the handle stands once its answer is in view.
+     */
+    public var view: HandleView?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The whole answer's box.
+         */answer: SketchRect, columnLeft: Float, columnRight: Float, 
+        /**
+         * Words (a box a line), ink, and other things aside, but not the answer itself.
+         */writing: [SketchRect], 
+        /**
+         * The phone's visible page, at home. None: no edge to mind, and where the handle stands once its answer is in view.
+         */view: HandleView?) {
+        self.answer = answer
+        self.columnLeft = columnLeft
+        self.columnRight = columnRight
+        self.writing = writing
+        self.view = view
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HandleInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHandleInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HandleInput {
+        return
+            try HandleInput(
+                answer: FfiConverterTypeSketchRect.read(from: &buf), 
+                columnLeft: FfiConverterFloat.read(from: &buf), 
+                columnRight: FfiConverterFloat.read(from: &buf), 
+                writing: FfiConverterSequenceTypeSketchRect.read(from: &buf), 
+                view: FfiConverterOptionTypeHandleView.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HandleInput, into buf: inout [UInt8]) {
+        FfiConverterTypeSketchRect.write(value.answer, into: &buf)
+        FfiConverterFloat.write(value.columnLeft, into: &buf)
+        FfiConverterFloat.write(value.columnRight, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.writing, into: &buf)
+        FfiConverterOptionTypeHandleView.write(value.view, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleInput_lift(_ buf: RustBuffer) throws -> HandleInput {
+    return try FfiConverterTypeHandleInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleInput_lower(_ value: HandleInput) -> RustBuffer {
+    return FfiConverterTypeHandleInput.lower(value)
+}
+
+
+public struct HandlePlace: Equatable, Hashable {
+    /**
+     * The loop stands right of the answer.
+     */
+    public var right: Bool
+    /**
+     * The loop's middle.
+     */
+    public var x: Float
+    public var y: Float
+    /**
+     * The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
+     * screen's edge, before it goes to the shelf.
+     */
+    public var level: Float?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The loop stands right of the answer.
+         */right: Bool, 
+        /**
+         * The loop's middle.
+         */x: Float, y: Float, 
+        /**
+         * The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
+         * screen's edge, before it goes to the shelf.
+         */level: Float?) {
+        self.right = right
+        self.x = x
+        self.y = y
+        self.level = level
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HandlePlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHandlePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HandlePlace {
+        return
+            try HandlePlace(
+                right: FfiConverterBool.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                level: FfiConverterOptionFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HandlePlace, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.right, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterOptionFloat.write(value.level, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandlePlace_lift(_ buf: RustBuffer) throws -> HandlePlace {
+    return try FfiConverterTypeHandlePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandlePlace_lower(_ value: HandlePlace) -> RustBuffer {
+    return FfiConverterTypeHandlePlace.lower(value)
+}
+
+
+public struct HandlePoint: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HandlePoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHandlePoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HandlePoint {
+        return
+            try HandlePoint(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HandlePoint, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandlePoint_lift(_ buf: RustBuffer) throws -> HandlePoint {
+    return try FfiConverterTypeHandlePoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandlePoint_lower(_ value: HandlePoint) -> RustBuffer {
+    return FfiConverterTypeHandlePoint.lower(value)
+}
+
+
+public struct HandleShape: Equatable, Hashable {
+    /**
+     * The loop, one turn.
+     */
+    public var ring: [HandlePoint]
+    /**
+     * One stroke from the loop to the shelf's near corner and on under the answer.
+     */
+    public var line: [HandlePoint]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The loop, one turn.
+         */ring: [HandlePoint], 
+        /**
+         * One stroke from the loop to the shelf's near corner and on under the answer.
+         */line: [HandlePoint]) {
+        self.ring = ring
+        self.line = line
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HandleShape: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHandleShape: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HandleShape {
+        return
+            try HandleShape(
+                ring: FfiConverterSequenceTypeHandlePoint.read(from: &buf), 
+                line: FfiConverterSequenceTypeHandlePoint.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HandleShape, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeHandlePoint.write(value.ring, into: &buf)
+        FfiConverterSequenceTypeHandlePoint.write(value.line, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleShape_lift(_ buf: RustBuffer) throws -> HandleShape {
+    return try FfiConverterTypeHandleShape.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleShape_lower(_ value: HandleShape) -> RustBuffer {
+    return FfiConverterTypeHandleShape.lower(value)
+}
+
+
+/**
+ * The visible part of the page, across.
+ */
+public struct HandleView: Equatable, Hashable {
+    public var left: Float
+    public var right: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(left: Float, right: Float) {
+        self.left = left
+        self.right = right
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HandleView: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHandleView: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HandleView {
+        return
+            try HandleView(
+                left: FfiConverterFloat.read(from: &buf), 
+                right: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HandleView, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.left, into: &buf)
+        FfiConverterFloat.write(value.right, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleView_lift(_ buf: RustBuffer) throws -> HandleView {
+    return try FfiConverterTypeHandleView.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHandleView_lower(_ value: HandleView) -> RustBuffer {
+    return FfiConverterTypeHandleView.lower(value)
+}
+
+
 public struct ImageMarkView: Equatable, Hashable {
     public var id: MarkId
     public var authorId: AuthorId
@@ -6099,6 +6899,381 @@ public func FfiConverterTypeImageMarkView_lower(_ value: ImageMarkView) -> RustB
 
 
 /**
+ * A stroke to give a home: a new one (no shift), or one moved or cut from another, with the shift it is shown at.
+ */
+public struct InkDrawn: Equatable, Hashable {
+    public var stroke: MarkId
+    public var bounds: SketchRect
+    public var dx: Float
+    public var dy: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stroke: MarkId, bounds: SketchRect, dx: Float, dy: Float) {
+        self.stroke = stroke
+        self.bounds = bounds
+        self.dx = dx
+        self.dy = dy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkDrawn: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkDrawn: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkDrawn {
+        return
+            try InkDrawn(
+                stroke: FfiConverterTypeMarkId.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf), 
+                dx: FfiConverterFloat.read(from: &buf), 
+                dy: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkDrawn, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.stroke, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+        FfiConverterFloat.write(value.dx, into: &buf)
+        FfiConverterFloat.write(value.dy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkDrawn_lift(_ buf: RustBuffer) throws -> InkDrawn {
+    return try FfiConverterTypeInkDrawn.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkDrawn_lower(_ value: InkDrawn) -> RustBuffer {
+    return FfiConverterTypeInkDrawn.lower(value)
+}
+
+
+/**
+ * A stroke that already has a home, as it is shown.
+ */
+public struct InkHeld: Equatable, Hashable {
+    public var tie: InkTie
+    public var bounds: SketchRect
+    public var dx: Float
+    public var dy: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tie: InkTie, bounds: SketchRect, dx: Float, dy: Float) {
+        self.tie = tie
+        self.bounds = bounds
+        self.dx = dx
+        self.dy = dy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkHeld: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkHeld: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkHeld {
+        return
+            try InkHeld(
+                tie: FfiConverterTypeInkTie.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf), 
+                dx: FfiConverterFloat.read(from: &buf), 
+                dy: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkHeld, into buf: inout [UInt8]) {
+        FfiConverterTypeInkTie.write(value.tie, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+        FfiConverterFloat.write(value.dx, into: &buf)
+        FfiConverterFloat.write(value.dy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkHeld_lift(_ buf: RustBuffer) throws -> InkHeld {
+    return try FfiConverterTypeInkHeld.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkHeld_lower(_ value: InkHeld) -> RustBuffer {
+    return FfiConverterTypeInkHeld.lower(value)
+}
+
+
+public struct InkHomeInput: Equatable, Hashable {
+    public var columnLeft: Float
+    public var columnRight: Float
+    public var blockId: MarkId
+    /**
+     * The page as shown, every room included. Give one box a word on the lines a stroke is on; one a line is enough
+     * elsewhere.
+     */
+    public var paragraphs: [InkParagraph]
+    public var held: [InkHeld]
+    /**
+     * In the order they were made.
+     */
+    public var strokes: [InkDrawn]
+    /**
+     * The note's companion items now: past the limit a stroke is saved without a home.
+     */
+    public var items: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(columnLeft: Float, columnRight: Float, blockId: MarkId, 
+        /**
+         * The page as shown, every room included. Give one box a word on the lines a stroke is on; one a line is enough
+         * elsewhere.
+         */paragraphs: [InkParagraph], held: [InkHeld], 
+        /**
+         * In the order they were made.
+         */strokes: [InkDrawn], 
+        /**
+         * The note's companion items now: past the limit a stroke is saved without a home.
+         */items: UInt32) {
+        self.columnLeft = columnLeft
+        self.columnRight = columnRight
+        self.blockId = blockId
+        self.paragraphs = paragraphs
+        self.held = held
+        self.strokes = strokes
+        self.items = items
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkHomeInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkHomeInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkHomeInput {
+        return
+            try InkHomeInput(
+                columnLeft: FfiConverterFloat.read(from: &buf), 
+                columnRight: FfiConverterFloat.read(from: &buf), 
+                blockId: FfiConverterTypeMarkId.read(from: &buf), 
+                paragraphs: FfiConverterSequenceTypeInkParagraph.read(from: &buf), 
+                held: FfiConverterSequenceTypeInkHeld.read(from: &buf), 
+                strokes: FfiConverterSequenceTypeInkDrawn.read(from: &buf), 
+                items: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkHomeInput, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.columnLeft, into: &buf)
+        FfiConverterFloat.write(value.columnRight, into: &buf)
+        FfiConverterTypeMarkId.write(value.blockId, into: &buf)
+        FfiConverterSequenceTypeInkParagraph.write(value.paragraphs, into: &buf)
+        FfiConverterSequenceTypeInkHeld.write(value.held, into: &buf)
+        FfiConverterSequenceTypeInkDrawn.write(value.strokes, into: &buf)
+        FfiConverterUInt32.write(value.items, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkHomeInput_lift(_ buf: RustBuffer) throws -> InkHomeInput {
+    return try FfiConverterTypeInkHomeInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkHomeInput_lower(_ value: InkHomeInput) -> RustBuffer {
+    return FfiConverterTypeInkHomeInput.lower(value)
+}
+
+
+/**
+ * An answer that stands `Inside` the text: it takes room as a drawing does.
+ */
+public struct InkInside: Equatable, Hashable {
+    /**
+     * The answer's anchor.
+     */
+    public var id: MarkId
+    /**
+     * The end of the words it hangs from.
+     */
+    public var at: UInt32
+    /**
+     * `aside_box` on the page without ink room.
+     */
+    public var rect: SketchRect
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The answer's anchor.
+         */id: MarkId, 
+        /**
+         * The end of the words it hangs from.
+         */at: UInt32, 
+        /**
+         * `aside_box` on the page without ink room.
+         */rect: SketchRect) {
+        self.id = id
+        self.at = at
+        self.rect = rect
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkInside: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkInside: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkInside {
+        return
+            try InkInside(
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                at: FfiConverterUInt32.read(from: &buf), 
+                rect: FfiConverterTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkInside, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterUInt32.write(value.at, into: &buf)
+        FfiConverterTypeSketchRect.write(value.rect, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkInside_lift(_ buf: RustBuffer) throws -> InkInside {
+    return try FfiConverterTypeInkInside.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkInside_lower(_ value: InkInside) -> RustBuffer {
+    return FfiConverterTypeInkInside.lower(value)
+}
+
+
+public struct InkLayoutInput: Equatable, Hashable {
+    public var columnLeft: Float
+    public var columnRight: Float
+    /**
+     * The page as laid out with every room but ink's: take out what the last call added.
+     */
+    public var paragraphs: [InkParagraph]
+    public var ties: [InkTied]
+    public var inside: [InkInside]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(columnLeft: Float, columnRight: Float, 
+        /**
+         * The page as laid out with every room but ink's: take out what the last call added.
+         */paragraphs: [InkParagraph], ties: [InkTied], inside: [InkInside]) {
+        self.columnLeft = columnLeft
+        self.columnRight = columnRight
+        self.paragraphs = paragraphs
+        self.ties = ties
+        self.inside = inside
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkLayoutInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkLayoutInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkLayoutInput {
+        return
+            try InkLayoutInput(
+                columnLeft: FfiConverterFloat.read(from: &buf), 
+                columnRight: FfiConverterFloat.read(from: &buf), 
+                paragraphs: FfiConverterSequenceTypeInkParagraph.read(from: &buf), 
+                ties: FfiConverterSequenceTypeInkTied.read(from: &buf), 
+                inside: FfiConverterSequenceTypeInkInside.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkLayoutInput, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.columnLeft, into: &buf)
+        FfiConverterFloat.write(value.columnRight, into: &buf)
+        FfiConverterSequenceTypeInkParagraph.write(value.paragraphs, into: &buf)
+        FfiConverterSequenceTypeInkTied.write(value.ties, into: &buf)
+        FfiConverterSequenceTypeInkInside.write(value.inside, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkLayoutInput_lift(_ buf: RustBuffer) throws -> InkLayoutInput {
+    return try FfiConverterTypeInkLayoutInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkLayoutInput_lower(_ value: InkLayoutInput) -> RustBuffer {
+    return FfiConverterTypeInkLayoutInput.lower(value)
+}
+
+
+/**
  * The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
  * (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
  * units, the highlighter's multiple, and the eraser's reach.
@@ -6174,6 +7349,237 @@ public func FfiConverterTypeInkNumbers_lift(_ buf: RustBuffer) throws -> InkNumb
 #endif
 public func FfiConverterTypeInkNumbers_lower(_ value: InkNumbers) -> RustBuffer {
     return FfiConverterTypeInkNumbers.lower(value)
+}
+
+
+/**
+ * One logical line of the document, blank ones too.
+ */
+public struct InkParagraph: Equatable, Hashable {
+    public var start: UInt32
+    /**
+     * Before its line break.
+     */
+    public var end: UInt32
+    /**
+     * The top of its first visual line and the foot of its last.
+     */
+    public var top: Float
+    public var bottom: Float
+    public var words: [InkWord]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, 
+        /**
+         * Before its line break.
+         */end: UInt32, 
+        /**
+         * The top of its first visual line and the foot of its last.
+         */top: Float, bottom: Float, words: [InkWord]) {
+        self.start = start
+        self.end = end
+        self.top = top
+        self.bottom = bottom
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkParagraph: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkParagraph: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkParagraph {
+        return
+            try InkParagraph(
+                start: FfiConverterUInt32.read(from: &buf), 
+                end: FfiConverterUInt32.read(from: &buf), 
+                top: FfiConverterFloat.read(from: &buf), 
+                bottom: FfiConverterFloat.read(from: &buf), 
+                words: FfiConverterSequenceTypeInkWord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkParagraph, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.end, into: &buf)
+        FfiConverterFloat.write(value.top, into: &buf)
+        FfiConverterFloat.write(value.bottom, into: &buf)
+        FfiConverterSequenceTypeInkWord.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkParagraph_lift(_ buf: RustBuffer) throws -> InkParagraph {
+    return try FfiConverterTypeInkParagraph.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkParagraph_lower(_ value: InkParagraph) -> RustBuffer {
+    return FfiConverterTypeInkParagraph.lower(value)
+}
+
+
+public struct InkPlaced: Equatable, Hashable {
+    /**
+     * The room to add after each paragraph.
+     */
+    public var rooms: [Float]
+    public var shifts: [InkShift]
+    /**
+     * The blank paragraphs under a drawing: the caret goes to the first line below them.
+     */
+    public var covered: [UInt32]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The room to add after each paragraph.
+         */rooms: [Float], shifts: [InkShift], 
+        /**
+         * The blank paragraphs under a drawing: the caret goes to the first line below them.
+         */covered: [UInt32]) {
+        self.rooms = rooms
+        self.shifts = shifts
+        self.covered = covered
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkPlaced: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkPlaced: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkPlaced {
+        return
+            try InkPlaced(
+                rooms: FfiConverterSequenceFloat.read(from: &buf), 
+                shifts: FfiConverterSequenceTypeInkShift.read(from: &buf), 
+                covered: FfiConverterSequenceUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkPlaced, into buf: inout [UInt8]) {
+        FfiConverterSequenceFloat.write(value.rooms, into: &buf)
+        FfiConverterSequenceTypeInkShift.write(value.shifts, into: &buf)
+        FfiConverterSequenceUInt32.write(value.covered, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkPlaced_lift(_ buf: RustBuffer) throws -> InkPlaced {
+    return try FfiConverterTypeInkPlaced.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkPlaced_lower(_ value: InkPlaced) -> RustBuffer {
+    return FfiConverterTypeInkPlaced.lower(value)
+}
+
+
+public struct InkRoom: Equatable, Hashable {
+    /**
+     * How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
+     * lifting the pen moves nothing.
+     */
+    public var into: Float
+    /**
+     * The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
+     * space kept there, so no words are under it.
+     */
+    public var under: Float
+    /**
+     * Drawn across words on purpose: words touching it push nothing.
+     */
+    public var over: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
+         * lifting the pen moves nothing.
+         */into: Float, 
+        /**
+         * The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
+         * space kept there, so no words are under it.
+         */under: Float, 
+        /**
+         * Drawn across words on purpose: words touching it push nothing.
+         */over: Bool) {
+        self.into = into
+        self.under = under
+        self.over = over
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkRoom: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkRoom: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkRoom {
+        return
+            try InkRoom(
+                into: FfiConverterFloat.read(from: &buf), 
+                under: FfiConverterFloat.read(from: &buf), 
+                over: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkRoom, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.into, into: &buf)
+        FfiConverterFloat.write(value.under, into: &buf)
+        FfiConverterBool.write(value.over, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkRoom_lift(_ buf: RustBuffer) throws -> InkRoom {
+    return try FfiConverterTypeInkRoom.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkRoom_lower(_ value: InkRoom) -> RustBuffer {
+    return FfiConverterTypeInkRoom.lower(value)
 }
 
 
@@ -6259,6 +7665,294 @@ public func FfiConverterTypeInkSend_lift(_ buf: RustBuffer) throws -> InkSend {
 #endif
 public func FfiConverterTypeInkSend_lower(_ value: InkSend) -> RustBuffer {
     return FfiConverterTypeInkSend.lower(value)
+}
+
+
+public struct InkShift: Equatable, Hashable {
+    /**
+     * The stroke, or the anchor of an answer inside the text.
+     */
+    public var id: MarkId
+    public var dx: Float
+    public var dy: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The stroke, or the anchor of an answer inside the text.
+         */id: MarkId, dx: Float, dy: Float) {
+        self.id = id
+        self.dx = dx
+        self.dy = dy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkShift: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkShift: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkShift {
+        return
+            try InkShift(
+                id: FfiConverterTypeMarkId.read(from: &buf), 
+                dx: FfiConverterFloat.read(from: &buf), 
+                dy: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkShift, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.id, into: &buf)
+        FfiConverterFloat.write(value.dx, into: &buf)
+        FfiConverterFloat.write(value.dy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkShift_lift(_ buf: RustBuffer) throws -> InkShift {
+    return try FfiConverterTypeInkShift.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkShift_lower(_ value: InkShift) -> RustBuffer {
+    return FfiConverterTypeInkShift.lower(value)
+}
+
+
+/**
+ * What the newest record says about one stroke. A drawing's room is what the newest record of its anchor says: that
+ * one was measured on the whole drawing as it then stood.
+ */
+public struct InkTie: Equatable, Hashable {
+    public var stroke: MarkId
+    public var anchorId: MarkId
+    public var blockId: MarkId
+    /**
+     * The byte whose paragraph holds the stroke: a mark's first word, a drawing's paragraph end. A mark's reference
+     * point is the top left of the character here.
+     */
+    public var at: UInt32
+    public var x: Float
+    public var y: Float
+    public var room: InkRoom?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(stroke: MarkId, anchorId: MarkId, blockId: MarkId, 
+        /**
+         * The byte whose paragraph holds the stroke: a mark's first word, a drawing's paragraph end. A mark's reference
+         * point is the top left of the character here.
+         */at: UInt32, x: Float, y: Float, room: InkRoom?) {
+        self.stroke = stroke
+        self.anchorId = anchorId
+        self.blockId = blockId
+        self.at = at
+        self.x = x
+        self.y = y
+        self.room = room
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkTie: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkTie: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkTie {
+        return
+            try InkTie(
+                stroke: FfiConverterTypeMarkId.read(from: &buf), 
+                anchorId: FfiConverterTypeMarkId.read(from: &buf), 
+                blockId: FfiConverterTypeMarkId.read(from: &buf), 
+                at: FfiConverterUInt32.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                room: FfiConverterOptionTypeInkRoom.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkTie, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.stroke, into: &buf)
+        FfiConverterTypeMarkId.write(value.anchorId, into: &buf)
+        FfiConverterTypeMarkId.write(value.blockId, into: &buf)
+        FfiConverterUInt32.write(value.at, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterOptionTypeInkRoom.write(value.room, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTie_lift(_ buf: RustBuffer) throws -> InkTie {
+    return try FfiConverterTypeInkTie.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTie_lower(_ value: InkTie) -> RustBuffer {
+    return FfiConverterTypeInkTie.lower(value)
+}
+
+
+/**
+ * A stroke with a home, to be shown.
+ */
+public struct InkTied: Equatable, Hashable {
+    public var tie: InkTie
+    /**
+     * The box of the stored stroke, its width included, before any shift.
+     */
+    public var bounds: SketchRect
+    /**
+     * For a mark: where the character at `tie.at` is now, on the page without ink room. A drawing ignores it.
+     */
+    public var pointX: Float
+    public var pointY: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(tie: InkTie, 
+        /**
+         * The box of the stored stroke, its width included, before any shift.
+         */bounds: SketchRect, 
+        /**
+         * For a mark: where the character at `tie.at` is now, on the page without ink room. A drawing ignores it.
+         */pointX: Float, pointY: Float) {
+        self.tie = tie
+        self.bounds = bounds
+        self.pointX = pointX
+        self.pointY = pointY
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkTied: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkTied: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkTied {
+        return
+            try InkTied(
+                tie: FfiConverterTypeInkTie.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf), 
+                pointX: FfiConverterFloat.read(from: &buf), 
+                pointY: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkTied, into buf: inout [UInt8]) {
+        FfiConverterTypeInkTie.write(value.tie, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+        FfiConverterFloat.write(value.pointX, into: &buf)
+        FfiConverterFloat.write(value.pointY, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTied_lift(_ buf: RustBuffer) throws -> InkTied {
+    return try FfiConverterTypeInkTied.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkTied_lower(_ value: InkTied) -> RustBuffer {
+    return FfiConverterTypeInkTied.lower(value)
+}
+
+
+/**
+ * A box round words: of one word, or of all the words on one visual line. Blank space has none.
+ */
+public struct InkWord: Equatable, Hashable {
+    public var start: UInt32
+    public var end: UInt32
+    public var rect: SketchRect
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: UInt32, end: UInt32, rect: SketchRect) {
+        self.start = start
+        self.end = end
+        self.rect = rect
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension InkWord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInkWord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InkWord {
+        return
+            try InkWord(
+                start: FfiConverterUInt32.read(from: &buf), 
+                end: FfiConverterUInt32.read(from: &buf), 
+                rect: FfiConverterTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InkWord, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.end, into: &buf)
+        FfiConverterTypeSketchRect.write(value.rect, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkWord_lift(_ buf: RustBuffer) throws -> InkWord {
+    return try FfiConverterTypeInkWord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInkWord_lower(_ value: InkWord) -> RustBuffer {
+    return FfiConverterTypeInkWord.lower(value)
 }
 
 
@@ -6756,6 +8450,10 @@ public struct MarginInput: Equatable, Hashable {
     public var defaultTop: Float
     public var lines: [MarginLine]
     public var items: [MarginItem]
+    /**
+     * What the owner put at the side: no card lies on it.
+     */
+    public var taken: [SketchRect]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6777,7 +8475,10 @@ public struct MarginInput: Equatable, Hashable {
          */spacing: Float, 
         /**
          * The top of an annotation with no anchor, or no line to attach to.
-         */defaultTop: Float, lines: [MarginLine], items: [MarginItem]) {
+         */defaultTop: Float, lines: [MarginLine], items: [MarginItem], 
+        /**
+         * What the owner put at the side: no card lies on it.
+         */taken: [SketchRect] = []) {
         self.policy = policy
         self.columnLeft = columnLeft
         self.columnRight = columnRight
@@ -6788,6 +8489,7 @@ public struct MarginInput: Equatable, Hashable {
         self.defaultTop = defaultTop
         self.lines = lines
         self.items = items
+        self.taken = taken
     }
 
     
@@ -6815,7 +8517,8 @@ public struct FfiConverterTypeMarginInput: FfiConverterRustBuffer {
                 spacing: FfiConverterFloat.read(from: &buf), 
                 defaultTop: FfiConverterFloat.read(from: &buf), 
                 lines: FfiConverterSequenceTypeMarginLine.read(from: &buf), 
-                items: FfiConverterSequenceTypeMarginItem.read(from: &buf)
+                items: FfiConverterSequenceTypeMarginItem.read(from: &buf), 
+                taken: FfiConverterSequenceTypeSketchRect.read(from: &buf)
         )
     }
 
@@ -6830,6 +8533,7 @@ public struct FfiConverterTypeMarginInput: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.defaultTop, into: &buf)
         FfiConverterSequenceTypeMarginLine.write(value.lines, into: &buf)
         FfiConverterSequenceTypeMarginItem.write(value.items, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.taken, into: &buf)
     }
 }
 
@@ -10080,6 +11784,71 @@ public func FfiConverterTypeSlashCommandRow_lower(_ value: SlashCommandRow) -> R
 }
 
 
+/**
+ * The words an aside answer hangs from, as `aside_drop` gives them, in the document block.
+ */
+public struct StandWords: Equatable, Hashable {
+    public var blockId: MarkId
+    public var blockHead: OperationId
+    public var start: UInt32
+    public var end: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(blockId: MarkId, blockHead: OperationId, start: UInt32, end: UInt32) {
+        self.blockId = blockId
+        self.blockHead = blockHead
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StandWords: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStandWords: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StandWords {
+        return
+            try StandWords(
+                blockId: FfiConverterTypeMarkId.read(from: &buf), 
+                blockHead: FfiConverterTypeOperationId.read(from: &buf), 
+                start: FfiConverterUInt32.read(from: &buf), 
+                end: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StandWords, into buf: inout [UInt8]) {
+        FfiConverterTypeMarkId.write(value.blockId, into: &buf)
+        FfiConverterTypeOperationId.write(value.blockHead, into: &buf)
+        FfiConverterUInt32.write(value.start, into: &buf)
+        FfiConverterUInt32.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStandWords_lift(_ buf: RustBuffer) throws -> StandWords {
+    return try FfiConverterTypeStandWords.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStandWords_lower(_ value: StandWords) -> RustBuffer {
+    return FfiConverterTypeStandWords.lower(value)
+}
+
+
 public struct StrokeCluster: Equatable, Hashable {
     /**
      * From 1, in reading order. The item calls it `m` and this number.
@@ -11754,6 +13523,586 @@ public func FfiConverterTypeTypingThrottleNumbers_lower(_ value: TypingThrottleN
 }
 
 
+public struct WaitFrame: Equatable, Hashable {
+    public var strokes: [WaitStroke]
+    public var pencil: WaitPencil?
+    /**
+     * How strongly the words shown now, and the ones before them, are drawn.
+     */
+    public var wordsAlpha: Float
+    public var beforeAlpha: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(strokes: [WaitStroke], pencil: WaitPencil?, 
+        /**
+         * How strongly the words shown now, and the ones before them, are drawn.
+         */wordsAlpha: Float, beforeAlpha: Float) {
+        self.strokes = strokes
+        self.pencil = pencil
+        self.wordsAlpha = wordsAlpha
+        self.beforeAlpha = beforeAlpha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitFrame: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitFrame: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitFrame {
+        return
+            try WaitFrame(
+                strokes: FfiConverterSequenceTypeWaitStroke.read(from: &buf), 
+                pencil: FfiConverterOptionTypeWaitPencil.read(from: &buf), 
+                wordsAlpha: FfiConverterFloat.read(from: &buf), 
+                beforeAlpha: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitFrame, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeWaitStroke.write(value.strokes, into: &buf)
+        FfiConverterOptionTypeWaitPencil.write(value.pencil, into: &buf)
+        FfiConverterFloat.write(value.wordsAlpha, into: &buf)
+        FfiConverterFloat.write(value.beforeAlpha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitFrame_lift(_ buf: RustBuffer) throws -> WaitFrame {
+    return try FfiConverterTypeWaitFrame.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitFrame_lower(_ value: WaitFrame) -> RustBuffer {
+    return FfiConverterTypeWaitFrame.lower(value)
+}
+
+
+/**
+ * What a host knows is true while Syncr works: the line beside the waiting pen.
+ */
+public struct WaitInput: Equatable, Hashable {
+    /**
+     * Handwriting is read, not typed words.
+     */
+    public var handwriting: Bool
+    /**
+     * Syncr began by itself: nobody asked.
+     */
+    public var byItself: Bool
+    /**
+     * It began after a written `=`.
+     */
+    public var afterEquals: Bool
+    /**
+     * A second request was really started, beside the first or in place of a stalled one.
+     */
+    public var again: Bool
+    /**
+     * What Syncr has decided to do: the answer's brief for a drawing, or a drawing's first caption.
+     */
+    public var decision: String?
+    /**
+     * How many characters the line has room for.
+     */
+    public var maxChars: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Handwriting is read, not typed words.
+         */handwriting: Bool, 
+        /**
+         * Syncr began by itself: nobody asked.
+         */byItself: Bool, 
+        /**
+         * It began after a written `=`.
+         */afterEquals: Bool, 
+        /**
+         * A second request was really started, beside the first or in place of a stalled one.
+         */again: Bool, 
+        /**
+         * What Syncr has decided to do: the answer's brief for a drawing, or a drawing's first caption.
+         */decision: String? = nil, 
+        /**
+         * How many characters the line has room for.
+         */maxChars: UInt32) {
+        self.handwriting = handwriting
+        self.byItself = byItself
+        self.afterEquals = afterEquals
+        self.again = again
+        self.decision = decision
+        self.maxChars = maxChars
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitInput {
+        return
+            try WaitInput(
+                handwriting: FfiConverterBool.read(from: &buf), 
+                byItself: FfiConverterBool.read(from: &buf), 
+                afterEquals: FfiConverterBool.read(from: &buf), 
+                again: FfiConverterBool.read(from: &buf), 
+                decision: FfiConverterOptionString.read(from: &buf), 
+                maxChars: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitInput, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.handwriting, into: &buf)
+        FfiConverterBool.write(value.byItself, into: &buf)
+        FfiConverterBool.write(value.afterEquals, into: &buf)
+        FfiConverterBool.write(value.again, into: &buf)
+        FfiConverterOptionString.write(value.decision, into: &buf)
+        FfiConverterUInt32.write(value.maxChars, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitInput_lift(_ buf: RustBuffer) throws -> WaitInput {
+    return try FfiConverterTypeWaitInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitInput_lower(_ value: WaitInput) -> RustBuffer {
+    return FfiConverterTypeWaitInput.lower(value)
+}
+
+
+/**
+ * One moment to draw. `t`, `words_since`, `before_since`, `answer_at` and `done_at` are seconds on one clock that
+ * starts when the request goes out, and that the host stops while the owner's pen is down or nothing is shown.
+ */
+public struct WaitPenInput: Equatable, Hashable {
+    public var t: Float
+    /**
+     * A box round each typed line asked about, or round each piece of handwriting.
+     */
+    public var asked: [SketchRect]
+    public var handwriting: Bool
+    /**
+     * Where the words of the waiting line start, on their baseline: where the answer's first letter will stand.
+     */
+    public var x: Float
+    public var y: Float
+    /**
+     * The room from there to the right edge.
+     */
+    public var width: Float
+    /**
+     * How wide the words shown now are, and when they appeared: 0 for the first ones.
+     */
+    public var wordsWidth: Float
+    public var wordsSince: Float
+    /**
+     * The same of the words before them. A width of 0: there were none.
+     */
+    public var beforeWidth: Float
+    public var beforeSince: Float
+    /**
+     * When the answer's first letter or stroke was in hand. Hold it for `wait_hop_ms`.
+     */
+    public var answerAt: Float?
+    /**
+     * Where the first stroke begins, when the answer is a drawing or marks. None: typed words come first.
+     */
+    public var firstStroke: WaitPoint?
+    /**
+     * When the last letter or stroke was down.
+     */
+    public var doneAt: Float?
+    /**
+     * Reduce Motion: the words and a still pencil.
+     */
+    public var still: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(t: Float, 
+        /**
+         * A box round each typed line asked about, or round each piece of handwriting.
+         */asked: [SketchRect], handwriting: Bool, 
+        /**
+         * Where the words of the waiting line start, on their baseline: where the answer's first letter will stand.
+         */x: Float, y: Float, 
+        /**
+         * The room from there to the right edge.
+         */width: Float, 
+        /**
+         * How wide the words shown now are, and when they appeared: 0 for the first ones.
+         */wordsWidth: Float, wordsSince: Float, 
+        /**
+         * The same of the words before them. A width of 0: there were none.
+         */beforeWidth: Float = Float(0.0), beforeSince: Float = Float(0.0), 
+        /**
+         * When the answer's first letter or stroke was in hand. Hold it for `wait_hop_ms`.
+         */answerAt: Float? = nil, 
+        /**
+         * Where the first stroke begins, when the answer is a drawing or marks. None: typed words come first.
+         */firstStroke: WaitPoint? = nil, 
+        /**
+         * When the last letter or stroke was down.
+         */doneAt: Float? = nil, 
+        /**
+         * Reduce Motion: the words and a still pencil.
+         */still: Bool = false) {
+        self.t = t
+        self.asked = asked
+        self.handwriting = handwriting
+        self.x = x
+        self.y = y
+        self.width = width
+        self.wordsWidth = wordsWidth
+        self.wordsSince = wordsSince
+        self.beforeWidth = beforeWidth
+        self.beforeSince = beforeSince
+        self.answerAt = answerAt
+        self.firstStroke = firstStroke
+        self.doneAt = doneAt
+        self.still = still
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitPenInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitPenInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitPenInput {
+        return
+            try WaitPenInput(
+                t: FfiConverterFloat.read(from: &buf), 
+                asked: FfiConverterSequenceTypeSketchRect.read(from: &buf), 
+                handwriting: FfiConverterBool.read(from: &buf), 
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                width: FfiConverterFloat.read(from: &buf), 
+                wordsWidth: FfiConverterFloat.read(from: &buf), 
+                wordsSince: FfiConverterFloat.read(from: &buf), 
+                beforeWidth: FfiConverterFloat.read(from: &buf), 
+                beforeSince: FfiConverterFloat.read(from: &buf), 
+                answerAt: FfiConverterOptionFloat.read(from: &buf), 
+                firstStroke: FfiConverterOptionTypeWaitPoint.read(from: &buf), 
+                doneAt: FfiConverterOptionFloat.read(from: &buf), 
+                still: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitPenInput, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.t, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.asked, into: &buf)
+        FfiConverterBool.write(value.handwriting, into: &buf)
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.wordsWidth, into: &buf)
+        FfiConverterFloat.write(value.wordsSince, into: &buf)
+        FfiConverterFloat.write(value.beforeWidth, into: &buf)
+        FfiConverterFloat.write(value.beforeSince, into: &buf)
+        FfiConverterOptionFloat.write(value.answerAt, into: &buf)
+        FfiConverterOptionTypeWaitPoint.write(value.firstStroke, into: &buf)
+        FfiConverterOptionFloat.write(value.doneAt, into: &buf)
+        FfiConverterBool.write(value.still, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPenInput_lift(_ buf: RustBuffer) throws -> WaitPenInput {
+    return try FfiConverterTypeWaitPenInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPenInput_lower(_ value: WaitPenInput) -> RustBuffer {
+    return FfiConverterTypeWaitPenInput.lower(value)
+}
+
+
+/**
+ * Where the pencil's tip is, and how far it leans from upright, clockwise, in degrees.
+ */
+public struct WaitPencil: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+    public var lean: Float
+    public var alpha: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float, lean: Float, alpha: Float) {
+        self.x = x
+        self.y = y
+        self.lean = lean
+        self.alpha = alpha
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitPencil: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitPencil: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitPencil {
+        return
+            try WaitPencil(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf), 
+                lean: FfiConverterFloat.read(from: &buf), 
+                alpha: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitPencil, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+        FfiConverterFloat.write(value.lean, into: &buf)
+        FfiConverterFloat.write(value.alpha, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPencil_lift(_ buf: RustBuffer) throws -> WaitPencil {
+    return try FfiConverterTypeWaitPencil.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPencil_lower(_ value: WaitPencil) -> RustBuffer {
+    return FfiConverterTypeWaitPencil.lower(value)
+}
+
+
+public struct WaitPoint: Equatable, Hashable {
+    public var x: Float
+    public var y: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(x: Float, y: Float) {
+        self.x = x
+        self.y = y
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitPoint: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitPoint: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitPoint {
+        return
+            try WaitPoint(
+                x: FfiConverterFloat.read(from: &buf), 
+                y: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitPoint, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.x, into: &buf)
+        FfiConverterFloat.write(value.y, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPoint_lift(_ buf: RustBuffer) throws -> WaitPoint {
+    return try FfiConverterTypeWaitPoint.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitPoint_lower(_ value: WaitPoint) -> RustBuffer {
+    return FfiConverterTypeWaitPoint.lower(value)
+}
+
+
+/**
+ * Pieces of line of one width, to be stroked as one path with round caps in the accent colour.
+ */
+public struct WaitStroke: Equatable, Hashable {
+    public var width: Float
+    public var alpha: Float
+    /**
+     * Each a run of points, x then y.
+     */
+    public var runs: [[Float]]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(width: Float, alpha: Float, 
+        /**
+         * Each a run of points, x then y.
+         */runs: [[Float]]) {
+        self.width = width
+        self.alpha = alpha
+        self.runs = runs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitStroke: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitStroke: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitStroke {
+        return
+            try WaitStroke(
+                width: FfiConverterFloat.read(from: &buf), 
+                alpha: FfiConverterFloat.read(from: &buf), 
+                runs: FfiConverterSequenceSequenceFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitStroke, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.alpha, into: &buf)
+        FfiConverterSequenceSequenceFloat.write(value.runs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitStroke_lift(_ buf: RustBuffer) throws -> WaitStroke {
+    return try FfiConverterTypeWaitStroke.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitStroke_lower(_ value: WaitStroke) -> RustBuffer {
+    return FfiConverterTypeWaitStroke.lower(value)
+}
+
+
+/**
+ * `shown` fits the line; `spoken` is the whole sentence, for a screen reader.
+ */
+public struct WaitWords: Equatable, Hashable {
+    public var shown: String
+    public var spoken: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(shown: String, spoken: String) {
+        self.shown = shown
+        self.spoken = spoken
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension WaitWords: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWaitWords: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WaitWords {
+        return
+            try WaitWords(
+                shown: FfiConverterString.read(from: &buf), 
+                spoken: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: WaitWords, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.shown, into: &buf)
+        FfiConverterString.write(value.spoken, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitWords_lift(_ buf: RustBuffer) throws -> WaitWords {
+    return try FfiConverterTypeWaitWords.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWaitWords_lower(_ value: WaitWords) -> RustBuffer {
+    return FfiConverterTypeWaitWords.lower(value)
+}
+
+
 /**
  * What the platform knows at a watchdog pass.
  */
@@ -12602,6 +14951,82 @@ public func FfiConverterTypeApplyResult_lower(_ value: ApplyResult) -> RustBuffe
 
 
 
+public enum AsideSide: Equatable, Hashable {
+    
+    case left
+    case right
+    /**
+     * Put down in the text: it gets its own room there, as handwriting does.
+     */
+    case inside
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AsideSide: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAsideSide: FfiConverterRustBuffer {
+    typealias SwiftType = AsideSide
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AsideSide {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .left
+        
+        case 2: return .right
+        
+        case 3: return .inside
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AsideSide, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .left:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .right:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .inside:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideSide_lift(_ buf: RustBuffer) throws -> AsideSide {
+    return try FfiConverterTypeAsideSide.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAsideSide_lower(_ value: AsideSide) -> RustBuffer {
+    return FfiConverterTypeAsideSide.lower(value)
+}
+
+
+
+
 public enum Base: Equatable, Hashable {
     
     case absent
@@ -12676,6 +15101,91 @@ public func FfiConverterTypeBase_lift(_ buf: RustBuffer) throws -> Base {
 #endif
 public func FfiConverterTypeBase_lower(_ value: Base) -> RustBuffer {
     return FfiConverterTypeBase.lower(value)
+}
+
+
+
+/**
+ * Why Syncr began an answer by itself.
+ */
+
+public enum Began: Equatable, Hashable {
+    
+    /**
+     * A written ?.
+     */
+    case question
+    /**
+     * A written =.
+     */
+    case sum
+    /**
+     * A long pause.
+     */
+    case noticed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Began: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeBegan: FfiConverterRustBuffer {
+    typealias SwiftType = Began
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Began {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .question
+        
+        case 2: return .sum
+        
+        case 3: return .noticed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Began, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .question:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .sum:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .noticed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBegan_lift(_ buf: RustBuffer) throws -> Began {
+    return try FfiConverterTypeBegan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeBegan_lower(_ value: Began) -> RustBuffer {
+    return FfiConverterTypeBegan.lower(value)
 }
 
 
@@ -13304,7 +15814,11 @@ public func FfiConverterTypeCommandBody_lower(_ value: CommandBody) -> RustBuffe
 
 public enum CompanionBody: Equatable, Hashable {
     
-    case anchor(target: AnchorTarget
+    case anchor(target: AnchorTarget, 
+        /**
+         * Why Syncr began the answer that hangs here by itself. None: the owner asked, or it is no answer's. Set when
+         * the anchor is first stored and kept from then on.
+         */began: Began? = nil
     )
     case marginNote(anchorId: MarkId, kind: MarginKind, text: String, reader: String, state: MarginState, sources: [CompanionSource]
     )
@@ -13343,6 +15857,21 @@ public enum CompanionBody: Equatable, Hashable {
          * The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
          */edits: [SketchEdit] = []
     )
+    /**
+     * Where the answer hung from `anchor_id` stands. The newest live record for an anchor wins; none means in the text.
+     */
+    case stand(anchorId: MarkId, how: Standing
+    )
+    /**
+     * Ties handwriting to the words it was written by. `x`, `y` is where the anchor's reference point was when these
+     * strokes were made: the shift shown is where it is now minus that, so no stored stroke is ever moved. The newest
+     * live record for a stroke wins.
+     */
+    case ink(anchorId: MarkId, strokes: [MarkId], x: Float, y: Float, 
+        /**
+         * A drawing, which keeps its own room under its paragraph. None: a mark on words, which goes where they go.
+         */room: InkRoom? = nil
+    )
 
 
 
@@ -13364,7 +15893,7 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .anchor(target: try FfiConverterTypeAnchorTarget.read(from: &buf)
+        case 1: return .anchor(target: try FfiConverterTypeAnchorTarget.read(from: &buf), began: try FfiConverterOptionTypeBegan.read(from: &buf)
         )
         
         case 2: return .marginNote(anchorId: try FfiConverterTypeMarkId.read(from: &buf), kind: try FfiConverterTypeMarginKind.read(from: &buf), text: try FfiConverterString.read(from: &buf), reader: try FfiConverterString.read(from: &buf), state: try FfiConverterTypeMarginState.read(from: &buf), sources: try FfiConverterSequenceTypeCompanionSource.read(from: &buf)
@@ -13382,6 +15911,12 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         case 6: return .sketch(anchorId: try FfiConverterTypeMarkId.read(from: &buf), lines: try FfiConverterString.read(from: &buf), seed: try FfiConverterUInt32.read(from: &buf), offsetX: try FfiConverterFloat.read(from: &buf), offsetY: try FfiConverterFloat.read(from: &buf), pinned: try FfiConverterBool.read(from: &buf), edits: try FfiConverterSequenceTypeSketchEdit.read(from: &buf)
         )
         
+        case 7: return .stand(anchorId: try FfiConverterTypeMarkId.read(from: &buf), how: try FfiConverterTypeStanding.read(from: &buf)
+        )
+        
+        case 8: return .ink(anchorId: try FfiConverterTypeMarkId.read(from: &buf), strokes: try FfiConverterSequenceTypeMarkId.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf), room: try FfiConverterOptionTypeInkRoom.read(from: &buf)
+        )
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -13390,9 +15925,10 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
         switch value {
         
         
-        case let .anchor(target):
+        case let .anchor(target,began):
             writeInt(&buf, Int32(1))
             FfiConverterTypeAnchorTarget.write(target, into: &buf)
+            FfiConverterOptionTypeBegan.write(began, into: &buf)
             
         
         case let .marginNote(anchorId,kind,text,reader,state,sources):
@@ -13446,6 +15982,21 @@ public struct FfiConverterTypeCompanionBody: FfiConverterRustBuffer {
             FfiConverterFloat.write(offsetY, into: &buf)
             FfiConverterBool.write(pinned, into: &buf)
             FfiConverterSequenceTypeSketchEdit.write(edits, into: &buf)
+            
+        
+        case let .stand(anchorId,how):
+            writeInt(&buf, Int32(7))
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
+            FfiConverterTypeStanding.write(how, into: &buf)
+            
+        
+        case let .ink(anchorId,strokes,x,y,room):
+            writeInt(&buf, Int32(8))
+            FfiConverterTypeMarkId.write(anchorId, into: &buf)
+            FfiConverterSequenceTypeMarkId.write(strokes, into: &buf)
+            FfiConverterFloat.write(x, into: &buf)
+            FfiConverterFloat.write(y, into: &buf)
+            FfiConverterOptionTypeInkRoom.write(room, into: &buf)
             
         }
     }
@@ -14706,7 +17257,7 @@ public enum LinkMessage: Equatable, Hashable {
     case pong(id: Int64, at: Int64, now: Int64, gotUs: Int64? = nil, nowUs: Int64? = nil
     )
     /**
-     * `trash` (phone to Mac): IDs in the phone's Recently deleted.
+     * `trash` (phone to Mac): IDs the phone has deleted.
      */
     case notes(notes: [NoteEntry], trash: [String]? = nil
     )
@@ -14716,6 +17267,16 @@ public enum LinkMessage: Equatable, Hashable {
     case want(ids: [String], base: [String: [String: String]]? = nil
     )
     case file(offer: FileOffer
+    )
+    /**
+     * Either way, on every connection and right after a delete: notes deleted for good.
+     */
+    case gone(notes: [GoneNote]
+    )
+    /**
+     * The answer to `gone`: these have newer writing here and stay, so the other side takes them back whole.
+     */
+    case kept(ids: [String]
     )
     case fileEnd(xfer: Int64
     )
@@ -14860,67 +17421,73 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 12: return .file(offer: try FfiConverterTypeFileOffer.read(from: &buf)
         )
         
-        case 13: return .fileEnd(xfer: try FfiConverterInt64.read(from: &buf)
+        case 13: return .gone(notes: try FfiConverterSequenceTypeGoneNote.read(from: &buf)
         )
         
-        case 14: return .have(id: try FfiConverterString.read(from: &buf), seq: try FfiConverterInt64.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf), ops: try FfiConverterOptionInt64.read(from: &buf)
+        case 14: return .kept(ids: try FfiConverterSequenceString.read(from: &buf)
         )
         
-        case 15: return .fileError(xfer: try FfiConverterInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf), reason: try FfiConverterString.read(from: &buf)
+        case 15: return .fileEnd(xfer: try FfiConverterInt64.read(from: &buf)
         )
         
-        case 16: return .viewing(id: try FfiConverterOptionString.read(from: &buf)
+        case 16: return .have(id: try FfiConverterString.read(from: &buf), seq: try FfiConverterInt64.read(from: &buf), digest: try FfiConverterOptionString.read(from: &buf), ops: try FfiConverterOptionInt64.read(from: &buf)
         )
         
-        case 17: return .pad(on: try FfiConverterBool.read(from: &buf)
+        case 17: return .fileError(xfer: try FfiConverterInt64.read(from: &buf), id: try FfiConverterString.read(from: &buf), reason: try FfiConverterString.read(from: &buf)
         )
         
-        case 18: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
+        case 18: return .viewing(id: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 19: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf), title: try FfiConverterOptionString.read(from: &buf)
+        case 19: return .pad(on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 20: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf)
+        case 20: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
         )
         
-        case 21: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
+        case 21: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf), title: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 22: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 22: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf)
         )
         
-        case 23: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
+        case 23: return .frame(rect: try FfiConverterTypeWireRect.read(from: &buf)
         )
         
-        case 24: return .paper(dark: try FfiConverterBool.read(from: &buf)
+        case 24: return .udp(port: try FfiConverterInt32.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 25: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
+        case 25: return .bluetooth(service: try FfiConverterString.read(from: &buf), key: try FfiConverterString.read(from: &buf)
         )
         
-        case 26: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf), aspect: try FfiConverterOptionDouble.read(from: &buf)
+        case 26: return .paper(dark: try FfiConverterBool.read(from: &buf)
         )
         
-        case 27: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf), ax: try FfiConverterOptionDouble.read(from: &buf), ay: try FfiConverterOptionDouble.read(from: &buf)
+        case 27: return .pointerMode(v: try FfiConverterInt32.read(from: &buf), on: try FfiConverterBool.read(from: &buf)
         )
         
-        case 28: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
+        case 28: return .pointerState(v: try FfiConverterInt32.read(from: &buf), ready: try FfiConverterBool.read(from: &buf), message: try FfiConverterString.read(from: &buf), aspect: try FfiConverterOptionDouble.read(from: &buf)
         )
         
-        case 29: return .strokesGone(ids: try FfiConverterSequenceString.read(from: &buf)
+        case 29: return .pointer(seq: try FfiConverterInt64.read(from: &buf), dx: try FfiConverterDouble.read(from: &buf), dy: try FfiConverterDouble.read(from: &buf), sx: try FfiConverterDouble.read(from: &buf), sy: try FfiConverterDouble.read(from: &buf), buttons: try FfiConverterInt32.read(from: &buf), click: try FfiConverterInt32.read(from: &buf), scrollEnd: try FfiConverterBool.read(from: &buf), ts: try FfiConverterOptionInt64.read(from: &buf), ax: try FfiConverterOptionDouble.read(from: &buf), ay: try FfiConverterOptionDouble.read(from: &buf)
         )
         
-        case 30: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
+        case 30: return .strokeAck(id: try FfiConverterString.read(from: &buf), ok: try FfiConverterBool.read(from: &buf), why: try FfiConverterOptionString.read(from: &buf)
         )
         
-        case 31: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        case 31: return .strokesGone(ids: try FfiConverterSequenceString.read(from: &buf)
         )
         
-        case 32: return .history(redo: try FfiConverterBool.read(from: &buf)
+        case 32: return .tool(tool: try FfiConverterTypePadToolMessage.read(from: &buf)
         )
         
-        case 33: return .selection(note: try FfiConverterString.read(from: &buf), ids: try FfiConverterSequenceString.read(from: &buf)
+        case 33: return .path(path: try FfiConverterTypePadPath.read(from: &buf)
+        )
+        
+        case 34: return .history(redo: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 35: return .selection(note: try FfiConverterString.read(from: &buf), ids: try FfiConverterSequenceString.read(from: &buf)
         )
         
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -15003,13 +17570,23 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterTypeFileOffer.write(offer, into: &buf)
             
         
-        case let .fileEnd(xfer):
+        case let .gone(notes):
             writeInt(&buf, Int32(13))
+            FfiConverterSequenceTypeGoneNote.write(notes, into: &buf)
+            
+        
+        case let .kept(ids):
+            writeInt(&buf, Int32(14))
+            FfiConverterSequenceString.write(ids, into: &buf)
+            
+        
+        case let .fileEnd(xfer):
+            writeInt(&buf, Int32(15))
             FfiConverterInt64.write(xfer, into: &buf)
             
         
         case let .have(id,seq,digest,ops):
-            writeInt(&buf, Int32(14))
+            writeInt(&buf, Int32(16))
             FfiConverterString.write(id, into: &buf)
             FfiConverterInt64.write(seq, into: &buf)
             FfiConverterOptionString.write(digest, into: &buf)
@@ -15017,29 +17594,29 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .fileError(xfer,id,reason):
-            writeInt(&buf, Int32(15))
+            writeInt(&buf, Int32(17))
             FfiConverterInt64.write(xfer, into: &buf)
             FfiConverterString.write(id, into: &buf)
             FfiConverterString.write(reason, into: &buf)
             
         
         case let .viewing(id):
-            writeInt(&buf, Int32(16))
+            writeInt(&buf, Int32(18))
             FfiConverterOptionString.write(id, into: &buf)
             
         
         case let .pad(on):
-            writeInt(&buf, Int32(17))
+            writeInt(&buf, Int32(19))
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .target(info):
-            writeInt(&buf, Int32(18))
+            writeInt(&buf, Int32(20))
             FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
             
         
         case let .layout(note,sheet,scale,blocks,cards,title):
-            writeInt(&buf, Int32(19))
+            writeInt(&buf, Int32(21))
             FfiConverterString.write(note, into: &buf)
             FfiConverterString.write(sheet, into: &buf)
             FfiConverterDouble.write(scale, into: &buf)
@@ -15049,41 +17626,41 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .padMode(local,aspect):
-            writeInt(&buf, Int32(20))
+            writeInt(&buf, Int32(22))
             FfiConverterBool.write(local, into: &buf)
             FfiConverterDouble.write(aspect, into: &buf)
             
         
         case let .frame(rect):
-            writeInt(&buf, Int32(21))
+            writeInt(&buf, Int32(23))
             FfiConverterTypeWireRect.write(rect, into: &buf)
             
         
         case let .udp(port,key):
-            writeInt(&buf, Int32(22))
+            writeInt(&buf, Int32(24))
             FfiConverterInt32.write(port, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .bluetooth(service,key):
-            writeInt(&buf, Int32(23))
+            writeInt(&buf, Int32(25))
             FfiConverterString.write(service, into: &buf)
             FfiConverterString.write(key, into: &buf)
             
         
         case let .paper(dark):
-            writeInt(&buf, Int32(24))
+            writeInt(&buf, Int32(26))
             FfiConverterBool.write(dark, into: &buf)
             
         
         case let .pointerMode(v,on):
-            writeInt(&buf, Int32(25))
+            writeInt(&buf, Int32(27))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(on, into: &buf)
             
         
         case let .pointerState(v,ready,message,aspect):
-            writeInt(&buf, Int32(26))
+            writeInt(&buf, Int32(28))
             FfiConverterInt32.write(v, into: &buf)
             FfiConverterBool.write(ready, into: &buf)
             FfiConverterString.write(message, into: &buf)
@@ -15091,7 +17668,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .pointer(seq,dx,dy,sx,sy,buttons,click,scrollEnd,ts,ax,ay):
-            writeInt(&buf, Int32(27))
+            writeInt(&buf, Int32(29))
             FfiConverterInt64.write(seq, into: &buf)
             FfiConverterDouble.write(dx, into: &buf)
             FfiConverterDouble.write(dy, into: &buf)
@@ -15106,34 +17683,34 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             
         
         case let .strokeAck(id,ok,why):
-            writeInt(&buf, Int32(28))
+            writeInt(&buf, Int32(30))
             FfiConverterString.write(id, into: &buf)
             FfiConverterBool.write(ok, into: &buf)
             FfiConverterOptionString.write(why, into: &buf)
             
         
         case let .strokesGone(ids):
-            writeInt(&buf, Int32(29))
+            writeInt(&buf, Int32(31))
             FfiConverterSequenceString.write(ids, into: &buf)
             
         
         case let .tool(tool):
-            writeInt(&buf, Int32(30))
+            writeInt(&buf, Int32(32))
             FfiConverterTypePadToolMessage.write(tool, into: &buf)
             
         
         case let .path(path):
-            writeInt(&buf, Int32(31))
+            writeInt(&buf, Int32(33))
             FfiConverterTypePadPath.write(path, into: &buf)
             
         
         case let .history(redo):
-            writeInt(&buf, Int32(32))
+            writeInt(&buf, Int32(34))
             FfiConverterBool.write(redo, into: &buf)
             
         
         case let .selection(note,ids):
-            writeInt(&buf, Int32(33))
+            writeInt(&buf, Int32(35))
             FfiConverterString.write(note, into: &buf)
             FfiConverterSequenceString.write(ids, into: &buf)
             
@@ -16409,6 +18986,101 @@ public func FfiConverterTypePagePattern_lower(_ value: PagePattern) -> RustBuffe
 
 
 /**
+ * What another device's delete did here.
+ */
+
+public enum PeerDelete: Equatable, Hashable {
+    
+    /**
+     * The note was removed, and cannot come back.
+     */
+    case removed
+    /**
+     * This copy has newer writing and stays: tell the other device (`LinkMessage::Kept`).
+     */
+    case kept
+    /**
+     * The note is open: close it, then apply the delete again.
+     */
+    case `open`
+    /**
+     * Nothing to do: the note is not here, or the delete says nothing to judge it by.
+     */
+    case nothing
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension PeerDelete: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerDelete: FfiConverterRustBuffer {
+    typealias SwiftType = PeerDelete
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerDelete {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .removed
+        
+        case 2: return .kept
+        
+        case 3: return .`open`
+        
+        case 4: return .nothing
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerDelete, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .removed:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .kept:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .`open`:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .nothing:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerDelete_lift(_ buf: RustBuffer) throws -> PeerDelete {
+    return try FfiConverterTypePeerDelete.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerDelete_lower(_ value: PeerDelete) -> RustBuffer {
+    return FfiConverterTypePeerDelete.lower(value)
+}
+
+
+
+/**
  * How a Pen stroke is drawn, stored with the stroke so a later choice of pen never restyles it.
  * A stroke without a look is a Fountain stroke. The highlighter has no look.
  */
@@ -16940,6 +19612,172 @@ public func FfiConverterTypeSketchEvent_lower(_ value: SketchEvent) -> RustBuffe
 
 
 /**
+ * The owner's change to where an answer stands.
+ */
+
+public enum StandTo: Equatable, Hashable {
+    
+    case inText
+    case folded
+    case aside(words: StandWords?, side: AsideSide, x: Float, y: Float
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension StandTo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStandTo: FfiConverterRustBuffer {
+    typealias SwiftType = StandTo
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StandTo {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .inText
+        
+        case 2: return .folded
+        
+        case 3: return .aside(words: try FfiConverterOptionTypeStandWords.read(from: &buf), side: try FfiConverterTypeAsideSide.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: StandTo, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .inText:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .folded:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .aside(words,side,x,y):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionTypeStandWords.write(words, into: &buf)
+            FfiConverterTypeAsideSide.write(side, into: &buf)
+            FfiConverterFloat.write(x, into: &buf)
+            FfiConverterFloat.write(y, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStandTo_lift(_ buf: RustBuffer) throws -> StandTo {
+    return try FfiConverterTypeStandTo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStandTo_lower(_ value: StandTo) -> RustBuffer {
+    return FfiConverterTypeStandTo.lower(value)
+}
+
+
+
+
+public enum Standing: Equatable, Hashable {
+    
+    case inText
+    case folded
+    /**
+     * Dragged: it folds no more. `x` counts outward from that edge of the column (`Inside`: from the left one), `y`
+     * from the top of the line that holds the end of `by`'s words; without `by` (a note with no words), from the top
+     * of the page.
+     */
+    case aside(by: MarkId?, side: AsideSide, x: Float, y: Float
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Standing: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStanding: FfiConverterRustBuffer {
+    typealias SwiftType = Standing
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Standing {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .inText
+        
+        case 2: return .folded
+        
+        case 3: return .aside(by: try FfiConverterOptionTypeMarkId.read(from: &buf), side: try FfiConverterTypeAsideSide.read(from: &buf), x: try FfiConverterFloat.read(from: &buf), y: try FfiConverterFloat.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Standing, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .inText:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .folded:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .aside(by,side,x,y):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionTypeMarkId.write(by, into: &buf)
+            FfiConverterTypeAsideSide.write(side, into: &buf)
+            FfiConverterFloat.write(x, into: &buf)
+            FfiConverterFloat.write(y, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStanding_lift(_ buf: RustBuffer) throws -> Standing {
+    return try FfiConverterTypeStanding.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStanding_lower(_ value: Standing) -> RustBuffer {
+    return FfiConverterTypeStanding.lower(value)
+}
+
+
+
+/**
  * The Mac's answer to a stroke.
  */
 
@@ -17044,12 +19882,12 @@ public enum SyncAction: Equatable, Hashable {
     case log(line: String
     )
     /**
-     * Read the digests of these notes (and, when asked, the Recently deleted list) off the link thread, then `digests_read`.
+     * Read the digests of these notes (and, when asked, the deleted list) off the link thread, then `digests_read`.
      */
     case readDigests(ticket: UInt64, ids: [String], trash: Bool
     )
     /**
-     * Say which of `notes` differ from this side's copy (and are not in this side's Recently deleted), then `compared`.
+     * Say which of `notes` differ from this side's copy (and this side has not deleted), then `compared`.
      * `from_have`: the one note is the peer's `have`, not a list it announced.
      */
     case compare(ticket: UInt64, notes: [NoteEntry], fromHave: Bool
@@ -17625,6 +20463,75 @@ public func FfiConverterTypeWatchClose_lower(_ value: WatchClose) -> RustBuffer 
 }
 
 
+
+/**
+ * What was just written.
+ */
+
+public enum WrittenSign: Equatable, Hashable {
+    
+    case question
+    case equals
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension WrittenSign: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeWrittenSign: FfiConverterRustBuffer {
+    typealias SwiftType = WrittenSign
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> WrittenSign {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .question
+        
+        case 2: return .equals
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: WrittenSign, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .question:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .equals:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWrittenSign_lift(_ buf: RustBuffer) throws -> WrittenSign {
+    return try FfiConverterTypeWrittenSign.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeWrittenSign_lower(_ value: WrittenSign) -> RustBuffer {
+    return FfiConverterTypeWrittenSign.lower(value)
+}
+
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -17892,6 +20799,54 @@ fileprivate struct FfiConverterOptionTypeCompanionSettingsView: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeHandleView: FfiConverterRustBuffer {
+    typealias SwiftType = HandleView?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeHandleView.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeHandleView.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeInkRoom: FfiConverterRustBuffer {
+    typealias SwiftType = InkRoom?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeInkRoom.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeInkRoom.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeInkSend: FfiConverterRustBuffer {
     typealias SwiftType = InkSend?
 
@@ -18084,6 +21039,30 @@ fileprivate struct FfiConverterOptionTypeSampleChannels: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeStandWords: FfiConverterRustBuffer {
+    typealias SwiftType = StandWords?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStandWords.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStandWords.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeStrokeCommit: FfiConverterRustBuffer {
     typealias SwiftType = StrokeCommit?
 
@@ -18148,6 +21127,54 @@ fileprivate struct FfiConverterOptionTypeTargetInfo: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeTargetInfo.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeWaitPencil: FfiConverterRustBuffer {
+    typealias SwiftType = WaitPencil?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWaitPencil.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWaitPencil.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeWaitPoint: FfiConverterRustBuffer {
+    typealias SwiftType = WaitPoint?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWaitPoint.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWaitPoint.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18228,6 +21255,54 @@ fileprivate struct FfiConverterOptionTypeWireRect: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeAnchorTarget: FfiConverterRustBuffer {
+    typealias SwiftType = AnchorTarget?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAnchorTarget.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAnchorTarget.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeBegan: FfiConverterRustBuffer {
+    typealias SwiftType = Began?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeBegan.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeBegan.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeLinkMessage: FfiConverterRustBuffer {
     typealias SwiftType = LinkMessage?
 
@@ -18268,6 +21343,30 @@ fileprivate struct FfiConverterOptionTypePenLook: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePenLook.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeWrittenSign: FfiConverterRustBuffer {
+    typealias SwiftType = WrittenSign?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeWrittenSign.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeWrittenSign.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -18594,6 +21693,31 @@ fileprivate struct FfiConverterSequenceData: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAnswerView: FfiConverterRustBuffer {
+    typealias SwiftType = [AnswerView]
+
+    public static func write(_ value: [AnswerView], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAnswerView.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AnswerView] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AnswerView]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAnswerView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAuthorHead: FfiConverterRustBuffer {
     typealias SwiftType = [AuthorHead]
 
@@ -18844,23 +21968,73 @@ fileprivate struct FfiConverterSequenceTypeCompanionSource: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeDeletedNoteSummary: FfiConverterRustBuffer {
-    typealias SwiftType = [DeletedNoteSummary]
+fileprivate struct FfiConverterSequenceTypeGoneHead: FfiConverterRustBuffer {
+    typealias SwiftType = [GoneHead]
 
-    public static func write(_ value: [DeletedNoteSummary], into buf: inout [UInt8]) {
+    public static func write(_ value: [GoneHead], into buf: inout [UInt8]) {
         let len = Int32(value.count)
         writeInt(&buf, len)
         for item in value {
-            FfiConverterTypeDeletedNoteSummary.write(item, into: &buf)
+            FfiConverterTypeGoneHead.write(item, into: &buf)
         }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeletedNoteSummary] {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GoneHead] {
         let len: Int32 = try readInt(&buf)
-        var seq = [DeletedNoteSummary]()
+        var seq = [GoneHead]()
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeDeletedNoteSummary.read(from: &buf))
+            seq.append(try FfiConverterTypeGoneHead.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeGoneNote: FfiConverterRustBuffer {
+    typealias SwiftType = [GoneNote]
+
+    public static func write(_ value: [GoneNote], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeGoneNote.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [GoneNote] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [GoneNote]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeGoneNote.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHandlePoint: FfiConverterRustBuffer {
+    typealias SwiftType = [HandlePoint]
+
+    public static func write(_ value: [HandlePoint], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHandlePoint.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HandlePoint] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HandlePoint]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHandlePoint.read(from: &buf))
         }
         return seq
     }
@@ -18886,6 +22060,206 @@ fileprivate struct FfiConverterSequenceTypeImageMarkView: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeImageMarkView.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkDrawn: FfiConverterRustBuffer {
+    typealias SwiftType = [InkDrawn]
+
+    public static func write(_ value: [InkDrawn], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkDrawn.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkDrawn] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkDrawn]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkDrawn.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkHeld: FfiConverterRustBuffer {
+    typealias SwiftType = [InkHeld]
+
+    public static func write(_ value: [InkHeld], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkHeld.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkHeld] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkHeld]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkHeld.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkInside: FfiConverterRustBuffer {
+    typealias SwiftType = [InkInside]
+
+    public static func write(_ value: [InkInside], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkInside.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkInside] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkInside]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkInside.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkParagraph: FfiConverterRustBuffer {
+    typealias SwiftType = [InkParagraph]
+
+    public static func write(_ value: [InkParagraph], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkParagraph.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkParagraph] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkParagraph]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkParagraph.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkShift: FfiConverterRustBuffer {
+    typealias SwiftType = [InkShift]
+
+    public static func write(_ value: [InkShift], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkShift.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkShift] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkShift]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkShift.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkTie: FfiConverterRustBuffer {
+    typealias SwiftType = [InkTie]
+
+    public static func write(_ value: [InkTie], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkTie.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkTie] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkTie]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkTie.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkTied: FfiConverterRustBuffer {
+    typealias SwiftType = [InkTied]
+
+    public static func write(_ value: [InkTied], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkTied.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkTied] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkTied]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkTied.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeInkWord: FfiConverterRustBuffer {
+    typealias SwiftType = [InkWord]
+
+    public static func write(_ value: [InkWord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInkWord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InkWord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InkWord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInkWord.read(from: &buf))
         }
         return seq
     }
@@ -19644,6 +23018,31 @@ fileprivate struct FfiConverterSequenceTypeThreadView: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeWaitStroke: FfiConverterRustBuffer {
+    typealias SwiftType = [WaitStroke]
+
+    public static func write(_ value: [WaitStroke], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeWaitStroke.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [WaitStroke] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [WaitStroke]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeWaitStroke.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeWaypoint: FfiConverterRustBuffer {
     typealias SwiftType = [Waypoint]
 
@@ -19836,6 +23235,31 @@ fileprivate struct FfiConverterSequenceTypeSyncAction: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeSyncAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceFloat: FfiConverterRustBuffer {
+    typealias SwiftType = [[Float]]
+
+    public static func write(_ value: [[Float]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceFloat.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[Float]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[Float]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceFloat.read(from: &buf))
         }
         return seq
     }
@@ -20308,6 +23732,31 @@ public func newId() -> String  {
 })
 }
 /**
+ * The note's answers, in the order their first parts were stored.
+ */
+public func companionAnswers(items: [CompanionItemView]) -> [AnswerView]  {
+    return try!  FfiConverterSequenceTypeAnswerView.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_companion_answers(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
+ * The command that folds, unfolds, drags or puts back the answer on `anchor_id`. The owner's, whoever wrote the
+ * answer: submit it with `Note::submit`.
+ */
+public func standCommand(items: [CompanionItemView], anchorId: MarkId, to: StandTo)throws  -> Command  {
+    return try  FfiConverterTypeCommand_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_stand_command(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),
+        FfiConverterTypeMarkId_lower(anchorId),
+        FfiConverterTypeStandTo_lower(to),uniffiCallStatus
+    )
+})
+}
+/**
  * The command that stores an ask: an anchor on the passage, the parent note ("Question", read by "You"), the question
  * as message 0 and the answer, if there is one, as message 1. Everything else is minted here.
  */
@@ -20748,6 +24197,74 @@ public func sketchWaitView(input: SketchWaitInput) -> SketchWaitView  {
     )
 })
 }
+/**
+ * The words while Syncr works (answers-v1, "The words are true or absent").
+ */
+public func waitWords(input: WaitInput) -> WaitWords  {
+    return try!  FfiConverterTypeWaitWords_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_wait_words(
+        FfiConverterTypeWaitInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * How long the pen takes into the first letter or stroke: the host holds the answer for this.
+ */
+public func waitHopMs() -> UInt32  {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_wait_hop_ms(uniffiCallStatus
+    )
+})
+}
+/**
+ * The waiting pen at `input.t`.
+ */
+public func waitPen(input: WaitPenInput) -> WaitFrame  {
+    return try!  FfiConverterTypeWaitFrame_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_wait_pen(
+        FfiConverterTypeWaitPenInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * The sign the newest strokes end in, if they end in one. `strokes` are those just written, oldest first, as SYNS
+ * bytes where they lie on the page: the last two are read as the sign, and the ones before them tell a `=` from the
+ * bars of a letter or of a hatch.
+ */
+public func writtenSign(strokes: [Data]) -> WrittenSign?  {
+    return try!  FfiConverterOptionTypeWrittenSign.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_written_sign(
+        FfiConverterSequenceData.lower(strokes),uniffiCallStatus
+    )
+})
+}
+/**
+ * The answer's box. One that stands `Inside` also takes room: hand this box, on the page without ink room, to
+ * `layout_ink`.
+ */
+public func asideBox(input: AsideBoxInput) -> SketchRect  {
+    return try!  FfiConverterTypeSketchRect_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_aside_box(
+        FfiConverterTypeAsideBoxInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * The record for an answer let go at `dropped`: the side, the distances and the words above it.
+ */
+public func asideDrop(input: AsideDropInput) -> AsideDropped  {
+    return try!  FfiConverterTypeAsideDropped_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_aside_drop(
+        FfiConverterTypeAsideDropInput_lower(input),uniffiCallStatus
+    )
+})
+}
 public func pageRules() -> PageRules  {
     return try!  FfiConverterTypePageRules_lift(try! rustCall() {
         uniffiCallStatus in
@@ -20756,9 +24273,74 @@ public func pageRules() -> PageRules  {
 })
 }
 /**
- * Places every item in one pass. Each card goes in the lane whose last card ends higher
- * (ties go left) so it stays closest to its passage, at its passage's top or `spacing` under
- * the lane's last card, whichever is lower. Same input, same output on every platform.
+ * Where the loop stands: its own place, another height along the answer, the other side, and last under the shelf.
+ * For an answer out of the phone's view it reaches back into the page: shorter and shorter, then the free end of the
+ * nearest short line, and last the margin beside the text.
+ */
+public func answerHandle(input: HandleInput) -> HandlePlace  {
+    return try!  FfiConverterTypeHandlePlace_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_answer_handle(
+        FfiConverterTypeHandleInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * The loop, then the line: drawn with the pen of the loading line, in the accent colour.
+ */
+public func handleShape(answer: SketchRect, right: Bool, x: Float, y: Float, level: Float?) -> HandleShape  {
+    return try!  FfiConverterTypeHandleShape_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_handle_shape(
+        FfiConverterTypeSketchRect_lower(answer),
+        FfiConverterBool.lower(right),
+        FfiConverterFloat.lower(x),
+        FfiConverterFloat.lower(y),
+        FfiConverterOptionFloat.lower(level),uniffiCallStatus
+    )
+})
+}
+/**
+ * What the strokes belong to, asked when the pen lifts: a mark on words, part of a drawing near by, or a drawing
+ * that hangs from the paragraph above it. The answer is new anchors and records, to be saved in the same command as
+ * the strokes (`MarkMutation::SetCompanionItem`, anchors first), with the document block's head among its
+ * dependencies. The same call gives an old note's ink its homes, just before its first text edit, as its own command.
+ */
+public func inkHome(input: InkHomeInput) -> [CompanionMutation]  {
+    return try!  FfiConverterSequenceTypeCompanionMutation.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_home(
+        FfiConverterTypeInkHomeInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * The tie of every stroke that has one, from the note's items. Ask again when they change.
+ */
+public func inkTies(items: [CompanionItemView]) -> [InkTie]  {
+    return try!  FfiConverterSequenceTypeInkTie.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_ink_ties(
+        FfiConverterSequenceTypeCompanionItemView.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
+ * Shifts and rooms from the paragraphs' tops and bottoms, in one pass from the top.
+ */
+public func layoutInk(input: InkLayoutInput) -> InkPlaced  {
+    return try!  FfiConverterTypeInkPlaced_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_layout_ink(
+        FfiConverterTypeInkLayoutInput_lower(input),uniffiCallStatus
+    )
+})
+}
+/**
+ * Places every item in one pass. Each card goes at its passage's top or `spacing` under
+ * the lane's last card and under whatever is `taken` there, in the lane where that is higher;
+ * where both give the same place, in the lane whose last card ends higher (ties go left).
+ * Same input, same output on every platform.
  */
 public func layoutMargins(input: MarginInput) -> MarginLayout  {
     return try!  FfiConverterTypeMarginLayout_lift(try! rustCall() {
@@ -21033,6 +24615,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_new_id() != 45355) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_companion_answers() != 56934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_stand_command() != 40136) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_ask_thread_command() != 22458) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21147,10 +24735,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_sketch_wait_view() != 58792) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_wait_words() != 38361) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_wait_hop_ms() != 12696) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_wait_pen() != 11524) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_written_sign() != 52643) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_aside_box() != 34089) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_aside_drop() != 36563) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_page_rules() != 21469) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_layout_margins() != 51277) {
+    if (uniffi_syncr_core_checksum_func_answer_handle() != 19623) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_handle_shape() != 24161) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_home() != 18657) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_ink_ties() != 4959) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_layout_ink() != 43007) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_layout_margins() != 8974) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_canvas_cards() != 45372) {
@@ -21378,6 +24999,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_sync_heads() != 59195) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_apply_peer_delete() != 58370) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 54743) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -21390,19 +25014,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_create_notebook() != 51422) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_note() != 40621) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_note_forever() != 14351) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_delete_notebook() != 146) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() != 50960) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_deletes_to_send() != 62734) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() != 45648) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_dismiss_kept() != 32591) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_list_deleted_notes() != 32976) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_gone_notes() != 40526) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_install_copy() != 6010) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_kept_notes() != 10488) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_list_notebooks() != 10692) {
@@ -21411,7 +25041,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_list_notes() != 64583) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 37190) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 2619) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() != 7660) {
@@ -21426,19 +25056,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_open_note() != 39531) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_purge_note() != 56395) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 45888) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 23457) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_restore_note() != 56980) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() != 43338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() != 43338) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_take_back_note() != 452) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_clock_best_rtt_ms() != 38358) {
@@ -21504,10 +25131,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_applied() != 30797) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_method_syncplan_ask_for_kept() != 5634) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_method_syncplan_closed() != 60781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_compared() != 16558) {
+    if (uniffi_syncr_core_checksum_method_syncplan_compared() != 25353) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_connected() != 47076) {
@@ -21532,6 +25162,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 125) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_method_syncplan_local_deletes() != 13811) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 17940) {

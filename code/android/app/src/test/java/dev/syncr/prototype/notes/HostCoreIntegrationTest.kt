@@ -217,8 +217,6 @@ class HostCoreIntegrationTest {
             assertEquals(mapOf("Mechanics" to 1uL, "Physics" to 0uL), repo.state.value.notebooks.associate { it.name to it.noteCount })
             assertEquals(summary.localSequence, repo.state.value.thumbnails.getValue(noteId).localSequence)
             assertEquals(2, repo.state.value.thumbnails.getValue(noteId).strokes.size)
-            repo.deleteNotebook("Mechanics"); assertTrue(repo.state.value.error!!.startsWith("InvalidInput")) // in use
-            repo.dismissMessage()
             repo.deleteNotebook("Physics"); assertHealthy()
             repo.renameNotebook("Mechanics", "Dynamics"); assertHealthy()
             assertEquals("Dynamics", repo.state.value.notes.single { it.id == noteId }.notebook)
@@ -239,13 +237,12 @@ class HostCoreIntegrationTest {
         } finally { repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively() }
     }
 
-    @Test fun archiveHidesFromNormalViewsDeleteRestoreReopenAndDeleteForeverAgainstRealCore() = runBlocking {
+    @Test fun archiveHidesFromNormalViewsAndADeleteIsForGoodAgainstRealCore() = runBlocking {
         val root = Files.createTempDirectory("syncr-trash-").toFile()
         val thumbs = Files.createTempDirectory("syncr-trash-thumbs-").toFile()
         val ink = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
         val samples = SampleChannels(listOf(10f, 20f), listOf(20f, 30f), listOf(.5f, 1f), listOf(0u, 10u), null, null)
-        var clock = System.currentTimeMillis()
-        var repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs, now = { clock })
+        var repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs)
         fun assertHealthy() { assertNull(repo.state.value.error) }
         fun visible(filter: LibraryFilter) = repo.state.value.notes.filter { filter.accepts(it.notebook, it.archived) }.map { it.id }
         try {
@@ -275,7 +272,7 @@ class HostCoreIntegrationTest {
             assertEquals(listOf(keep.noteId), visible(LibraryFilter.Archived))
             repo.archiveNote(keep.noteId, false); assertHealthy()
 
-            // Delete -> Recently deleted -> Undo (restore) -> reopen identical.
+            // A delete is refused while the note is open; closed, it is for good and survives a restart.
             repo.open(keep.noteId); assertHealthy()
             val before = repo.state.value.snapshot!!
             repo.deleteNote(keep.noteId) // refused by the repository while open: no core call
@@ -284,42 +281,66 @@ class HostCoreIntegrationTest {
             repo.loadThumbnails()
             assertNotNull(ThumbnailCache.read(thumbs, keep.noteId, before.localSequence))
             repo.deleteNote(keep.noteId); assertHealthy()
-            assertEquals(keep.noteId, repo.state.value.recentlyDeleted)
             assertEquals(listOf(other), repo.state.value.notes.map { it.id })
-            val deleted = repo.state.value.deleted.single()
-            assertEquals(keep.noteId, deleted.id); assertEquals("Keep", deleted.title); assertEquals("Physics", deleted.notebook)
-            repo.open(keep.noteId); assertTrue(repo.state.value.error!!.startsWith("NotFound")); repo.dismissMessage()
-            assertNull(repo.state.value.snapshot)
-            repo.undoDelete(); assertHealthy()
-            assertTrue(repo.state.value.deleted.isEmpty())
-            repo.open(keep.noteId); assertHealthy()
-            assertEquals(before.copy(cursor = repo.state.value.snapshot!!.cursor), repo.state.value.snapshot)
-            assertTrue(repo.stageStroke(InkPreview(newId(), keep.sheets.single().id, samples, ink))); repo.retry(); assertHealthy()
-            assertTrue(repo.leave()); repo.releaseLibrary()
-
-            // Delete -> survives restart -> delete forever (confirmed in the UI) -> files and card gone.
-            repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs, now = { clock })
-            repo.loadLibrary(); repo.deleteNote(keep.noteId); repo.deleteNote(other); assertHealthy()
+            assertNull(ThumbnailCache.read(thumbs, keep.noteId, before.localSequence))
             repo.releaseLibrary()
-            repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs, now = { clock })
+            repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs)
             repo.loadLibrary(); assertHealthy()
-            assertEquals(setOf(keep.noteId, other), repo.state.value.deleted.map { it.id }.toSet())
-            assertTrue(repo.state.value.notes.isEmpty())
-            repo.purgeNote(keep.noteId); assertHealthy()
-            assertEquals(listOf(other), repo.state.value.deleted.map { it.id })
-            assertNull(ThumbnailCache.read(thumbs, keep.noteId, before.localSequence + 1u))
-            assertFalse(File(root, ".trash").listFiles()!!.any { it.name.startsWith(keep.noteId) })
+            assertEquals(listOf(other), repo.state.value.notes.map { it.id })
+            assertEquals(listOf(keep.noteId), repo.trashIds())
+            assertEquals(listOf(keep.noteId), repo.deletesToSend().map { it.id })
             assertFalse(File(root, "${keep.noteId}.snote").exists())
-            // 30 days later one library load only notes it; the load on the next day purges the rest.
-            repo.releaseLibrary()
-            clock = System.currentTimeMillis() + DELETED_RETENTION_MS + 1
-            repo = NotesRepository(root.absolutePath, thumbnailDir = thumbs, now = { clock })
-            repo.loadLibrary(); assertHealthy()
-            assertEquals(listOf(other), repo.state.value.deleted.map { it.id })
-            clock += 24L * 60 * 60 * 1000
-            repo.loadLibrary(); assertHealthy()
-            assertTrue(repo.state.value.deleted.isEmpty()); assertTrue(repo.state.value.notes.isEmpty())
-            assertTrue(File(root, ".trash").listFiles()!!.isEmpty())
+            assertTrue(File(root, ".trash").listFiles().orEmpty().isEmpty())
         } finally { repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively(); thumbs.deleteRecursively() }
+    }
+
+    /** The Mac's delete of a note that is open here: what is being written is saved first, and then keeps the note. */
+    @Test fun theMacsDeleteOfAnOpenNoteIsJudgedAfterWhatIsBeingWrittenIsSaved() = runBlocking {
+        val root = Files.createTempDirectory("syncr-gone-phone-").toFile()
+        val macRoot = Files.createTempDirectory("syncr-gone-mac-").toFile()
+        val probe = DeliveryProbe()
+        val repo = NotesRepository(root.absolutePath, probe)
+        val mac = openLibrary(macRoot.absolutePath)
+        val ink = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
+        val samples = SampleChannels(listOf(10f, 20f), listOf(20f, 30f), listOf(.5f, 1f), listOf(0u, 10u), null, null)
+        var copies = 0
+        /** A note on both devices, open on the phone, and the Mac's delete of it. */
+        suspend fun shared(title: String): GoneNote {
+            repo.create(title); assertNull(repo.state.value.error)
+            val id = repo.state.value.snapshot!!.noteId
+            assertTrue(repo.leave())
+            val copy = File(root, "copy-${++copies}")
+            assertNotNull(repo.exportCopy(id, copy.absolutePath))
+            mac.installCopy(copy.absolutePath)
+            val delete = mac.deleteNoteForever(id)
+            repo.open(id)
+            return delete
+        }
+        fun write() {
+            val open = repo.state.value.snapshot!!
+            assertTrue(repo.stageStroke(InkPreview(newId(), open.sheets.single().id, samples, ink)))
+        }
+        try {
+            repo.loadLibrary()
+
+            // Nothing being written: it is closed and goes.
+            val first = shared("Untouched")
+            assertEquals(PeerDelete.REMOVED, repo.applyPeerDelete(first))
+            assertNull(repo.state.value.snapshot); assertTrue(repo.state.value.notes.isEmpty())
+
+            // A stroke still on its way to storage when the delete arrives: it is saved, and the note stays.
+            val second = shared("Writing")
+            repo.settleScreen = { write(); repo.retry() }
+            assertEquals(PeerDelete.KEPT, repo.applyPeerDelete(second))
+            assertNull(repo.state.value.snapshot); assertEquals(listOf(second.id), repo.state.value.notes.map { it.id })
+            repo.open(second.id); assertEquals(1, repo.state.value.snapshot!!.strokes.size); assertTrue(repo.leave())
+
+            // Writing that cannot be saved: the note is not closed over it, and stays.
+            val third = shared("Stuck")
+            repo.settleScreen = { probe.failBeforeSubmit = true; write(); repo.retry() }
+            assertEquals(PeerDelete.OPEN, repo.applyPeerDelete(third))
+            assertEquals(third.id, repo.state.value.snapshot!!.noteId); assertTrue(repo.state.value.unsaved)
+            probe.failBeforeSubmit = false; repo.retry()
+        } finally { repo.leave(discard = true); repo.releaseLibrary(); mac.close(); root.deleteRecursively(); macRoot.deleteRecursively() }
     }
 }

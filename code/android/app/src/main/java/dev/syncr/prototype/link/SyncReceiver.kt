@@ -9,7 +9,7 @@ import java.io.File
  * Link thread only, except [LinkLoop.background] blocks.
  *
  * - `notes` from the Mac: ask (`want`) for every note the phone lacks or holds a different operation set of, unless it is in
- *   the phone's Recently deleted or its copy gained nothing before.
+ *   what was deleted on the phone or its copy gained nothing before.
  * - `file`, chunks, `file_end`: one transfer at a time, to a temp file; size and SHA-256 are checked; then the core installs,
  *   merges or rebases (off the link thread) and the phone answers `have` with its own digest. Chunks are written and hashed
  *   on `files` (remaining-v1 L.5): the link thread only checks their order and size, so a slow disk never holds up a pen

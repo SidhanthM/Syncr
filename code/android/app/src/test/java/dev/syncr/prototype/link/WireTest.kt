@@ -89,7 +89,7 @@ class WireTest {
         assertEquals(l.fileChunkData.toInt(), Wire.FILE_CHUNK_DATA)
         assertEquals(l.fileHeader.toInt(), Wire.FILE_HEADER)
         assertEquals(l.maxFileBytes.toLong(), Wire.MAX_FILE_BYTES)
-        assertEquals(2, l.version) // both apps speak the version the core publishes
+        assertEquals(3, l.version) // both apps speak the version the core publishes
         assertEquals(4800.0, l.referenceWidth, 0.0)
         assertEquals(l.pointerBound, POINTER_BOUND, 0.0)
         // The contract's datagram size, which the core's tests only bound.

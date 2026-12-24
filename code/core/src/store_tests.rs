@@ -82,37 +82,12 @@ fn a_file_of_another_version_is_refused_and_left_byte_for_byte() {
         let bytes = std::fs::read(&file).unwrap();
         assert!(refused(lib.list_notes()));
         assert!(refused(lib.open_note(request.note_id.clone())));
-        assert!(refused(lib.delete_note(request.note_id.clone())));
+        assert!(refused(lib.delete_note_forever(request.note_id.clone())));
         drop((note, lib));
         assert!(refused(open_library(path(root.path()))));
         assert!(refused(store::open(&file, true)));
         assert_eq!(std::fs::read(&file).unwrap(), bytes);
         assert!(!root.path().join(store::BACKUP_DIR).exists());
-    }
-}
-
-#[test]
-fn a_deleted_file_of_another_version_is_neither_restored_nor_purged() {
-    for version in OTHERS {
-        let (root, lib, request, note) = new_note("Deleted", NoteKind::Note);
-        note.close_note().unwrap();
-        lib.delete_note(request.note_id.clone()).unwrap();
-        let file = std::fs::read_dir(root.path().join(".trash"))
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path();
-        set_version(&file, version);
-        let bytes = std::fs::read(&file).unwrap();
-        assert_eq!(
-            lib.list_deleted_notes().unwrap()[0].title,
-            "Unreadable note"
-        );
-        assert!(refused(lib.restore_note(request.note_id.clone())));
-        assert!(refused(lib.purge_note(request.note_id.clone())));
-        assert_eq!(std::fs::read(&file).unwrap(), bytes);
-        assert!(lib.list_notes().unwrap().is_empty());
     }
 }
 

@@ -51,14 +51,10 @@ class NotesRepositoryTest {
         val renamedNotebooks = mutableListOf<Pair<String, String>>()
         var failRenameNotebook = false
         var sampleReads = 0
-        /** Recently deleted: note ID -> deletion time. Purged IDs are gone for good. */
-        val deleted = mutableMapOf<String, Long>()
-        val purged = mutableListOf<String>()
-        val trashCalls = mutableListOf<String>()
-        var clock = 1_000_000_000_000L
+        val gone = mutableSetOf<String>()
+        val deleteCalls = mutableListOf<String>()
         var failDelete: Exception? = null
-        var failRestore: Exception? = null
-        var failPurge: Exception? = null
+        val kept = mutableSetOf<String>()
         var encodeCount = 0
         var expectWorker = false
         private fun worker() { if (expectWorker) assertTrue(Thread.currentThread().name.startsWith("repository-test-io")) }
@@ -72,15 +68,11 @@ class NotesRepositoryTest {
         override fun listNotes(): List<NoteSummary> { worker()
             return listOf(NoteSummary("old", "Old", 1u, "Physics", 10, 20, false, kind = dev.syncr.core.NoteKind.NOTE),
                 NoteSummary("note", current.title, current.localSequence, current.notebook, 10, 30, current.archived, kind = dev.syncr.core.NoteKind.NOTE))
-                .filter { it.id !in deleted && it.id !in purged } }
-        override fun deleteNote(id: String) {
-            worker(); trashCalls += "delete:$id"; failDelete?.let { throw it }
-            if (id !in deleted) deleted[id] = clock
-        }
-        override fun listDeletedNotes(): List<DeletedNoteSummary> { worker()
-            return deleted.entries.sortedByDescending { it.value }.map { (id, at) -> DeletedNoteSummary(id, "Deleted $id", null, at, 10) } }
-        override fun restoreNote(id: String) { worker(); trashCalls += "restore:$id"; failRestore?.let { throw it }; deleted -= id }
-        override fun purgeNote(id: String) { worker(); trashCalls += "purge:$id"; failPurge?.let { throw it }; deleted -= id; purged += id }
+                .filter { it.id !in gone } }
+        override fun deleteNoteForever(id: String): GoneNote { worker(); deleteCalls += id; failDelete?.let { throw it }; gone += id
+            return GoneNote(id, emptyList()) }
+        override fun keptNotes(): List<String> { worker(); return kept.toList() }
+        override fun dismissKept(id: String) { worker(); kept -= id }
         val glyphs = mutableMapOf<String, String>()
         override fun listNotebooks(): List<NotebookSummary> { worker(); return notebooks.map { NotebookSummary(it, 0u, glyphs[it] ?: "folder") } }
         override fun createNotebook(name: String) { worker(); if (name !in notebooks) notebooks += name }
@@ -549,6 +541,11 @@ class NotesRepositoryTest {
         assertEquals(listOf("Physics" to "Mechanics", "Physics" to "Mechanics"), fake.renamedNotebooks)
         assertEquals(listOf("Mechanics"), repo.state.value.notebooks.map { it.name }); assertNull(repo.state.value.libraryTask)
         repo.deleteNotebook("Mechanics"); assertTrue(repo.state.value.notebooks.isEmpty())
+        // One with a note in it: the note goes to the Inbox, then the name goes.
+        fake.commands.clear(); repo.createNotebook("Physics"); repo.deleteNotebook("Physics")
+        assertEquals(CommandBody.SetNotebook(null, Base.Operation(fake.current.metadataHead.operationId)), fake.commands.single().body)
+        assertTrue(repo.state.value.notebooks.isEmpty()); assertNull(repo.state.value.error); assertNull(repo.state.value.libraryTask)
+        assertEquals(fake.opens, fake.closes)
     }
     @Test fun leavingBuildsThumbnailFromDurableSnapshotWithoutExtraCoreReads() = runTest {
         val fake = Fake(); fake.current = snapshot(strokes = listOf(stroke("a", "head")))
@@ -597,20 +594,23 @@ class NotesRepositoryTest {
         assertEquals(Command("id-1", listOf("meta"), CommandBody.SetArchived(true, Base.Operation("meta"))), fake.commands.single())
         assertTrue(repo.state.value.snapshot!!.archived); assertFalse(repo.state.value.unsaved)
     }
-    @Test fun deleteMovesToRecentlyDeletedOffersUndoAndUndoRestores() = runTest {
-        val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()
-        repo.deleteNote("note")
-        assertEquals(listOf("delete:note"), fake.trashCalls)
-        assertEquals("note", repo.state.value.recentlyDeleted)
-        assertEquals(listOf("old"), repo.state.value.notes.map { it.id })
-        assertEquals(listOf("note"), repo.state.value.deleted.map { it.id })
-        assertNull(repo.state.value.libraryTask); assertNull(repo.state.value.error)
-        repo.undoDelete()
-        assertEquals(listOf("delete:note", "restore:note"), fake.trashCalls)
-        assertNull(repo.state.value.recentlyDeleted)
-        assertEquals(setOf("note", "old"), repo.state.value.notes.map { it.id }.toSet())
-        assertTrue(repo.state.value.deleted.isEmpty())
-        repo.undoDelete(); assertEquals(2, fake.trashCalls.size) // nothing left to undo
+    @Test fun aDeleteIsOneCallThatIsToldToTheLinkAndDropsTheCard() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("thumbs").toFile()
+        try {
+            val fake = Fake(); var ids = 0
+            val repo = NotesRepository("/unused", fake, StandardTestDispatcher(testScheduler), thumbnailDir = dir) { "id-${++ids}" }
+            ThumbnailCache.write(dir, "note", thumbnail(1u)); ThumbnailCache.write(dir, "old", thumbnail(1u))
+            ThumbnailCache.write(dir, "GONE", thumbnail(1u)) // of a note that is no longer there
+            val told = mutableListOf<GoneNote>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { repo.deletes.collect { told += it } }
+            repo.loadLibrary()
+            assertNull(ThumbnailCache.read(dir, "GONE", 1u))
+            repo.deleteNote("note"); runCurrent()
+            assertEquals(listOf("note"), fake.deleteCalls); assertEquals(listOf("note"), told.map { it.id })
+            assertEquals(listOf("old"), repo.state.value.notes.map { it.id })
+            assertNull(ThumbnailCache.read(dir, "note", 1u)); assertNotNull(ThumbnailCache.read(dir, "old", 1u))
+            assertNull(repo.state.value.libraryTask); assertNull(repo.state.value.error)
+        } finally { dir.deleteRecursively() }
     }
     @Test fun failedDeleteLeavesTheNoteVisibleWithAnErrorAndRetryIsTheSameCall() = runTest {
         val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()
@@ -621,77 +621,26 @@ class NotesRepositoryTest {
         // The UI explains the retained task; its exact copy is ui/'s to own.
         assertTrue(dev.syncr.prototype.ui.libraryTaskFailure(repo.state.value.libraryTask)!!
             .startsWith("Couldn't delete the note."))
-        assertTrue(repo.state.value.notes.any { it.id == "note" }); assertNull(repo.state.value.recentlyDeleted)
+        assertTrue(repo.state.value.notes.any { it.id == "note" })
         repo.deleteNote("old") // one library task at a time
-        assertEquals(listOf("delete:note"), fake.trashCalls)
+        assertEquals(listOf("note"), fake.deleteCalls)
         fake.failDelete = null; repo.retry()
-        assertEquals(listOf("delete:note", "delete:note"), fake.trashCalls)
-        assertFalse(repo.state.value.notes.any { it.id == "note" }); assertEquals("note", repo.state.value.recentlyDeleted)
-        assertNull(repo.state.value.error)
+        assertEquals(listOf("note", "note"), fake.deleteCalls)
+        assertFalse(repo.state.value.notes.any { it.id == "note" }); assertNull(repo.state.value.error)
     }
     @Test fun aNoteIsNeverDeletedFromTheLibraryWhileOpen() = runTest {
         val fake = Fake(); val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.open("note")
         repo.deleteNote("note"); repo.archiveNote("note", true)
-        assertTrue(fake.trashCalls.isEmpty()); assertTrue(fake.commands.isEmpty()); assertNull(repo.state.value.libraryTask)
+        assertTrue(fake.deleteCalls.isEmpty()); assertTrue(fake.commands.isEmpty()); assertNull(repo.state.value.libraryTask)
         assertTrue(repo.leave()); repo.deleteNote("note")
-        assertEquals(listOf("delete:note"), fake.trashCalls); assertEquals(fake.opens, fake.closes)
+        assertEquals(listOf("note"), fake.deleteCalls); assertEquals(fake.opens, fake.closes)
     }
-    @Test fun restoreAndDeleteForeverFromRecentlyDeletedDropTheThumbnailOnlyWhenPurged() = runTest {
-        val dir = java.nio.file.Files.createTempDirectory("thumbs").toFile()
-        try {
-            val fake = Fake(); var ids = 0
-            val repo = NotesRepository("/unused", fake, StandardTestDispatcher(testScheduler), thumbnailDir = dir, now = { fake.clock }) { "id-${++ids}" }
-            ThumbnailCache.write(dir, "note", thumbnail(1u)); ThumbnailCache.write(dir, "old", thumbnail(1u))
-            repo.loadLibrary(); repo.deleteNote("note"); repo.dismissDeleted()
-            assertNull(repo.state.value.recentlyDeleted)
-            repo.loadLibrary() // a deleted note keeps its card for a restore
-            assertNotNull(ThumbnailCache.read(dir, "note", 1u))
-            fake.failRestore = CoreException.IdCollision("taken", false)
-            repo.restoreNote("note")
-            assertEquals(LibraryTask.RestoreNote("note"), repo.state.value.libraryTask)
-            assertTrue(dev.syncr.prototype.ui.libraryTaskFailure(repo.state.value.libraryTask)!!.startsWith("Couldn't restore the note."))
-            repo.dismissMessage(); fake.failRestore = null
-            repo.restoreNote("note"); assertTrue(repo.state.value.notes.any { it.id == "note" })
-            repo.deleteNote("note")
-            fake.failPurge = CoreException.StorageIo("disk", true); repo.purgeNote("note")
-            assertEquals(listOf("note"), repo.state.value.deleted.map { it.id }); assertNotNull(repo.state.value.error)
-            assertNotNull(ThumbnailCache.read(dir, "note", 1u))
-            fake.failPurge = null; repo.retry()
-            assertTrue(repo.state.value.deleted.isEmpty()); assertEquals(listOf("note"), fake.purged)
-            assertNull(ThumbnailCache.read(dir, "note", 1u)); assertNotNull(ThumbnailCache.read(dir, "old", 1u))
-            assertFalse("note" in repo.state.value.thumbnails)
-        } finally { dir.deleteRecursively() }
-    }
-    @Test fun libraryLoadPurgesOnlyNotesAnEarlierLoadOnAnEarlierDayFoundPastTheirDateAndTheirThumbnails() = runTest {
-        val dir = java.nio.file.Files.createTempDirectory("thumbs").toFile()
-        try {
-            val fake = Fake(); var ids = 0
-            val seen = File(dir, "expired-seen")
-            val repo = NotesRepository("/unused", fake, StandardTestDispatcher(testScheduler), thumbnailDir = dir, now = { fake.clock }, expiredSeen = seen) { "id-${++ids}" }
-            ThumbnailCache.write(dir, "note", thumbnail(1u)); ThumbnailCache.write(dir, "old", thumbnail(1u))
-            ThumbnailCache.write(dir, "GONE", thumbnail(1u)) // orphan from an interrupted purge
-            val day = 24L * 60 * 60 * 1000
-            fake.deleted["note"] = fake.clock - 31 * day
-            fake.deleted["old"] = fake.clock - 29 * day
-            // One reading of the clock deletes nothing, however far ahead it is.
-            repo.loadLibrary(); repo.loadLibrary()
-            assertTrue(fake.purged.isEmpty()); assertEquals(setOf("note", "old"), repo.state.value.deleted.map { it.id }.toSet())
-            assertNotNull(ThumbnailCache.read(dir, "note", 1u))
-            // The next day, "note" was already past its date at the earlier load, and "old" is past it only now.
-            fake.clock += day + 1
-            repo.loadLibrary()
-            assertEquals(listOf("note"), fake.purged); assertEquals(listOf("old"), repo.state.value.deleted.map { it.id })
-            assertNull(ThumbnailCache.read(dir, "note", 1u)); assertNull(ThumbnailCache.read(dir, "GONE", 1u))
-            assertNotNull(ThumbnailCache.read(dir, "old", 1u))
-            // A clock set back finds nothing past its date, so the record empties and a later wrong clock starts again.
-            fake.clock -= 10 * day; repo.loadLibrary()
-            assertEquals(listOf("note"), fake.purged)
-            // A purge failure is housekeeping: no error, the expired note simply stays listed.
-            fake.clock += 40 * day; repo.loadLibrary(); fake.clock += 2 * day; fake.failPurge = CoreException.StorageIo("disk", true)
-            repo.loadLibrary()
-            assertNull(repo.state.value.error); assertEquals(listOf("old"), repo.state.value.deleted.map { it.id })
-            assertNotNull(ThumbnailCache.read(dir, "old", 1u))
-        } finally { dir.deleteRecursively() }
+    @Test fun aKeptNoteSaysSoUntilItIsOpenedOrPutAway() = runTest {
+        val fake = Fake(); fake.kept += listOf("note", "old")
+        val repo = repo(fake, StandardTestDispatcher(testScheduler)); repo.loadLibrary()
+        assertEquals(setOf("note", "old"), repo.state.value.kept)
+        repo.dismissKept("old"); assertEquals(setOf("note"), repo.state.value.kept)
+        repo.open("note"); assertTrue(repo.state.value.kept.isEmpty()); assertTrue(fake.kept.isEmpty())
     }
     @Test fun readModeRefusesEveryEditToTheOpenNoteAndSubmitsNothing() = runTest {
         val fake = Fake()
@@ -722,7 +671,7 @@ class NotesRepositoryTest {
         val state = repo.state.value
         assertNull(state.snapshot); assertEquals(RefusedNote("note", "Test"), state.refused); assertNull(state.error)
         assertEquals(1, fake.closes) // the handle it looked through is closed again
-        assertTrue(fake.commands.isEmpty()); assertTrue(fake.trashCalls.isEmpty())
+        assertTrue(fake.commands.isEmpty()); assertTrue(fake.deleteCalls.isEmpty())
         // An open-page note opens as before, and clears an earlier refusal.
         fake.fixed.clear(); repo.open("note")
         assertNull(repo.state.value.refused); assertEquals("note", repo.state.value.snapshot!!.noteId)

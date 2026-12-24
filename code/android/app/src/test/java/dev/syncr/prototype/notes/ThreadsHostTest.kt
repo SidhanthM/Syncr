@@ -1,7 +1,14 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.prototype.editor.TextSel
+import dev.syncr.prototype.editor.EditHistory
+import dev.syncr.core.companionAnswers
+import dev.syncr.core.Standing
+import dev.syncr.core.StandTo
+import dev.syncr.core.Began
 import dev.syncr.core.*
 import dev.syncr.prototype.companion.PhoneCompanion
+import dev.syncr.prototype.companion.ReadAlong
 import dev.syncr.prototype.ui.saveAskFound
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -28,18 +35,72 @@ class ThreadsHostTest {
         with(fixtures) { NoteTextSceneBuilder(shaper).build(note(listOf(block(text)), items), folded = folded) }
     private fun NoteTextScene.baseline(words: String) = prims.filterIsInstance<Prim.Text>().first { it.text == words }.baseline
 
-    @Test fun aThreadHasItsGlyphsAndFoldsToOneLine() {
+    /** The answers' own controls: the drawn title has one too. */
+    private val NoteTextScene.row get() = controls.filter { it.action != CardAction.RENAME && !it.quiet }
+    private fun NoteTextScene.words() = prims.filterIsInstance<Prim.Text>().map { it.text }
+    private fun NoteTextScene.buttons() = prims.filterIsInstance<Prim.Button>().map { it.label }
+
+    @Test fun aThreadHasItsRowAndFoldsToOneLine() {
         val open = scene(asked())
-        assertEquals(listOf(CardAction.REPLY, CardAction.PIN, CardAction.FOLD, CardAction.MORE, CardAction.DISMISS), open.controls.map { it.action })
-        assertTrue(open.controls.all { it.id == "root" && it.x < 1500f })
-        assertEquals(open.controls.size, open.prims.filterIsInstance<Prim.Glyph>().size)
+        assertEquals(listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), open.row.map { it.action })
+        assertTrue(open.row.all { it.id == "root" && it.x < 1500f })
+        assertEquals(listOf("Reply", "Fold", "×"), open.buttons())
+        assertTrue("the answer, not what was asked or who said it", "Use a map." in open.words() && open.words().none { it in listOf("How?", "You", "Companion") })
         val folded = scene(asked(), setOf("root"))
-        assertEquals(listOf(CardAction.FOLD, CardAction.DISMISS), folded.controls.map { it.action })
-        assertTrue(folded.controls.first().on)
-        assertEquals(1, folded.prims.filterIsInstance<Prim.Text>().count { "Use a map." in it.text })
-        assertTrue(folded.baseline("later") < open.baseline("later") - 100f)
+        assertEquals(listOf(CardAction.FOLD), folded.row.map { it.action })
+        assertTrue(folded.row.single().on)
+        assertEquals(listOf("Open"), folded.buttons())
+        assertEquals(1, folded.words().count { "Use a map." in it })
+        assertTrue(folded.baseline("later") < open.baseline("later"))
+        // A row not shown keeps its room: the text never jumps.
+        val quiet = with(fixtures) { NoteTextSceneBuilder(shaper).build(note(listOf(block(text)), asked()), folded = emptySet(), rows = emptySet()) }
+        assertTrue(quiet.row.isEmpty() && quiet.buttons().isEmpty())
+        assertEquals(open.baseline("later"), quiet.baseline("later"), 0.01f)
         // Without the notes screen (the pad, a card) there are none.
-        assertTrue(scene(asked(), null).run { controls.isEmpty() && prims.none { it is Prim.Glyph } })
+        assertTrue(scene(asked(), null).run { controls.isEmpty() && buttons().isEmpty() })
+    }
+
+    @Test fun whatSyncrBeganByItselfStandsUnderItsPassageAndSaysWhy() = with(fixtures) {
+        fun build(began: Began?, mode: CompanionMode = CompanionMode.THINKS_WITH_YOU, folded: Set<String> = emptySet()): NoteTextScene {
+            val items = listOf(
+                item("anchor", CompanionBody.Anchor(AnchorTarget.Text("tb", 0u, 8u, false), began)),
+                item("root", CompanionBody.MarginNote("anchor", MarginKind.EXPLANATION, "Think.", "Companion", MarginState.OPEN, emptyList())),
+            )
+            return NoteTextSceneBuilder(shaper).build(note(listOf(block(text)), items).copy(companionSettings = CompanionSettingsView(items.last().head,
+                companionWords().defaultSettings.copy(mode = mode))), folded = folded)
+        }
+        val sum = build(Began.SUM)
+        assertEquals(listOf(CardAction.FOLD, CardAction.DISMISS, CardAction.QUIET), sum.row.map { it.action })
+        assertTrue("in the column, not the margin", sum.row.all { it.x < 1500f })
+        assertTrue(sum.baseline("Think.") < sum.baseline("later"))
+        assertTrue("Saw your =" in sum.words())
+        assertEquals(1, sum.words().count { it == "Think." })
+        assertEquals(listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), build(Began.QUESTION, CompanionMode.WHEN_ASKED).row.map { it.action })
+        assertTrue(build(Began.NOTICED, folded = setOf("root")).words().any { it.startsWith("Syncr noticed") })
+        assertTrue(build(Began.NOTICED).words().none { it.startsWith("Syncr noticed") })
+        assertTrue("asked for: beside, as before", build(null).row.none { it.action == CardAction.QUIET })
+    }
+
+    @Test fun wordsAndADrawingOnOneAnchorAreOneAnswerWithOneRow() {
+        val room = SketchRoom("anchor", "tb", 8u, 400f, "sketch")
+        fun build(folded: Set<String>) = with(fixtures) {
+            NoteTextSceneBuilder(shaper).build(note(listOf(block(text)), asked()), sketches = listOf(room), folded = folded)
+        }
+        val one = build(emptySet())
+        assertEquals(setOf("anchor"), one.joined)
+        assertEquals(listOf("Reply", "Fold", "×"), one.buttons())
+        val drawing = one.sketchPlaces.getValue("anchor").second
+        assertTrue("words, then the drawing", drawing > one.baseline("Use a map."))
+        assertTrue("then the row", one.row.all { it.y - it.h / 2 >= drawing + 400f })
+        assertTrue(one.baseline("later") > drawing + 400f + CardControl.ROW)
+        val folded = build(setOf("root"))
+        assertEquals(setOf("sketch"), folded.foldedDrawings)
+        assertTrue(folded.sketchPlaces.isEmpty())
+        // A drawing on another anchor stays a thing of its own, above the words.
+        val apart = with(fixtures) {
+            NoteTextSceneBuilder(shaper).build(note(listOf(block(text)), asked()), sketches = listOf(room.copy(id = "other")), folded = emptySet())
+        }
+        assertTrue(apart.joined.isEmpty() && apart.sketchPlaces.getValue("other").second < apart.baseline("Use a map."))
     }
 
     @Test fun pinnedAndChallengeThreadsSitInTheMargin() {
@@ -47,11 +108,10 @@ class ThreadsHostTest {
         for (items in listOf(asked(MarginState.PINNED), asked(question = PhoneCompanion.CHALLENGE_QUESTION))) {
             val s = scene(items)
             assertEquals(plain.baseline("later"), s.baseline("later"), 0.01f)
-            assertTrue(s.controls.isNotEmpty() && s.controls.all { it.x > 1600f })
+            assertTrue(s.row.isNotEmpty() && s.row.all { it.x > 1600f })
             assertTrue(s.marginRight > 1600f)
         }
         assertEquals(0f, scene(asked()).marginRight, 0f)
-        assertTrue(scene(asked(MarginState.PINNED)).controls.single { it.action == CardAction.PIN }.on)
     }
 
     @Test fun aCompanionsNoteAndItsRepliesAreOneMarginCard() = with(fixtures) {
@@ -63,7 +123,7 @@ class ThreadsHostTest {
         )
         val s = scene(items)
         assertEquals(scene(emptyList()).baseline("later"), s.baseline("later"), 0.01f)
-        assertEquals("one set of controls", 1, s.controls.count { it.action == CardAction.FOLD })
+        assertEquals("one set of controls", 1, s.row.count { it.action == CardAction.FOLD })
         val words = s.prims.filterIsInstance<Prim.Text>().filter { it.text in listOf("Check this.", "Why?", "Because.") }
         assertEquals(3, words.size)
         assertTrue(words.all { it.x > 1600f } && s.marginRight > 1600f)
@@ -76,7 +136,23 @@ class ThreadsHostTest {
         assertEquals(1, canvas.controls.count { it.action == CardAction.FOLD })
     }
 
-    @Test fun pinningIsTheWriteOfWhoeverWroteTheNote() = runBlocking {
+    @Test fun whatSyncrNoticedArrivesFoldedUntilTheOwnerOpensIt() = runBlocking {
+        val root = Files.createTempDirectory("syncr-noticed-").toFile()
+        val repo = NotesRepository(root.absolutePath)
+        try {
+            repo.create("Noticed"); repo.saveText(repo.textDraft(), text)
+            val noteId = repo.state.value.snapshot!!.noteId
+            repo.saveByItself(noteId, repo.textDraft(), PhoneCompanion.Span(0, 8), null, "Think.", Began.NOTICED)
+            repo.state.first { !it.unsaved && !it.busy }
+            val items = repo.state.value.snapshot!!.companionItems
+            val answer = companionAnswers(items).single()
+            assertEquals(Began.NOTICED, answer.began)
+            assertEquals(Standing.Folded, answer.stand)
+            assertTrue(ReadAlong.unopened(items))
+        } finally { repo.leave(discard = false); repo.releaseLibrary(); root.deleteRecursively() }
+    }
+
+    @Test fun xIsTheOwnersChangeWhoeverBeganTheAnswer() = runBlocking {
         val root = Files.createTempDirectory("syncr-author-").toFile()
         var repo = NotesRepository(root.absolutePath)
         try {
@@ -88,39 +164,109 @@ class ThreadsHostTest {
             val handle = library.openNote(noteId)
             var next = 0
             val before = handle.snapshot()
-            handle.submitAgent(TextCommands.explanation(before, TextCommands.draft(before), 0, 8, "Think.") { next++; newId() })
+            handle.submitAgent(TextCommands.explanation(before, TextCommands.draft(before), 0, 8, "Think.", { next++; newId() }))
             handle.closeNote(); handle.close(); library.close()
 
             repo = NotesRepository(root.absolutePath)
             repo.loadLibrary(); repo.open(noteId)
             fun snapshot() = repo.state.value.snapshot!!
             fun mine() = snapshot().companionItems.single { (it.body as? CompanionBody.MarginNote)?.reader == "Companion" }
-            val undo = snapshot().undoTarget
-            repo.setResponseState(noteId, mine().id, mine().head.operationId, MarginState.PINNED)
+            repo.removeAnswer(noteId, mine().id)
             assertNull(repo.state.value.error)
-            assertEquals(MarginState.PINNED, (mine().body as CompanionBody.MarginNote).state)
-            assertEquals("not on the owner's undo", undo, snapshot().undoTarget)
-
-            repo.saveAsk(repo.textDraft(), PhoneCompanion.Span(9, 14), "How?", "So.")
-            val asked = snapshot().companionItems.single { (it.body as? CompanionBody.MarginNote)?.reader == "You" }
-            val had = snapshot().undoTarget
-            repo.setResponseState(noteId, asked.id, asked.head.operationId, MarginState.DISMISSED)
+            assertEquals(MarginState.DISMISSED, (mine().body as CompanionBody.MarginNote).state)
+            repo.history(redo = false)
             assertNull(repo.state.value.error)
-            assertNotEquals("the owner's own thread is the owner's write", had, snapshot().undoTarget)
+            assertEquals("the owner's Undo brings it back", MarginState.OPEN, (mine().body as CompanionBody.MarginNote).state)
         } finally {
             repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
         }
     }
 
-    @Test fun aFingerTakesTheNearestGlyphWithinFortyEightDp() {
-        val controls = listOf(CardControl("a", CardAction.PIN, 100f, 100f), CardControl("a", CardAction.FOLD, 100f + CardControl.PITCH, 100f))
-        assertEquals(CardAction.FOLD, CardControl.hit(controls, 250f, 100f, 40f)?.action)
-        assertNull(CardControl.hit(controls, 100f, 300f, 40f))
-        // Zoomed out, 24 dp is more canvas, and the target grows with it.
-        assertEquals(CardAction.PIN, CardControl.hit(controls, 100f, 300f, 220f)?.action)
+    @Test fun undoTakesBackTheNewestThingTypedOrDoneToAnAnswer() = runBlocking {
+        val root = Files.createTempDirectory("syncr-undo-").toFile()
+        val repo = NotesRepository(root.absolutePath)
+        try {
+            repo.create("Undo"); repo.saveText(repo.textDraft(), text)
+            val noteId = repo.state.value.snapshot!!.noteId
+            val field = EditHistory(TextSel(text, text.length))
+            suspend fun type(value: String) { field.record(TextSel(value, value.length), coalesce = true, now = 0); repo.saveText(repo.textDraft(), value) }
+            fun typed() = repo.state.value.snapshot!!.textBlocks.single { !it.tombstone }.text
+            fun answer() = repo.state.value.snapshot!!.companionItems.single { it.body is CompanionBody.MarginNote }
+            fun shown() = (answer().body as CompanionBody.MarginNote).state != MarginState.DISMISSED
+            suspend fun undo() { repo.answers.undo(noteId, field)?.invoke() ?: field.undo()?.let { repo.saveText(repo.textDraft(), it.text) } }
+            suspend fun redo() { repo.answers.redo(noteId, field)?.invoke() ?: field.redo()?.let { repo.saveText(repo.textDraft(), it.text) } }
+            type("$text typed")
+            repo.saveExplanation(repo.textDraft(), 0, 8, "Think.")
+            repo.removeAnswer(noteId, answer().id)
+            assertFalse(shown())
+            undo()
+            assertTrue("the x first", shown()); assertEquals("$text typed", typed())
+            undo()
+            assertEquals(text, typed())
+            redo()
+            assertEquals("$text typed", typed()); assertTrue(shown())
+            redo()
+            assertFalse(shown())
+            assertNull(repo.state.value.error)
+            // Folded, then more typed at once: the typing goes first, then the fold, and neither swallows the other.
+            undo()
+            repo.standAnswer(noteId, answer().id) { StandTo.Folded }
+            fun stand() = companionAnswers(repo.state.value.snapshot!!.companionItems).single().stand
+            assertEquals(Standing.Folded, stand())
+            type("$text typed more")
+            undo()
+            assertEquals("$text typed", typed()); assertEquals(Standing.Folded, stand())
+            undo()
+            assertEquals(Standing.InText, stand()); assertEquals("$text typed", typed())
+            assertNull(repo.state.value.error)
+        } finally {
+            repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
+        }
     }
 
-    @Test fun aReplyGoesOnTheEndOfTheThreadAndPinningIsStored() = runBlocking {
+    @Test fun openingWhatSyncrNoticedIsTheOwnersChangeNotSyncrs() = runBlocking {
+        val root = Files.createTempDirectory("syncr-noticed-").toFile()
+        var repo = NotesRepository(root.absolutePath)
+        try {
+            repo.create("Noticed"); repo.saveText(repo.textDraft(), text)
+            val noteId = repo.state.value.snapshot!!.noteId
+            repo.leave(discard = false); repo.releaseLibrary()
+            // As the companion leaves one: its words and the fold, both its own.
+            val library = openLibrary(root.absolutePath)
+            val handle = library.openNote(noteId)
+            val before = handle.snapshot()
+            handle.submitAgent(TextCommands.explanation(before, TextCommands.draft(before), 0, 8, "Think.", ::newId, Began.NOTICED))
+            val items = handle.snapshot().companionItems
+            handle.submitAgent(standCommand(items, items.single { it.body is CompanionBody.Anchor }.id, StandTo.Folded))
+            handle.closeNote(); handle.close(); library.close()
+
+            repo = NotesRepository(root.absolutePath)
+            repo.loadLibrary(); repo.open(noteId)
+            fun stored() = repo.state.value.snapshot!!.companionItems
+            val words = stored().single { it.body is CompanionBody.MarginNote }
+            val folded = stored().single { it.body is CompanionBody.Stand }
+            assertEquals(words.authorId, folded.authorId)
+            repo.standAnswer(noteId, words.id) { if (it is Standing.Folded) StandTo.InText else StandTo.Folded }
+            assertNull(repo.state.value.error)
+            assertEquals(Standing.InText, companionAnswers(stored()).single().stand)
+            val opened = stored().single { it.body is CompanionBody.Stand && it.id != folded.id }
+            assertNotEquals("opened by the owner: Syncr may speak here again", words.authorId, opened.authorId)
+        } finally {
+            repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
+        }
+    }
+
+    @Test fun aFingerTakesTheNearestButtonAndXNeverReachesOverFold() {
+        val controls = listOf(CardControl("a", CardAction.FOLD, 100f, 100f, w = 200f), CardControl("a", CardAction.DISMISS, 288f, 100f))
+        // The right end of Fold, though x's centre is nearer.
+        assertEquals(CardAction.FOLD, CardControl.hit(controls, 199f, 100f, 107f)?.action)
+        assertEquals(CardAction.DISMISS, CardControl.hit(controls, 300f, 100f, 107f)?.action)
+        assertNull(CardControl.hit(controls, 100f, 300f, 40f))
+        // Zoomed out, 24 dp is more canvas, and the target grows with it.
+        assertEquals(CardAction.FOLD, CardControl.hit(controls, 100f, 300f, 220f)?.action)
+    }
+
+    @Test fun aReplyGoesOnTheEndOfTheThread() = runBlocking {
         val root = Files.createTempDirectory("syncr-thread-").toFile()
         val repo = NotesRepository(root.absolutePath)
         try {
@@ -132,8 +278,6 @@ class ThreadsHostTest {
             val said = note().companionItems.mapNotNull { it.body as? CompanionBody.ThreadMessage }.sortedBy { it.order }
             assertEquals(listOf(0u, 1u, 2u, 3u), said.map { it.order })
             assertEquals(listOf("How?", "Use a map.", "Why a map?", "It is quick."), said.map { it.text })
-            repo.setResponseState(note().noteId, thread().id, thread().head.operationId, MarginState.PINNED)
-            assertEquals(MarginState.PINNED, (thread().body as CompanionBody.MarginNote).state)
             assertNull(repo.state.value.error)
         } finally {
             repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
@@ -224,11 +368,22 @@ class ThreadsHostTest {
         fun live(question: String) = NoteTextSceneBuilder(shaper).build(note, folded = emptySet(),
             live = LiveAsk("k", note.noteId, "tb", "question", 0, question))
         val under = live(PhoneCompanion.DEFAULT_QUESTION)
-        assertEquals(listOf(CardAction.STOP), under.controls.map { it.action })
-        assertTrue(under.controls.single().x < 1500f && under.marginRight == 0f)
+        assertEquals(listOf(CardAction.STOP), under.row.map { it.action })
+        // The waiting line stands over Stop, under the passage, and a touch on it stops too.
+        val line = checkNotNull(under.wait)
+        val touch = under.controls.single { it.quiet }
+        assertTrue(line.asked.isNotEmpty() && line.y > line.asked.last().y && line.y < under.row.single().y)
+        assertTrue(touch.action == CardAction.STOP && touch.y < under.row.single().y)
+        assertNull("words are here: no waiting line", NoteTextSceneBuilder(shaper).build(note, folded = emptySet(),
+            live = LiveAsk("k", note.noteId, "tb", "question", 0, "Why?", "Half")).wait)
+        // The cursor waits for the first letter and leaves once the last one has settled.
+        fun cursors(done: Boolean) = NoteTextSceneBuilder(shaper).build(note, folded = emptySet(),
+            live = LiveAsk("k", note.noteId, "tb", "question", 0, "Why?", "Half", done = done)).prims.count { it is Prim.Fill && it.tok == Tok.ACCENT }
+        assertEquals(cursors(true) + 1, cursors(false))
+        assertTrue(under.row.single().x < 1500f && under.marginRight == 0f)
         assertTrue(under.baseline("later") > scene(emptyList()).baseline("later") + 100f)
         val challenge = live(PhoneCompanion.CHALLENGE_QUESTION)
-        assertTrue(challenge.controls.single().x > 1600f && challenge.marginRight > 1600f)
+        assertTrue(challenge.row.single().x > 1600f && challenge.marginRight > 1600f)
     }
 
     @Test fun thePillGoesBelowTheSelectionAndAboveItWhenThereIsNoRoom() {

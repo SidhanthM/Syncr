@@ -60,7 +60,7 @@ final class FakeAccounts: PiAIAccounts, @unchecked Sendable {
     var opened: [URL] = []
     let pi = PiAISignInModel(accounts: accounts, open: { opened.append($0) })
     let view = CompanionSettingsView(source: source, pi: pi)
-    view.present(sections: [.provider])
+    view.present(.provider)
     guard let provider = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "Who answers" }),
           let choices = descendants(view).compactMap({ $0 as? SettingsPicker }).first(where: { $0.accessibilityLabel() == "Sign-in to add" }) else {
         throw CheckFailure(description: "provider controls are missing")

@@ -75,7 +75,7 @@ import SyncrMacKit
         .findInNote: ["find"], .searchNotes: ["open searchNotes"], .documentView: ["document-view"],
         .importMarkdown: ["open importMarkdown"], .exportMarkdown: ["open exportMarkdown"], .slashMenu: ["open slashMenu"], .freeText: [],
         .newCanvas: ["open newCanvas"], .newNotebook: ["open newNotebook"], .quickSwitcher: ["open quickSwitcher"],
-        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [], .restoreNote: ["open restoreNote"],
+        .renameNote: [], .moveNote: ["open moveNote"], .deleteNote: [],
         .goBack: [], .goForward: [],
         .zoomIn: ["zoom-in"], .zoomOut: ["zoom-out"], .fit: ["fit"],
         .pairPhone: ["open pairPhone"], .phoneLink: [], .followPhone: [], .forgetPhone: ["open forgetPhone"],
@@ -133,9 +133,9 @@ private final class UndoTextView: NSTextView {
         host.fieldEditor = nil
 
         router.run(.deleteNote)
-        try check(workspace.active == first && model.deleted.map(\.id) == [second], "delete takes the shown note away and goes back")
-        router.run(.deleteNote)
-        try check(workspace.active == nil && model.deleted.count == 2, "and then to nothing")
+        try check(host.take() == ["open delete(note: \"\(second)\")"] && workspace.active == second, "delete asks first")
+        try workspace.delete(second); try workspace.delete(first)
+        try check(workspace.active == nil && model.notes.isEmpty, "and takes the notes away")
         router.run(.newNote)
         let today = workspace.active
         try check(today.map { workspace.title(of: $0) } == NotebookIndex.dailyTitle() && host.take() == ["focus-body"], "New Note opens today's note, cursor in the text")

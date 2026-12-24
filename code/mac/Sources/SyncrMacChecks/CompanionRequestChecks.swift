@@ -128,7 +128,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try spinMainLoop("the ink ask reaches the provider", timeout: 15) { provider.attempts == 1 }
     try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
     let stored = try editAndWait(rig.model, id) { _ in }
-    try check(stored.companionItems.contains { if case .anchor(let target) = $0.body, case .canvas = target { return true }; return false }, "the answer is anchored on the canvas")
+    try check(stored.companionItems.contains { if case .anchor(let target, _) = $0.body, case .canvas = target { return true }; return false }, "the answer is anchored on the canvas")
     let margin = stored.companionItems.first { if case .marginNote(_, _, "What joins these?", _, _, _) = $0.body { return true }; return false }
     try check(margin != nil, "with its margin note")
     // A reply in that note's card is answered in its thread, though the page has no text: the request names the thread and carries the reply.

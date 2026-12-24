@@ -139,9 +139,9 @@ private func sketchCancelChecks() async throws {
     let slow = RecordedStreamProvider(passes: [RecordedStreamPass(frames: [RecordedStreamFrame(.text(head)), RecordedStreamFrame(.text(String(fakeItem.dropFirst(head.count))), afterNanoseconds: 2_000_000_000)])])
     let engine = CompanionEngine(provider: slow, models: models)
     let stream = try await engine.events(for: .sketch(sketchInput), at: 0, ink: fakeInk())
-    let reader = Task { var seen: [EngineOutput] = []; for await value in stream { seen.append(value); if case .ink = value { await engine.activity(at: 1) } }; return seen }
+    let reader = Task { var seen: [EngineOutput] = []; for await value in stream { seen.append(value); if case .ink = value { await engine.cancel() } }; return seen }
     let out = await reader.value
-    try check(has(out) { if case .cancelled = $0 { return true }; return false } && inkKinds(out) == started && !finished(out) && slow.attempts == 1, "typing cancels a sketch, and no words follow")
+    try check(has(out) { if case .cancelled = $0 { return true }; return false } && inkKinds(out) == started && !finished(out) && slow.attempts == 1, "cancelling stops a sketch, and no words follow")
 }
 
 private func briefChecks() async throws {
@@ -228,6 +228,51 @@ private func gatePictureChecks() async throws {
         if item == emptyItem { try check(margins(out) == 1 && sent.contains("Read along: add at most one margin note. Give a explanation") && sent.contains("no drawing made of characters") && !sent.contains("INK RULES"), "refused, it is the read-along note") }
         else { try check(sent.contains("Passage (data):\nThen the database.") && !sent.contains("Read along"), "the sketch is of the changed passage") }
     }
+}
+
+/// Writing goes on beside what was asked for. It drops only what Syncr began by itself and has not started to write,
+/// and a drawing nobody asked for is one request.
+private func byItselfChecks() async throws {
+    let speak = RecordedStreamPass(text: "{\"decision\":\"speak\",\"reason\":\"r\",\"kind\":\"explanation\"}\n")
+    let read = RequestInput(markdown: note, changed: sketchInput.selection, instruction: "Read along quietly.")
+    func slow(_ head: String, _ tail: String) -> RecordedStreamPass {
+        RecordedStreamPass(frames: [RecordedStreamFrame(.text(head)), RecordedStreamFrame(.text(tail), afterNanoseconds: 200_000_000)])
+    }
+    let half = String(wordsLine.prefix(12)), rest = String(wordsLine.dropFirst(12))
+    let written = String(wordsLine.prefix(wordsLine.count - 4)), end = String(wordsLine.suffix(4))
+    /// One pass with the pen down 50 ms after it began: whether it was dropped.
+    func dropped(_ passes: [RecordedStreamPass], _ event: EngineEvent) async throws -> Bool {
+        let engine = CompanionEngine(provider: RecordedStreamProvider(passes: passes), models: models)
+        await engine.configure(mode: .thinksWithYou, unpinnedNotes: 0); await engine.activity(at: 0)
+        let stream = try await engine.events(for: event, at: 3)
+        let reader = Task { var seen: [EngineOutput] = []; for await value in stream { seen.append(value) }; return seen }
+        try await Task.sleep(nanoseconds: 50_000_000); await engine.activity(at: 4)
+        let out = await reader.value
+        try check(finished(out) != has(out) { if case .cancelled = $0 { return true }; return false }, "it ends one way")
+        return !finished(out)
+    }
+    try check(try await !dropped([slow(half, rest)], .ask(read)), "what was asked for goes on")
+    try check(try await dropped([speak, slow(half, rest)], .pause(read)), "a read not yet writing is dropped")
+    try check(try await !dropped([speak, slow(written, end)], .pause(read)), "one that has started to write goes on")
+
+    let picture = RecordedStreamPass(text: "{\"decision\":\"speak\",\"reason\":\"r\",\"kind\":\"picture\"}\n")
+    let silent = RecordedStreamPass(frames: [RecordedStreamFrame(.text(""), afterNanoseconds: 2_000_000_000)])
+    let provider = RecordedStreamProvider(passes: [picture, silent, RecordedStreamPass(text: wordsLine)])
+    let engine = CompanionEngine(provider: provider, models: models)
+    await engine.setInkDeadlines(InkDeadlines(hedge: 0.05, firstByte: 0.2, stall: 0.2))
+    await engine.configure(mode: .thinksWithYou, unpinnedNotes: 0); await engine.activity(at: 0)
+    let out = try await outputs(engine, .pause(read), ink: fakeInk())
+    try check(finished(out) && provider.requestedModels == ["gate", "fast", "big"], "an inferred drawing is one request: \(provider.requestedModels)")
+
+    // A note of ink alone is read: the first look gets the picture of the new writing, the answer the page.
+    func png(_ width: UInt8) -> Data { Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 4, 0, 0, 0, 1, width]) }
+    var ink = RequestInput(markdown: "", instruction: "Read along quietly.", pagePNG: png(9))
+    ink.writingPNG = png(8)
+    try check((try? ink.validate()) == nil, "a picture wider than 768 is refused")
+    ink.writingPNG = Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 3, 0, 0, 0, 1, 0])
+    let gate = try StreamRequest(model: "g", input: { var i = ink; i.pagePNG = nil; return i }(), purpose: .gate)
+    let answer = try StreamRequest(model: "a", input: ink)
+    try check(gate.images.map(\.id) == ["new-writing"] && answer.images.map(\.id) == ["ink-page"], "one picture each")
 }
 
 /// The two key routes' bodies for a sketch: no schema anywhere. Neither route can be run here: this is the JSON structure only.
@@ -646,6 +691,7 @@ let inkSuite: [AsyncCheck] = [
     AsyncCheck("ink.parallel") { try await parallelSketchChecks() },
     AsyncCheck("ink.tagged") { try await taggedSketchChecks() },
     AsyncCheck("ink.prepare") { try await prepareSketchChecks() },
+    AsyncCheck("ink.by-itself") { try await byItselfChecks() },
     AsyncCheck("ink.gate-picture") { try await gatePictureChecks() },
     AsyncCheck("ink.sketch-pass") { try await withTempFolder { try await sketchPassChecks(tmp: $0) } },
     AsyncCheck("ink.words-instead") { try await withTempFolder { try await sketchWordsChecks(tmp: $0) } },

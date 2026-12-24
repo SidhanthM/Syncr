@@ -154,7 +154,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     let board = NSPasteboard(name: .init("dev.syncr.theme-checks-\(UUID().uuidString)"))
     defer { board.releaseGlobally() }
     settings.pasteboard = board
-    settings.show(page: .appearance); content.layoutSubtreeIfNeeded()
+    settings.show(page: .appearance); settings.open(.darkTheme); content.layoutSubtreeIfNeeded()
 
     let dark = try find(ThemeGrid.self, "Dark themes", in: content)
     try check(dark.tiles.count == presetThemes().filter(\.dark).count && dark.tiles[0].accessibilityRole() == .radioButton
@@ -206,7 +206,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     let buttons = try find(NSTextField.self, "Buttons colour, hex code", in: content)
     try check(preview.lit == .button && (window.firstResponder as? NSTextView)?.delegate === buttons, "a click on the button's part goes to its hex code")
     // In a narrow window the preview goes above the colours, and nothing lies over anything.
-    window.setContentSize(NSSize(width: 820, height: 848)); content.layoutSubtreeIfNeeded()
+    window.setContentSize(NSSize(width: 760, height: 848)); content.layoutSubtreeIfNeeded()
     func inEditor(_ view: NSView) -> NSRect { view.convert(view.bounds, to: editor) }
     try spinMainLoop("the narrow form", timeout: 5) { content.layoutSubtreeIfNeeded(); return abs(preview.frame.width - editor.frame.width) < 1 }
     let pieces = editor.arrangedSubviews.filter { !$0.isHidden }.map(inEditor)
@@ -220,28 +220,30 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     try check(rgb(resolved(Theme.accent, dark: true)) == 0x112233, "and the app draws with it")
     try find(NSButton.self, "Copy theme", in: content).performClick(nil)
     try check(board.string(forType: .string) == (try String(contentsOf: file, encoding: .utf8)), "Copy theme puts its text on the clipboard")
-    try find(NSButton.self, "Done", in: content).performClick(nil)
+    try find(NSButton.self, "Back", in: content).performClick(nil)
     content.layoutSubtreeIfNeeded()
     // A new one of one's own, begun from Syncr's.
+    settings.open(.lightTheme); content.layoutSubtreeIfNeeded()
     try find(NSButton.self, "Add custom light theme", in: content).performClick(nil)
     content.layoutSubtreeIfNeeded()
     let mine = preferences.values.lightTheme
     try check(mine.hasPrefix("custom-") && preferences.values.darkTheme == id && descendants(content).contains { ($0 as? ThemeEditor)?.theme.name == "My light theme" },
               "Add makes a light theme, chooses it and opens it")
-    try find(NSButton.self, "Done", in: content).performClick(nil)
+    try find(NSButton.self, "Back", in: content).performClick(nil)
     content.layoutSubtreeIfNeeded()
     board.clearContents(); board.setString("nothing", forType: .string)
     try find(NSButton.self, "Paste a theme", in: content).performClick(nil)
     try check(descendants(content).contains { ($0 as? NSTextField)?.stringValue == "This is not a Syncr theme." }, "a refused paste says why")
-    try check(SettingsCatalog.results("colour").contains { $0.id == .themes } && SettingsCatalog.results("gruvbox").map(\.id) == [.themes]
-              && SettingsCatalog.results("theme").contains { $0.id == .themes }, "search finds the themes by name and word")
+    try check(SettingsCatalog.results("colour").contains { $0.id == .lightTheme } && SettingsCatalog.results("gruvbox").map(\.id) == [.lightTheme, .darkTheme]
+              && SettingsCatalog.results("theme").contains { $0.id == .darkTheme }, "search finds the themes by name and word")
     // Everything that can be clicked has the hand: on every page, whatever is added later.
-    for page in SettingsCategory.allCases where page != .companion {
-        settings.show(page: page); content.layoutSubtreeIfNeeded()
-        try check(withoutHand(settings.overlay).isEmpty, "\(page): clickable without the hand: \(withoutHand(settings.overlay))")
+    for page in [nil] + SettingsWindow.pages.map(Optional.some) {
+        settings.open(page); content.layoutSubtreeIfNeeded()
+        try check(withoutHand(settings.overlay).isEmpty, "\(page?.rawValue ?? "settings"): clickable without the hand: \(withoutHand(settings.overlay))")
     }
     // The words of a search field begin beside its glass, also while it is edited.
-    settings.show(page: .library); content.layoutSubtreeIfNeeded()
+    settings.open(nil); content.layoutSubtreeIfNeeded()
+    try find(NSButton.self, "Find", in: content).performClick(nil); content.layoutSubtreeIfNeeded()
     let search = try find(NSSearchField.self, "Search all settings", in: content)
     window.makeFirstResponder(search); content.layoutSubtreeIfNeeded()
     guard let words = search.currentEditor(), let glass = search.superview?.subviews.first(where: { $0 is NSImageView }) else { throw CheckFailure(description: "no search editor or glass") }

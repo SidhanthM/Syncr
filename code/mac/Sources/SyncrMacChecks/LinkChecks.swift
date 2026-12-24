@@ -45,4 +45,5 @@ import SyncrCheckKit
     Check("link.closed-connection-freed", "link") { try closedConnectionIsFreedChecks() },
     Check("link.connection-limit", "link") { try connectionLimitChecks() },
     Check("link.loopback-end-to-end", "link") { try loopbackEndToEnd() },
+    Check("link.deletes", "link") { try linkDeleteChecks() },
 ]

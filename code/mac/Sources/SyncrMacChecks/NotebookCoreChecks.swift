@@ -442,6 +442,8 @@ import SyncrCheckKit
         type(view, "!"); pause(1)
         try check(try block(role)?.text == "PHONE one two three!", "the next keystroke keeps the merged words: \(try block(role)?.text ?? "")")
     }
+    let toggle = NSMenuItem(); toggle.representedObject = AppCommand.toggleDrawType.rawValue
+    controller.runMenu(toggle) // a note opens in Draw, which takes no typing
     try pump("page") { fields().count == 1 }
     let page = fields()[0]
     try merge(page, .document)

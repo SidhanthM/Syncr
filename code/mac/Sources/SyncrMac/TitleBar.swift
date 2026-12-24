@@ -106,8 +106,9 @@ import AppKit
 
     func show(canGoBack: Bool, canGoForward: Bool) {
         steps = (canGoBack, canGoForward)
-        backButton.isEnabled = canGoBack && !inert
-        forwardButton.isEnabled = canGoForward && !inert
+        // Shown only when there is somewhere to go (answers-v1 D).
+        backButton.isHidden = !canGoBack; forwardButton.isHidden = !canGoForward
+        backButton.isEnabled = !inert; forwardButton.isEnabled = !inert
     }
     func showPin(_ pinned: Bool) {
         pin.contentTintColor = pinned ? Theme.connected : Theme.muted

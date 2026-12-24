@@ -15,12 +15,12 @@ import AppKit
     private let caption = NSTextField(wrappingLabelWithString: "")
     private let detail = NSTextField(wrappingLabelWithString: "")
     private lazy var newCode = SheetButton("Show a New Code") { [weak self] in self?.onNewCode?() }
-    private lazy var done = SheetButton("Done", role: .primary, key: "\r") { [weak self] in self?.onDone?() }
+    private lazy var done = SheetButton("Done", key: "\r") { [weak self] in self?.onDone?() }
 
     package init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         fill = Theme.panel
-        title.font = Theme.serif(26, weight: .medium); title.textColor = Theme.ink
+        title.font = .systemFont(ofSize: 22, weight: .semibold); title.textColor = Theme.ink
         subtitle.font = Theme.font; subtitle.textColor = Theme.muted; subtitle.alignment = .center
         card.fill = NSColor.white; card.radius = 14
         qr.imageScaling = .scaleProportionallyUpOrDown

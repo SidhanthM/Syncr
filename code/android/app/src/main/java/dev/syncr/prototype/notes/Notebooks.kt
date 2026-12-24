@@ -22,21 +22,18 @@ fun notebookNameProblem(raw: String, existing: Collection<String>, renaming: Str
 
 /**
  * Which notes the library shows. New notes go to the selected notebook; All and Inbox create in Inbox.
- * Archived notes appear only under [Archived]. [Deleted] (Recently deleted) lists no library notes:
- * it shows the core's deleted list instead.
+ * Archived notes appear only under [Archived].
  */
 sealed interface LibraryFilter {
     data object All : LibraryFilter
     data object Inbox : LibraryFilter
     data class Notebook(val name: String) : LibraryFilter
     data object Archived : LibraryFilter
-    data object Deleted : LibraryFilter
     fun accepts(notebook: String?, archived: Boolean = false) = when (this) {
         All -> !archived
         Inbox -> !archived && notebook == null
         is Notebook -> !archived && notebook == name
         Archived -> archived
-        Deleted -> false
     }
     val newNoteNotebook get() = (this as? Notebook)?.name
 }

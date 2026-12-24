@@ -11,6 +11,7 @@ fn independent_companion_canonical_vectors() {
                     end: 31,
                     detached: false,
                 },
+                began: None,
             },
         ),
         (

@@ -9,10 +9,13 @@ internal fun Prim.shifted(dx: Float, dy: Float): Prim = when (this) {
     is Prim.Outline -> copy(x = x + dx, y = y + dy)
     is Prim.Line -> copy(x1 = x1 + dx, y1 = y1 + dy, x2 = x2 + dx, y2 = y2 + dy)
     is Prim.Glyph -> copy(x = x + dx, y = y + dy)
+    is Prim.Button -> copy(x = x + dx, y = y + dy)
 }
 
 /** Companion text laid out at the origin; [moved] places it. */
-internal class RichResult(val prims: List<Prim>, val height: Float, val controls: List<CardControl> = emptyList()) {
+internal class RichResult(val prims: List<Prim>, val height: Float, val controls: List<CardControl> = emptyList(),
+    /** Where the next letter would come: the end of the last line of words, on its baseline. */
+    val end: Pt? = null) {
     fun moved(dx: Float, dy: Float): List<Prim> = prims.map { it.shifted(dx, dy) }
     /** Appends the card, its words and its controls, with its top left at ([dx], [dy]). */
     fun place(dx: Float, dy: Float, prims: MutableList<Prim>, controls: MutableList<CardControl>) {
@@ -35,6 +38,7 @@ internal class RichText(private val shaper: Shaper) {
     fun body(text: String, x: Float, y: Float, width: Float, size: Float, tok: Tok): RichResult {
         val prims = ArrayList<Prim>()
         var cursor = y
+        var end: Pt? = null
         val pitch = { s: Float -> MacMetrics.lineHeight(s) + s / 4f }
         val lines = text.replace("\r", "").trimEnd('\n').split("\n")
         var i = 0
@@ -91,13 +95,20 @@ internal class RichText(private val shaper: Shaper) {
                     if (attr.hidden || seg.end <= seg.start) continue
                     prims += Prim.Text(content.substring(seg.start, seg.end), x + indent + seg.x, cursor + MacMetrics.ascent(line), attr)
                 }
+                if (sl.end > sl.start) end = x + indent + widthOf(content.substring(sl.start, sl.end),
+                    runs.mapNotNull { r -> Run(maxOf(r.start, sl.start) - sl.start, minOf(r.end, sl.end) - sl.start, r.attr).takeIf { it.end > it.start } }) to
+                    cursor + MacMetrics.ascent(line)
                 cursor += pitch(line)
             }
             cursor += size * 0.2f
             i++
         }
-        return RichResult(prims, cursor - y)
+        return RichResult(prims, cursor - y, end = end)
     }
+
+    /** How wide [text] styled by [runs] is on one line: where the shaper puts a letter after it. */
+    internal fun widthOf(text: String, runs: List<Run>): Float =
+        shaper.shape(text + "x", runs + Run(text.length, text.length + 1, Attr()), NO_WRAP).first().segments.lastOrNull()?.x ?: 0f
 
     private fun inlineAttrs(text: String, size: Float, tok: Tok): Array<Attr> {
         val a = Array(text.length) { Attr(size = size, family = Family.SERIF, tok = tok) }
@@ -143,45 +154,93 @@ internal class RichText(private val shaper: Shaper) {
     }
 
     /**
-     * [body], [width] wide, with its glyph controls: a row of them above it, or when [folded] one line holding [summary]
-     * between the open and dismiss glyphs. [pinned] is null for a thread that has no state to pin or dismiss. A [writing]
-     * thread has only Stop.
+     * A row of worded buttons for the answer [id], from [x] with its top at [y] + the gap over it: drawn only when [shown],
+     * the room being the caller's either way. [said] tells TalkBack which answer they are about.
      */
-    fun framed(id: String, body: RichResult, width: Float, summary: String, folded: Boolean, pinned: Boolean?, writing: Boolean = false): RichResult {
-        val mid = CardControl.ROW / 2
-        val actions = if (writing) listOf(CardAction.STOP) else if (folded) listOfNotNull(CardAction.FOLD, CardAction.DISMISS.takeIf { pinned != null })
-            else listOfNotNull(CardAction.REPLY, CardAction.PIN.takeIf { pinned != null }, CardAction.FOLD, CardAction.MORE,
-                CardAction.DISMISS.takeIf { pinned != null })
-        val controls = actions.mapIndexed { i, action ->
-            CardControl(id, action, width - CardControl.PITCH * (actions.size - i - 0.5f), mid,
-                on = if (action == CardAction.PIN) pinned == true else action == CardAction.FOLD && folded)
-        }
+    fun row(id: String, actions: List<CardAction>, x: Float, y: Float, shown: Boolean, folded: Boolean = false, said: String = "",
+        why: String? = null): RichResult {
+        if (!shown) return RichResult(emptyList(), CardControl.ROW)
         val prims = ArrayList<Prim>()
-        for (c in controls) prims += Prim.Glyph(c.art, c.x, c.y, CardControl.SIZE, if (c.action == CardAction.PIN && c.on) Tok.ACCENT else Tok.INK)
-        if (!folded || writing) return RichResult(prims + body.moved(0f, CardControl.ROW), CardControl.ROW + body.height, controls)
-        val attr = Attr(size = 44f, family = Family.SERIF, italic = true, tok = Tok.SOFT)
-        val room = width - CardControl.PITCH * actions.size - 28f
-        val line = summary.trim().substringBefore('\n')
-        val fits = shaper.shape(line, listOf(Run(0, line.length, attr)), room).first().end
-        val shown = if (fits < line.length || line.length < summary.trim().length) line.take(fits).trimEnd() + "…" else line
-        prims += Prim.Text(shown, 28f, mid + MacMetrics.ascent(44f) / 2f, attr)
+        val controls = ArrayList<CardControl>()
+        var left = x
+        for (action in actions) {
+            val label = when (action) {
+                CardAction.REPLY -> "Reply"
+                CardAction.FOLD -> if (folded) "Open" else "Fold"
+                CardAction.DISMISS -> "×"
+                CardAction.QUIET -> "Only when I ask"
+                CardAction.STOP -> "Stop"
+                CardAction.ASK_AGAIN -> "Ask again"
+                CardAction.RENAME, CardAction.ASK -> continue
+            }
+            val attr = Attr(size = BUTTON_TEXT, tok = if (action == CardAction.DISMISS) Tok.MUTED else Tok.INK)
+            val w = if (action == CardAction.DISMISS) CardControl.BUTTON
+                else widthOf(label, listOf(Run(0, label.length, attr))) + 2 * BUTTON_SIDE
+            val top = y + BUTTON_GAP
+            prims += Prim.Button(label, left, top, w, CardControl.BUTTON, attr)
+            controls += CardControl(id, action, left + w / 2, top + CardControl.BUTTON / 2, folded && action == CardAction.FOLD, w, said = said)
+            left += w + BUTTON_SPACING
+        }
+        if (why != null) prims += Prim.Text(why, left, y + BUTTON_GAP + CardControl.BUTTON / 2 + MacMetrics.ascent(40f) / 2f,
+            Attr(size = 40f, tok = Tok.MUTED))
         return RichResult(prims, CardControl.ROW, controls)
     }
 
-    /** A conversation under its passage: each message labelled by who spoke, the companion's with a rule beside it. */
+    /** A folded answer: one line of its own first words, and Open. The whole line opens it. */
+    fun foldedLine(id: String, summary: String, x: Float, y: Float, width: Float): RichResult {
+        val attr = Attr(size = 44f, family = Family.SERIF, tok = Tok.SOFT)
+        val open = widthOf("Open", listOf(Run(0, 4, Attr(size = BUTTON_TEXT)))) + 2 * BUTTON_SIDE
+        val line = summary.trim().substringBefore('\n')
+        val fits = shaper.shape(line, listOf(Run(0, line.length, attr)), width - open - BUTTON_SPACING).first().end
+        val shown = if (fits < line.length || line.length < summary.trim().length) line.take(fits).trimEnd() + "…" else line
+        val top = y + BUTTON_GAP
+        val prims = listOf(Prim.Text(shown, x, top + CardControl.BUTTON / 2 + MacMetrics.ascent(44f) / 2f, attr),
+            Prim.Button("Open", x + width - open, top, open, CardControl.BUTTON, Attr(size = BUTTON_TEXT)))
+        val whole = CardControl(id, CardAction.FOLD, x + width / 2, top + CardControl.BUTTON / 2, on = true, w = width, said = shown)
+        return RichResult(prims, CardControl.ROW, listOf(whole))
+    }
+
+    /**
+     * The card of the answer [id], [width] wide: [body], then [under] units kept for its drawing, then its row when it has
+     * one ([actions] empty: no room for any). Folded, it is one line. A [cursor] stands after the last letter still arriving.
+     */
+    fun framed(id: String, body: RichResult, width: Float, summary: String, actions: List<CardAction>, shown: Boolean = true,
+        folded: Boolean = false, under: Float = 0f, cursor: Boolean = false, why: String? = null): RichResult {
+        if (folded) return foldedLine(id, summary, 0f, 0f, width)
+        var words = body.prims
+        var height = body.height
+        if (cursor) {
+            val (x, baseline) = body.end ?: (0f to MacMetrics.ascent(44f).toFloat())
+            words = words + Prim.Fill(x + 4f, baseline - 42f, 6f, 54f, 0f, Tok.ACCENT)
+            height = maxOf(height, baseline + 20f)
+        }
+        height += under
+        if (actions.isEmpty()) return RichResult(words, height, end = body.end)
+        val row = row(id, actions, 0f, height, shown, why = why)
+        return RichResult(words + row.prims, height + row.height, row.controls, body.end)
+    }
+
+    /** A conversation under its passage: the answers in ink, and what the owner said back in a softer ink. */
     fun thread(messages: List<Pair<MessageWho, String>>, x: Float, y: Float, width: Float): RichResult {
         val prims = ArrayList<Prim>()
         var cursor = y
-        for ((who, text) in messages) {
-            val label = if (who == MessageWho.YOU) "You" else "Companion"
-            prims += Prim.Text(label, x + 28f, cursor + MacMetrics.ascent(30f), Attr(size = 30f, tok = Tok.MUTED))
-            cursor += MacMetrics.lineHeight(30f) + 8f
-            val start = cursor
-            val words = body(text, x + 28f, cursor, width - 28f, 44f, if (who == MessageWho.YOU) Tok.SOFT else Tok.INK)
+        var end: Pt? = null
+        for ((i, message) in messages.withIndex()) {
+            val (who, text) = message
+            if (i > 0) cursor += 22f
+            val words = body(text, x, cursor, width, 44f, if (who == MessageWho.YOU) Tok.SOFT else Tok.INK)
             prims += words.prims
-            if (who == MessageWho.COMPANION) prims += Prim.Fill(x, start, 4f, words.height, 0f, Tok.SEPARATOR)
-            cursor += words.height + 22f
+            cursor += words.height
+            end = words.end
         }
-        return RichResult(prims, cursor - y)
+        return RichResult(prims, cursor - y, end = end)
+    }
+
+    private companion object {
+        const val BUTTON_TEXT = 46f
+        /** Beside a button's words, between buttons, and over a row. */
+        const val BUTTON_SIDE = 44f
+        const val BUTTON_SPACING = 36f
+        const val BUTTON_GAP = 16f
     }
 }

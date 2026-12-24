@@ -4,7 +4,9 @@ import SyncrCompanion
 
 /// One sketch being drawn for the open note: its passage as it read when asked, and what the core has staged.
 @MainActor final class SketchRun {
-    let noteID: String, text: String, span: ByteSpan, passageEnd: Int, stage: SketchStage
+    let noteID: String, text: String, span: ByteSpan, stage: SketchStage
+    /// Where the passage ends now; words typed above it move it.
+    var passageEnd: Int
     /// Marks on handwriting: the tagged crop, the typed passage caught with it, and what was asked.
     var crop: TaggedCrop?
     var passage: ByteSpan?
@@ -27,6 +29,8 @@ import SyncrCompanion
     var storing = false
     /// When the engine was asked and when its drawing was whole, for the trace; nil for a canned one.
     var asked: Double?, inkDone: Double?
+    /// Why Syncr is drawing it by itself; nil: asked.
+    var began: Began?
     /// The pen has been sent to the anchor; and the pass (or the canned feed) is over, so the sketch may be kept.
     var begun = false, finished = false
     init(noteID: String, text: String, span: ByteSpan, passageEnd: Int, stage: SketchStage) {
@@ -358,9 +362,9 @@ extension CompanionController {
         guard sketchRun === run, run.finished, !run.storing, run.plan?.held != true, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
         run.storing = true
         showPlan()
-        let span = run.span, text = run.text, note = run.noteID, crop = run.crop, stored = WorkerBox(false)
+        let span = run.span, text = run.text, note = run.noteID, crop = run.crop, began = run.began, stored = WorkerBox(false)
         edit(note, work: { handle in
-            stored.set(try crop.map { try CompanionStore.storeMarks(sketch, over: $0, note: handle) } ?? CompanionStore.storeSketch(sketch, span: span, expectedText: text, note: handle))
+            stored.set(try crop.map { try CompanionStore.storeMarks(sketch, over: $0, note: handle, began: began) } ?? CompanionStore.storeSketch(sketch, span: span, expectedText: text, note: handle, began: began))
         }) { [weak self] in
             guard let self, self.sketchRun === run else { return }
             guard stored.get() else { self.endSketch(run); return }

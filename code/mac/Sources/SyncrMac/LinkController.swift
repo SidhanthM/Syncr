@@ -344,6 +344,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         announceTimer.schedule = { ms, block in StrictTimer.run(after: ms / 1000, DispatchWorkItem { MainActor.assumeIsolated(block) }) }
         live.onViewport = { [weak self] _ in self?.publishTarget() }
         model.onCommit = { [weak self] id in self?.noteCommitted(id) }
+        model.onDelete = { [weak self] gone in self?.tellDeletes([gone], to: self?.registry.sessions ?? []) }
         live.onStrokeResolved = { [weak self] stroke, answer in self?.ackStroke(stroke, answer) }
         live.onStrokeSaved = { [weak self] note, stroke in
             self?.log("link: stroke-saved note=\(note) stroke=\(stroke)")
@@ -363,6 +364,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     package var enabled: Bool { settings.enabled }
     package var follow: Bool { settings.follow }
     package var hasPairedPhones: Bool { !store.all.isEmpty }
+    /// The phone Settings names: the connected one, else the one paired last.
+    var phoneName: String? { registry.sessions.first?.phoneName ?? store.all.last?.name }
     var connectedPhones: [String] { registry.sessions.map(\.phoneName) }
 
     package func start() { if settings.enabled { startServer() } }
@@ -622,6 +625,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func phoneMessage(_ message: LinkMessage, from session: LinkSession) {
         switch message {
         case .viewing(let id): phoneViewing(id)
+        case .gone(let notes): phoneDeleted(notes, session)
+        case .kept(let ids): phoneKept(ids, session)
         case .want(let ids, let base): if let id = ids.first { phoneHas(id, base?[id] ?? [:], session) }
         case .pad(let on):
             pad.setOn(on)
@@ -671,6 +676,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         sights[ObjectIdentifier(session)] = nil
         tellGone()
         announced[ObjectIdentifier(session)] = nil
+        tellDeletes((try? model.deletesToSend()) ?? [], to: [session])
         paperChanged()
         onStatus?()
     }
@@ -729,6 +735,57 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         #if SYNCR_HITCH
         if let rtt = clock.latestRttMs { HitchRecorder.shared.ping(rttMs: rtt) }
         #endif
+    }
+
+    // MARK: Deletes
+
+    /// Before a delete from the phone is judged, for a note on screen or with writing still to be saved: the pen lifts and the
+    /// writing reaches the file. False when it cannot be saved. The window sets it.
+    package var settle: ((String) async -> Bool)?
+    private var deleting: Task<Void, Never>?
+
+    private func tellDeletes(_ notes: [GoneNote], to sessions: [LinkSession]) {
+        guard !notes.isEmpty else { return }
+        for s in sessions { s.onExecutor { s.tellDeletes(notes) } }
+    }
+
+    /// The phone's deletes, in turn. A note with newer writing here is kept, and the phone is told so once.
+    private func phoneDeleted(_ notes: [GoneNote], _ session: LinkSession) {
+        let before = deleting
+        deleting = Task { [weak self] in
+            await before?.value
+            var kept: [String] = []
+            for note in notes {
+                guard let self else { return }
+                if await apply(note) == .kept { kept.append(note.id) }
+            }
+            guard !kept.isEmpty else { return }
+            let ids = kept
+            session.onExecutor { session.send(.kept(ids: ids)) }
+        }
+    }
+
+    /// Nil when the note was left as it is, to be told again at the next connection.
+    private func apply(_ delete: GoneNote) async -> PeerDelete? {
+        if model.liveIds.contains(delete.id), await settle?(delete.id) == false { return nil }
+        // Nothing holds a note open between the worker's jobs, which the model waits for, so the core does not answer `.open`.
+        do {
+            let outcome = try model.applyPeerDelete(delete)
+            if outcome == .removed { workspace.removedByPhone(delete.id) }
+            return outcome
+        } catch {
+            log("link: delete-failed id=\(delete.id) reason=\(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The phone kept notes deleted here: the records of those deletes go back, and the whole notes are asked for.
+    private func phoneKept(_ ids: [String], _ session: LinkSession) {
+        do {
+            let taken = try model.takeBack(ids)
+            workspace.libraryChanged()
+            session.onExecutor { session.askForKept(taken) }
+        } catch { log("link: take-back-failed reason=\(error.localizedDescription)") }
     }
 
     // MARK: Note sync (two-way, the Mac is primary)

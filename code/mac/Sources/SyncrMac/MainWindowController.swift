@@ -103,6 +103,7 @@ import SyncrCore
             }
         }
         settingsWindow.onCommand = { [weak self] in self?.run($0) }
+        settingsWindow.onImport = { [weak self] in self?.transfer.importFiles() }
         settingsWindow.onVisibility = { [weak self] shown in
             self?.titleLeading.inert = shown; self?.titleTrailing.inert = shown; self?.detail.mode.inert = shown; self?.detail.more.isEnabled = !shown; self?.detail.inkEdit.covered = shown; self?.detail.scrollBar.covered = shown
         }
@@ -140,7 +141,7 @@ import SyncrCore
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
         sidebar.delegate = self
         detail.onError = { [weak self] in self?.fail($0) }
-        detail.onDeleteRefused = { [weak self] id in self?.attempt { try self?.workspace.delete(id) } }
+        detail.onDeleteRefused = { [weak self] id in self?.askToDelete(id) }
         titleTrailing.onBack = { [weak self] in self?.run(.goBack) }
         titleTrailing.onForward = { [weak self] in self?.run(.goForward) }
         detail.mode.shortcut = hotkeys.binding(for: .toggleDrawType)?.compact ?? ""
@@ -558,6 +559,17 @@ import SyncrCore
         }
     }
 
+    /// The one question before a delete, which nothing can undo. Return and Esc keep the note.
+    private func askToDelete(_ id: String) {
+        guard workspace.note(id) != nil else { return }
+        let detail = link?.phoneName.map { "It goes from this Mac and from \($0). Nothing can bring it back." } ?? "Nothing can bring it back."
+        SheetDialog.confirm(over: window, title: "Delete “\(workspace.title(of: id))” for good?", detail: detail, ok: "Delete for good",
+                            destructive: true, keeps: true, cancel: "Keep it") { [weak self] ok in
+            guard ok, let self else { return }
+            attempt { try workspace.delete(id) }
+        }
+    }
+
     private func rename(note id: String) {
         if !sidebarItem.isCollapsed, workspace.filter.isEmpty { sidebar.beginRename(note: id); return }
         SheetDialog.prompt(over: window, title: "Rename note", initial: workspace.title(of: id), placeholder: "Untitled", ok: "Rename") { [weak self] title in
@@ -595,20 +607,14 @@ import SyncrCore
         refresh()
     }
     func sidebarMove(note id: String, to notebook: String?) { attempt { try workspace.move(id, to: notebook) } }
-    func sidebarDelete(note id: String) { attempt { try workspace.delete(id) } }
+    func sidebarDelete(note id: String) { askToDelete(id) }
     func sidebarDelete(notebook name: String) {
         SheetDialog.confirm(over: window, title: "Delete notebook “\(name)”?", detail: "Its notes move to the Inbox.", ok: "Delete Notebook", destructive: true) { [weak self] ok in
             guard ok, let self else { return }
             attempt { try workspace.deleteNotebook(name) }
         }
     }
-    func sidebarRestore(note id: String) { attempt { try workspace.restore(id) } }
-    func sidebarPurge(note id: String) {
-        SheetDialog.confirm(over: window, title: "Delete this note permanently?", detail: "This cannot be undone.", ok: "Delete Permanently", destructive: true) { [weak self] ok in
-            guard ok, let self else { return }
-            attempt { try workspace.purge(id) }
-        }
-    }
+    func sidebarPutAway(note id: String) { attempt { try workspace.putAway(id) } }
     func sidebarNotebookNames() -> [String] { model.notebooks.map(\.name) }
 }
 
@@ -637,7 +643,7 @@ extension MainWindowController: CommandHost {
         case .searchNotes: palettes.searchNotes(open: { [weak self] in self?.openMatch($0, offset: $1) })
         case .slashMenu: palettes.slashCommands()
         case .moveNote: palettes.moveToNotebook(fail: { [weak self] in self?.fail($0) })
-        case .restoreNote: palettes.restoreDeleted(fail: { [weak self] in self?.fail($0) })
+        case .delete(let id): askToDelete(id)
         case .forgetPhone: if let link { palettes.forgetPhone(link, forgotten: { [weak self] in self?.phone.linkChanged() }) }
         case .newCanvas: newCanvas()
         case .newNotebook: newNotebook()

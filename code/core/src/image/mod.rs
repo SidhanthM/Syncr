@@ -218,7 +218,8 @@ impl State {
                             && matches!(
                                 v.body,
                                 CompanionBody::Anchor {
-                                    target: AnchorTarget::Text { .. }
+                                    target: AnchorTarget::Text { .. },
+                                    ..
                                 }
                             )
                     })

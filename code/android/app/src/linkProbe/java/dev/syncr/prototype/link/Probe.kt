@@ -187,7 +187,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
 
         @Synchronized fun hasNote(id: String) = access.listNotes().any { it.id == id }
         @Synchronized fun digest(id: String) = access.noteSyncDigest(id)
-        @Synchronized fun deleteNote(id: String) = access.deleteNote(id)
+        @Synchronized fun deleteNote(id: String) = access.deleteNoteForever(id)
 
         @Synchronized fun liveStrokes(id: String): List<dev.syncr.core.StrokeView> {
             val note = access.openNote(id)

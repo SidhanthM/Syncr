@@ -1,3 +1,11 @@
+## Speaking up, and writing beside an answer (answers-v1, 2026-12-24)
+
+- `PauseRule.due(Moment) -> Began?` (`question`, `sum`, `noticed`; nil is silence) and `PauseRule.nothingToSay(_:after:spoke:)`, with the cases in `code/shared/companion/pause-v1.json`. A host asks it, then sends `.pause`; `Began` is what it stores on the anchor.
+- `CompanionEngine.activity(at:)` no longer cancels what was asked for. It drops a `.pause` pass that has not started to write. A host's Stop or Cancel is `cancel()`.
+- A drawing of a `.pause` pass is one request: no backup, no retry, no check to ask a route again.
+- `RequestInput.writingPNG`: one PNG of the new handwriting, at most 768 px (`writingSide`), sent to the first look only. A note of ink alone can be read with it (`pagePNG` still goes to the answer).
+- `TriggerMachine.tick` waits 2.5 s, not 3, before a read. `pauseDue` is gone: a host asks `PauseRule`.
+
 ## The day's limit (answers-v1, 2026-12-24)
 
 - `BudgetMeter.unlimited` (off by default; a meter saved without it reads as off and keeps today's count): `reached` is then never true. `CompanionEngine.setLimits(tokens:requests:unlimited:)`.

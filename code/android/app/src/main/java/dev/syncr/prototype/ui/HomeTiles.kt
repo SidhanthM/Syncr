@@ -74,7 +74,20 @@ internal class TileActions(
     val onDelete: (NoteSummary) -> Unit,
     val onShare: ((NoteSummary) -> Unit)? = null,
     val onSaveCopy: ((NoteSummary) -> Unit)? = null,
+    /** Notes back because the Mac had newer writing; their cards say so. */
+    val kept: Set<String> = emptySet(),
+    val onPutAway: (String) -> Unit = {},
 )
+
+/** On a note that stayed although it was deleted here, until it is opened or put away. */
+@Composable
+private fun KeptLine(note: NoteSummary, actions: TileActions, title: String, modifier: Modifier = Modifier) {
+    if (note.id !in actions.kept) return
+    Column(modifier.fillMaxWidth()) {
+        Text("Kept: written on your Mac after you deleted it here.", style = Syncr.type.caption, color = Syncr.colors.ink)
+        TextAction("Put away", { actions.onPutAway(note.id) }, description = "Put away the Kept line of $title")
+    }
+}
 
 /** Where each document's tile was last laid out (window pixels), so closing an editor can send it back toward its card. */
 internal class TileCentres { private val map = HashMap<String, LayoutCoordinates>()
@@ -163,6 +176,7 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     val press = remember { MutableInteractionSource() }
     Box(modifier) {
+      Column {
         Column(Modifier
             .onGloballyPositioned { centres.put(note.id, it) }
             .fanHold(fan, enabled) { fanItems[it].second() }
@@ -186,6 +200,8 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
             Text(stamp, style = Syncr.type.caption, color = c.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = Space.s))
         }
+        KeptLine(note, actions, shown, Modifier.padding(start = 2.dp, end = 2.dp))
+      }
         FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }
@@ -218,6 +234,7 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
     val press = remember { MutableInteractionSource() }
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     Box(modifier) {
+      Column {
         Row(Modifier.fillMaxWidth().padding(top = Space.xs)
             .onGloballyPositioned { centres.put(note.id, it) }
             .clip(Radius.m).background(c.tint, Radius.m)
@@ -236,6 +253,8 @@ internal fun ContinueCard(note: NoteSummary, thumbnail: Thumbnail?, now: Long, e
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
+        KeptLine(note, actions, shown, Modifier.padding(top = Space.xs))
+      }
         FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }
@@ -255,6 +274,7 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     val press = remember { MutableInteractionSource() }
     Box(modifier) {
+      Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
             .onGloballyPositioned { centres.put(note.id, it) }
             .fanHold(fan, enabled) { fanItems[it].second() }
@@ -274,6 +294,8 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
         }
+        KeptLine(note, actions, shown)
+      }
         FanPopup(fan, fanItems.map { it.first }) { fanItems[it].second() }
     }
 }

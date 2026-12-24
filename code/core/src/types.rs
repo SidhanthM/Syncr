@@ -171,17 +171,6 @@ pub struct NoteSummary {
     #[serde(default)]
     pub kind: crate::NoteKind,
 }
-/// A note in Recently deleted (`<root>/.trash/`). Not openable until restored.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
-pub struct DeletedNoteSummary {
-    pub id: NoteId,
-    pub title: String,
-    /// None = Inbox.
-    pub notebook: Option<String>,
-    /// Wall-clock Unix ms of the deletion, recorded in the trash file name.
-    pub deleted_at_ms: i64,
-    pub created_at_ms: i64,
-}
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct NoteSnapshot {
     pub note_id: NoteId,

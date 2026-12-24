@@ -1,8 +1,8 @@
 import AppKit
 
 /// The app's own sheets and dialogs (prettify-v1): one look in the window's colours, in place of stock AppKit controls.
-/// The action that goes ahead takes the theme's button colour, the rest are hairlines; the accent only marks what is chosen or
-/// focused, never text. Everything draws in `draw(_:)`, so `snapshot` pictures a sheet without putting it on screen.
+/// Buttons are `SheetButton` (`PenButton.swift`); the accent only marks what is chosen or focused, never text. Everything draws
+/// in `draw(_:)`, so `snapshot` pictures a sheet without putting it on screen.
 @MainActor package enum SheetKit {
     static let inset: CGFloat = 28
     static let controlHeight: CGFloat = 30
@@ -70,76 +70,6 @@ import AppKit
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
-    }
-}
-
-// MARK: Buttons
-
-/// A sheet's button. Primary is ink with paper-coloured words; destructive is the disconnected red; secondary is a hairline.
-@MainActor final class SheetButton: HandButton {
-    enum Role { case primary, secondary, destructive }
-    let role: Role
-    var run: (() -> Void)?
-    private var hovering = false { didSet { needsDisplay = true } }
-
-    init(_ title: String, role: Role = .secondary, key: String = "", run: (() -> Void)? = nil) {
-        self.role = role; self.run = run
-        super.init(frame: .zero)
-        self.title = title
-        keyEquivalent = key
-        isBordered = false; focusRingType = .none
-        target = self; action = #selector(clicked)
-        translatesAutoresizingMaskIntoConstraints = false
-        setContentHuggingPriority(.required, for: .horizontal)
-        setAccessibilityLabel(title)
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    @objc private func clicked() { run?() }
-
-    private var titleFont: NSFont { .systemFont(ofSize: 13, weight: role == .secondary ? .regular : .medium) }
-    override var intrinsicContentSize: NSSize {
-        let w = (title as NSString).size(withAttributes: [.font: titleFont]).width
-        return NSSize(width: max(80, ceil(w) + 34), height: SheetKit.controlHeight)
-    }
-    override var title: String { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
-    override var isFlipped: Bool { true }
-    override var isEnabled: Bool { didSet { needsDisplay = true } }
-    override var isHighlighted: Bool { didSet { needsDisplay = true } }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-    override func mouseEntered(with event: NSEvent) { hovering = true }
-    override func mouseExited(with event: NSEvent) { hovering = false }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
-    override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
-    override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
-
-    override func draw(_ dirtyRect: NSRect) {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let alpha: CGFloat = isEnabled ? 1 : 0.35
-            let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
-            let words: NSColor
-            switch role {
-            case .primary, .destructive:
-                let base = role == .primary ? Theme.button : Theme.disconnected
-                let press: CGFloat = !isEnabled ? 1 : isHighlighted ? 0.72 : hovering ? 0.88 : 1
-                base.withAlphaComponent(alpha * press).setFill(); shape.fill()
-                words = (role == .primary ? Theme.buttonText : Theme.highest).withAlphaComponent(isEnabled ? 1 : 0.8)
-            case .secondary:
-                if isEnabled, isHighlighted || hovering { (isHighlighted ? Theme.pressed : Theme.hover).setFill(); shape.fill() }
-                (isEnabled ? Theme.hairlineStrong : Theme.hairline).setStroke(); shape.lineWidth = 1; shape.stroke()
-                words = isEnabled ? Theme.ink : Theme.muted
-            }
-            if window?.firstResponder === self {
-                let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: SheetKit.radius - 0.5, yRadius: SheetKit.radius - 0.5)
-                Theme.accent.setStroke(); ring.lineWidth = 2; ring.stroke()
-            }
-            let attrs: [NSAttributedString.Key: Any] = [.font: titleFont, .foregroundColor: words]
-            let size = (title as NSString).size(withAttributes: attrs)
-            (title as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
-        }
     }
 }
 
@@ -244,15 +174,16 @@ import AppKit
     private var answer: ((String?) -> Void)?
     private var modal = false
 
-    private init(title: String, detail: String?, field: SheetField?, ok: String, role: SheetButton.Role, cancel: String?, onReturn: Bool = true) {
+    private init(title: String, detail: String?, field: SheetField?, ok: String, bad: Bool = false, cancel: String?, keeps: Bool = false, onReturn: Bool = true) {
         self.field = field
-        self.ok = SheetButton(ok, role: role, key: onReturn ? "\r" : "")
+        self.ok = SheetButton(ok, bad: bad, key: onReturn && !keeps ? "\r" : "")
         var rows: [NSView] = [SheetKit.heading(title)]
         let detailText = detail.map { SheetKit.text($0) }
         if let detailText { rows.append(detailText) }
         if let field { rows.append(field) }
         var buttons: [NSView] = []
-        let cancelButton = cancel.map { SheetButton($0, role: .secondary, key: "\u{1b}") }
+        let cancelButton = cancel.map { SheetButton($0, key: keeps ? "\r" : "\u{1b}") }
+        cancelButton?.escapes = keeps
         if let cancelButton { buttons.append(cancelButton) }
         buttons.append(self.ok)
         let footer = SheetKit.footer(buttons)
@@ -270,11 +201,12 @@ import AppKit
     }
 
     /// Asks before going ahead; `done(true)` when the user agreed. `onReturn` false: a dialog the user did not ask for may open while they type,
-    /// and their next Return must not agree to it.
+    /// and their next Return must not agree to it. `destructive`: it cannot be undone. `keeps`: what goes is gone for good (a note, a theme
+    /// of one's own), so Return, Esc and the pen line are all the safe button's.
     @discardableResult
     static func confirm(over window: NSWindow?, title: String, detail: String? = nil, ok: String, destructive: Bool = false,
-                        cancel: String = "Cancel", onReturn: Bool = true, done: @escaping (Bool) -> Void) -> SheetDialog {
-        let d = SheetDialog(title: title, detail: detail, field: nil, ok: ok, role: destructive ? .destructive : .primary, cancel: cancel, onReturn: onReturn)
+                        keeps: Bool = false, cancel: String = "Cancel", onReturn: Bool = true, done: @escaping (Bool) -> Void) -> SheetDialog {
+        let d = SheetDialog(title: title, detail: detail, field: nil, ok: ok, bad: destructive, cancel: cancel, keeps: keeps, onReturn: onReturn)
         d.show(over: window) { done($0 != nil) }
         return d
     }
@@ -283,14 +215,14 @@ import AppKit
     static func prompt(over window: NSWindow?, title: String, detail: String? = nil, initial: String, placeholder: String? = nil,
                        ok: String, done: @escaping (String?) -> Void) -> SheetDialog {
         let field = SheetField(text: initial, placeholder: placeholder)
-        let d = SheetDialog(title: title, detail: detail, field: field, ok: ok, role: .primary, cancel: "Cancel")
+        let d = SheetDialog(title: title, detail: detail, field: field, ok: ok, cancel: "Cancel")
         d.show(over: window, answer: done)
         return d
     }
     /// Tells the user something, with one button.
     @discardableResult
     static func notice(over window: NSWindow?, title: String, detail: String? = nil, done: (() -> Void)? = nil) -> SheetDialog {
-        let d = SheetDialog(title: title, detail: detail, field: nil, ok: "OK", role: .primary, cancel: nil)
+        let d = SheetDialog(title: title, detail: detail, field: nil, ok: "OK", cancel: nil)
         d.show(over: window) { _ in done?() }
         return d
     }
@@ -337,9 +269,9 @@ import AppKit
     }
 
     /// The dialog's surface, for the checks' pictures.
-    package static func debugSurface(title: String, detail: String?, field: String?, ok: String, destructive: Bool) -> NSView? {
-        let d = SheetDialog(title: title, detail: detail, field: field.map { SheetField(text: $0) }, ok: ok,
-                            role: destructive ? .destructive : .primary, cancel: "Cancel")
+    package static func debugSurface(title: String, detail: String?, field: String?, ok: String, destructive: Bool, keeps: Bool = false) -> NSView? {
+        let d = SheetDialog(title: title, detail: detail, field: field.map { SheetField(text: $0) }, ok: ok, bad: destructive,
+                            cancel: keeps ? "Keep it" : "Cancel", keeps: keeps)
         return d.panel.contentView
     }
 }

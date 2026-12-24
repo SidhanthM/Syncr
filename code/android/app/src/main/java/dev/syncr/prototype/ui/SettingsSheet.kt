@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import dev.syncr.prototype.link.android.LinkController
 import dev.syncr.prototype.notes.InkPreferences
 import dev.syncr.prototype.notes.InkPreferencesStore
 import dev.syncr.prototype.tablet.TabletSettingsPage
+import dev.syncr.prototype.companion.MeterStore
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.PaperChoice
 import dev.syncr.prototype.ui.theme.Radius
@@ -65,6 +67,7 @@ import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.ThemeStore
 import dev.syncr.prototype.ui.theme.TouchTarget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 enum class Appearance { SYSTEM, LIGHT, DARK;
     fun isDark(systemDark: Boolean) = when (this) { SYSTEM -> systemDark; LIGHT -> false; DARK -> true }
@@ -76,7 +79,7 @@ enum class Appearance { SYSTEM, LIGHT, DARK;
 /** What a row of Settings opens, inside the same sheet. */
 internal enum class SettingsPage(val title: String) {
     ACCOUNT("Who answers"), MODEL("Model"), MAC("Mac link"), LIGHT_THEME("Light theme"), DARK_THEME("Dark theme"),
-    TABLET("Tablet mode"), GESTURES("Gestures"),
+    TABLET("Tablet mode"), GESTURES("Gestures"), LIMIT("Daily limit"),
 }
 
 /** A row of the one page, and the words Find reads on it. */
@@ -101,6 +104,13 @@ fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, on
     // The one page keeps its place while another is open, and each of those starts at its top.
     val listScroll = rememberScrollState()
     val pageScroll = remember(page) { ScrollState(0) }
+    val scope = rememberCoroutineScope()
+    // What is found starts at the top, wherever the page had been scrolled to.
+    fun search(words: String) {
+        if (words == find) return
+        find = words
+        scope.launch { listScroll.scrollTo(0) }
+    }
     SyncrSheet(onDismiss, scroll = if (page == null) listScroll else pageScroll, margin = Space.page) {
         BackHandler(page != null || find != null) { if (page != null) page = null else find = null }
         // Buttons in Settings, and on its pages, are a bit smaller.
@@ -111,7 +121,7 @@ fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, on
             }, label = "settings page") { current ->
                 Column(Modifier.fillMaxWidth()) {
                     if (current == null) {
-                        SettingsHeader(find, { find = it }, onDismiss)
+                        SettingsHeader(find, ::search, onDismiss)
                         SettingsList(appearance, onAppearance, find) { page = it }
                     } else SettingsPageBody(current, appearance, onAppearance) { page = null }
                 }
@@ -175,6 +185,7 @@ private fun SettingsList(appearance: Appearance, onAppearance: (Appearance) -> U
         value = runCatching { client.active().let { active -> client.accounts().any { it.client == active && it.signedIn } } }
             .getOrDefault(false)
     }
+    val meter by remember(context) { MeterStore.state(context) }.collectAsState()
     fun app(change: (AppPreferences) -> AppPreferences) = AppPreferencesStore.update(context, change)
     fun ink(change: (InkPreferences) -> InkPreferences) = InkPreferencesStore.update(context, change)
 
@@ -196,7 +207,14 @@ private fun SettingsList(appearance: Appearance, onAppearance: (Appearance) -> U
             add(opens("Who answers", "ChatGPT plan", SettingsPage.ACCOUNT))
             add(opens("Model", client.model?.name, SettingsPage.MODEL, "Answers and draws"))
         }
-        // The daily limit's rows go here, after Model.
+        val (limit, used) = meter.answers()
+        add(if (meter.unlimited) "$used used today".let { help ->
+            row("Daily limit", "No limit", help) { SettingLine("Daily limit", help) { Text("No limit", style = RowValue, color = c.muted) } }
+        } else opens("Daily limit", "About $limit ${if (limit == 1) "answer" else "answers"}", SettingsPage.LIMIT,
+            "$used used today. After $limit it asks first."))
+        add(switch("Unlimited", "Never stops to ask. Every answer uses your own account.", meter.unlimited) { on ->
+            MeterStore.update(context) { it.copy(unlimited = on) }
+        })
     }
     val mac = buildList {
         val state = when {
@@ -284,6 +302,7 @@ private fun SettingsPageBody(page: SettingsPage, appearance: Appearance, onAppea
         SettingsPage.LIGHT_THEME -> ThemeSettings(false, appearance, onAppearance)
         SettingsPage.DARK_THEME -> ThemeSettings(true, appearance, onAppearance)
         SettingsPage.TABLET -> TabletSettingsPage()
+        SettingsPage.LIMIT -> DailyLimitPage()
         SettingsPage.GESTURES -> GestureRows(remember(context) { AppPreferencesStore.state(context) }.collectAsState().value)
     }
 }

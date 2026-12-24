@@ -47,8 +47,7 @@ fun friendlyError(raw: String, saving: Boolean): String {
 /** What a failed library action means for the note, in words; null for actions with no special wording. */
 fun libraryTaskFailure(task: LibraryTask?): String? = when (task) {
     is LibraryTask.DeleteNote -> "Couldn't delete the note. It's still in your library. Try again."
-    is LibraryTask.RestoreNote -> "Couldn't restore the note. It's still under Deleted. Try again."
-    is LibraryTask.PurgeNote -> "Couldn't delete the note forever. It's still under Deleted. Try again."
+    is LibraryTask.DeleteNotebook -> "Couldn't delete the notebook. No note was lost. Try again."
     is LibraryTask.EditNote -> when (val change = task.change) {
         is NoteChange.Archive ->
             if (change.archived) "Couldn't archive the note. Nothing changed." else "Couldn't unarchive the note. Nothing changed."

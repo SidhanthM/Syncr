@@ -20,8 +20,6 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
     fun run(block: suspend () -> Unit) { viewModelScope.launch { block() } }
     /** Like [run], for work that may be stopped. */
     fun launch(block: suspend () -> Unit): Job = viewModelScope.launch { block() }
-    /** The ask a sheet is showing; it lives here so a turn of the phone does not end it. */
-    internal val askRun = AskRun()
     fun export(uri: Uri) = run {
         repository.exportRecovery { data ->
             val output = applicationResolver().openOutputStream(uri, "wt") ?: error("Destination could not be opened")

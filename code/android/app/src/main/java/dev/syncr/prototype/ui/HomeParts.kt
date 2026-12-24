@@ -191,7 +191,7 @@ private fun SideRow(text: String, glyph: PenArt?, selected: Boolean, quiet: Bool
 
 /**
  * The folders panel (flow-v1 R1.2, decision 62): it lies over the notes, which stay where they are. No scrim, nothing modal. All,
- * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived and Deleted; each
+ * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived; each
  * row has a glyph. The caller slides it and closes it from a tap on the notes beside it.
  */
 @Composable
@@ -216,7 +216,6 @@ internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter
         SideRow("+ New notebook", null, false, quiet = true, enabled = enabled, description = "New notebook", onClick = onNewNotebook)
         Box(Modifier.fillMaxWidth().padding(vertical = Space.s).height(4.dp).writtenRule(Strands.seedOf("side-set-apart"), c.lineStrong))
         SideRow("Archived", PenArtData.ROW_ARCHIVE, filter == LibraryFilter.Archived, quiet = true) { onFilter(LibraryFilter.Archived) }
-        SideRow("Deleted", PenArtData.ROW_BIN, filter == LibraryFilter.Deleted, quiet = true) { onFilter(LibraryFilter.Deleted) }
     }
 }
 

@@ -310,7 +310,7 @@ def row_glyphs(E, home):
     g["bolt"] = flat(*walk([(14, 3), (6, 13), (11.5, 13), (10, 21), (18, 10.5), (12.5, 10.5), (14, 3)]))
     g["cap"] = flat(*walk([(2, 9.5), (12, 5), (22, 9.5), (12, 14), (2, 9.5)]), *walk([(6.5, 11.8), (6.5, 16.5), (12, 19), (17.5, 16.5), (17.5, 11.8)], n=2), L((22, 9.5), (22, 15), n=2))
     g["music"] = flat(ring(7, 18.2, 2.2), ring(17, 16.2, 2.2), *walk([(9.2, 18), (9.2, 5.2), (19.2, 3.6), (19.2, 16)]))
-    g["row_archive"], g["row_bin"] = home["archive"], home["bin"]
+    g["row_archive"] = home["archive"]
     return g
 
 
@@ -439,7 +439,7 @@ ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
         "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye", "mode_draw", "mode_type"]
 NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music"]  # as the core's list
-ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive", "row_bin"]
+ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive"]
 PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_replay", "page_bin", "page_send", "page_more"]
 TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
 SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
@@ -447,7 +447,7 @@ CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "key", "
 DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone", "art_page", "art_scrawl", "art_sun", "art_moon"]
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
-PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "row_bin", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
+PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
 MAC_ONLY = {"forward", "folderplus", "key", "mode_draw", "mode_type"} | set(SLASH) | set(DRAWINGS)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}

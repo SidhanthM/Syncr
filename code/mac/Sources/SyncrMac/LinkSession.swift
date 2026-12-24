@@ -283,6 +283,7 @@ package final class LinkSession: @unchecked Sendable {
             io.pointer?(self, placed(PointerPacket(seq: seq, dx: dx, dy: dy, sx: sx, sy: sy, buttons: buttons, click: click, scrollEnd: scrollEnd, ts: ts, ax: ax, ay: ay), decodedNs: ns))
         // 2. Handed to the app.
         case .viewing(let id): if id == nil || LinkIds.valid(id!) { emit(.message(self, control)) }
+        case .gone, .kept: emit(.message(self, control))
         case .pointerMode(_, let on): pointerOpen = on; emit(.message(self, control))
         case .pad(let on): padOpen = on; emit(.message(self, control))
         case .padMode, .frame, .tool, .path, .history: emit(.message(self, control))
@@ -294,7 +295,7 @@ package final class LinkSession: @unchecked Sendable {
     /// Note sync, which waits for Wi-Fi: no copy of a note goes by Bluetooth, whoever asks.
     private static func syncs(_ control: LinkControl) -> Bool {
         switch control {
-        case .notes, .want, .have, .file, .fileEnd, .fileError: true
+        case .notes, .want, .have, .file, .fileEnd, .fileError, .gone, .kept: true
         default: false
         }
     }
@@ -510,7 +511,7 @@ package final class LinkSession: @unchecked Sendable {
         run(plan.peerNotes(notes: list, trash: trash))
     }
 
-    /// Which of these notes differ from the Mac's copy (and are not in its Recently deleted)? The app knows; the plan asks.
+    /// Which of these notes differ from the Mac's copy (and were not deleted there)? The app knows; the plan asks.
     private func compare(_ ticket: UInt64, _ notes: [NoteAnnounce], fromHave: Bool) {
         guard let events else { return }
         let answer: @Sendable ([String]) -> Void = { [self] ids in
@@ -542,6 +543,18 @@ package final class LinkSession: @unchecked Sendable {
     func announce(_ list: [NoteAnnounce], all: Bool = false) {
         guard phase == .ready else { return }
         run(plan.localNotes(notes: list, replace: false, first: all))
+    }
+
+    /// Notes deleted on this Mac, at the welcome and as each is deleted. Call on the executor.
+    func tellDeletes(_ notes: [GoneNote]) {
+        guard phase == .ready else { return }
+        run(plan.localDeletes(notes: notes))
+    }
+
+    /// Notes the phone kept and the Mac has taken back: asked for whole. Call on the executor.
+    func askForKept(_ ids: [String]) {
+        guard phase == .ready else { return }
+        run(plan.askForKept(ids: ids))
     }
 
     // MARK: Mac to phone transfers
@@ -839,7 +852,7 @@ package final class LinkSession: @unchecked Sendable {
 }
 
 /// What the Mac asks of the phone, which announces each note's operation-set digest: any note it lacks or holds a different
-/// set of, except one in its own Recently deleted (it would come back from the trash).
+/// set of, except one it has deleted.
 package enum LinkSync {
     package static func want(announced: [NoteAnnounce], digests: [String: String], refused: Set<String>) -> [String] {
         var seen = Set<String>()

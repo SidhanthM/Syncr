@@ -17,7 +17,8 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `library/mod.rs` | `SyncrLibrary`, `Note` and `open_library`: the whole exported surface. Each method delegates to one of the files below |
 | `library/catalog.rs` | Scanning published notes and what a scan keeps of unchanged files, plus create, open, list and creation lookup |
 | `library/note.rs` | An open note: the serialized writer, `submit`, the event ring, export and close |
-| `library/trash.rs` | Recently deleted: delete, restore and purge, plus purge records |
+| `library/gone.rs` | Deleted is gone: the delete for good, what the other device is told, what its delete does here, and emptying the old bin once |
+| `library/trash.rs` | The old bin of earlier builds and the records of deletes |
 | `library/notebooks.rs` | The notebook registry and `rename_notebook` |
 | `library/sync.rs`, `library/delta.rs`, `link/types.rs` | Two-way sync: digest, merge, install, rebase, per-author heads and delta files; the sync records are in `link/types.rs` |
 | `library/tests.rs`, `library/catalog_tests.rs`, `library/sync_tests.rs`, `library/failure_tests.rs` | Tests that drive `SyncrLibrary`: durability and the writer lock; which files a scan opens; what merge, delta, install and rebase do to notes, and recovery from a poisoned lock; crash and failure injection. Which note a side asks for or sends is `link/sync_plan_tests.rs`; the random convergence run and the threaded soak are `tests/sync_soak.rs` |
@@ -30,13 +31,20 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `pages/mod.rs` | Notes and canvases v1: page and canvas types and styles, the page reducer, waypoints, the auto-height page |
 | `layout/pages.rs` | `layout_canvas_cards` (`canvas-cards-v1.json`) |
 | `layout/flip.rs` | `page_rules()`, every page number the apps read |
-| `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`) |
+| `layout/margin.rs` | `layout_margins` (vectors in `code/shared/layout/margin-v1.json`); no card lies on what the owner put at the side (`taken`) |
+| `layout/ink.rs` | Handwriting beside typed text: `ink_home` when the pen lifts, `ink_ties`, `layout_ink` (vectors in `code/shared/layout/ink-v1.json`) |
+| `layout/aside.rs` | Where a dragged answer stands: `aside_box`, `aside_drop` |
+| `layout/handle.rs` | The handle of a dragged answer: `answer_handle`, `handle_shape` |
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
+| `companion/stand.rs` | What hangs from one anchor is one answer (`companion_answers`), and where it stands (`stand_command`) |
 | `companion/threads.rs` | Threads, once for both apps: where a thread sits (`companion_threads`), the fixed words and default settings (`companion_words`), the ask and pin commands, the 4,000-character cut |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
 | `ink_item/mod.rs` | The companion's drawings: `InkSketcher`, its events, the page a drawing is made on, and `synthesize_sketch` |
 | `ink_item/edit.rs` | The owner's edits to a stored sketch: `edit_sketch` writes them into the record, synthesis applies them |
 | `ink_item/lines.rs` | The drawing language: what a line means, read loosely, and the form a record keeps |
+| `ink_sign.rs` | `written_sign`: a handwritten `?` or `=`, told from the shape of the last two strokes |
+| `ink_item/wait.rs` | The words shown while the companion works: `wait_words` (and the older `sketch_wait_view`, for the drawing strip) |
+| `ink_item/waiting.rs` | The waiting pen: `wait_pen` gives the underline, the loops and the pencil's place at one moment, from the clock and the places |
 | `ink_item/tidy.rs`, `geometry.rs` | The one placing rule: writing that something crosses moves to the nearest clear spot, or is written a little smaller |
 | `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
 | `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces, with raised and lowered parts (acknowledgement in `ink_item/HERSHEY.md`) |
@@ -85,9 +93,9 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Library and documents | `new_id`, `open_library`, `canvas_size`, `document_extension`, `document_file_name` |
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
-| Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins` |
-| Companion threads | `companion_words`, `companion_threads`, `ask_thread_command`, `margin_state_command`, `clip_ask_text` |
-| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `sketch_wait_view`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins`, `ink_home`, `ink_ties`, `layout_ink`, `aside_box`, `aside_drop`, `answer_handle`, `handle_shape` |
+| Companion threads | `companion_words`, `companion_threads`, `ask_thread_command`, `margin_state_command`, `clip_ask_text`, `companion_answers`, `stand_command` |
+| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `sketch_wait_view`, `wait_words`, `wait_pen`, `wait_hop_ms`, `written_sign`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -100,7 +108,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Area | Methods |
 |---|---|
 | Notes | `author_id`, `list_notes`, `create_note`, `open_note`, `lookup_creation` |
-| Recently deleted | `delete_note`, `list_deleted_notes`, `restore_note`, `purge_note` |
+| Deleted for good | `delete_note_forever`, `deletes_to_send`, `apply_peer_delete`, `take_back_note`, `kept_notes`, `dismiss_kept`, `gone_notes` |
 | Notebooks | `list_notebooks` (each with its `glyph`), `create_notebook`, `set_notebook_glyph`, `delete_notebook`, `rename_notebook` |
 | Sync | `install_copy`, `rebase_onto_copy`, `note_sync_digest`, `note_sync_heads` |
 
@@ -113,6 +121,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 - `RenameNote`, `SetNotebook`, `SetArchived`: on the metadata head, outside ink undo.
 - `CompanionMarks` (anchors, margin notes, thread messages) and `ImageMarks` (add, delete, restore, move, mark seen): undoable, except mark seen. An item hangs from another (note, sketch and picture from an anchor, a message from a note, a placed image from its anchor): an edit made here needs that parent live, a merge or replay only needs it to be there, and `snapshot()` reads what hangs from a removed item as removed too. `SetCompanionSettings`: on its own head, outside undo.
 - `Undo`, `Redo`: on the step the snapshot offers (`undo_target`, `redo_target`): the author's newest one whose entities no other author has changed since. A step from before another author's change is out of reach for good, also once the author's steps after that change are undone (`History::since`), and so is an older step on anything that a step out of reach changed. In a projection from a build that did not keep `since`, this counts from the newest step on each entity that another author changed too. After `SyncrLibrary::begin_session`, steps made before it are not offered either; the log keeps them. The Mac calls it, the phone does not.
+- `CompanionBody::Stand` (where an answer stands: in the text, folded or aside) and `CompanionBody::Ink` (the words a stroke was written by) hang from an anchor. A change is always a new record and the newest head wins, so two devices offline are never refused. An anchor also says why Syncr began its answer by itself (`began`; none when the owner asked), kept from when it is first stored.
 - `CompanionBody::Picture` (SVG) was made by builds before ink. The core still reads, merges and syncs it and never looks at the source; no app shows it, and `submit_agent` adds or changes neither one nor its embed line.
 
 **Rules every caller relies on**
@@ -137,9 +146,10 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 ```
 <root>/
   .syncr-writer.lock                    advisory exclusive lock (fs2)
-  library.sqlite3                       user_version 3: installation, notebooks, notebook_glyphs (this device only), purged
+  library.sqlite3                       user_version 4: installation, notebooks, notebook_glyphs (this device only), purged, kept
   <NOTE_ID>.snote, <NOTE_ID>.scanvas    one Note or Canvas
-  .trash/<NOTE_ID>.<deleted_ms>.<ext>   Recently deleted
+  .trash/<NOTE_ID>.<deleted_ms>.<ext>   left from the old bin: only a file that could not be removed
+  .deleting/<NOTE_ID>.<ms>.<ext>        a delete for good not yet finished; the next start finishes it
   .backups/<NOTE_ID>.rebase.<ms>.<ext>  copy taken before a rebase
   .core-panic.log                       bounded panic log
   .syncr-create-*, .syncr-rebase-*, .backups/.syncr-backup-*   crash leftovers, removed on open
@@ -147,7 +157,7 @@ A document is a **Note** (paged) or a **Canvas** (one unbounded sheet), fixed at
 
 Any `.snote` or `.scanvas` file directly in the root is scanned. Nothing else is a document: a `.syncr` file there or in `.trash/` is ignored and left as it is.
 
-A document file is SQLite with `application_id = 0x53594e43` ("SYNC") and `user_version = 10`, the one note schema; every table is created with the file (`store.rs`). Nothing is upgraded. A file below 10 (anything an earlier core wrote) or above it is refused with `UnsupportedVersion` before anything is written, and is never restored from or purged out of Recently deleted. A file of version 10 that holds anything but those tables (a trigger, view, index or table of its own) is refused as not a Syncr note: its SQL would run inside the next edit. The tables:
+A document file is SQLite with `application_id = 0x53594e43` ("SYNC") and `user_version = 10`, the one note schema; every table is created with the file (`store.rs`). Nothing is upgraded. A file below 10 (anything an earlier core wrote) or above it is refused with `UnsupportedVersion` before anything is written, and one left in `.trash/` is never removed. A file of version 10 that holds anything but those tables (a trigger, view, index or table of its own) is refused as not a Syncr note: its SQL would run inside the next edit. The tables:
 - `document`: the projection as JSON, including the undo/redo stacks. It is stored with every 64th commit, with the first commit 10 s after the last store, on export (so every copy that leaves the library has a current one), and on close **only when one of those two is due or the payloads logged after it are heavy**: at least an eighth of the projection's size and at least 64 KiB (typed text is in its payload). A closed note is left up to 63 light commits behind its log. Opening stores nothing. Every reader catches up from the log (`store::load`), so a note closed behind, copied as a file (there is no WAL beside it) or reopened after a kill reads complete; the first commit that makes it 64 behind stores it. The heavy rule bounds what that catch-up costs, which every `open_note` pays, as do the first scan after the file changes and the first of a process.
 - `operations`: the immutable log. It stores the operation's identity (a creation's canonical bytes; a command's sealed bytes, below), the JSON payload (the command without its stroke samples and picture bytes, which have tables of their own), the original receipt, the local sequence as a big-endian BLOB, and `committed_at_ms`, which is display only.
 - `samples`: exact SYNS bytes per mark.
@@ -157,13 +167,20 @@ A document file is SQLite with `application_id = 0x53594e43` ("SYNC") and `user_
 
 Published note files are authoritative. A library made by an earlier core also has a `notes` table, a cache that nothing reads or writes.
 
-**Scans.** `list_notes`, `open_note`, `create_note`, closed-note digest and heads reads and the notebook and trash calls look at every document in the root. A scan keeps, per path, what it read of the file (id, title, sequence, notebook, kind, archived, creation, times) with the file's size, inode, modification time and change time (ns), in memory, for the life of the library. A note open in this process is answered by its live handle; while its writer holds the handle (a commit holds it across its fsync) the scan does not wait but reads the file read-only, which gives what is committed so far, and keeps nothing of that reading. A closed file is opened again only when its size, inode or either time differ, when a `-journal` or a WAL with frames in it is beside it (an empty `-wal`, which a read-only open leaves, holds nothing), when it had been written or changed less than 100 ms before it was read (a file system's clock steps, so such a time cannot vouch for the content), or when `open_note` needs the whole projection. Opening a note forgets what was kept of its file, so the first scan after its handle goes reads it. The modification time can be put back (`cp -p`, `touch -r`) and the change time cannot, so a rewrite in place is seen even when it keeps the size and restores the time.
+**Scans.** `list_notes`, `open_note`, `create_note`, closed-note digest and heads reads and the notebook and delete calls look at every document in the root. A scan keeps, per path, what it read of the file (id, title, sequence, notebook, kind, archived, creation, times) with the file's size, inode, modification time and change time (ns), in memory, for the life of the library. A note open in this process is answered by its live handle; while its writer holds the handle (a commit holds it across its fsync) the scan does not wait but reads the file read-only, which gives what is committed so far, and keeps nothing of that reading. A closed file is opened again only when its size, inode or either time differ, when a `-journal` or a WAL with frames in it is beside it (an empty `-wal`, which a read-only open leaves, holds nothing), when it had been written or changed less than 100 ms before it was read (a file system's clock steps, so such a time cannot vouch for the content), or when `open_note` needs the whole projection. Opening a note forgets what was kept of its file, so the first scan after its handle goes reads it. The modification time can be put back (`cp -p`, `touch -r`) and the change time cannot, so a rewrite in place is seen even when it keeps the size and restores the time.
 
 **Durability rules**
 - Notes run in WAL with `synchronous = FULL`. A receipt exists only after `COMMIT`.
 - Creation writes a DELETE-journal database at `.syncr-create-<ULID>`, fsyncs it, and publishes it with a **no-overwrite rename**: `renameat2(RENAME_NOREPLACE)` as a raw syscall on Linux/Android, `renamex_np(RENAME_EXCL)` on macOS. It then fsyncs the directory. It never uses hard links, which Android's SELinux denies in app data, and never falls back to check-then-rename. An unsupported filesystem gives non-retryable `StorageIo`.
 - Export, `install_copy` and the rebase backup use SQLite online backup and `integrity_check`, then the same publication. A delta file is written beside its destination and published the same way, so it never overwrites.
-- Delete folds the WAL into the main file, then does one no-overwrite rename into `.trash/`, syncing both directories. Restore is the reverse rename. Purge records the IDs in `purged` before removing the file.
+- A delete folds the WAL into the main file, does one no-overwrite rename into `.deleting/`, syncing both directories, records the delete with its heads, then removes the note's backups and file. A start finishes whatever is left there, unless that note is in the library again.
+- The first start of a version 4 library empties `.trash/` without asking: each file is purged, one that is also in the library or cannot be removed stays, and version 4 is written only after the last one. Nothing clears `purged` but `take_back_note`, and only for a record with heads.
+
+## Deletes between devices
+
+Each side sends `gone` (every record with heads) on each connection and after each delete: `SyncPlan::local_deletes(library.deletes_to_send())`. A record without heads (made before version 4, the emptied bin included) is never sent: the other copy of such a note may be the only one.
+
+The receiver calls `apply_peer_delete`. `Removed`: gone there too. `Open`: close the note and call again. `Kept`: the copy has writing the delete does not cover (an author it never had, a newer operation, or more operations from one; never a digest), so it answers `kept`; the sender then calls `take_back_note`, and `SyncPlan::ask_for_kept` for those it took back. `Nothing`: not there, or heads that cannot be judged, and then the note stays. A note that cannot be read is moved by neither side's delete: it stays, and the call returns why.
 - Older library versions are readable; note files of another version are not (above).
 
 ## Companion ink
@@ -290,9 +307,9 @@ The crash tests re-run the test binary as a child process (`library::failure_tes
 
 - **Discovery looks at every note file on each library call,** and the first scan of a process opens each. There is no history pruning or log compaction. The log grows forever.
 - **One bad file in the root breaks the library.** An unreadable document there, or one of another note version, makes scans fail with a typed error instead of hiding the note. Two files with one note ID and the same extension, for example an export saved into the root, give `IdCollision`; under both extensions the `.snote` file is used.
-- **A file in `.trash/` that cannot be read** (damaged, or of another schema version) is listed as "Unreadable note", with what its name says. Its ID stays reserved. A damaged one can be purged but not restored; a note of another version is never purged or restored.
+- **A file in `.trash/` that cannot be read** (damaged, or of another schema version) keeps its ID reserved. A damaged one is removed when the bin is emptied; a note of another version stays.
 - **The writer lock is advisory.** Roots and export paths must be app-private filesystem paths. SAF `content:` URIs are rejected. There is no encryption, and purge is not secure erasure.
 - **Crash coverage is limited.** Crash tests kill a child process at named points on the host filesystem. They do not cover power loss, mid-fsync failure or Android storage hardware. An I/O error after publication can lose a reply for a committed note; query or retry the original ID.
-- **Sync is a merge of operation logs.** An operation the other copy refuses is reported, not applied. Deletion does not sync: a deleted note stays on the other device and is not asked for or sent back. There is no sequencer: no adoption and no confirmed revisions.
+- **Sync is a merge of operation logs.** An operation the other copy refuses is reported, not applied. A delete made in the old bin did not travel: the note stays on the other device and is not asked for or sent back. There is no sequencer: no adoption and no confirmed revisions.
 - **The mesh approximates AndroidX Ink.** Pixel parity is not claimed. Hulls overlap, so translucent ink needs `discard_self_overlap`. Tilt and orientation are ignored. Bump `MESH_RENDERER_VERSION` whenever output changes; the pinned hash test enforces it.
 - **The Android library is checked by symbols only.** `build-android.sh` checks the ELF and the symbol names; nothing in this crate loads it on a device.

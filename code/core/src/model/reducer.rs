@@ -345,6 +345,8 @@ impl State {
                     | CompanionBody::Picture { anchor_id, .. }
                     | CompanionBody::OldSketch { anchor_id, .. }
                     | CompanionBody::Sketch { anchor_id, .. }
+                    | CompanionBody::Stand { anchor_id, .. }
+                    | CompanionBody::Ink { anchor_id, .. }
                         if !messages =>
                     {
                         anchor_id

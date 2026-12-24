@@ -1,6 +1,9 @@
 package dev.syncr.prototype.link
 
+import dev.syncr.core.GoneHead
+import dev.syncr.core.GoneNote
 import dev.syncr.core.LinkMessage
+import dev.syncr.core.PeerDelete
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +12,40 @@ import org.junit.Test
 
 class SessionTest {
     private val token = "ab".repeat(32)
+
+    private val goneId = "01JGONE0000000000000000001"
+    private val keptId = "01JKEPT0000000000000000001"
+    private fun gone(id: String) = GoneNote(id, listOf(GoneHead("01JAUTHOR00000000000000001", "01JNEWEST00000000000000001", 2u)))
+
+    @Test fun deletesGoToTheMacAtWelcomeAndAsTheyAreMade() {
+        val h = SessionHarness()
+        h.source.madeHere = listOf(gone(goneId))
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted()
+        assertEquals(listOf(goneId), h.controls().filterIsInstance<LinkMessage.Gone>().single().notes.map { it.id })
+        h.session.deleted(gone(keptId))
+        assertEquals(listOf(keptId), h.controls().filterIsInstance<LinkMessage.Gone>().single().notes.map { it.id })
+        h.cleanup()
+    }
+
+    @Test fun theMacsDeletesAreAppliedAndTheKeptOnesAnsweredOnce() {
+        val h = SessionHarness()
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted(); h.drain()
+        h.source.deleteOutcome = { if (it.id == keptId) PeerDelete.KEPT else PeerDelete.REMOVED }
+        h.mac(LinkMessage.Gone(listOf(gone(goneId), gone(keptId)))); h.loop.runPosted()
+        assertEquals(listOf(LinkMessage.Kept(listOf(keptId))), h.controls())
+        h.mac(LinkMessage.Gone(listOf(gone(goneId)))); h.loop.runPosted()
+        assertTrue(h.controls().isEmpty())
+        h.cleanup()
+    }
+
+    @Test fun aNoteTheMacKeptIsAskedForWholeOnceItsRecordIsTakenBack() {
+        val h = SessionHarness()
+        h.session.start(); h.drain(); h.welcome(); h.loop.runPosted(); h.drain()
+        h.source.canTakeBack += keptId
+        h.mac(LinkMessage.Kept(listOf(keptId, goneId))); h.loop.runPosted()
+        assertEquals(listOf(LinkMessage.Want(listOf(keptId), null)), h.controls())
+        h.cleanup()
+    }
 
     @Test fun firstConnectionSendsHelloWithNullTokenThenPairs() {
         val h = SessionHarness(MemoryStore())

@@ -362,7 +362,7 @@ pub(super) fn create_note(
         return Ok(receipt);
     }
     // A deleted note's creation still happened: a retry reports it and the note stays in
-    // Recently deleted rather than being resurrected.
+    // the old bin rather than being resurrected.
     if let Some(receipt) = library.trashed_creation_retry(&request)? {
         return Ok(receipt);
     }
