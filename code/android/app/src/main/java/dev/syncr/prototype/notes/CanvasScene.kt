@@ -37,6 +37,34 @@ internal class CanvasScene {
             revision++
         }
 
+    /** Where strokes with a home are shown, away from where they are stored: the words they belong to have moved. */
+    var inkShifts: Map<String, Pt> = emptyMap()
+        set(value) {
+            if (value == field) return
+            field = value
+            revision++
+        }
+
+    /** The box of each stroke of the note as stored, its width included, for [NoteTextSceneBuilder]; empty while none has a home. */
+    fun inkBoxes(): Map<String, dev.syncr.core.SketchRect> {
+        if (state.snapshot?.companionItems?.none { it.body is dev.syncr.core.CompanionBody.Ink } != false) return emptyMap()
+        return buildMap {
+            for (preview in previews) {
+                val bounds = sampleBounds.getOrPut(preview.channels) { StrokeBounds.of(preview.channels, 0f) } ?: continue
+                if (isHidden(preview.id)) continue
+                val affine = storedTransform(preview.id)
+                val corners = bounds.corners().map { (x, y) -> transformedPoint(x, y, affine) }
+                val half = brushWidth(preview.brush) / 2
+                val across = half * hypot(affine.a, affine.c).toFloat()
+                val down = half * hypot(affine.b, affine.d).toFloat()
+                val left = corners.minOf { it.first } - across
+                val top = corners.minOf { it.second } - down
+                put(preview.id, dev.syncr.core.SketchRect(left, top, corners.maxOf { it.first } + across - left,
+                    corners.maxOf { it.second } + down - top))
+            }
+        }
+    }
+
     /** Synthesized parametric sketches cached by `(id, head)`, drawn translated by [sketchPlaces]. */
     var sketches: List<CachedSketch> = emptyList()
         private set
@@ -169,7 +197,10 @@ internal class CanvasScene {
     fun handOffTransform(ids: Set<String>, gesture: Affine) {
         revision++
         handedOffTransforms = handedOffTransforms + ids.associateWith { id ->
-            compose(gesture, transformOf(id))
+            // The gesture is made on the ink where it is shown; a resize has to take its shift along.
+            val (dx, dy) = inkShifts[id] ?: (0f to 0f)
+            compose(translation(-dx.toDouble(), -dy.toDouble()),
+                compose(gesture, compose(translation(dx.toDouble(), dy.toDouble()), movedTransform(id))))
         }
     }
 
@@ -204,8 +235,14 @@ internal class CanvasScene {
     /** Deleted by a staged edit or a handoff, but not yet tombstoned by the core. */
     fun isHidden(id: String): Boolean = id in pendingHidden || id in handedOffErases
 
-    /** The stroke's sheet-local transform: handoff, then staged edit, then saved. */
-    fun transformOf(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
+    /** The stroke's transform as it is to be saved: handoff, then staged edit, then saved. */
+    fun movedTransform(id: String): Affine = handedOffTransforms[id] ?: storedTransform(id)
+
+    /** Where the stroke is shown: its transform, then the shift its words give it. Everything that hits or draws ink asks this. */
+    fun transformOf(id: String): Affine {
+        val (dx, dy) = inkShifts[id] ?: return movedTransform(id)
+        return compose(translation(dx.toDouble(), dy.toDouble()), movedTransform(id))
+    }
 
     /** Live canvas translation for [sketch]: `(0, 0)` when pinned to canvas, else its anchor's live paragraph place. */
     fun sketchPlaceOf(sketch: CachedSketch): Pt = if (sketch.pinned) (0f to 0f) else (sketchPlaces[sketch.anchorId] ?: (0f to 0f))

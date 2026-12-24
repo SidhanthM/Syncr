@@ -1,6 +1,7 @@
 package dev.syncr.prototype.notes
 
 import android.content.Context
+import android.graphics.Path
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -29,7 +30,10 @@ import android.widget.FrameLayout
 import dev.syncr.prototype.editor.EditHistory
 import dev.syncr.prototype.editor.EditorExtras
 import dev.syncr.prototype.editor.EditorStyler
+import dev.syncr.prototype.editor.EditorMetrics
+import dev.syncr.prototype.editor.RunStyle
 import dev.syncr.prototype.editor.TextSel
+import dev.syncr.prototype.editor.offCovered
 import dev.syncr.prototype.editor.Typing
 import kotlin.math.abs
 import dev.syncr.prototype.ui.theme.PaperColours
@@ -88,7 +92,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         val first = layout.getLineForOffset(lo); val last = layout.getLineForOffset(hi)
         val left = if (first == last) layout.getPrimaryHorizontal(lo) else 0f
         val right = if (first == last) layout.getPrimaryHorizontal(hi) else rect.width()
-        return RectF(rect.left + minOf(left, right), rect.top + layout.getLineTop(first), rect.left + maxOf(left, right), rect.top + layout.getLineBottom(last))
+        return RectF(rect.left + minOf(left, right), rect.top + words(field, layout, first).first, rect.left + maxOf(left, right), rect.top + layout.getLineBottom(last))
     }
 
     /** Lets go of the selection, leaving the caret at its end. */
@@ -121,7 +125,8 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         field.pivotX = 0f; field.pivotY = 0f
         field.setTextSize(TypedValue.COMPLEX_UNIT_PX, MacMetrics.BODY)
         field.setTextColor(painter.colour(Tok.INK))
-        field.highlightColor = (PaperColours.accent(night) and 0x00ffffff) or 0x55000000
+        // The highlight is drawn by the field: Android's takes a line's whole box.
+        field.highlightColor = Color.TRANSPARENT
         field.contentDescription = "Note text"
         // A paste can hold carriage returns, which the core refuses for good; the field never holds them.
         field.filters = arrayOf(InputFilter { source, start, end, _, _, _ ->
@@ -207,9 +212,28 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         onState(current(), h.canUndo, h.canRedo)
     }
 
+    private var lastCaret = 0
+
+    /** The page was laid out again for the words in the field: the rooms under its lines are these now. */
+    fun follow(extras: EditorExtras) {
+        val field = edit ?: return
+        val rect = bounds ?: return
+        if (extras == lastExtras) return
+        lastExtras = extras
+        styler?.forget(field.text); styler = newStyler(dark, rect.width(), extras)
+        restyle()
+        selection()
+    }
+
     private fun selection() {
         if (internal) return
         val field = edit ?: return
+        val start = selStart(field)
+        if (start == selEnd(field)) {
+            val to = offCovered(field.text, start, lastExtras.covered, lastCaret)
+            lastCaret = to
+            if (to != start) { Selection.setSelection(field.text, to); return }
+        }
         history?.moved(current())
         restyle(); publish()
         field.post { ensureCaretVisible() }
@@ -284,7 +308,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         val caret = selEnd(field).coerceIn(0, field.length())
         val line = layout.getLineForOffset(caret)
         val density = host.resources.displayMetrics.density
-        val top = screenY + layout.getLineTop(line) * scale
+        val top = screenY + words(field, layout, line).first * scale
         val bottom = screenY + layout.getLineBottom(line) * scale
         val limit = host.height - bottomInset - 16f * density
         val margin = 16f * density
@@ -293,6 +317,16 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         val x = field.translationX + layout.getPrimaryHorizontal(caret) * scale
         val dx = when { x > host.width - margin -> host.width - margin - x; x < margin -> MacMetrics.TEXT_X * scale - x; else -> 0f }
         if (abs(dx) >= 1f || abs(dy) >= 1f) onPan(dx, dy)
+    }
+
+    /** The top and foot of [line]'s words, one line of text whatever room its box has, on an empty line too. */
+    private fun words(field: EditText, layout: Layout, line: Int): Pair<Float, Float> {
+        val size = field.editableText.getSpans(layout.getLineStart(line), layout.getLineEnd(line), RunStyle::class.java)
+            .filter { field.editableText.getSpanStart(it) < layout.getLineEnd(line) && field.editableText.getSpanEnd(it) > layout.getLineStart(line) }
+            .maxOfOrNull { it.attr.size } ?: MacMetrics.BODY
+        val baseline = layout.getLineBaseline(line)
+        return maxOf(layout.getLineTop(line), baseline - MacMetrics.ascent(size)).toFloat() to
+            minOf(layout.getLineBottom(line), baseline + EditorMetrics.box(size, false).descent).toFloat()
     }
 
     fun setEnabled(enabled: Boolean) { edit?.isEnabled = enabled }
@@ -369,19 +403,43 @@ internal class CanvasTextInput(private val host: FrameLayout) {
             if (l != null && codeBlocks.isNotEmpty()) {
                 fill.color = TextPainter(dark).colour(Tok.INK); fill.alpha = (0.12f * 255).toInt()
                 for (b in codeBlocks) {
-                    val a = l.getLineTop(l.getLineForOffset(b[0].coerceIn(0, length())))
+                    val a = words(this, l, l.getLineForOffset(b[0].coerceIn(0, length()))).first
                     val z = l.getLineBottom(l.getLineForOffset(b[1].coerceIn(0, length())))
-                    canvas.drawRoundRect(0f, a.toFloat(), width.toFloat(), z.toFloat(), 14f, 14f, fill)
+                    canvas.drawRoundRect(0f, a, width.toFloat(), z.toFloat(), 14f, 14f, fill)
+                }
+            }
+            val from = minOf(selectionStart, selectionEnd); val to = maxOf(selectionStart, selectionEnd)
+            if (l != null && from >= 0 && to > from) {
+                selectionPath.rewind()
+                l.getSelectionPath(from, to, selectionPath)
+                fill.color = (PaperColours.accent(dark) and 0x00ffffff) or 0x55000000
+                for (line in l.getLineForOffset(from)..l.getLineForOffset(to)) {
+                    val (top, foot) = words(this, l, line)
+                    canvas.save()
+                    canvas.clipRect(0f, top, width.toFloat(), foot)
+                    canvas.drawPath(selectionPath, fill)
+                    canvas.restore()
                 }
             }
             super.onDraw(canvas)
         }
 
+        private val selectionPath = Path()
+
         /** A cursor about 2 dp wide on screen, whatever the zoom. */
         fun setCursor(zoom: Float, density: Float, colour: Int) {
             if (Build.VERSION.SDK_INT < 29 || abs(cursorKey - zoom) < 0.001f) return
             cursorKey = zoom
-            textCursorDrawable = GradientDrawable().apply { setColor(colour); setSize(maxOf(2, (2f * density / zoom).toInt()), 0) }
+            textCursorDrawable = object : GradientDrawable() {
+                override fun draw(canvas: Canvas) {
+                    val l = layout ?: return
+                    val (top, foot) = words(this@NoteEdit, l, l.getLineForOffset(selectionStart.coerceAtLeast(0)))
+                    canvas.save()
+                    canvas.clipRect(bounds.left.toFloat(), top, bounds.right.toFloat(), foot)
+                    super.draw(canvas)
+                    canvas.restore()
+                }
+            }.apply { setColor(colour); setSize(maxOf(2, (2f * density / zoom).toInt()), 0) }
         }
 
         /** The task line whose rendered box is at ([x], [y]) in the field's own units, or -1. */

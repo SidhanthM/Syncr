@@ -65,6 +65,8 @@ extension CompanionController {
         keep(meter)
         for engine in engines.values { inOrder { await engine.setMeter(meter) } }
     }
+    /// Strokes and letters kept for the next read, in every note (debug control).
+    package var debugKept: Int { written.values.reduce(0) { $0 + $1.strokes.count + $1.letters } }
     /// Acceptance 3: a scripted hour of typing, with the host's own pause rule and the engine's, at simulated times.
     func debugHour(script: String) async -> String {
         guard snapshot != nil else { return "no note" }

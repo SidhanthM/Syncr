@@ -94,6 +94,7 @@ What to look for in the Perfetto UI:
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |
+| `notes/InkPage.kt` | Handwriting keeps the words it was written by (core `inkHome`, `layoutInk`): it moves with them and makes room under its paragraph. |
 | `notes/Fan.kt`, `ui/FanOverlay.kt` | The fan: options on an arc round a point (a note's long-press, the S Pen's button). `Fan` is the pure geometry (slots, turning to stay on screen, aim by direction); `FanOverlay` draws the discs; `fanHold` is the 150 ms hold and slide on a note, `FanPopup` its window. |
 | `notes/ScrollBar.kt` | A note's scrollbar: its pure geometry (`scrollThumb`) and wake rules (`ScrollWake`), and the child view that draws and fades it without redrawing the ink. Canvases have none. |
 | `notes/CanvasTyping.kt`, `CanvasStylus.kt` | The view's collaborators: typing on the page, and the S Pen's button, fan and hover pointer. |
@@ -125,7 +126,7 @@ What to look for in the Perfetto UI:
 | `companion/` | The phone's companion: what it asks, how it reads the answer, and the ChatGPT-plan sign-in and requests. Every request to a model is counted before it is made in the day's meter (`Meter.kt`, the Mac's numbers; *Daily limit* and *Unlimited* in Settings); an ask past the limit asks first. |
 | `companion/PauseRule.kt`, `ReadAlong.kt`, `ui/Answers.kt` | *When I pause*, chosen under a note's title ("Syncr answers"). Only keys and this phone's pen count. `PauseRule` (the Mac's, held to the same cases in `code/shared/companion/pause-v1.json`) says when; the cheapest model looks first, and only if it says so is the answer asked for, in words, and stored as the companion's with why. Nothing is read with the app behind, offline, past Syncr's half of the day, or in Tablet mode. |
 | `files/` | Sharing, saving a copy of, and importing or opening document files. |
-| `stipple/` | The soft front and the sonar grid (pure maths), page-change effects, feathered lines, and the ordered-dither stipple that only the parked waiting band, loading paper and grain edges still use. |
+| `stipple/` | The soft front and the sonar grid (pure maths), page-change effects, feathered lines, and the ordered-dither stipple that only loading paper and grain edges still use. |
 | `PointerActivity.kt`, `tablet/` | Portrait/landscape Pen and finger Trackpad modes; see [POINTER.md](POINTER.md). |
 | `link/` | The Mac link, plain JVM (no Android imports): wire framing and control messages, session state machine, sync sender, send scheduler, pen ring and frame pump, reconnect. The link's development instruments (`LinkTaps`, `PenTrace`, `TextTrace`, the hitch recorder) are in `src/debug`; `src/release` holds no-ops of the same names. |
 | `link/android/` | The Android shell of the link: `LinkController` (lifecycle, Wi-Fi lock, notes bridge), `NsdFinder`, `PrefsPairingStore`. UI: `ui/MacLink.kt`. |

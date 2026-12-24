@@ -40,6 +40,14 @@ import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.companion.ReadAlong
 import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.companion.Written
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import dev.syncr.prototype.notes.NotesRepository
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -54,12 +62,17 @@ import kotlinx.coroutines.withContext
 
 internal fun seconds() = SystemClock.elapsedRealtime() / 1000.0
 
+/** The title's row on screen in px ([NoteCanvasView]'s callback). */
+internal data class TitleRow(val right: Float, val middle: Float, val wordsEnd: Float)
+
 /**
  * "Syncr answers" for the open note: the choice, the one line of a used share, and while "when I pause" the reading
- * itself, which goes on while the control is scrolled out of sight ([shown] false).
+ * itself, which goes on while the control is out of sight. On a note with a title it stands at the right end of the title's
+ * [row], never over text; [shown] false while that row is away. On a canvas it has no row.
  */
 @Composable
-internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState, modifier: Modifier = Modifier, shown: Boolean = true) {
+internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState, modifier: Modifier = Modifier, shown: Boolean = true,
+    row: TitleRow? = null, titled: Boolean = false) {
     val c = Syncr.colors
     val context = LocalContext.current
     val meter by remember(context) { MeterStore.state(context) }.collectAsState()
@@ -67,15 +80,36 @@ internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState
     var choosing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (mode == CompanionMode.THINKS_WITH_YOU) ReadingAlong(vm, note, editor)
-    if (mode == CompanionMode.OFF || !shown) return
     val pauses = mode == CompanionMode.THINKS_WITH_YOU
-    Column(modifier.padding(horizontal = Space.l), horizontalAlignment = Alignment.End) {
+    val spent = if (pauses && meter.reached(byItself = true)) "No more answers by itself today." else null
+    var buttonWidth by remember { mutableIntStateOf(0) }
+    var labelShown by remember(note.noteId) { mutableStateOf(false) }
+    var controlWidth by remember(note.noteId) { mutableIntStateOf(0) }
+    val label = rememberTextMeasurer().measure("Syncr answers", Syncr.type.caption).size.width + with(LocalDensity.current) { Space.xs.roundToPx() }
+    // The words go when they would run into the title.
+    if (row != null) labelShown = row.right - row.wordsEnd >= label + buttonWidth
+    if (titled) SideEffect { editor.view?.titleRoom(if (mode == CompanionMode.OFF) 0f else controlWidth.toFloat(), if (mode == CompanionMode.OFF) null else spent) }
+    if (titled) DisposableEffect(note.noteId) { onDispose { editor.view?.titleRoom(0f, null) } }
+    if (mode == CompanionMode.OFF || !shown) return
+    val choice = if (pauses) "When I pause" else "When I ask"
+    val button: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalEdgeSize provides SettingsButton) {
+            TextAction(choice, { choosing = true }, Modifier.onSizeChanged { buttonWidth = it.width }, description = "Syncr answers: $choice")
+        }
+    }
+    if (row != null) Row(modifier.layout { measurable, constraints ->
+        val placed = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(placed.width, placed.height) { placed.place(row.right.toInt() - placed.width, row.middle.toInt() - placed.height / 2) }
+    }.onSizeChanged { controlWidth = it.width }, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+        if (labelShown) Text("Syncr answers", style = Syncr.type.caption, color = c.muted)
+        button()
+    } else if (!titled) Column(modifier.padding(horizontal = Space.l), horizontalAlignment = Alignment.End) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             Text("Syncr answers", style = Syncr.type.caption, color = c.muted)
-            val choice = if (pauses) "When I pause" else "When I ask"
-            TextAction(choice, { choosing = true }, description = "Syncr answers: $choice")
+            button()
         }
-        if (pauses && meter.reached(byItself = true)) Text("No more answers by itself today.", style = Syncr.type.caption, color = c.muted)
+        if (spent != null) Text(spent, style = Syncr.type.caption, color = c.muted)
     }
     if (choosing) SyncrDialog(onDismiss = { choosing = false }, title = "Syncr answers",
         confirm = { TextAction("Cancel", { choosing = false }) }) {

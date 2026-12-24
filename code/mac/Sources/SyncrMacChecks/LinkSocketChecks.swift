@@ -132,7 +132,7 @@ import SyncrMacKit
         LayoutBlock(id: id, stamp: layoutTextStamp(text: text), x: 100, w: 1400, starts: [0], tops: [260], text: text, free: free)
     }
     func parts(_ m: LinkControl?) throws -> (title: String?, texts: [String?], free: [Bool]) {
-        guard case .layout(_, _, _, let blocks, _, let title)? = m else { throw CheckFailure(description: "no layout: \(String(describing: m))") }
+        guard case .layout(_, _, _, let blocks, _, let title, _)? = m else { throw CheckFailure(description: "no layout: \(String(describing: m))") }
         return (title, blocks.map(\.text), blocks.map(\.free))
     }
     var page = PadLayout(scale: 1, blocks: [block("D", "eggs and milk"), block("F", "a box", free: true)], cards: [], title: "Shopping")

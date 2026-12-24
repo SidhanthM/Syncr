@@ -1,5 +1,13 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.InkInside
+import dev.syncr.core.companionAnswers
+import dev.syncr.core.asideBox
+import dev.syncr.core.Standing
+import dev.syncr.core.InkWord
+import dev.syncr.core.InkParagraph
+import dev.syncr.core.AsideSide
+import dev.syncr.core.AsideBoxInput
 import dev.syncr.core.SketchRect
 import dev.syncr.core.Began
 import dev.syncr.core.AnchorTarget
@@ -58,16 +66,30 @@ internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     val controls: List<CardControl> = emptyList(),
     /** The right edge of the threads in the margin (0 with none), for the page to reach them. */
     val marginRight: Float = 0f,
+    /** How far left of the column anything dragged stands. */
+    val marginLeft: Float = 0f,
     /** The anchors of drawings that stand under words as one answer, which carries their row and needs no caption. */
     val joined: Set<String> = emptySet(),
     /** The drawings folded away. */
     val wait: Wait? = null,
-    val foldedDrawings: Set<String> = emptySet()) {
+    val foldedDrawings: Set<String> = emptySet(),
+    /** The answers that can be dragged, where they stand now. */
+    val answers: List<AnswerBox> = emptyList(),
+    /** What a drop needs to know of the page; null without a document block. */
+    val drops: DropPage? = null,
+    /** Where each stroke with a home is shown, away from where it is stored. */
+    val inkShifts: Map<String, Pt> = emptyMap(),
+    /** The blank lines under a drawing, by logical line: the caret goes to the first line below them. */
+    val inkCovered: Set<Int> = emptySet(),
+    /** Of [gaps], what answers and pictures take: the foot of its paragraph for ink. */
+    val inkFeet: Map<Int, Float> = emptyMap()) {
     companion object { val EMPTY = NoteTextScene(emptyList(), 0f) }
 }
 
 /** What the title band shows: the title as read (the default stamp humanised) and the quiet line under it. */
-internal data class TitleDisplay(val text: String, val meta: String)
+internal data class TitleDisplay(val text: String, val meta: String,
+    /** Canvas units the control at the right end of the title's row takes: the title is cut before them. */
+    val taken: Float = 0f)
 
 /**
  * Builds [NoteTextScene] from a snapshot with the Mac's default geometry (page at x 0, text column x 100, y 260, width
@@ -110,11 +132,12 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
      * Everything else is laid out as without it.
      * [folded] (the notes screen only) puts a row of buttons under answers, and folds those it names; null draws neither.
      * [live] is an answer still arriving, drawn where its thread will be. [rows] are the answers whose buttons show now
-     * (null: all of them); the others keep the room. [syncr] is the companion's author in this note.
+     * (null: all of them); the others keep the room. [syncr] is the companion's author in this note. [ink] is the box of
+     * each stroke as stored, for those with a home to be placed by the words.
      */
     fun build(note: NoteSnapshot, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
         sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null,
-        rows: Set<String>? = null, syncr: String? = null): NoteTextScene {
+        rows: Set<String>? = null, syncr: String? = null, ink: Map<String, SketchRect> = emptyMap()): NoteTextScene {
         val prims = ArrayList<Prim>()
         val controls = ArrayList<CardControl>()
         val hits = ArrayList<ContentHit>()
@@ -146,11 +169,21 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val frames = Frames(note, byId, folded, rows)
         val answerCards = HashMap<Int, MutableList<Card>>()
         // A thread in the margin takes no room under its paragraph.
-        val beside = threads.filter { it.inMargin }.associateByTo(LinkedHashMap()) { it.root }
+        // A dragged answer stands where the core says, outside the run of the text.
+        val answerViews = companionAnswers(items)
+        val aside = answerViews.filter { it.stand is Standing.Aside }.associateBy { it.anchorId }
+        fun anchorOf(id: String) = when (val body = byId[id]?.body) {
+            is CompanionBody.MarginNote -> body.anchorId
+            is CompanionBody.Sketch -> body.anchorId
+            else -> null
+        }
+        val away = threads.filter { !it.writing && anchorOf(it.root) in aside }.associateBy { anchorOf(it.root)!! }
+        val awayRoots = away.values.map { it.root }.toSet()
+        val beside = threads.filter { it.inMargin && it.root !in awayRoots }.associateByTo(LinkedHashMap()) { it.root }
         val besideIds = beside.keys.toSet()
         val gaps = HashMap<Int, Float>()
         // The drawing of an answer in words stands under them: the two hang from one anchor.
-        val under = threads.filter { it.end != null && it.root !in besideIds }.mapNotNull { thread ->
+        val under = threads.filter { it.end != null && it.root !in besideIds && it.root !in awayRoots }.mapNotNull { thread ->
             val anchor = (byId[thread.root]?.body as? CompanionBody.MarginNote)?.anchorId
             sketches.firstOrNull { it.blockId == document?.id && (it.answer == thread.root || it.id == anchor) }?.let { thread.root to it }
         }.toMap()
@@ -158,25 +191,51 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         // Drawings on their own come first, straight under the paragraph's words, one under another in the order they were made.
         val sketchRoom = HashMap<Int, Float>()
         val inLine = ArrayList<Triple<String, Int, Float>>()
-        for (sketch in sketches.sortedBy { it.id }) if (sketch.blockId == document?.id && sketch.id !in joined) {
+        for (sketch in sketches.sortedBy { it.id }) if (sketch.blockId == document?.id && sketch.id !in joined && sketch.id !in aside) {
             val index = paragraphOf(sketch.end)
             val above = sketchRoom[index] ?: 0f
             inLine += Triple(sketch.id, index, above)
             sketchRoom[index] = above + sketch.alone(folded)
         }
         gaps.putAll(sketchRoom)
+        // A dragged answer as it looks where it stands: no buttons, its drawing under its words.
+        val stood = aside.values.mapNotNull { view ->
+            val sketch = sketches.firstOrNull { it.id == view.anchorId }
+            val thread = away[view.anchorId]
+            val id = thread?.root ?: sketch?.sketch ?: return@mapNotNull null
+            val width = asideWidth(sketch)
+            val card = thread?.let { frames.card(it, said(it, width), width, "", sketch, bare = true) }
+            val height = card?.drawn?.height ?: sketch?.drawing ?: return@mapNotNull null
+            Stood(id, view.anchorId, view.stand as Standing.Aside, (view.by as? AnchorTarget.Text)?.end, width, height, card, sketch, thread)
+        }
         for (thread in threads) {
-            if (thread.end == null || thread.root in besideIds) continue
+            if (thread.end == null || thread.root in besideIds || thread.root in awayRoots) continue
             val index = paragraphOf(thread.end)
             val card = frames.card(thread, said(thread, columnWidth), columnWidth, summary(thread.messages), under[thread.root])
             answerCards.getOrPut(index) { ArrayList() } += card
             gaps[index] = (gaps[index] ?: 0f) + card.drawn.height + 40f
         }
 
-        val layout = typeset.document(text, textX, MacMetrics.TEXT_Y, columnWidth, gaps, placed = macDoc?.lines)
+        var layout = typeset.document(text, textX, MacMetrics.TEXT_Y, columnWidth, gaps, placed = macDoc?.lines)
+        // Ink keeps its words: a drawing's room is a gap after its paragraph. In Tablet mode the Mac places the ink.
+        // A failure here leaves the ink where it is stored, never the page without its words.
+        val feet: Map<Int, Float> = HashMap(gaps)
+        fun stoodBox(it: Stood, page: DocLayout): SketchRect {
+            val byTop = if (it.end == null) 0f else page.vlines.lastOrNull { line -> line.start < utf16.at(it.end).coerceAtLeast(1) }?.top ?: 0f
+            return asideBox(AsideBoxInput(it.stand.side, it.stand.x, it.stand.y, textX, textX + columnWidth, byTop, it.width, it.height))
+        }
+        // Put down in the text it has its own room there, as the owner's ink has, made from the page without ink's.
+        val inside = stood.filter { it.stand.side == AsideSide.INSIDE && it.end != null }
+            .associate { it.anchor to InkInside(it.anchor, it.end!!, stoodBox(it, layout)) }
+        val placedInk = if ((ink.isEmpty() && inside.isEmpty()) || macDoc != null) null
+            else runCatching { placeInk(typeset, note, textX, columnWidth, layout, ink, feet, inside.values.toList()) }.getOrNull()
+        if (placedInk != null && placedInk.rooms.any { it > 0.01f }) {
+            placedInk.rooms.forEachIndexed { i, room -> if (room > 0.01f) gaps[i] = (gaps[i] ?: 0f) + room }
+            layout = typeset.document(text, textX, MacMetrics.TEXT_Y, columnWidth, gaps)
+        }
         if (document != null) {
             val shown = title?.text ?: note.title
-            prims += titleBand(shown, title?.meta.orEmpty(), columnWidth)
+            prims += titleBand(shown, title?.meta.orEmpty(), max(1f, columnWidth - (title?.taken ?: 0f)))
             // Touching the title renames the note.
             if (folded != null && shown.isNotEmpty()) controls += CardControl("title", CardAction.RENAME,
                 textX + columnWidth / 2, (TITLE_BAND_TOP + 190f) / 2, w = columnWidth, h = 190f - TITLE_BAND_TOP, said = shown)
@@ -191,6 +250,15 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
 
         var wait: Wait? = null
+        val answers = ArrayList<AnswerBox>()
+        /** The answer of [anchor] as it looks dragged: its words set to the dragged width, its drawing under them. */
+        fun box(id: String, anchor: String, x: Float, y: Float, stored: Boolean, taken: Float, sketch: SketchRoom?, thread: Thread?) {
+            val width = asideWidth(sketch)
+            val words = thread?.let { rich.thread(it.messages, 0f, 0f, width) }
+            val drawingTop = words?.let { it.height + JOIN_GAP } ?: 0f
+            answers += AnswerBox(id, anchor, x, y, width, drawingTop + (sketch?.drawing ?: 0f), stored, taken, words?.prims.orEmpty(),
+                sketch?.sketch, sketch?.left ?: 0f, drawingTop)
+        }
         // Answers: under the asked passage, inside the column.
         val places = HashMap<String, Pt>()
         for ((index, cards) in answerCards) {
@@ -207,6 +275,9 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
                 }
                 hits += ContentHit(ContentTarget(card.root, true), textX, top, columnWidth, card.drawn.height)
                 card.drawn.place(textX, top, prims, controls)
+                val anchor = anchorOf(card.root)
+                if (folded != null && anchor != null && card.waitTop == null && card.root !in folded) box(card.root, anchor, textX, top, false, card.drawn.height,
+                    card.room ?: sketches.firstOrNull { it.id == anchor }, threads.firstOrNull { it.root == card.root })
                 if (card.waitTop != null && arriving != null) {
                     val at = top + card.waitTop
                     wait = Wait(card.root, askedBoxes(arriving, text, layout, textX), false, textX, at + WaitView.TEXT, columnWidth)
@@ -217,6 +288,24 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
                 card.room?.let { places[it.id] = textX to top + card.drawingAt }
                 top += card.drawn.height + 40f
             }
+        }
+
+        // Dragged: beside the text nothing is pushed by it; in the text the core has made room, and says how far it moved.
+        var asideLeft = 0f
+        var asideRight = 0f
+        for (it in stood) {
+            val at = inside[it.anchor]?.rect?.let { rect ->
+                val moved = placedInk?.shifts?.firstOrNull { shift -> shift.id == it.anchor }
+                SketchRect(rect.x + (moved?.dx ?: 0f), rect.y + (moved?.dy ?: 0f), rect.width, rect.height)
+            } ?: stoodBox(it, layout)
+            hits += ContentHit(ContentTarget(it.id, true), at.x, at.y, at.width, at.height)
+            it.card?.drawn?.place(at.x, at.y, prims, controls)
+            it.sketch?.let { sketch -> places[sketch.id] = at.x - sketch.left to at.y + (it.card?.drawingAt ?: 0f) }
+            // A drag closes the page over the room it had, which is its height and the gap a drop leaves out.
+            if (folded != null) box(it.id, it.anchor, at.x, at.y, true, if (it.anchor in inside) max(0f, it.height - 40f) else 0f, it.sketch, it.thread)
+            asideLeft = minOf(asideLeft, at.x)
+            asideRight = max(asideRight, at.x + at.width)
+            bottom = max(bottom, at.y + at.height)
         }
 
         // Margin notes beside their passage: measured here, placed by the core in one
@@ -253,7 +342,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         // What Syncr began by itself stands under what it answers, its words with it: the margin is off the phone's screen.
         val own = threads.filter { it.own }.map { it.root }.toSet()
         for (item in items) {
-            val body = drawnNote(item, asks)?.takeIf { item.id !in own } ?: continue
+            val body = drawnNote(item, asks)?.takeIf { item.id !in own && item.id !in awayRoots } ?: continue
             margin(item.id, body, beside.remove(item.id))
         }
         for (thread in beside.values) margin(thread.root, null, thread)
@@ -269,7 +358,11 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
         bottom = max(bottom, lanes.bottom)
 
-        for ((id, index, above) in inLine) layout.logicalBottoms.getOrNull(index)?.let { places[id] = textX to it + above }
+        for ((id, index, above) in inLine) layout.logicalBottoms.getOrNull(index)?.let {
+            places[id] = textX to it + above
+            val sketch = sketches.firstOrNull { s -> s.id == id }
+            if (folded != null && sketch != null && sketch.sketch !in folded) box(sketch.sketch, id, textX + sketch.left, it + above, false, sketch.alone(folded), sketch, null)
+        }
 
         // Free text blocks: the editor sits at the block's origin, its text 45 units lower.
         for (block in note.textBlocks) {
@@ -286,9 +379,13 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
             val end = if (next != null && next.logical == v.logical) text.substring(v.start, v.end).trimEnd(' ', '\t').length + v.start else v.end
             TextLine(v.start, end, v.top, next?.top ?: v.used)
         }
+        marginRight = max(marginRight, asideRight)
         return NoteTextScene(prims, bottom + 200f, hits, gaps, text, taskHits, itemBoxes(hits), lines,
-            places, layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) }, controls, marginRight,
-            joined, wait, foldedDrawings(sketches, under, folded))
+            places, layout.logicalBottoms.mapIndexed { i, y -> y + (sketchRoom[i] ?: 0f) }, controls, marginRight, asideLeft,
+            joined + aside.keys, wait, foldedDrawings(sketches, under, folded), answers,
+            document?.takeIf { folded != null }?.let { DropPage(it.id, it.head.operationId, textX, columnWidth, dropLines(text, textX, logical, layout),
+                layout.vlines.filter { it.used > 0f }.map { SketchRect(textX, it.top, it.used, 64f) }) },
+            placedInk?.shifts?.associate { it.id to (it.dx to it.dy) }.orEmpty(), placedInk?.covered?.mapTo(HashSet()) { it.toInt() }.orEmpty(), feet)
     }
 
     /**
@@ -405,15 +502,21 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         /** Where the waiting line stands in it. */
         val waitTop: Float? = null)
 
+    /** A dragged answer: its item and anchor, where it was put, the end of the words it hangs from, and how it looks there. */
+    private class Stood(val id: String, val anchor: String, val stand: Standing.Aside, val end: UInt?, val width: Float, val height: Float,
+        val card: Card?, val sketch: SketchRoom?, val thread: Thread?)
+
     /** What every card of a build shares: which have a row, which row, and which are folded. */
     private inner class Frames(private val note: NoteSnapshot, private val byId: Map<String, CompanionItemView>,
         private val folded: Set<String>?, private val rows: Set<String>?) {
 
-        fun card(thread: Thread, body: RichResult, width: Float, summary: String, room: SketchRoom? = null): Card {
+        fun card(thread: Thread, body: RichResult, width: Float, summary: String, room: SketchRoom? = null,
+            /** A dragged answer: no buttons, and it folds no more. */
+            bare: Boolean = false): Card {
             val id = thread.root
             val item = byId[id]
             val actions = when {
-                folded == null -> emptyList()
+                folded == null || bare -> emptyList()
                 thread.stopped -> listOf(CardAction.ASK_AGAIN)
                 thread.writing -> listOf(CardAction.STOP)
                 thread.began != null && note.companionSettings?.settings?.mode == CompanionMode.THINKS_WITH_YOU ->
@@ -422,13 +525,16 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
                 item?.body !is CompanionBody.MarginNote -> listOf(CardAction.REPLY, CardAction.FOLD)
                 else -> listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS)
             }
-            val away = !thread.writing && folded?.contains(id) == true
+            val away = !bare && !thread.writing && folded?.contains(id) == true
             val under = if (room == null || away) 0f else room.drawing + 2 * JOIN_GAP
             // One Syncr noticed and folded says so until it is opened.
             val line = if (thread.began == Began.NOTICED) "Syncr noticed \u00b7 $summary" else summary
-            val drawn = rich.framed(id, body, width, line, actions, shown = thread.writing || rows == null || id in rows,
-                folded = away, under = under, cursor = thread.cursor && !thread.waiting, why = why(thread.began))
-            val row = if (actions.isEmpty()) 0f else CardControl.ROW
+            val why = listOfNotNull(WORDS_GONE.takeIf { thread.gone }, why(thread.began)).joinToString(" \u00b7 ").ifEmpty { null }
+            val shown = thread.writing || thread.gone || rows == null || id in rows
+            val drawn = rich.framed(id, body, width, line, actions, shown = shown, folded = away, under = under,
+                cursor = thread.cursor && !thread.waiting, why = why, drawing = room?.ink.orEmpty())
+            // What the row under the drawing takes: more when the line said after it needs one of its own.
+            val row = if (actions.isEmpty()) 0f else rich.row(id, actions, 0f, 0f, shown, why = why, width = width).height
             return Card(id, thread.messages, drawn, room.takeUnless { away }, drawn.height - row - under + JOIN_GAP, waitTop = if (thread.waiting) body.height - WaitView.ROOM else null)
         }
     }
@@ -475,7 +581,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         /** Why Syncr began it by itself; null: the owner asked. */
         val began: Began? = null,
         /** The note's own words are its first message. */
-        val own: Boolean = false, val stopped: Boolean = false) {
+        val own: Boolean = false, val stopped: Boolean = false, val gone: Boolean = false) {
         /** Nothing of its answer is here yet: the waiting line stands where it will. */
         val waiting get() = writing && !stopped && messages.lastOrNull()?.let { it.first == MessageWho.COMPANION && it.second.isBlank() } == true
     }
@@ -487,21 +593,26 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     private fun threads(views: List<ThreadView>, live: LiveAsk?, note: NoteSnapshot, byId: Map<String, CompanionItemView>): List<Thread> {
         val stored = views.map { view ->
             val root = byId[view.rootId]?.body as? CompanionBody.MarginNote
-            val began = (root?.let { byId[it.anchorId] }?.body as? CompanionBody.Anchor)?.began
+            val anchor = root?.let { byId[it.anchorId] }?.body as? CompanionBody.Anchor
+            val began = anchor?.began
+            // With its words deleted it stays one thing, under the paragraph now at that place (the core keeps it).
+            val lost = (anchor?.target as? AnchorTarget.Text)?.takeIf { it.detached && note.textBlocks.any { b -> b.id == it.blockId && !b.tombstone } }
+            val end = view.anchorEnd ?: lost?.end
+            val gone = lost != null
             val said = view.messages.map { m -> m.who to m.text }
             // Begun by Syncr and not asked: the note's own words are the answer.
-            val own = began != null && !view.isAsk && view.anchorEnd != null
+            val own = began != null && !view.isAsk && end != null
             val shown = when {
                 own -> listOf(MessageWho.COMPANION to root!!.text) + said
                 view.isAsk && said.firstOrNull()?.first == MessageWho.YOU -> said.drop(1)
                 else -> said
             }
             val reply = live?.takeIf { it.reply == view.rootId }
-            if (reply?.stopped != null) Thread(view.rootId, view.anchorEnd, shown + (MessageWho.YOU to STOPPED), view.inMargin && !own,
-                writing = true, began = began, own = own, stopped = true)
-            else if (reply == null) Thread(view.rootId, view.anchorEnd, shown, view.inMargin && !own, began = began, own = own)
-            else Thread(view.rootId, view.anchorEnd, shown + listOf(MessageWho.YOU to reply.question, MessageWho.COMPANION to reply.answer.trim()),
-                view.inMargin && !own, writing = true, cursor = !reply.done, began = began, own = own)
+            if (reply?.stopped != null) Thread(view.rootId, end, shown + (MessageWho.YOU to STOPPED), view.inMargin && !own,
+                writing = true, began = began, own = own, stopped = true, gone = gone)
+            else if (reply == null) Thread(view.rootId, end, shown, view.inMargin && !own, began = began, own = own, gone = gone)
+            else Thread(view.rootId, end, shown + listOf(MessageWho.YOU to reply.question, MessageWho.COMPANION to reply.answer.trim()),
+                view.inMargin && !own, writing = true, cursor = !reply.done, began = began, own = own, gone = gone)
         }.filter { it.messages.isNotEmpty() }
         val arriving = live?.takeIf { it.reply == null }?.let { liveThread(it, note) }
         return (stored + listOfNotNull(arriving)).sortedBy { it.end ?: UInt.MAX_VALUE }
@@ -514,6 +625,19 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         if (live.stopped != null) return Thread(live.key, end, listOf(MessageWho.YOU to STOPPED), false, writing = true, stopped = true)
         return Thread(live.key, end, listOf(MessageWho.COMPANION to live.answer.trim()),
             live.question == dev.syncr.prototype.companion.PhoneCompanion.CHALLENGE_QUESTION, writing = true, cursor = !live.done)
+    }
+
+    /** A dragged answer is as wide as its drawing, and never narrower than 208 pt. */
+    private fun asideWidth(sketch: SketchRoom?) = max(624f, sketch?.width ?: 0f)
+
+    /** The lines with words, as a drop reads them: byte offsets, where they lie, and the top of the last visual line. */
+    private fun dropLines(text: String, textX: Float, logical: List<MdLine>, layout: DocLayout): List<InkParagraph> = logical.mapIndexedNotNull { i, line ->
+        val mine = layout.vlines.filter { it.logical == i }
+        if (mine.isEmpty() || mine.all { text.substring(it.start, it.end).isBlank() }) return@mapIndexedNotNull null
+        val start = text.substring(0, mine.first().start).toByteArray().size.toUInt()
+        val end = text.substring(0, mine.last().end).toByteArray().size.toUInt()
+        InkParagraph(start, end, mine.first().top, layout.logicalBottoms[i],
+            listOf(InkWord(start, end, SketchRect(textX, mine.last().top, 1f, 44f))))
     }
 
     /** The thread's words. A waiting one keeps the room of its line instead of the answer not yet here. */
@@ -572,6 +696,9 @@ internal class Utf16Offsets(private val text: String) {
 
     fun at(byte: UInt): Int = if (byte.toInt() in 0 until map.size) map[byte.toInt()] else 0
 }
+
+/** Said under an answer whose passage was deleted, in the Mac\'s words. */
+internal const val WORDS_GONE = "Its words are gone"
 
 /** The line beside an answer's row that says why nobody had to ask; a noticed one says it in its folded line instead. */
 internal fun why(began: Began?): String? = when (began) {

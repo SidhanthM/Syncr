@@ -209,7 +209,9 @@ private func homed(_ s: NoteSnapshot) -> Set<String> {
         } else if keep.allSatisfy({ let r = all.range(of: $0); return at <= r.location || at >= NSMaxRange(r) }) {
             rig.text.insertText(roll(4) == 0 ? "\n" : sentence() + " ", replacementRange: NSRange(location: at, length: 0))
         }
-        if round % 37 == 36 { try rig.saved() }
+        // As the app does, which saves every 150 to 250 ms. Many edits saved as one splice would cover the words between them,
+        // and the core lets an anchor inside a replaced passage go.
+        try rig.saved()
         let words = rig.words
         for (d, drawing) in drawings.enumerated() {
             let boxes = try drawing.map(rig.shown)

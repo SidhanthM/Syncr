@@ -94,7 +94,24 @@ package struct PadLayout {
     package var scale: Double, blocks: [LayoutBlock], cards: [LayoutCard]
     /// The note's title, while `blocks` are all the typed text it has; nil while some is not laid out, or is over the limits.
     package var title: String?
-    package init(scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?) { self.scale = scale; self.blocks = blocks; self.cards = cards; self.title = title }
+    /// The ink that is shown away from where it is stored.
+    package var shifts: [LayoutShift]
+    package init(scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?, shifts: [LayoutShift] = []) {
+        self.scale = scale; self.blocks = blocks; self.cards = cards; self.title = title; self.shifts = shifts
+    }
+
+    /// Runs of equally shifted strokes in ID order. `ids` is every stroke of the sheet, so a run never takes in one that stays.
+    package static func runs(of ids: [String], shifts: [String: SIMD2<Float>]) -> [LayoutShift] {
+        var out: [LayoutShift] = [], open: SIMD2<Float>?
+        for id in ids.sorted() {
+            let by = shifts[id] ?? .zero
+            if by == .zero { open = nil }
+            else if by == open { out[out.count - 1].last = id }
+            else { out.append(LayoutShift(first: id, last: id, dx: Double(by.x), dy: Double(by.y))); open = by }
+        }
+        // shortcut: past the limit only the newest strokes keep their shift on the pad; more would need a second message.
+        return Array(out.suffix(Int(wireLimits().maxLayoutShifts)))
+    }
 
     /// The places alone: a phone on Wi-Fi has the words in its own copy. With `words` for one on Bluetooth only, which takes no copy: the title
     /// and every word too, unless some are missing or they are too long for that radio. Nil with nothing to say.
@@ -102,12 +119,14 @@ package struct PadLayout {
         if words, let title {
             // The phone reads no string of more than 1,024 characters.
             let shown = String(String.UnicodeScalarView(title.unicodeScalars.prefix(1_024)))
-            let whole = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown)
-            if let size = try? encodeLinkMessage(message: whole).count, size <= Self.mostWords { return whole }
+            let whole = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown, shifts: shifts)
+            // The shifts are not counted: they must never cost the phone the words.
+            let words = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown, shifts: [])
+            if let size = try? encodeLinkMessage(message: words).count, size <= Self.mostWords { return whole }
         }
         guard !blocks.isEmpty || !cards.isEmpty else { return nil }
         let places = blocks.map { LayoutBlock(id: $0.id, stamp: $0.stamp, x: $0.x, w: $0.w, starts: $0.starts, tops: $0.tops) }
-        return .layout(note: note, sheet: sheet, scale: scale, blocks: places, cards: cards, title: nil)
+        return .layout(note: note, sheet: sheet, scale: scale, blocks: places, cards: cards, title: nil, shifts: shifts)
     }
     /// Bytes: about 4,000 words, a fraction of a second by Bluetooth.
     static let mostWords = 24_000
@@ -995,9 +1014,9 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     private func sendLayout(_ message: LinkControl, bluetooth: Bool) {
-        if case .layout(let note, _, let scale, let blocks, let cards, let title) = message {
+        if case .layout(let note, _, let scale, let blocks, let cards, let title, let shifts) = message {
             let size = (try? encodeLinkMessage(message: message).count) ?? 0
-            log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) words=\(title != nil) bytes=\(size)")
+            log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) words=\(title != nil) shifts=\(shifts.count) bytes=\(size)")
         }
         for s in registry.sessions where s.config.overBluetooth == bluetooth { s.onExecutor { s.send(message) } }
     }

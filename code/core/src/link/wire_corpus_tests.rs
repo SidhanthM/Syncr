@@ -260,6 +260,7 @@ fn card(id: &str, v: [f64; 4]) -> LayoutCard {
 
 fn layout(scale: f64, blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkMessage {
     LinkMessage::Layout {
+        shifts: vec![],
         note: s("N1"),
         sheet: s("S1"),
         scale,
@@ -804,7 +805,28 @@ fn layout_edges() -> Vec<(&'static str, LinkMessage)> {
             (0..n).map(|_| card("C1", [1.0, 2.0, 3.0, 4.0])).collect(),
         )
     };
+    let shifted = |n: usize, first: &str, last: &str, dx: f64| {
+        let mut m = layout(1.0, vec![good()], vec![]);
+        if let LinkMessage::Layout { shifts, .. } = &mut m {
+            *shifts = vec![
+                LayoutShift {
+                    first: s(first),
+                    last: s(last),
+                    dx,
+                    dy: -20.26,
+                };
+                n
+            ];
+        }
+        m
+    };
     vec![
+        ("shifts", shifted(2, "S1", "S2", 0.0)),
+        ("shifts_400", shifted(400, "S1", "S1", 1.0)),
+        ("shifts_401", shifted(401, "S1", "S1", 1.0)),
+        ("shift_backwards", shifted(1, "S2", "S1", 1.0)),
+        ("shift_no_id", shifted(1, "", "S1", 1.0)),
+        ("shift_nan", shifted(1, "S1", "S2", f64::NAN)),
         ("blocks_24", layout(1.0, vec![good(); 24], vec![])),
         ("blocks_25", layout(1.0, vec![good(); 25], vec![])),
         ("lines_1500", lines(1500)),
@@ -962,7 +984,7 @@ fn bases() -> Vec<Value> {
         json!({"t":"viewing","id":"A1"}),
         json!({"t":"pad","on":true}),
         json!({"t":"target","note":"N1","sheet":"S1","writable":true,"frame":rect,"view":rect,"page":{"w":4800,"h":3000.5}}),
-        json!({"t":"layout","note":"N1","sheet":"S1","scale":1.5,"blocks":[{"id":"B1","stamp":HEX16,"x":100.0,"w":1400.0,"l":[0,2600,10,500]}],"cards":[["C1",1.0,2.0,3.0,4.0]]}),
+        json!({"t":"layout","note":"N1","sheet":"S1","scale":1.5,"blocks":[{"id":"B1","stamp":HEX16,"x":100.0,"w":1400.0,"l":[0,2600,10,500]}],"cards":[["C1",1.0,2.0,3.0,4.0]],"shifts":[[1.0,-2.5,"S1","S2"]]}),
         json!({"t":"padmode","local":true,"aspect":2.0}),
         json!({"t":"frame","x":1.0,"y":2.0,"w":3.0,"h":4.0}),
         json!({"t":"udp","port":5000,"key":HEX16}),

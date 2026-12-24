@@ -12,18 +12,12 @@ import SyncrMacKit
     let home = [PenArtData.settings, PenArtData.tablet, PenArtData.nibplus, PenArtData.note, PenArtData.canvas, PenArtData.search, PenArtData.archive,
                 PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
                 PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]
-    // The companion's page: the AI Lasso's head and the bold controls (companion-ink-v1 A0), centred too.
-    let page = [PenArtData.ailasso, PenArtData.page_stop, PenArtData.page_fold, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_close,
-                PenArtData.page_replay, PenArtData.page_bin, PenArtData.page_send, PenArtData.page_more]
+    // The AI Lasso's head and the small bold glyphs, centred too.
+    let page = [PenArtData.ailasso, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_more]
     // The settings drawings: their parts line up on the sheet, so they are not centred.
     let drawings = [PenArtData.art_ring, PenArtData.art_circle, PenArtData.art_wifi, PenArtData.art_bluetooth, PenArtData.art_slash,
-                    PenArtData.art_phone, PenArtData.art_page, PenArtData.art_scrawl, PenArtData.art_sun, PenArtData.art_moon]
+                    PenArtData.art_phone]
     let all = tools + actions + home + page + drawings
-    for word in [PenArtData.wordAsk, PenArtData.wordSketch, PenArtData.wordChallenge] {
-        let art = word.art
-        try check(art.strands.reduce(0) { $0 + $1.count } == art.points && PenArtData.checksum(of: art) == art.checksum, "\(art.name) decodes to what the generator wrote")
-        try check(art.strands.flatMap { PenGlyphView.outline($0, scale: 1) }.allSatisfy { $0.x >= 0 && $0.x <= word.width && $0.y >= 0 && $0.y <= PenArtData.wordHeight }, "\(art.name) stays on its sheet")
-    }
     try check(PenArtData.width == PenArtData.height, "the sheet is square")
     for art in all {
         try check(!art.strands.isEmpty, "\(art.name) has strands")

@@ -28,7 +28,6 @@ import SyncrMacKit
         }
         try check(s.localSequence == seq,"unmatched passage and unknown thread do not write")
         s = try editAndWait(model,id) { note in
-            try CompanionStore.setState(currentID,.pinned,note:note)
             try CompanionStore.userReply(currentID,text:"The owner invalidates.",note:note)
             try CompanionStore.apply([.reply(threadID:currentID,text:"What if it crashes?"),.reply(threadID:currentID,text:"How is recovery tested?")],note:note,reader:"Editor",expectedText:original)
         }
@@ -84,7 +83,7 @@ import SyncrMacKit
         let model = LibraryModel(folder:dir)
         let s = try editAndWait(model,id) { _ in }
         try check(CompanionStore.settings(s).tell == "Be brutal" && CompanionStore.settings(s).colour == .green,"per-note settings survive reopen")
-        try check(s.companionItems.contains { if case .marginNote(_,_,_,_,.pinned,_) = $0.body { return $0.id == marginID }; return false },"pinned thread survives fresh library")
+        try check(s.companionItems.contains { if case .marginNote = $0.body { return $0.id == marginID && !$0.tombstone }; return false },"the thread survives fresh library")
         try check(s.companionItems.filter { if case .threadMessage = $0.body { return !$0.tombstone }; return false }.count == 3,"whole thread survives reopen")
     }
     print("Companion Mac adapter: OK (settings, Unicode anchors/detachment, sources, threads/reopen, separate history, Off)")

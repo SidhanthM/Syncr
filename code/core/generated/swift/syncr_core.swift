@@ -8177,6 +8177,72 @@ public func FfiConverterTypeLayoutCard_lower(_ value: LayoutCard) -> RustBuffer 
 
 
 /**
+ * Ink shown away from where it is stored, because the words it belongs to have moved: every stroke of the layout's sheet whose
+ * id is from `first` to `last`, by (`dx`, `dy`) canvas units. A stroke in no run is shown where it is stored.
+ */
+public struct LayoutShift: Equatable, Hashable {
+    public var first: String
+    public var last: String
+    public var dx: Double
+    public var dy: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(first: String, last: String, dx: Double, dy: Double) {
+        self.first = first
+        self.last = last
+        self.dx = dx
+        self.dy = dy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension LayoutShift: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLayoutShift: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LayoutShift {
+        return
+            try LayoutShift(
+                first: FfiConverterString.read(from: &buf), 
+                last: FfiConverterString.read(from: &buf), 
+                dx: FfiConverterDouble.read(from: &buf), 
+                dy: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LayoutShift, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.first, into: &buf)
+        FfiConverterString.write(value.last, into: &buf)
+        FfiConverterDouble.write(value.dx, into: &buf)
+        FfiConverterDouble.write(value.dy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutShift_lift(_ buf: RustBuffer) throws -> LayoutShift {
+    return try FfiConverterTypeLayoutShift.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLayoutShift_lower(_ value: LayoutShift) -> RustBuffer {
+    return FfiConverterTypeLayoutShift.lower(value)
+}
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 public struct LinkTimings: Equatable, Hashable {
@@ -11511,210 +11577,6 @@ public func FfiConverterTypeSketchStroke_lower(_ value: SketchStroke) -> RustBuf
 
 
 /**
- * What a host genuinely knows about an in-flight sketch right now.
- */
-public struct SketchWaitInput: Equatable, Hashable {
-    /**
-     * What an Ask's first-line brief said it is about to draw, if any.
-     */
-    public var brief: String?
-    /**
-     * The drawing's first line has arrived.
-     */
-    public var drawing: Bool
-    /**
-     * A backup request was genuinely started beside the first.
-     */
-    public var hedging: Bool
-    /**
-     * A stalled attempt is genuinely being retried.
-     */
-    public var restarting: Bool
-    /**
-     * Marks over handwriting (the writing is being read, not a typed passage).
-     */
-    public var handwriting: Bool
-    /**
-     * The drawing was refused and the pass is answering in words instead.
-     */
-    public var inWords: Bool
-    /**
-     * The owner has the redirect field open; nothing new draws until it closes.
-     */
-    public var held: Bool
-    /**
-     * A redirect waiting for an Ask's written answer to finish before starting.
-     */
-    public var queued: Bool
-    /**
-     * False once the sketch is being stored (Stop/Change are no longer safe).
-     */
-    public var stoppable: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * What an Ask's first-line brief said it is about to draw, if any.
-         */brief: String?, 
-        /**
-         * The drawing's first line has arrived.
-         */drawing: Bool, 
-        /**
-         * A backup request was genuinely started beside the first.
-         */hedging: Bool, 
-        /**
-         * A stalled attempt is genuinely being retried.
-         */restarting: Bool, 
-        /**
-         * Marks over handwriting (the writing is being read, not a typed passage).
-         */handwriting: Bool, 
-        /**
-         * The drawing was refused and the pass is answering in words instead.
-         */inWords: Bool, 
-        /**
-         * The owner has the redirect field open; nothing new draws until it closes.
-         */held: Bool, 
-        /**
-         * A redirect waiting for an Ask's written answer to finish before starting.
-         */queued: Bool, 
-        /**
-         * False once the sketch is being stored (Stop/Change are no longer safe).
-         */stoppable: Bool) {
-        self.brief = brief
-        self.drawing = drawing
-        self.hedging = hedging
-        self.restarting = restarting
-        self.handwriting = handwriting
-        self.inWords = inWords
-        self.held = held
-        self.queued = queued
-        self.stoppable = stoppable
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension SketchWaitInput: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeSketchWaitInput: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchWaitInput {
-        return
-            try SketchWaitInput(
-                brief: FfiConverterOptionString.read(from: &buf), 
-                drawing: FfiConverterBool.read(from: &buf), 
-                hedging: FfiConverterBool.read(from: &buf), 
-                restarting: FfiConverterBool.read(from: &buf), 
-                handwriting: FfiConverterBool.read(from: &buf), 
-                inWords: FfiConverterBool.read(from: &buf), 
-                held: FfiConverterBool.read(from: &buf), 
-                queued: FfiConverterBool.read(from: &buf), 
-                stoppable: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: SketchWaitInput, into buf: inout [UInt8]) {
-        FfiConverterOptionString.write(value.brief, into: &buf)
-        FfiConverterBool.write(value.drawing, into: &buf)
-        FfiConverterBool.write(value.hedging, into: &buf)
-        FfiConverterBool.write(value.restarting, into: &buf)
-        FfiConverterBool.write(value.handwriting, into: &buf)
-        FfiConverterBool.write(value.inWords, into: &buf)
-        FfiConverterBool.write(value.held, into: &buf)
-        FfiConverterBool.write(value.queued, into: &buf)
-        FfiConverterBool.write(value.stoppable, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSketchWaitInput_lift(_ buf: RustBuffer) throws -> SketchWaitInput {
-    return try FfiConverterTypeSketchWaitInput.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSketchWaitInput_lower(_ value: SketchWaitInput) -> RustBuffer {
-    return FfiConverterTypeSketchWaitInput.lower(value)
-}
-
-
-/**
- * The exact words and actions a host shows on the plan strip.
- */
-public struct SketchWaitView: Equatable, Hashable {
-    public var message: String
-    public var note: String?
-    public var canStop: Bool
-    public var canChange: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(message: String, note: String?, canStop: Bool, canChange: Bool) {
-        self.message = message
-        self.note = note
-        self.canStop = canStop
-        self.canChange = canChange
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension SketchWaitView: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeSketchWaitView: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SketchWaitView {
-        return
-            try SketchWaitView(
-                message: FfiConverterString.read(from: &buf), 
-                note: FfiConverterOptionString.read(from: &buf), 
-                canStop: FfiConverterBool.read(from: &buf), 
-                canChange: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: SketchWaitView, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.message, into: &buf)
-        FfiConverterOptionString.write(value.note, into: &buf)
-        FfiConverterBool.write(value.canStop, into: &buf)
-        FfiConverterBool.write(value.canChange, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSketchWaitView_lift(_ buf: RustBuffer) throws -> SketchWaitView {
-    return try FfiConverterTypeSketchWaitView.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeSketchWaitView_lower(_ value: SketchWaitView) -> RustBuffer {
-    return FfiConverterTypeSketchWaitView.lower(value)
-}
-
-
-/**
  * One row of the slash menu, in menu order. `order` is the row's place in the table (0 first), so a group's rows stay together
  * and the app can sort a mixed list back into menu order. An app keeps its own icon and action for each `name`.
  */
@@ -14530,6 +14392,7 @@ public struct WireLimits: Equatable, Hashable {
     public var maxLayoutBlocks: UInt32
     public var maxLayoutLines: UInt32
     public var maxLayoutCards: UInt32
+    public var maxLayoutShifts: UInt32
     /**
      * Pointer dx, dy, sx, sy stay within plus or minus this.
      */
@@ -14580,7 +14443,7 @@ public struct WireLimits: Equatable, Hashable {
          */maxPathNumbers: UInt32, maxJsonDepth: UInt32, maxJsonNodes: UInt32, maxString: UInt32, maxDevice: UInt32, maxCode: UInt32, maxToken: UInt32, maxId: UInt32, 
         /**
          * What one `layout` message holds: text blocks, lines over all blocks, cards.
-         */maxLayoutBlocks: UInt32, maxLayoutLines: UInt32, maxLayoutCards: UInt32, 
+         */maxLayoutBlocks: UInt32, maxLayoutLines: UInt32, maxLayoutCards: UInt32, maxLayoutShifts: UInt32, 
         /**
          * Pointer dx, dy, sx, sy stay within plus or minus this.
          */pointerBound: Double, 
@@ -14610,6 +14473,7 @@ public struct WireLimits: Equatable, Hashable {
         self.maxLayoutBlocks = maxLayoutBlocks
         self.maxLayoutLines = maxLayoutLines
         self.maxLayoutCards = maxLayoutCards
+        self.maxLayoutShifts = maxLayoutShifts
         self.pointerBound = pointerBound
         self.referenceWidth = referenceWidth
     }
@@ -14653,6 +14517,7 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
                 maxLayoutBlocks: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutLines: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutCards: FfiConverterUInt32.read(from: &buf), 
+                maxLayoutShifts: FfiConverterUInt32.read(from: &buf), 
                 pointerBound: FfiConverterDouble.read(from: &buf), 
                 referenceWidth: FfiConverterDouble.read(from: &buf)
         )
@@ -14682,6 +14547,7 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.maxLayoutBlocks, into: &buf)
         FfiConverterUInt32.write(value.maxLayoutLines, into: &buf)
         FfiConverterUInt32.write(value.maxLayoutCards, into: &buf)
+        FfiConverterUInt32.write(value.maxLayoutShifts, into: &buf)
         FfiConverterDouble.write(value.pointerBound, into: &buf)
         FfiConverterDouble.write(value.referenceWidth, into: &buf)
     }
@@ -17299,7 +17165,7 @@ public enum LinkMessage: Equatable, Hashable {
      * `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
      * with its words, for the pad to show in place of its own copy's.
      */
-    case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?
+    case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?, shifts: [LayoutShift] = []
     )
     /**
      * Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
@@ -17445,7 +17311,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
         case 20: return .target(info: try FfiConverterOptionTypeTargetInfo.read(from: &buf)
         )
         
-        case 21: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf), title: try FfiConverterOptionString.read(from: &buf)
+        case 21: return .layout(note: try FfiConverterString.read(from: &buf), sheet: try FfiConverterString.read(from: &buf), scale: try FfiConverterDouble.read(from: &buf), blocks: try FfiConverterSequenceTypeLayoutBlock.read(from: &buf), cards: try FfiConverterSequenceTypeLayoutCard.read(from: &buf), title: try FfiConverterOptionString.read(from: &buf), shifts: try FfiConverterSequenceTypeLayoutShift.read(from: &buf)
         )
         
         case 22: return .padMode(local: try FfiConverterBool.read(from: &buf), aspect: try FfiConverterDouble.read(from: &buf)
@@ -17615,7 +17481,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterOptionTypeTargetInfo.write(info, into: &buf)
             
         
-        case let .layout(note,sheet,scale,blocks,cards,title):
+        case let .layout(note,sheet,scale,blocks,cards,title,shifts):
             writeInt(&buf, Int32(21))
             FfiConverterString.write(note, into: &buf)
             FfiConverterString.write(sheet, into: &buf)
@@ -17623,6 +17489,7 @@ public struct FfiConverterTypeLinkMessage: FfiConverterRustBuffer {
             FfiConverterSequenceTypeLayoutBlock.write(blocks, into: &buf)
             FfiConverterSequenceTypeLayoutCard.write(cards, into: &buf)
             FfiConverterOptionString.write(title, into: &buf)
+            FfiConverterSequenceTypeLayoutShift.write(shifts, into: &buf)
             
         
         case let .padMode(local,aspect):
@@ -22343,6 +22210,31 @@ fileprivate struct FfiConverterSequenceTypeLayoutCard: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeLayoutShift: FfiConverterRustBuffer {
+    typealias SwiftType = [LayoutShift]
+
+    public static func write(_ value: [LayoutShift], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeLayoutShift.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [LayoutShift] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [LayoutShift]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeLayoutShift.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMarginItem: FfiConverterRustBuffer {
     typealias SwiftType = [MarginItem]
 
@@ -24187,17 +24079,6 @@ public func inkPrompt() -> String  {
 })
 }
 /**
- * Pure wait-strip projection shared by Mac and Android.
- */
-public func sketchWaitView(input: SketchWaitInput) -> SketchWaitView  {
-    return try!  FfiConverterTypeSketchWaitView_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_sketch_wait_view(
-        FfiConverterTypeSketchWaitInput_lower(input),uniffiCallStatus
-    )
-})
-}
-/**
  * The words while Syncr works (answers-v1, "The words are true or absent").
  */
 public func waitWords(input: WaitInput) -> WaitWords  {
@@ -24730,9 +24611,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_prompt() != 8781) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_sketch_wait_view() != 58792) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wait_words() != 38361) {

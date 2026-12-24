@@ -27,7 +27,10 @@ import dev.syncr.core.synthesizeSketch
  * stands. [sketch] is the drawing's own item; [answer] is the thread of the words still arriving above one still drawn.
  */
 data class SketchRoom(val id: String, val blockId: String, val end: UInt, val drawing: Float, val sketch: String = id,
-    val answer: String? = null) {
+    val answer: String? = null,
+    /** Where its ink starts, right of its column, and how wide it is. */
+    val left: Float = 0f, val width: Float = 0f, /** Its strokes, for the small drawing on a folded line. */
+    val ink: List<InkPreview> = emptyList()) {
     /** The room it keeps standing without words: itself, its caption and its row, or the one line it folds to. */
     fun alone(folded: Set<String>?): Float = when {
         folded == null -> drawing + CAPTION_ROOM
@@ -71,15 +74,15 @@ internal fun captionLeft(drawing: Bounds, width: Float, column: ClosedFloatingPo
 
 /**
  * The room each stored parametric sketch keeps under its paragraph, directly from its synthesized bounds.
- * Pinned handwriting marks and detached sketches keep no room.
+ * Pinned handwriting marks keep no room; one whose words are deleted stays where they were.
  */
 internal fun sketchRooms(note: NoteSnapshot, sketches: List<CachedSketch>): List<SketchRoom> {
     val anchors = note.companionItems.filter { !it.tombstone }
         .associate { it.id to ((it.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text) }
     return sketches.mapNotNull { s ->
         if (s.pinned) return@mapNotNull null
-        val text = anchors[s.anchorId]?.takeIf { !it.detached } ?: return@mapNotNull null
-        SketchRoom(s.anchorId, text.blockId, text.end, s.bounds.bottom, s.id)
+        val text = anchors[s.anchorId] ?: return@mapNotNull null
+        SketchRoom(s.anchorId, text.blockId, text.end, s.bounds.bottom, s.id, left = s.bounds.left, width = s.bounds.width, ink = s.strokes)
     }
 }
 

@@ -5,9 +5,7 @@ Every edge of a glyph is a few thin, tapered, nearly straight strands that pinch
 past the corners, modelled on the owner's hand-drawn nib (design approved
 2026-11-22). Glyphs on a 24 x 24 sheet: seven tools heads (fountain, ballpoint, fineliner, highlighter, eraser, lasso,
 caret) leaning on 45 degrees, tip at lower left, each centred by its visible bounds, and five bar actions (undo, redo, fit,
-more, grip). The companion's page adds the AI Lasso's head, bold copies of the controls it draws on a note (page_*), and the
-pill's three words written with one stroke each and leaned like the wordmark (word_*; same strands, on a sheet WORD_HEIGHT high
-and as wide as the word). Seeded per glyph, so the art is identical on every run. The order of the random draws is part of the art: do not
+more, grip). Besides them: the AI Lasso's head and three small bold glyphs (page_open, page_pin, page_more). Seeded per glyph, so the art is identical on every run. The order of the random draws is part of the art: do not
 reorder loops.
 
 A strand is kept as its centreline (x, y) and a half-width at every point; its outline is the left side going forward then the
@@ -220,7 +218,7 @@ def heads():
     glyphs = more_glyphs(E, line, cubic, arc, spline, dashes)
     glyphs.update(mode_draw=mode_draw, mode_type=mode_type)
     glyphs.update(row_glyphs(E, glyphs))
-    glyphs.update(page_glyphs(E, glyphs, more, bean))
+    glyphs.update(page_glyphs(E, more, bean))
     glyphs.update(chrome_glyphs(E))
     return dict(fountain=fountain, ballpoint=ballpoint, fineliner=fineliner, highlighter=highlighter, eraser=eraser, lasso=lasso, caret=caret,
                 undo=undo, redo=redo, fit=fit, more=more, grip=grip, **glyphs)
@@ -314,8 +312,8 @@ def row_glyphs(E, home):
     return g
 
 
-def page_glyphs(E, home, more, bean):
-    """The companion's page: the AI Lasso's tool head, and the controls of a thread and of a sketch, drawn at PAGE_PARAMS."""
+def page_glyphs(E, more, bean):
+    """The AI Lasso's tool head, and the small bold glyphs (open, pin, more), drawn at PAGE_PARAMS."""
     flat = lambda *parts: dict(place=None, parts=[], flat=list(parts))
     L = lambda a, b, **k: E(line(a, b), **k)
     def walk(pts, n=3, **k): return [L(a, b, n=n, **k) for a, b in zip(pts, pts[1:])]
@@ -326,15 +324,10 @@ def page_glyphs(E, home, more, bean):
     g["ailasso"] = flat(*[E(d, n=3, fan=0.3, over=(0.0, 0.5)) for d in dashes(small[6:], 3.0, 1.7)],
                         thin(arc(15.4, 19.2, 2.2, 2.3, 20, 380, n=28)), thin(line((17.6, 16.6), (17.6, 21.8))),
                         thin(line((21.2, 17.0), (20.9, 21.8))), thin(line((21.4, 13.9), (21.5, 14.8))))
-    g["page_stop"] = flat(*walk([(7, 7), (17, 7), (17, 17), (7, 17), (7, 7)], over=(0.0, 0.6)))
-    g["page_fold"] = flat(*walk([(5.5, 15), (12, 8.5), (18.5, 15)], n=4, over=(0.0, 0.7)))
     g["page_open"] = flat(*walk([(5.5, 9), (12, 15.5), (18.5, 9)], n=4, over=(0.0, 0.7)))
     g["page_pin"] = flat(*walk([(8.5, 3.5), (15.5, 3.5)], over=(0.1, 0.8)), *walk([(10, 3.5), (9.2, 10), (6, 13.5), (18, 13.5), (14.8, 10), (14, 3.5)], over=(0.0, 0.5)),
                          L((12, 13.5), (12, 21), over=(0.0, 0.6)))
-    g["page_replay"] = flat(E(spline([(18.4, 8.6), (15, 5.2), (9.6, 4.8), (5.4, 8.6), (4.8, 14), (8.4, 18.6), (14, 19.2), (18.6, 15.4)]), n=3, fan=0.25, over=(0.0, 0.3)),
-                            *walk([(19, 3.4), (18.7, 8.8), (13.4, 8.4)], over=(0.0, 0.4)))
-    g["page_send"] = flat(L((3.5, 12), (20, 12), over=(0.0, 0.6)), *walk([(13.5, 5.5), (20, 12), (13.5, 18.5)], n=4, over=(0.0, 0.6)))
-    g["page_close"], g["page_bin"], g["page_more"] = home["close"], home["bin"], more
+    g["page_more"] = more
     return g
 
 
@@ -352,7 +345,6 @@ def chrome_glyphs(E):
     g["plus"] = flat(L((12, 4.5), (12, 19.5)), L((4.5, 12), (19.5, 12)))
     g["minus"] = flat(L((4.5, 12), (19.5, 12)))
     g["folderplus"] = flat(*walk([(2.5, 8), (2.5, 20.5), (18.5, 20.5), (18.5, 11), (10, 11), (8, 8), (2.5, 8)]), L((19.4, 1.8), (19.4, 8.2), over=(0.0, 0.4)), L((16.2, 5), (22.6, 5), over=(0.0, 0.4)))
-    g["key"] = flat(*box(3.5, 4, 20.5, 20), *walk([(8.6, 16), (12, 7.8), (15.4, 16)], n=2), L((9.9, 13.2), (14.1, 13.2), n=2, over=(0.0, 0.3)))
     g["laptop"] = flat(*box(5, 4.5, 19, 15), *walk([(5, 15), (2.5, 19.5), (21.5, 19.5), (19, 15)]))
     g["attention"] = flat(ring(12, 12, 8.8), L((12, 7), (12, 13.2), over=(0.0, 0.4)), dot(12, 16.9, 0.75))
     g["minimap"] = flat(*box(2.5, 4.5, 21.5, 19.5), *box(12, 11.6, 18.6, 16.6))
@@ -385,70 +377,21 @@ def chrome_glyphs(E):
     return g
 
 
-# ---- the pill's words: a one-stroke hand from the design page (section B), x-height 4, ascender 7, y up ----
-def _l(*a): return [(a[i], a[i + 1]) for i in range(0, len(a), 2)]
-def _a(cx, cy, rx, ry, a0, a1):
-    n = max(2, math.ceil(abs(a1 - a0) / 18))
-    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-def _loop(x): return _l(x - .6, 1.6, x + 1.3, 6.2) + _a(x + .65, 6.3, .65, .75, 0, 180) + _l(x, 6.2, x, 0)      # a looped ascender
-LETTERS = {
-    "A": (5.8, [_l(0, 0, 2.6, 7, 4.8, 0), _l(1, 2.5, 4, 2.5)]),
-    "S": (5.4, [_a(2.3, 5.2, 2, 1.8, 30, 270) + _a(2.3, 1.75, 2.3, 1.75, 90, -150)]),
-    "C": (5.6, [_a(2.9, 3.5, 2.8, 3.5, 48, 312)]),
-    "a": (5, [_a(2, 2, 2, 2, 25, 385), _l(4, 4, 4, 0)]),
-    "c": (4.5, [_a(2, 2, 2, 2, 50, 310)]),
-    "e": (5, [_l(.1, 2, 3.9, 2) + _a(2, 2, 2, 2, 0, 310)]),
-    "g": (5, [_a(2, 2, 2, 2, 0, 360), _l(4, 4, 4, -1.4) + _a(2, -1.4, 2, 1.6, 0, -150)]),
-    "h": (5, [_loop(.1), _a(2, 2, 2, 2, 175, 0) + _l(4, 2, 4, 0)]),
-    "k": (4.5, [_loop(.1), _l(3.5, 4, .2, 1.6), _l(1.3, 2.4, 3.6, 0)]),
-    "l": (2.6, [_loop(.5)]),
-    "n": (5, [_l(0, 4, 0, 0), _a(2, 2, 2, 2, 175, 0) + _l(4, 2, 4, 0)]),
-    "s": (4.5, [_a(2, 3, 1.7, 1, 35, 270) + _a(2, 1, 1.7, 1, 90, -145)]),
-    "t": (4, [_l(1.4, 6.4, 1.4, 1) + _a(2.4, 1, 1, 1, 180, 300), _l(0, 4, 3.2, 4)]),
-}
-WORDS = {"word_ask": "Ask", "word_sketch": "Sketch", "word_challenge": "Challenge"}
-SLANT, WORD_UNIT, WORD_HEIGHT, WORD_HALF = 0.36, 0.5, 5.6, 0.16       # the lean of the wordmark; sheet units per letter unit
-
-
-def word(name):
-    """(strands, width) of a lettered word on a sheet WORD_HEIGHT high: one strand per pen stroke, heavier across the nib."""
-    rng = random.Random(sum(map(ord, name)) * 31)
-    x, strokes = 1.4, []
-    for ch in WORDS[name]:
-        advance, paths = LETTERS[ch]
-        lift, size = (rng.random() - .5) * .25, 1 + (rng.random() - .5) * .05
-        for path in paths:
-            strokes.append([((x + gx * size + SLANT * gy) * WORD_UNIT, (7.8 - gy * size + lift) * WORD_UNIT) for gx, gy in path])
-        x += advance * size
-    out = []
-    for path in strokes:
-        pts = [path[0]]
-        for a, b in zip(path, path[1:]):
-            n = max(1, math.ceil(math.dist(a, b) / 0.2))
-            pts += [lerp(a, b, i / n) for i in range(1, n + 1)]
-        pts = [pts[0]] + [((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) for a, b, c in zip(pts, pts[1:], pts[2:])] + [pts[-1]]
-        n = len(pts) - 1
-        half = [WORD_HALF * (0.55 + 0.72 * abs(math.sin(math.atan2(t[1], t[0]) - 0.7))) * min(1, 0.45 + i / 3, 0.45 + (n - i) / 3)
-                for i, t in enumerate(tangents(pts))]
-        out.append((pts, half))
-    return out, (x - 1 + SLANT * 7 + 1.4) * WORD_UNIT
-
-
 ORDER = ["fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"]
 ACTIONS = ["undo", "redo", "fit", "more", "grip"]
 HOME = ["settings", "tablet", "nibplus", "note", "canvas", "search", "archive", "bin", "move", "rename", "share", "import", "back",
         "close", "check", "boxlasso", "copy", "cut", "duplicate", "style", "paste", "sidebar", "trackpad", "eye", "mode_draw", "mode_type"]
 NOTEBOOK_GLYPHS = ["folder", "book", "star", "heart", "flask", "code", "house", "briefcase", "flag", "bolt", "cap", "music"]  # as the core's list
 ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive"]
-PAGE = ["page_stop", "page_fold", "page_open", "page_pin", "page_close", "page_replay", "page_bin", "page_send", "page_more"]
+PAGE = ["page_open", "page_pin", "page_more"]
 TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
 SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
-CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "key", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH
-DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone", "art_page", "art_scrawl", "art_sun", "art_moon"]
+CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH
+DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone"]
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
 PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
-MAC_ONLY = {"forward", "folderplus", "key", "mode_draw", "mode_type"} | set(SLASH) | set(DRAWINGS)
+MAC_ONLY = {"forward", "folderplus", "mode_draw", "mode_type"} | set(SLASH) | set(DRAWINGS)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
 CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | set(CHROME) | {"ailasso"}
@@ -525,10 +468,6 @@ def drawings():
     top, bottom, a, b, c, d = (24, 10), (24, 38), (31, 17.5), (31, 30.5), (16.5, 17.5), (16.5, 30.5)
     bluetooth = [t for i, (p, q) in enumerate(((top, bottom), (c, b), (b, bottom), (d, a), (a, top)))
                  for t in strands(line(p, q), 63 + i, 3, (0.24, 0.46), 0.32, (0.1, 1.1))]
-    sun = strands(arc(15, 24, 6, 6, -30, 400), 90)
-    for i in range(8):
-        t = i * math.pi / 4
-        sun += strands(line((15 + 9 * math.cos(t), 24 + 9 * math.sin(t)), (15 + 13 * math.cos(t), 24 + 13 * math.sin(t))), 91 + i, 2)
     art = {
         # two strands a dash, clockwise from the top: the Mac fills it as a meter and sends a light round it
         "art_ring": [t for i, p in enumerate(dashes(squircle(), 6.4, 5.0)) for t in strands(p, 11 + i, 2, (0.16, 0.34), 0.22, (0.0, 0.3))],
@@ -537,10 +476,6 @@ def drawings():
         "art_bluetooth": bluetooth,
         "art_slash": strands(line((6, 43), (44, 4)), 77, 3, (0.28, 0.5), 0.3, (0.2, 1.4)),
         "art_phone": walk([(17, 10), (31, 10), (31, 38), (17, 38), (17, 10)], 60) + strands(line((21, 34), (27, 34)), 66),
-        "art_page": walk([(10, 8), (32, 8), (32, 40), (10, 40), (10, 8)], 70),
-        "art_scrawl": strands(spline([(14, 26), (20, 18), (23, 30), (29, 21), (36, 27), (44, 17)]), 80, 3, (0.3, 0.52), 0.25),
-        "art_sun": sun,
-        "art_moon": strands(spline([(37, 14), (31, 18), (31, 28), (37, 33), (44, 31), (39, 27), (36, 21), (37, 14)]), 99, 4),
     }
     return {n: [([(x / 2, y / 2) for x, y in c], [h / 2 for h in half]) for c, half in s] for n, s in art.items()}
 
@@ -583,15 +518,14 @@ def svg(strands, dark=False):
             f'<rect width="{SHEET}" height="{SHEET}" fill="{paper}"/><path d="{path_d(strands)}" fill="{ink}"/></svg>\n')
 
 
-def write_kotlin(enc, words):
+def write_kotlin(enc):
     rows = []
     glyphs = [n for n in GLYPHS if n not in MAC_ONLY]
-    for n in glyphs + list(WORDS):
+    for n in glyphs:
         b64, pts, chk = enc[n]
         assert len(b64) < 60000, f"{n} is too long for one JVM string constant"
         rows.append(f'    private const val {n.upper()}_DATA = "{b64}"')
     arts = "\n".join(f'    val {n.upper()} = PenArt("{n}", {n.upper()}_DATA, {enc[n][1]}, {enc[n][2]})' for n in glyphs)
-    lettered = "\n".join(f'    val {n.upper()} = PenWord(PenArt("{n}", {n.upper()}_DATA, {enc[n][1]}, {enc[n][2]}), {words[n][1]:.3f}f)' for n in WORDS)
     emit(KOTLIN,
         "package dev.syncr.prototype.ui\n\n"
         "// Generated by code/shared/brand/generate-pens.py; do not edit.\n"
@@ -602,26 +536,17 @@ def write_kotlin(enc, words):
         "/** A glyph: its strands in drawing order, decoded on first use. [points] and [checksum] come from the generator, for the tests. */\n"
         "class PenArt(val name: String, private val data: String, val points: Int, val checksum: Int) {\n"
         "    val strands: List<PenStrand> by lazy(LazyThreadSafetyMode.PUBLICATION) { PenArtCodec.decode(data) }\n}\n\n"
-        "/** A lettered word: its strands on a sheet [PenArtData.WORD_HEIGHT] high and [width] wide. */\n"
-        "class PenWord(val art: PenArt, val width: Float)\n\n"
         f"object PenArtData {{\n    const val WIDTH = {SHEET}f\n    const val HEIGHT = {SHEET}f\n\n"
-        + "\n".join(rows) + "\n\n" + arts + f"\n\n    const val WORD_HEIGHT = {WORD_HEIGHT}f\n" + lettered + "\n}\n")
+        + "\n".join(rows) + "\n\n" + arts + "\n}\n")
 
 
-def write_swift(enc, words):
+def write_swift(enc):
     rows = []
     for n in GLYPHS:
         if n in PHONE_ONLY: continue
         b64, pts, chk = enc[n]
         sw = "`import`" if n == "import" else n          # a Swift keyword
         rows.append(f'    package static let {sw} = Art(name: "{n}", points: {pts}, checksum: {chk}, data: "{b64}")')
-    rows.append("\n    /// A lettered word: its strands on a sheet `wordHeight` high and `width` wide.\n"
-                "    package struct Word { package let art: Art; package let width: Double }\n"
-                f"    package static let wordHeight = {WORD_HEIGHT}")
-    for n in WORDS:
-        b64, pts, chk = enc[n]
-        first, *rest = n.split("_")
-        rows.append(f'    package static let {first}{"".join(r.title() for r in rest)} = Word(art: Art(name: "{n}", points: {pts}, checksum: {chk}, data: "{b64}"), width: {words[n][1]:.3f})')
     emit(SWIFT,
         "// Generated by code/shared/brand/generate-pens.py; do not edit.\n"
         f"// Feathered tool heads and bar actions on a {SHEET} x {SHEET} sheet. One base64 string per glyph (format in the generator's header),\n"
@@ -639,25 +564,18 @@ def write_swift(enc, words):
         "        }\n    }\n\n" + "\n".join(rows) + "\n}\n")
 
 
-def sheet(art_by_name, words, dark, name):
+def sheet(art_by_name, dark, name):
     from PIL import Image, ImageDraw
     cell, pad, ss, cols = 6, 2, 4, 6
     paper, ink = (NIGHT, BONE_INK) if dark else (BONE, INK)
     k = cell * ss
     rows = math.ceil(len(GLYPHS) / cols)
-    im = Image.new("RGB", (((SHEET + pad) * cols + pad) * k, ((SHEET + pad) * rows + pad + SHEET) * k), paper)
+    im = Image.new("RGB", (((SHEET + pad) * cols + pad) * k, ((SHEET + pad) * rows + pad) * k), paper)
     d = ImageDraw.Draw(im)
     for n, nm in enumerate(GLYPHS):
         ox, oy = (pad + (n % cols) * (SHEET + pad)) * k, (pad + (n // cols) * (SHEET + pad)) * k
         for c, hw in art_by_name[nm]:
             d.polygon([(ox + x * k, oy + y * k) for x, y in outline(c, hw)], fill=ink)
-    at = pad
-    for strands, width in words:                                  # the lettered words, in a strip under the glyphs
-        for c, hw in strands:                                     # as quads: a looping stroke crosses itself, which Pillow would hollow
-            pts = [((at + x * 2.8) * k, (pad + rows * (SHEET + pad) + y * 2.8) * k) for x, y in outline(c, hw)]
-            for i in range(len(c) - 1):
-                d.polygon([pts[i], pts[i + 1], pts[-i - 2], pts[-i - 1]], fill=ink)
-        at += width * 2.8 + 6
     im.resize((im.width // ss, im.height // ss), Image.LANCZOS).save(os.path.join(PENS, name))
 
 
@@ -666,18 +584,16 @@ def main():
     if not check:
         os.makedirs(PENS, exist_ok=True)
     arts = {n: art(n) for n in GLYPHS}
-    words = {n: word(n) for n in WORDS}
     enc = {n: encode(arts[n]) for n in GLYPHS}
-    enc.update({n: encode(words[n][0]) for n in WORDS})
     for n in GLYPHS:
         emit(os.path.join(PENS, f"{n}.svg"), svg(arts[n]))
-    write_kotlin(enc, words)
-    write_swift(enc, words)
+    write_kotlin(enc)
+    write_swift(enc)
     if check:
         print("pen art: OK")
         return
-    sheet(arts, words.values(), False, "sheet-light.png")
-    sheet(arts, words.values(), True, "sheet-dark.png")
+    sheet(arts, False, "sheet-light.png")
+    sheet(arts, True, "sheet-dark.png")
     print("glyphs:", ", ".join(f"{n} {len(arts[n])} strands {enc[n][1]} points {len(enc[n][0])} chars" for n in GLYPHS))
 
 

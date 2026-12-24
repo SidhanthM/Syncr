@@ -17,6 +17,7 @@ internal class DraftQueue(
     private val core: CoreAdapter,
     private val editor: OpenNoteEditor,
     private val newId: () -> String,
+    private val homing: InkHoming,
 ) {
     /** Creates the pending note, if any, then opens it. */
     fun submitCreation() {
@@ -45,7 +46,10 @@ internal class DraftQueue(
                 try {
                     val receipt = draft.receipt ?: when (val lookup = handle.lookup(command.operationId)) {
                         is OperationLookup.Committed -> lookup.receipt
-                        is OperationLookup.NotRecorded -> if (draft.agent) handle.submitAgent(command) else handle.submit(command)
+                        is OperationLookup.NotRecorded -> {
+                            if (!draft.agent) homing.beforeSubmit(handle, command)
+                            if (draft.agent) handle.submitAgent(command) else handle.submit(command)
+                        }
                     }
                     session.update { state ->
                         state.copy(pending = state.pending.map { if (it.id == draft.id) it.copy(receipt = receipt) else it })
@@ -54,8 +58,10 @@ internal class DraftQueue(
                     if (draft.receipt != null || !e.refusesEdit()) throw e
                     notice = setAside(draft)
                 }
-                // The overlay goes only once the receipt is represented in a snapshot.
-                editor.refresh()
+                // The overlay goes only once the receipt is represented in a snapshot. Ink gets its home in between, so the view hears once.
+                val gesture = editor.gestureOf(draft.id)
+                val more = gesture != null && session.current.pending.getOrNull(1)?.let { editor.gestureOf(it.id) } == gesture
+                editor.refresh { note, samples -> homing.after(handle, note, samples, command, more) }
             }
         } finally {
             // After the last refresh, which clears the error of a queue that is now empty.

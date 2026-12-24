@@ -8,10 +8,9 @@ import SyncrMacKit
     let text = "First paragraph with a claim to check.\n\nSecond paragraph.\n\nThird."
     editor.show(document: MemoryTextDocument(text), title: "Cards", width: 1600)
     let layer = CompanionCardLayer(editor: editor)
-    var repositions = 0, contents = 0, asks = 0
+    var repositions = 0, contents = 0
     layer.onReposition = { repositions += 1 }
     layer.onItemsChanged = { contents += 1 }
-    layer.onStreamingAskChanged = { asks += 1 }
     let claim = text.range(of: "a claim")!, start = text[..<claim.lowerBound].utf8.count
     let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: UInt32(start), end: UInt32(start + 7), detached: false))),
                  companionItem("m1", .marginNote(anchorId: "a1", kind: .flag, text: "Needs a source.", reader: "Editor", state: .open, sources: []))]
@@ -35,10 +34,12 @@ import SyncrMacKit
     try check(layer.takeMoved() && !layer.takeMoved(), "cards: a move is news once")
     // The answer being written holds space under its passage, and its thread until it is cleared.
     let end = text.range(of: "Second paragraph.").map { text[..<$0.upperBound].utf16.count }!
-    layer.showStreamAnswer(passageEnd: end, text: "Writing.", step: nil, thread: "q")
-    try check(layer.streamingAsk == "q" && asks == 1 && layer.streamOverlay.subviews.contains { $0 is ThreadCard } && !editor.imageGaps.isEmpty, "cards: an answer opens a space under its passage")
-    layer.clearStream(keepAnswer: false)
-    try check(layer.streamingAsk == nil && asks == 2 && editor.imageGaps.isEmpty, "cards: clearing the stream closes it")
+    var live = LiveAnswer()
+    live.end = end; live.words = "Writing."; live.typing = true; live.thread = "q"
+    layer.live = live
+    try check(layer.liveCard != nil && layer.streamOverlay.subviews.contains { $0 is ThreadCard } && !editor.imageGaps.isEmpty, "cards: an answer opens a space under its passage")
+    layer.live = nil
+    try check(layer.liveCard == nil && editor.imageGaps.isEmpty, "cards: when it is over the space closes")
     layer.show(items: [], colour: .systemRed, controller: actions)
     try check(layer.rects.isEmpty && layer.takeMoved() && editor.textView.passages.isEmpty, "cards: with no items nothing is left")
     try check(actions.calls.isEmpty, "cards: showing cards asks the companion for nothing")

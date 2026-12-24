@@ -104,6 +104,8 @@ import AppKit
     let opens: Bool
     /// Esc presses it as well as its key (the safe answer of a question that keeps Return).
     var escapes = false
+    /// Drawn as the one you probably want, where no key presses it.
+    var marked = false
     private let small: Bool
     private var hovering = false { didSet { needsDisplay = true } }
     /// How far the dots have closed, and the clock that moves it.
@@ -126,7 +128,7 @@ import AppKit
     @objc private func clicked() { run?() }
 
     /// The one you probably want.
-    var main: Bool { keyEquivalent == "\r" }
+    var main: Bool { marked || keyEquivalent == "\r" }
     private var face: NSFont { .systemFont(ofSize: small ? 12 : 13, weight: main ? .semibold : .regular) }
     private var words: [NSAttributedString.Key: Any] {
         [.font: face, .foregroundColor: !isEnabled ? Theme.muted.withAlphaComponent(0.55) : bad ? Theme.disconnected : opens && !hovering ? Theme.soft : Theme.ink]

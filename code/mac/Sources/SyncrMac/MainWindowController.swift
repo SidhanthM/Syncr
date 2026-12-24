@@ -419,6 +419,8 @@ import SyncrCore
         guard target === window, window.isKeyWindow, window.attachedSheet == nil else { return false }
         if settingsWindow.isShown { return settingsKey(event) }
         if event.keyCode == 53, detail.companionPage.leaveLasso() { return true }
+        // Esc stops Syncr, after the slash menu, letters being composed and the lasso have had it.
+        if event.keyCode == 53, companion.working, !detail.documentEditor.menuOpen, (target?.firstResponder as? NSTextView)?.hasMarkedText() != true { companion.stopWriting(); return true }
         guard let command = hotkeys.command(for: event) else { return false }
         if command.padTool != nil { return phone.toolKey(command, event, in: window) }
         guard workspace.availableCommands().contains(command) else { return false }

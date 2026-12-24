@@ -30,7 +30,6 @@ import SyncrCore
     private var whole: [WetStroke] = []
     private var down = Set<Int>()
     private var partial: [Int: (count: Int, stroke: WetStroke?)] = [:]
-    private var rest = CGPoint.zero
     private var clock: Double = 0
     private var lastTick: CFTimeInterval?
     private var timer: Timer?
@@ -46,8 +45,16 @@ import SyncrCore
         return (1...3).contains(chosen) ? UInt32(chosen) : sketchPens()
     }
     package var pens: UInt32 { timeline.pens }
-    /// The owner is typing a redirect: the clock stands still.
-    package var held = false
+    /// Words are still being typed, or the waiting pen is on its way to the first stroke: the clock stands still and no ring shows.
+    package var held = false { didSet { if held != oldValue { showTip() } } }
+    /// How far down the drawing has moved since it was asked for, under the words that came first: canvas units.
+    package var shift: CGFloat = 0 {
+        didSet {
+            guard shift != oldValue else { return }
+            whole = []; down = []; partial = [:]
+            if active, !strokes.isEmpty { render() }
+        }
+    }
 
     package init(device: MTLDevice?) {
         self.device = device
@@ -62,27 +69,23 @@ import SyncrCore
         heads.forEach(tip.addSublayer)
     }
 
-    /// The sketch was asked for: the first hand's tip arrives at `point` (canvas units) and waits there.
-    package func begin(at point: CGPoint) {
+    /// The sketch was asked for. Until its first stroke, the waiting pen is what shows.
+    package func begin() {
         clear()
-        active = true; rest = point
+        active = true
         for head in heads { head.strokeColor = Paper.accent.cgColor }
-        place(0, point, drawing: false)
-        tip.isHidden = AppPreferences.shared.reducedMotion
+        showTip()
     }
+    private func showTip() { tip.isHidden = !active || held || strokes.isEmpty || waitingFor != nil || AppPreferences.shared.reducedMotion }
     /// More strokes, with the caption of a step, if they start one. `last`: the sketch is whole.
     package func add(_ new: [PenStroke], caption: (step: UInt32, text: String)? = nil, last: Bool = false) {
         // Reduced motion: nothing plays; the finished sketch appears when it is stored.
         guard active, !AppPreferences.shared.reducedMotion else { return }
         if last { complete = true }
         if let caption, !caption.text.isEmpty { captions[caption.step] = caption.text }
-        var new = new
-        // The first stroke's pause is the tip's way from where it waits, by the same rule as every other.
-        if strokes.isEmpty, let first = new.first, first.delayMs == 0 {
-            new[0].delayMs = inkPauseMs(fromX: Float(rest.x), fromY: Float(rest.y), toX: Float(first.start.x), toY: Float(first.start.y), sameLabel: false, newStep: false)
-        }
         strokes += new
         timeline.append(new, now: clock)
+        showTip()
         if timer == nil, !new.isEmpty {
             lastTick = nil
             let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
@@ -103,7 +106,7 @@ import SyncrCore
     package func clear() {
         stop()
         strokes = []; timeline = SketchTimeline(pens: Self.pens()); captions = [:]; shownStep = 0
-        whole = []; down = []; partial = [:]; clock = 0; complete = false; waitingFor = nil; active = false
+        whole = []; down = []; partial = [:]; clock = 0; complete = false; waitingFor = nil; active = false; held = false; shift = 0
         tip.isHidden = true
         for head in heads { head.isHidden = true }
         redraw()
@@ -141,11 +144,10 @@ import SyncrCore
         // For each hand: where its last whole stroke ended, and, once its first unfinished stroke is seen, where its ring is.
         var ended = [CGPoint?](repeating: nil, count: heads.count)
         var ring = [(at: CGPoint?, drawing: Bool)?](repeating: nil, count: heads.count)
-        let first = strokes.isEmpty ? 0 : timeline.hand(0)
         for (i, stroke) in strokes.enumerated() {
             let hand = timeline.hand(i), state = timeline.at(i, clock)
             if state != .waiting { step = max(step, stroke.step) }
-            var at = ended[hand] ?? (hand == first ? rest : nil), drawing = false
+            var at = ended[hand], drawing = false
             switch state {
             case .done:
                 if down.insert(i).inserted { partial[i] = nil; whole.append(wet(stroke, count: stroke.channels.x.count)) }
@@ -164,7 +166,7 @@ import SyncrCore
         }
         for hand in heads.indices {
             // Nothing left to draw: the ring rests where it is while more may come.
-            let idle = complete ? nil : ended[hand] ?? (hand == first && strokes.isEmpty ? rest : nil)
+            let idle = complete ? nil : ended[hand]
             if let ring = ring[hand] { place(hand, ring.at, drawing: ring.drawing) } else { place(hand, idle, drawing: false) }
         }
         // The highest step begun only rises, so a caption never goes back; one that has not come leaves the last one up.
@@ -185,7 +187,9 @@ import SyncrCore
             guard let cut = try? encodeSamples(channels: c) else { return empty }
             bytes = cut
         }
-        guard let mesh = try? tessellateStroke(samples: bytes, style: defaultStrokeStyle(brush: stroke.brush), transform: stroke.transform),
+        var place = stroke.transform
+        place.ty += Double(shift)
+        guard let mesh = try? tessellateStroke(samples: bytes, style: defaultStrokeStyle(brush: stroke.brush), transform: place),
               let piece = WetPiece(mesh: mesh, device: device) else { return empty }
         return WetStroke(id: stroke.id, colour: stroke.brush.colour, highlighter: mesh.discardSelfOverlap, pieces: [piece], custom: stroke.brush.customInk)
     }
@@ -196,7 +200,7 @@ import SyncrCore
         head.isHidden = point == nil
         guard let point else { return }
         let r: CGFloat = drawing ? 10 : 15
-        head.path = CGPath(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: 2 * r, height: 2 * r), transform: nil)
+        head.path = CGPath(ellipseIn: CGRect(x: point.x - r, y: point.y + shift - r, width: 2 * r, height: 2 * r), transform: nil)
         head.opacity = drawing ? 0.95 : 0.4
     }
 }

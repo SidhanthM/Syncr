@@ -12,6 +12,8 @@ enum class CardAction { REPLY, FOLD, DISMISS,
     ASK_AGAIN,
     /** The note's title, drawn on the page. */
     RENAME,
+    /** The loop of a dragged answer's handle; drawn and held by the view's own drag layer. */
+    MOVE,
     /** The gutter ring beside a paragraph: a plain ring, not a button. */
     ASK }
 
@@ -34,6 +36,7 @@ data class CardControl(val id: String, val action: CardAction, val x: Float, val
         CardAction.STOP -> "Stop"
         CardAction.ASK_AGAIN -> "Ask again"
         CardAction.RENAME -> "Rename the note"
+        CardAction.MOVE -> "Move answer"
         CardAction.ASK -> if (on) "Ask about this handwriting" else "Ask about this paragraph"
     } + if (said.isEmpty()) "" else ". $said"
 

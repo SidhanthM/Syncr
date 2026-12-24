@@ -6,6 +6,7 @@ import SyncrCompanion
 /// What was written on this Mac in one note since Syncr last read it there: what `PauseRule` is asked with. Keys, the mouse's
 /// pen and the phone's pen on the pad count; what came by sync does not.
 struct Written {
+    /// The newest, and no more than one read can use.
     var strokes: [String] = []
     /// The samples of the last few, for `written_sign`.
     var recent: [Data] = []
@@ -24,7 +25,7 @@ struct Written {
     }
     mutating func stroke(_ id: String, samples: Data, at time: TimeInterval) {
         byPen = true; at = time
-        strokes.append(id); recent = recent.suffix(5) + [samples]
+        strokes = strokes.suffix(299) + [id]; recent = recent.suffix(5) + [samples]
     }
     var sign: PauseRule.Sign {
         guard byPen else { return typed }
@@ -43,17 +44,19 @@ extension CompanionController {
     static let network: NWPathMonitor = { let monitor = NWPathMonitor(); monitor.start(queue: .global(qos: .utility)); return monitor }()
 
     private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+    /// Writing is kept only where "when I pause" will read it.
+    private var pauses: Bool { snapshot.map { CompanionStore.settings($0).mode == .thinksWithYou } ?? false }
 
     /// A key, or what was pasted, in the shown note. `activity` follows it.
     func typed(_ text: String) {
-        guard let id = noteID else { return }
+        guard let id = noteID, pauses else { return }
         written[id, default: Written()].key(text, at: now)
     }
 
     /// A stroke made on this Mac is in its note.
     func wrote(_ commit: StrokeCommit) {
-        written[commit.noteId, default: Written()].stroke(commit.strokeId, samples: commit.samples, at: now)
         guard commit.noteId == noteID else { return }
+        if pauses { written[commit.noteId, default: Written()].stroke(commit.strokeId, samples: commit.samples, at: now) }
         lastActivity = now; pendingChange = true
         dropRead()
     }
@@ -95,7 +98,7 @@ extension CompanionController {
         func end(_ span: ByteSpan, of old: String) -> Int? { CompanionStore.moved(span, from: old, to: text).map { CompanionRequestBuilder.passageEnd($0, in: text) } }
         if let run = sketchRun, run.crop == nil, let at = end(run.span, of: run.text) {
             run.passageEnd = at
-            if detail.pendingSketch != nil { detail.pendingSketch?.at = at }
+            showLive()
         }
         if let pass, pass.askThread != nil, let span = pass.selection, let at = end(span, of: pass.text) { pass.passageEnd = at }
     }
@@ -130,6 +133,8 @@ extension CompanionController {
     private let label = NSTextField(labelWithString: "Syncr answers")
     private let note = NSTextField(labelWithString: AnswersControl.spentLine)
     private let button = SheetButton("When I ask", small: true)
+    /// Without "Syncr answers", where the words would run into the title.
+    var compact = false { didSet { if compact != oldValue { label.isHidden = compact; needsLayout = true } } }
 
     init() {
         super.init(frame: .zero)
@@ -155,15 +160,18 @@ extension CompanionController {
     }
     /// Its own size on screen: it does not zoom with the page.
     var size: NSSize {
-        let row = label.intrinsicContentSize.width + 8 + button.intrinsicContentSize.width + 2 * PenEdge.ring
+        let row = (compact ? 0 : labelRoom) + button.intrinsicContentSize.width + 2 * PenEdge.ring
         return NSSize(width: ceil(max(row, spent ? note.intrinsicContentSize.width : 0)), height: spent ? 48 : 30)
     }
+    var labelRoom: CGFloat { labelSize.width + 8 }
+    /// Whole points and a little over: a width in between cuts the last letter.
+    private var labelSize: NSSize { NSSize(width: ceil(label.intrinsicContentSize.width) + 2, height: label.intrinsicContentSize.height) }
     package override func layout() {
         super.layout()
-        let words = label.intrinsicContentSize, face = button.intrinsicContentSize
+        let words = labelSize, face = button.intrinsicContentSize
         let edge = NSRect(x: bounds.width - face.width - PenEdge.ring, y: (30 - face.height) / 2, width: face.width, height: face.height)
         button.frame = button.frame(forAlignmentRect: edge)
-        label.frame = NSRect(x: edge.minX - 8 - words.width, y: (30 - words.height) / 2, width: words.width, height: words.height)
+        label.frame = NSRect(x: floor(edge.minX - 8 - words.width), y: (30 - words.height) / 2, width: words.width, height: words.height)
         note.frame = NSRect(x: bounds.width - note.intrinsicContentSize.width, y: 30, width: note.intrinsicContentSize.width, height: 18)
     }
     private func open() {

@@ -26,7 +26,23 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Extra room the reading layer gives lines of the document: space after a paragraph (answers). */
-internal data class EditorExtras(val gaps: Map<Int, Float> = emptyMap())
+internal data class EditorExtras(val gaps: Map<Int, Float> = emptyMap(),
+    /** The blank lines under a drawing: the caret does not rest on them. */
+    val covered: Set<Int> = emptySet())
+
+/**
+ * A caret on a blank line under a drawing goes to the first line below it, before a letter is typed; coming from below, to the
+ * line above. With no line to go to it stays.
+ */
+internal fun offCovered(text: CharSequence, caret: Int, covered: Set<Int>, from: Int): Int {
+    if (covered.isEmpty()) return caret
+    val starts = listOf(0) + text.indices.filter { text[it] == '\n' }.map { it + 1 }
+    val here = starts.indexOfLast { it <= caret }
+    if (here !in covered) return caret
+    val below = (here + 1 until starts.size).firstOrNull { it !in covered }?.let { starts[it] }
+    val above = (here - 1 downTo 0).firstOrNull { it !in covered }?.let { starts[it + 1] - 1 }
+    return if (caret < from) above ?: below ?: caret else below ?: caret
+}
 
 /** Which lines show their Markdown syntax: the ones the selection touches, and the fences of a block holding the caret (§5.1). */
 internal object Reveal {
@@ -57,8 +73,8 @@ internal object EditorMetrics {
     /** [ascent] above the baseline and [descent] below it, the paragraph's spacing included on its last line. */
     data class Box(val ascent: Int, val descent: Int)
 
-    fun box(size: Float, lastOfParagraph: Boolean, gap: Float = 0f): Box {
-        val extra = MacMetrics.LINE_SPACING + if (lastOfParagraph) MacMetrics.PARAGRAPH_SPACING + gap else 0f
+    fun box(size: Float, lastOfParagraph: Boolean): Box {
+        val extra = MacMetrics.LINE_SPACING + if (lastOfParagraph) MacMetrics.PARAGRAPH_SPACING else 0f
         return Box(MacMetrics.ascent(size), (size * MacMetrics.DESCENT).roundToInt() + extra.roundToInt())
     }
 
@@ -71,7 +87,7 @@ internal object EditorMetrics {
     }
 }
 
-private class RunStyle(val attr: Attr, val painter: TextPainter) : MetricAffectingSpan() {
+internal class RunStyle(val attr: Attr, val painter: TextPainter) : MetricAffectingSpan() {
     override fun updateMeasureState(p: TextPaint) = configure(p, attr)
     override fun updateDrawState(p: TextPaint) {
         configure(p, attr)
@@ -82,13 +98,18 @@ private class RunStyle(val attr: Attr, val painter: TextPainter) : MetricAffecti
     }
 }
 
-/** Gives each visual line of a paragraph the height the reading layer gives it (`Typeset.document`). */
-private class ParaHeight(val runs: List<Run>, val length: Int, val gap: Float) : LineHeightSpan {
+/**
+ * Gives each visual line of a paragraph the height the reading layer gives it (`Typeset.document`). The room kept under the
+ * paragraph before (an answer's, a drawing's) is [above] this one's first line: Android hangs the handles under a line's box,
+ * so its bottom has to stay at the words. The field draws the cursor and the highlight to the words' height itself.
+ */
+private class ParaHeight(private val runs: List<Run>, private val length: Int, private val above: Float) : LineHeightSpan {
     override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
         val origin = (text as Spanned).getSpanStart(this)
         val from = (start - origin).coerceAtLeast(0); val to = (end - origin).coerceAtMost(length)
-        val box = EditorMetrics.box(EditorMetrics.sizeOf(runs, from, to), to >= length, gap)
-        fm.ascent = -box.ascent; fm.top = -box.ascent; fm.descent = box.descent; fm.bottom = box.descent
+        val box = EditorMetrics.box(EditorMetrics.sizeOf(runs, from, to), to >= length)
+        val ascent = box.ascent + if (from == 0) above.roundToInt() else 0
+        fm.ascent = -ascent; fm.top = -ascent; fm.descent = box.descent; fm.bottom = box.descent
     }
 }
 
@@ -113,7 +134,8 @@ private class Mark(val kind: Kind, val painter: TextPainter, val width: Float, v
                     canvas.drawText("✓", x + 5, baseTop + 8 + MacMetrics.ascent(30f), ink)
                 }
             }
-            Kind.QUOTE -> { ink.color = painter.colour(Tok.SEPARATOR); canvas.drawRect(x, top + 4f, x + 5f, bottom - 4f, ink) }
+            // From the words, not the line's box: that may have room above it.
+            Kind.QUOTE -> { ink.color = painter.colour(Tok.SEPARATOR); canvas.drawRect(x, maxOf(top.toFloat(), baseTop) + 4f, x + 5f, bottom - 4f, ink) }
             Kind.RULE -> {
                 ink.style = Paint.Style.STROKE; ink.strokeWidth = 3f; ink.color = painter.colour(Tok.SEPARATOR)
                 when (rule) { "..." -> ink.pathEffect = DashPathEffect(floatArrayOf(3f, 10f), 0f); "---" -> Unit; else -> ink.pathEffect = DashPathEffect(floatArrayOf(24f, 15f), 0f) }
@@ -150,7 +172,7 @@ internal class EditorStyler(dark: Boolean, private val columnWidth: Float) {
         val code = CodeHighlight.perLine(text, lines, onCodeReady)
         for ((i, line) in lines.withIndex()) {
             val show = i in shown
-            val gap = extras.gaps[i]
+            val gap = extras.gaps[i - 1]
             val spans = code[i].orEmpty()
             val key = listOf(line.text, show, line.kind, gap, i == lines.lastIndex, spans).hashCode()
             val old = applied.getOrNull(i)

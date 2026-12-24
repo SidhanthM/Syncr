@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,6 +56,7 @@ import dev.syncr.core.Brush
 import dev.syncr.core.BrushFamily
 import dev.syncr.core.BrushSize
 import dev.syncr.core.InkColour
+import dev.syncr.prototype.notes.InkShown
 import dev.syncr.prototype.notes.CardAction
 import dev.syncr.prototype.notes.CardControl
 import dev.syncr.prototype.notes.ReadyIds
@@ -136,9 +135,10 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
         delay(wait)
         band = band.tick(SystemClock.uptimeMillis())
     }
-    var titleLine by remember(snapshot.noteId) { mutableStateOf<Float?>(null) }
+    var titleRow by remember(snapshot.noteId) { mutableStateOf<TitleRow?>(null) }
     val screen = CanvasCallbacks(
-        onTitleLine = { titleLine = it },
+        onTitleRow = { right, middle, wordsEnd -> titleRow = if (right.isNaN()) null else TitleRow(right, middle, wordsEnd) },
+        onInkShown = { id, gaps, feet, shifts -> vm.repository.inkShown = InkShown(id, gaps, shifts, feet) },
         onTitleVisible = { band = band.masthead(it) }, onContentUnderTop = { underTop = it },
         onScrolled = { dy -> if (dy > TitleBand.SCROLL_SLOP_PX) band = band.scrolledDown() else if (dy < -TitleBand.SCROLL_SLOP_PX) band = band.scrolledUp() },
         onPenContact = { down -> band = if (down) band.penDown() else band.penUp(SystemClock.uptimeMillis(), editor.view?.lastWriteY.underBand(bandBottom)) },
@@ -153,10 +153,11 @@ fun NoteScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: Tool
             }
         },
         over = {
-            val line = titleLine
-            val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
-            if (!reading) Answers(vm, snapshot, editor, Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (line ?: 0f).toInt()) },
-                shown = line != null && line > statusBar)
+            val density = LocalDensity.current
+            val statusBar = WindowInsets.statusBars.getTop(density)
+            val half = with(density) { 14.dp.toPx() }
+            if (!reading) Answers(vm, snapshot, editor, Modifier.align(Alignment.TopStart), row = titleRow, titled = true,
+                shown = titleRow?.let { it.middle - half > statusBar } == true)
             StickyTitle(band, snapshot.title, snapshot.notebook ?: "Inbox", Modifier.align(Alignment.TopCenter),
                 onRename = if (reading) null else ({ editor.renaming = true })) { band = band.statusTapped() }
         })
@@ -258,12 +259,14 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
                     // A mirrored stroke is saved under the ID the Mac's preview already carries.
                     val preview = InkPreview(canvas.mirroredStrokeId ?: ReadyIds.next(), sheetId, channels, usedBrush)
                     if (repo.stageStroke(preview)) {
-                        state.snapshot?.let { repo.written(it.noteId).stroke(sheetId, channels, seconds()) }
+                        state.snapshot?.let { repo.wrote(it.noteId) { stroke(sheetId, channels, seconds()) } }
                         vm.run { repo.retry() }; preview
                     } else null
                 },
                 onMarks = { edit -> repo.stageMarks(edit).also { staged -> if (staged) vm.run { repo.retry() } } },
                 onControl = { pressed(vm, editor, it, canvas.context) },
+                onEndTyping = { editor.contentId = null },
+                onStand = { id, to -> repo.state.value.snapshot?.noteId?.let { note -> vm.run { repo.standAnswer(note, id) { to } } } },
                 onTap = { command ->
                     when (command) {
                         TapCommand.UNDO -> if (gestures.twoFingerUndo) { canvas.deselect(); vm.run { repo.history(false) } }
@@ -294,7 +297,7 @@ private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardContro
         CardAction.RENAME -> editor.renaming = true
         CardAction.FOLD -> vm.run { repo.standAnswer(note.noteId, control.id) { if (it is Standing.Folded) StandTo.InText else StandTo.Folded } }
         CardAction.ASK_AGAIN -> vm.run { dev.syncr.prototype.companion.SubscriptionClient.get(context).allow(); repo.askAgain() }
-        CardAction.ASK -> Unit // the view's own
+        CardAction.ASK, CardAction.MOVE -> Unit // the view's own
     }
 }
 

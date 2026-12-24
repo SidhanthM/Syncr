@@ -22,9 +22,7 @@ pub use prompt::{
     SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
     ink_prompt,
 };
-pub use wait::{
-    SketchWaitInput, SketchWaitView, WaitInput, WaitWords, sketch_wait_view, wait_words,
-};
+pub use wait::{WaitInput, WaitWords, wait_words};
 pub use waiting::{
     WaitFrame, WaitPenInput, WaitPencil, WaitPoint, WaitStroke, wait_hop_ms, wait_pen,
 };

@@ -26,9 +26,10 @@ package struct CompanionMarginLayout {
     }
 
     /// One core call for everything added. Layout passes happen when content or geometry changes, never per frame.
-    package func place(lines: [Line]) -> MarginLayout {
-        layoutMargins(input: Self.input(policy: .desktop, columnLeft: columnLeft, columnRight: columnRight, width: width,
-                                        lines: lines, items: items))
+    package func place(lines: [Line], taken: [SketchRect] = []) -> MarginLayout {
+        var input = Self.input(policy: .desktop, columnLeft: columnLeft, columnRight: columnRight, width: width, lines: lines, items: items)
+        input.taken = taken
+        return layoutMargins(input: input)
     }
 
     static func input(policy: MarginPolicy, columnLeft: CGFloat, columnRight: CGFloat, width: CGFloat,

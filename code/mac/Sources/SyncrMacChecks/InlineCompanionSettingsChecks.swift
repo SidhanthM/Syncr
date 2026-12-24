@@ -412,6 +412,8 @@ import SyncrMacKit
             page.fill = nil
         }
         content.wantsLayer = true
+        // The app names the library's folder; without one the row would be a bare arrow.
+        settings.libraryFolder = { URL(fileURLWithPath: "/Users/someone/Documents") }
         source.preferences.tokenLimit = 100_000; source.preferences.requestLimit = 100; source.preferences.provider = "claude"
         source.preferences.askingModel = "medium"
         view.reloadFromSource()

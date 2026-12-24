@@ -25,11 +25,10 @@ package enum CompanionStore {
         thread(item, among: threads(items))
     }
     package static func thread(_ item: CompanionItemView, among views: [String: ThreadView]) -> (content: CompanionThreadContent, inMargin: Bool)? {
-        guard case .marginNote(_, let kind, let text, let reader, _, let sources) = item.body, let view = views[item.id] else { return nil }
+        guard case .marginNote(let anchor, let kind, let text, let reader, _, let sources) = item.body, let view = views[item.id] else { return nil }
         var content = CompanionThreadContent(id: item.id)
-        content.pinned = view.pinned
+        content.anchor = anchor
         content.sources = sources
-        content.note = view.isAsk ? nil : text
         content.meta = view.isAsk ? (view.isChallenge ? "Challenge" : "") : "\(reader) · \(String(describing: kind).capitalized)"
         // An ask's first message is what was asked (the passage, or the Challenge's words): the card sits by it and does not repeat it.
         content.messages = (view.isAsk ? [] : [.init(companion: true, text: text)])
@@ -68,11 +67,12 @@ package enum CompanionStore {
     }
     /// A noticed answer the owner has not opened: folded by Syncr, and nothing of the owner's says where it stands since.
     package static func unopenedNoticed(_ items: [CompanionItemView]) -> Bool {
-        companionAnswers(items: items).contains { answer in
-            guard answer.began == .noticed, let author = items.first(where: { $0.id == answer.anchorId })?.authorId else { return false }
-            let stands = items.filter { if case .stand(answer.anchorId, _) = $0.body { return !$0.tombstone }; return false }
-            return !stands.isEmpty && stands.allSatisfy { $0.authorId == author }
-        }
+        companionAnswers(items: items).contains { unopened($0, items) }
+    }
+    package static func unopened(_ answer: AnswerView, _ items: [CompanionItemView]) -> Bool {
+        guard answer.began == .noticed, let author = items.first(where: { $0.id == answer.anchorId })?.authorId else { return false }
+        let stands = items.filter { if case .stand(answer.anchorId, _) = $0.body { return !$0.tombstone }; return false }
+        return !stands.isEmpty && stands.allSatisfy { $0.authorId == author }
     }
     /// What a finished pass staged, written as one companion command. `expectedText` is what was read: quotes are found in
     /// it, and each place is carried to the note as it is now.
@@ -128,14 +128,6 @@ package enum CompanionStore {
         return parts + [String(rest)]
     }
     static func urls(_ sources: [Source]) -> [CompanionSource] { sources.map { CompanionSource(title: $0.title, url: $0.url) } }
-    package static func setState(_ id: String, _ state: MarginState, note: Note) throws {
-        let s = try note.snapshot(); guard let v = s.companionItems.first(where: { $0.id == id }) else { return }
-        let command: Command
-        // Not a margin note, or its anchor is gone: nothing to change.
-        do { command = try marginStateCommand(items: s.companionItems, itemId: id, expectedHead: nil, state: state) } catch CoreError.InvalidInput { return }
-        // The owner's tap. The core lets the companion change only its own items; an ask thread is the owner's.
-        _ = try v.authorId == note.agentAuthorId() ? note.submitAgent(command: command) : note.submit(command: command)
-    }
     /// Takes out an ask or Challenge the companion never answered (stopped, failed, or nothing kept): its anchor, its thread and
     /// the question, as the owner, who started it. A thread with an answer stays.
     package static func dropUnanswered(_ id: String, note: Note) throws {

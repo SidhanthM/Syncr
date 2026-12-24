@@ -46,7 +46,6 @@ internal fun lassoPassage(areas: List<TextArea>, polygon: List<Pt>, shaper: Shap
     val loop = LassoHit(polygon)
     val bounds = loop.bounds ?: return null
     val typeset = Typeset(shaper)
-    val word = Regex("\\S+")
     for (area in areas) {
         val lines = TextMarkdown.lines(area.text)
         var from = Int.MAX_VALUE
@@ -54,20 +53,9 @@ internal fun lassoPassage(areas: List<TextArea>, polygon: List<Pt>, shaper: Shap
         for (v in typeset.document(area.text, area.x, area.y, area.width, area.gaps).vlines) {
             val middle = v.top + (v.used - MacMetrics.LINE_SPACING - v.top) / 2
             if (middle < bounds.top || middle > bounds.bottom || v.end <= v.start) continue
-            val line = lines[v.logical]
-            val shown = area.text.substring(v.start, v.end)
-            val words = word.findAll(shown).map { it.range.first to it.range.last + 1 }.toList()
-            val attrs = typeset.attributes(line).copyOfRange(v.start - line.start, v.end - line.start)
-            // One run per stretch between word edges, so the shaper says where each edge falls; a last "x" ends the line.
-            val edges = (words.flatMap { listOf(it.first, it.second) } + 0 + shown.length).toSortedSet()
-            val runs = typeset.compress(attrs).flatMap { run ->
-                (listOf(run.start) + edges.filter { it > run.start && it < run.end } + run.end).zipWithNext { a, b -> Run(a, b, run.attr) }
-            } + Run(shown.length, shown.length + 1, Attr())
-            val at = shaper.shape(shown + "x", runs, NO_WRAP).flatMap { it.segments }.associate { it.start to it.x }
-            for ((a, b) in words) {
-                if (attrs.copyOfRange(a, b).all { it.hidden }) continue
-                if (!loop.contains(area.x + (at.getValue(a) + at.getValue(b)) / 2, middle)) continue
-                from = minOf(from, v.start + a); to = maxOf(to, v.start + b)
+            for (word in typeset.words(area.text, lines[v.logical], v, area.width)) {
+                if (!loop.contains(area.x + (word.left + word.right) / 2, middle)) continue
+                from = minOf(from, word.start); to = maxOf(to, word.end)
             }
         }
         if (to > from) return Passage(area.blockId, from, area.text.substring(from, to))

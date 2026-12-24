@@ -124,7 +124,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             try { repo.saveText(draft, text) }
             catch (e: CancellationException) { throw e }
             catch (e: IllegalStateException) { repo.settle() } // staged but not delivered yet: delivery goes on in the background
-            repo.written(draft.noteId).typed(draft.text, text, seconds())
+            repo.wrote(draft.noteId) { typed(draft.text, text, seconds()) }
             t2 = System.nanoTime()
             draft = repo.textDraft(draft.blockId, draft.place)
             if (draft.text != text) { error = "Could not save. Your text is still here."; return@withLock false }

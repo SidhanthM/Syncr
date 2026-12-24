@@ -6,7 +6,6 @@ import SyncrCheckKit
 
 /// Companion ink v1, slice 7: the pill, the ring, the AI Lasso, the threads, Challenge, and a pause that draws.
 @MainActor let companionPageSuite: [Check] = [
-    Check("page.pill-placement", "page") { try pillPlacementChecks() },
     Check("page.threads", "page") { try threadChecks() },
     Check("page.passage", "page") { try passageChecks() },
     Check("page.challenge", "page") { try challengeChecks() },
@@ -18,14 +17,12 @@ import SyncrCheckKit
     Check("page.sketch-instruction-busy", "page") { try busyInstructionChecks() },
     Check("page.unanswered", "page") { try unansweredChecks() },
     Check("page.chosen-strokes", "page") { try chosenStrokeChecks() },
-    Check("sketch.wait-strip", "sketch") { try waitStripChecks() },
+    Check("sketch.wait-line", "sketch") { try waitLineChecks() },
     Check("sketch.wait-restart", "sketch") { try waitRestartChecks() },
-    Check("sketch.wait-ask", "sketch") { try waitAskChecks() },
+    Check("sketch.one-answer", "sketch") { try oneAnswerChecks() },
     Check("sketch.wait-ask-stop", "sketch") { try waitAskStopChecks() },
-    Check("sketch.wait-redirect-queue", "sketch") { try waitQueueChecks() },
-    Check("sketch.wait-refused", "sketch") { try waitRefusedChecks() },
+    Check("page.undo-newest", "page") { try undoNewestChecks() },
     Check("sketch.wait-stop", "sketch") { try waitStopChecks() },
-    Check("sketch.wait-change", "sketch") { try waitChangeChecks() },
     Check("sketch.wait-quiet-read", "sketch") { try waitQuietReadChecks() },
     Check("sketch.wait-words", "sketch") { try waitWordsChecks() },
     Check("page.pause-rule", "page") { try pauseSpendChecks() },
@@ -33,29 +30,6 @@ import SyncrCheckKit
     Check("page.pause-handwriting", "page") { try pauseHandwritingChecks() },
     Check("page.pause-noticed", "page") { try noticedChecks() },
 ]
-
-@MainActor private func pillPlacementChecks() throws {
-    let screen = CGRect(x: 0, y: 0, width: 1000, height: 600), size = CGSize(width: 250, height: 48)
-    for (box, what) in [(CGRect(x: 300, y: 300, width: 400, height: 40), "above"), (CGRect(x: 300, y: 10, width: 400, height: 40), "below"),
-                        (CGRect(x: 300, y: 10, width: 300, height: 580), "beside, on the right"), (CGRect(x: 600, y: 10, width: 390, height: 580), "beside, on the left")] {
-        let at = CGRect(origin: CompanionPageOverlay.place(by: box, size: size, in: screen), size: size)
-        try check(!at.intersects(box) && screen.contains(at), "pill \(what): by the selection, never over it (\(at))")
-    }
-    // A selection in a paragraph's first line: above where there is room, even the little between a card and the paragraph;
-    // otherwise below the paragraph's last line, not over its words.
-    let line = CGRect(x: 100, y: 300, width: 300, height: 20), whole = CGRect(x: 100, y: 300, width: 800, height: 60)
-    func spot(_ cards: [CGRect]) -> CGRect { CGRect(origin: CompanionPageOverlay.place(by: line, paragraph: whole, size: size, in: screen, clearOf: cards), size: size) }
-    try check(spot([]).maxY <= line.minY, "pill: above the selection when nothing is there")
-    try check(spot([CGRect(x: 100, y: 100, width: 800, height: 148)]).maxY <= line.minY, "pill: in the gap under a card, when it fits")
-    try check(spot([CGRect(x: 100, y: 100, width: 800, height: 180)]).minY >= whole.maxY, "pill: else below the paragraph, clear of its words")
-    // A thread card above the selection: the pill goes below it. One below as well: past a card, still clear of both.
-    let box = CGRect(x: 300, y: 300, width: 400, height: 20), above = CGRect(x: 100, y: 180, width: 800, height: 110)
-    let under = CGRect(origin: CompanionPageOverlay.place(by: box, size: size, in: screen, clearOf: [above]), size: size)
-    try check(under.minY > box.maxY && !under.intersects(above), "pill: below the selection when a card holds the space above (\(under))")
-    let below = CGRect(x: 100, y: 330, width: 800, height: 100)
-    let past = CGRect(origin: CompanionPageOverlay.place(by: box, size: size, in: screen, clearOf: [above, below]), size: size)
-    try check(screen.contains(past) && ![box, above, below].contains { $0.intersects(past) }, "pill: past the cards when both sides hold one (\(past))")
-}
 
 @MainActor private func threadChecks() throws {
     let text = "First paragraph.\n\nSecond paragraph."
@@ -80,8 +54,6 @@ import SyncrCheckKit
     editor.show(document: MemoryTextDocument(text), title: "Threads", width: 1600)
     let layer = CompanionCardLayer(editor: editor)
     let actions = RecordingCompanionActions()
-    // As the companion does: the cards are laid out again when the thread being written changes.
-    layer.onStreamingAskChanged = { [unowned layer] in layer.refresh() }
     // The reply line needs a window to hold the keys.
     let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
     window.contentView!.addSubview(layer.overlay)
@@ -89,57 +61,64 @@ import SyncrCheckKit
         guard let card = layer.identified.first(where: { $0.0 == "q" })?.1 as? ThreadCard else { throw CheckFailure(description: "threads: no card") }
         return card
     }
-    func press(_ label: String) throws {
-        guard let button = try card().subviews.first(where: { $0.accessibilityLabel() == label }) else { throw CheckFailure(description: "threads: no \(label) glyph") }
-        try check(button.frame.width >= 132 && button.frame.height >= 132 && button.toolTip == label, "threads: \(label) is a 44 point target with a tooltip")
-        _ = button.accessibilityPerformPress()
+    func press(_ label: String, on target: ThreadCard? = nil) throws {
+        let shown = try target ?? card()
+        guard let button = shown.row.subviews.first(where: { $0.accessibilityLabel() == label }) as? NSButton else { throw CheckFailure(description: "threads: no \(label) button") }
+        button.performClick(nil)
     }
     layer.show(items: [anchor] + ask("q", first: "First paragraph."), colour: .systemRed, controller: actions)
-    try check(try card().buttons == ["Pin to the margin", "Fold", "More", "Dismiss"], "threads: the glyphs of an answer (\(try card().buttons))")
-    try check(try card().moreMenu().items.map(\.title) == ["Add to Note", "Read Aloud"], "threads: what has no glyph is under More")
+    try check(try card().buttons == ["Reply", "Fold", "Remove"], "threads: the row of an answer (\(try card().buttons))")
+    try check(try card().actionMenu().items.map(\.title) == ["Copy", "Read Aloud"], "threads: right-click")
+    try check(try card().accessibilityCustomActions()?.map(\.name) == ["Reply", "Fold", "Copy", "Read Aloud", "Remove"], "threads: every action has a name")
     func place() -> CGRect { layer.identified.first { $0.0 == "q" }.map { CGRect(x: $0.2, y: $0.3, width: $0.4, height: $0.5) } ?? .zero }
     try check(place().minX == editor.columnLeft && place().width == editor.textWidth, "threads: under its paragraph, on the column (\(place()))")
     let open = try card().fittedHeight
-    try press("Pin to the margin"); try press("Dismiss")
-    try check(actions.calls == ["state q pinned", "state q dismissed"], "threads: pin and dismiss reach the companion (\(actions.calls))")
+    try press("Remove")
+    try check(actions.calls == ["remove a1"], "threads: x takes the answer by its anchor (\(actions.calls))")
     try press("Fold")
-    try check(try card().content.folded && card().fittedHeight < open / 2 && card().buttons == ["Open", "Dismiss"], "threads: it folds to one line")
+    try check(try card().content.folded && card().fittedHeight < open - 40 && card().buttons == ["Open"], "threads: it folds to one line")
     try check(try card().content.summary == "An answer.", "threads: the line is its first words")
     try press("Open")
     try check(try !card().content.folded, "threads: and opens again")
 
-    // The reply line: typed words survive the cards being rebuilt, and Send hands them over.
+    // The reply line: it opens on Reply, typed words survive the cards being rebuilt, and Return hands them over.
     func field() throws -> ReplyField {
         guard let field = try card().subviews.compactMap({ $0 as? ReplyField }).first else { throw CheckFailure(description: "threads: no reply line") }
         return field
     }
+    try check((try? field()) == nil, "threads: no reply line before Reply")
+    try press("Reply")
     let typed = try field()
     window.makeFirstResponder(typed)
     (window.firstResponder as? NSTextView)?.insertText("Why though", replacementRange: NSRange(location: 0, length: 0))
     layer.refresh()
     try check(try field() === typed && typed.currentEditor() != nil && typed.stringValue == "Why though", "threads: a rebuild keeps the words and the keys (\(typed.stringValue))")
-    try press("Send")
-    try check(actions.calls.last == "reply q Why though" && typed.stringValue.isEmpty, "threads: Send replies in the thread (\(actions.calls))")
+    typed.submit()
+    try check(actions.calls.last == "reply q Why though" && typed.stringValue.isEmpty, "threads: Return replies in the thread (\(actions.calls))")
 
-    // Add to Note on a margin note with replies puts in the note's own words.
-    let note = [anchor, companionItem("q", .marginNote(anchorId: "a1", kind: .flag, text: "Needs a source.", reader: "Editor", state: .open, sources: [])),
-                companionItem("q1", .threadMessage(marginId: "q", order: 0, who: .you, text: "Which?", sources: [])),
-                companionItem("q2", .threadMessage(marginId: "q", order: 1, who: .companion, text: "Any survey.", sources: []))]
-    layer.show(items: note, colour: .systemRed, controller: actions)
-    let add = try card().moreMenu().items[0]
-    NSApplication.shared.sendAction(add.action!, to: add.target, from: add)
-    try check(actions.calls.last == "add Needs a source.", "threads: Add to Note keeps to the note's own words (\(actions.calls.last ?? "-"))")
-    // Pinned: in a margin lane, clear of the column; writing: Stop only.
-    layer.show(items: [anchor] + ask("q", first: "First paragraph.", state: .pinned), colour: .systemRed, controller: actions)
+    // Pinned: in a margin lane, clear of the column. Written to: one card that changes, with Stop.
+    let pinnedItems = [anchor] + ask("q", first: "First paragraph.", state: .pinned)
+    layer.show(items: pinnedItems, colour: .systemRed, controller: actions)
     let pinned = place()
     try check(pinned.width == ThreadCard.marginWidth && (pinned.maxX <= editor.columnLeft || pinned.minX >= editor.columnRight), "threads: pinned beside the column (\(pinned))")
-    layer.showStreamAnswer(passageEnd: 16, text: "Still writ", step: "Writing", thread: "q")
-    guard let live = layer.streamOverlay.subviews.compactMap({ $0 as? ThreadCard }).first else { throw CheckFailure(description: "threads: no live card") }
-    try check(live.buttons == ["Stop writing"] && live.content.messages.count == 2 && live.frame.width == ThreadCard.marginWidth,
-              "threads: while it writes, in its place, with Stop (\(live.buttons))")
+    var live = LiveAnswer()
+    live.thread = "q"; live.end = 16; live.words = "Still writ"; live.typing = true
+    layer.live = live
+    guard let writing = layer.liveCard else { throw CheckFailure(description: "threads: no live card") }
+    try check(writing.buttons == ["Stop", "or press esc"] && writing.content.messages.count == 2 && writing.frame.width == ThreadCard.marginWidth,
+              "threads: while it writes, in its place, with Stop (\(writing.buttons))")
     try check(!layer.identified.contains { $0.0 == "q" }, "threads: the stored card waits")
-    _ = live.subviews.first { $0.accessibilityLabel() == "Stop writing" }?.accessibilityPerformPress()
+    live.words = "Still writing"; layer.live = live
+    try check(layer.liveCard === writing && writing.content.messages.last?.text == "Still writing", "threads: a word more changes the same card")
+    try press("Stop", on: writing)
     try check(actions.calls.last == "stop", "threads: Stop reaches the companion")
+    live = LiveAnswer(); live.end = 16; live.stopped = true
+    layer.live = live
+    try check(layer.liveCard?.buttons == ["Stopped", "Ask again"], "threads: stopped (\(layer.liveCard?.buttons ?? []))")
+    try press("Ask again", on: layer.liveCard)
+    try check(actions.calls.last == "again", "threads: and asked again")
+    layer.writtenOn()
+    try check(layer.live == nil && layer.liveCard == nil, "threads: Stopped goes when the owner writes on")
 }
 
 @MainActor private final class Page {
@@ -189,25 +168,18 @@ import SyncrCheckKit
 @MainActor private func passageChecks() throws {
     let text = "The first paragraph is here.\n\nA second one follows it, with more words."
     let page = try Page(text), overlay = page.overlay, ns = text as NSString
-    try check(overlay.pill.isHidden && overlay.ring.isHidden, "passage: nothing chosen, nothing offered")
-    try check(overlay.pill.words.map { $0.accessibilityLabel() ?? "" } == ["Ask", "Sketch", "Challenge"]
-              && overlay.pill.words.allSatisfy { $0.frame.height >= 44 && $0.frame.width >= 44 }, "passage: the pill's three words, each a 44 point target")
-    // A text selection.
-    page.editor.setSelectedRange(ns.range(of: "second one"))
-    try check(!overlay.pill.isHidden, "passage: a selection opens the pill")
-    page.editor.setSelectedRange(NSRange(location: 0, length: 0))
-    try check(overlay.pill.isHidden, "passage: and the pill goes when the selection does")
+    try check(!overlay.button.isHidden && overlay.button.title == "Ask Syncr" && overlay.ring.isHidden, "passage: Ask Syncr stands on the note, with no ring until the pointer is on it")
     // The gutter ring: the paragraph under the pointer, in the gutter or on its words; not between paragraphs.
     let second = ns.range(of: "A second one follows it, with more words.")
     let on = page.point(second.location + 3), gutter = CGPoint(x: page.point(second.location).x - 30, y: on.y)
     try check(overlay.paragraph(at: on) == second && overlay.paragraph(at: gutter) == second, "passage: the paragraph under the pointer (\(String(describing: overlay.paragraph(at: gutter))))")
     try check(overlay.paragraph(at: CGPoint(x: on.x, y: on.y + 200)) == nil && overlay.paragraph(at: CGPoint(x: -400, y: on.y)) == nil, "passage: none beyond the text")
     overlay.choose(paragraph: second)
-    try check(page.editor.selectedRange() == second && !overlay.pill.isHidden, "passage: the ring chooses the whole paragraph and opens the pill")
+    try check(page.editor.selectedRange() == second, "passage: the ring chooses the whole paragraph")
     // From the keyboard: the paragraph holding the caret.
     page.editor.setSelectedRange(NSRange(location: 4, length: 0))
     page.view.choosePassage()
-    try check(page.editor.selectedRange() == ns.range(of: "The first paragraph is here.") && !overlay.pill.isHidden, "passage: the command chooses the caret's paragraph")
+    try check(page.editor.selectedRange() == ns.range(of: "The first paragraph is here."), "passage: the command chooses the caret's paragraph")
     // The AI Lasso: the text inside the loop.
     page.editor.setSelectedRange(NSRange(location: 0, length: 0))
     page.view.toggleAILasso()
@@ -215,7 +187,7 @@ import SyncrCheckKit
     let words = ns.range(of: "second one follows")
     let a = page.point(words.location), b = page.point(NSMaxRange(words) - 1)
     overlay.choose(loop: [CGPoint(x: a.x - 6, y: a.y - 14), CGPoint(x: b.x + 6, y: b.y - 14), CGPoint(x: b.x + 6, y: b.y + 14), CGPoint(x: a.x - 6, y: a.y + 14)])
-    try check(page.editor.selectedRange() == words && !overlay.pill.isHidden, "passage: the loop's text is the passage (\(ns.substring(with: page.editor.selectedRange())))")
+    try check(page.editor.selectedRange() == words, "passage: the loop's text is the passage (\(ns.substring(with: page.editor.selectedRange())))")
     overlay.choose(loop: [CGPoint(x: 5, y: 700), CGPoint(x: 60, y: 700), CGPoint(x: 60, y: 760)])
     try check(page.editor.selectedRange() == words, "passage: a loop with no text chooses nothing")
     try check(overlay.leaveLasso() && !overlay.lassoArmed && !overlay.leaveLasso(), "passage: Escape leaves the lasso, once")
@@ -307,8 +279,7 @@ import SyncrCheckKit
     try check(!overlay.ring.isHidden && overlay.ring.frame.maxX <= at(300, 930).x, "handwriting: the ring shows beside the writing (\(overlay.ring.frame))")
     _ = overlay.ring.accessibilityPerformPress()
     try check(overlay.ink?.text == nil && overlay.ink!.box.minX < 305 && overlay.ink!.box.maxX > 825, "handwriting: it chooses the whole block")
-    try check(!overlay.pill.isHidden && !overlay.pill.offersChallenge && overlay.pill.words[2].isHidden, "handwriting: Ask and Sketch, with no Challenge")
-    try check(overlay.leaveLasso() && overlay.ink == nil && overlay.pill.isHidden, "handwriting: Escape puts the choice and the pill away")
+    try check(overlay.leaveLasso() && overlay.ink == nil, "handwriting: Escape puts the choice away")
     // The AI Lasso round the second word only.
     page.view.toggleAILasso()
     overlay.choose(loop: [at(720, 860), at(880, 860), at(880, 1000), at(720, 1000)])
@@ -328,7 +299,7 @@ import SyncrCheckKit
     try check(page.rig.model.drawing?.sketches[sketch.id]?.strokes.isEmpty == false, "handwriting: synthesized marks are cached on the drawing")
     try check(snapshot.strokes.filter { !$0.tombstone }.count == 4 && Set(snapshot.strokes.map(\.id)) == owners, "handwriting: s.strokes stays strictly owner ink")
     try check(page.view.documentEditor.imageGaps.isEmpty, "handwriting: no room is kept under a paragraph")
-    page.companion.removeSketch(sketch.id)
+    page.companion.removeAnswer(anchorID)
     try spinMainLoop("removed", timeout: 10) { (try? page.items())?.contains { if case .sketch = $0.body { return true }; return false } == false }
 
     // The engine's way: the tagged picture and the cluster line go out, and a stroke erased meanwhile would store nothing.
@@ -361,7 +332,8 @@ import SyncrCheckKit
         let cached = page.rig.model.drawing?.sketches[sketch.id]
         try check(!replay.isEmpty && replay.count == cached?.strokes.count && cached?.captions.isEmpty == false, "drawings: \(name) replays every synthesized stroke (\(replay.count))")
         try spinMainLoop("\(name) has played", timeout: 60) { !page.view.sketchPen.active }
-        page.companion.removeSketch(sketch.id)
+        guard case .sketch(let anchorID, _, _, _, _, _, _) = sketch.body else { return }
+        page.companion.removeAnswer(anchorID)
         try spinMainLoop("\(name) is removed", timeout: 10) { stored() == nil }
         settle(0.5)
     }
@@ -390,13 +362,13 @@ import SyncrCheckKit
     var left = -1, wet = -1, stored = -1, kept = false
     source.after = {
         left = page.companion.sketchStrokeCount; wet = page.view.sketchPen.wetStrokes.count
-        stored = sketches().count; kept = page.view.pendingSketch != nil && page.view.pendingSketch?.caption == ""
+        stored = sketches().count; kept = !page.view.documentEditor.imageGaps.isEmpty
     }
     page.companion.sketch(source: source)
     try spinMainLoop("the second attempt is stored", timeout: 60) { !sketches().isEmpty }
     try check(source.restarts == 1 && source.before >= 3, "restart: it came after three strokes (\(source.before))")
     try check(left == 0 && wet == 0 && stored == 0, "restart: every staged and wet stroke goes and nothing is stored (\(left), \(wet), \(stored))")
-    try check(kept, "restart: the room stays reserved, without a caption")
+    try check(kept, "restart: the room stays reserved")
     let fresh = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a", columnX: 100, columnWidth: 1600, anchorY: 300, obstacles: [], clusters: []))
     _ = fresh.feed(Data(CannedSketch.thing.utf8)); _ = fresh.finish()
     try check(sketches().count == 1 && SketchReplay.strokes(sketches()[0].body, at: .zero).count == fresh.strokes.count, "restart: one sketch, each stroke once")
@@ -440,22 +412,17 @@ import SyncrCheckKit
     Task { await page.companion.debugRecord(at: wire); again = (try? String(contentsOf: wire, encoding: .utf8)) ?? "-" }
     try spinMainLoop("the second request", timeout: 10) { !again.isEmpty }
     try check(again.contains("Earlier drawing in this note") && again.contains("T 500 40 28 f(3)"), "instruction: the drawing above goes with the words (\(again))")
-    // A redirect while it arrives: the lines so far are what is changed.
-    let fresh = try Page("A passage to draw.")
-    fresh.companion.debugScript([CannedSketch.thing, CannedSketch.thing].joined(separator: "\n-----\n"), chunk: 40, delayMs: 200, askNow: false)
-    settle(0.3); fresh.select()
-    fresh.companion.sketch()
-    try spinMainLoop("a line has come", timeout: 20) { fresh.companion.sketchStrokeCount > 0 }
-    try moving {
-        try fresh.press("Change…")
-        fresh.key(#selector(NSResponder.insertNewline(_:)), typing: "bigger")
-    }
-    try spinMainLoop("the redirected one is stored", timeout: 60) { fresh.sketched() == 1 }
+    // A reply under a finished drawing asks for it again in the owner's words.
+    try spinMainLoop("the pen is done again", timeout: 30) { !page.view.sketchPen.active && !page.companion.passInFlight }
+    page.companion.debugScript(CannedSketch.thing, chunk: 400, delayMs: 1, askNow: false)
+    settle(0.3)
+    let first = try page.items().first { if case .sketch = $0.body { return true }; return false }!
+    try check(page.companion.reply(first.id, text: "as a kite"), "instruction: a reply under a drawing is taken")
+    try spinMainLoop("drawn again", timeout: 30) { page.sketched() == 3 }
     var changed = ""
-    Task { await fresh.companion.debugRecord(at: wire); changed = (try? String(contentsOf: wire, encoding: .utf8)) ?? "-" }
-    try spinMainLoop("the redirected request", timeout: 10) { !changed.isEmpty }
-    try check(changed.contains("Earlier drawing in this note") && changed.contains("SAY A kite on its string."), "instruction: a redirect changes the lines so far (\(changed))")
-    fresh.rig.model.onChange = nil
+    Task { await page.companion.debugRecord(at: wire); changed = (try? String(contentsOf: wire, encoding: .utf8)) ?? "-" }
+    try spinMainLoop("the reply's request", timeout: 10) { !changed.isEmpty }
+    try check(changed.contains("as a kite") && changed.contains("Earlier drawing in this note"), "instruction: with the reply's words and the drawing (\(changed))")
     page.rig.model.onChange = nil
 }
 
@@ -557,7 +524,7 @@ import SyncrCheckKit
     page.rig.model.onChange = nil
 }
 
-// MARK: The plan strip (sketch-wait v1)
+// MARK: Waiting, and one answer
 
 /// A canned source that says when each batch of the drawing has been handed over, and when it started over.
 @MainActor private final class Told: SketchSource {
@@ -573,31 +540,20 @@ import SyncrCheckKit
 }
 
 extension Page {
-    var strip: SketchStrip { overlay.strip }
-    var shown: Bool { !strip.isHidden }
-    /// Nothing of a sketch is on screen.
-    var bare: Bool { strip.isHidden && overlay.underline.isHidden && view.sketchWait == nil }
+    var shown: Bool { view.liveAnswer.map { !$0.stopped } ?? false }
+    /// Nothing of an answer being waited for is on screen.
+    var bare: Bool { view.liveAnswer == nil && view.liveCard == nil }
+    var line: String { view.liveAnswer?.line?.shown ?? "" }
     func sketched() -> Int { (try? items())?.filter { if case .sketch = $0.body { return true }; return false }.count ?? 0 }
-    /// Nothing drawn, nothing kept, nothing stored.
-    func gone(_ what: String) throws {
+    /// Nothing drawn, nothing kept, nothing stored; "Stopped" stands.
+    func stoppedClean(_ what: String) throws {
         settle(0.8)
-        try check(bare && view.sketchPen.wetStrokes.isEmpty && !view.sketchPen.active && view.pendingSketch == nil
-                  && view.documentEditor.imageGaps.isEmpty && !companion.passInFlight && sketched() == 0,
-                  "\(what): strip \(!bare), wet \(view.sketchPen.wetStrokes.count), pen \(view.sketchPen.active), gaps \(view.documentEditor.imageGaps), stored \(sketched())")
+        try check(view.liveAnswer?.stopped == true && view.liveCard?.buttons == ["Stopped", "Ask again"] && !view.waiting && view.sketchPen.wetStrokes.isEmpty
+                  && !view.sketchPen.active && !companion.passInFlight && sketched() == 0,
+                  "\(what): \(view.liveCard?.buttons ?? []), wet \(view.sketchPen.wetStrokes.count), pen \(view.sketchPen.active), stored \(sketched())")
     }
     func select() { editor.setSelectedRange(NSRange(location: 0, length: 9)) }
-    func press(_ label: String) throws {
-        guard let button = strip.buttons.first(where: { $0.title == label }) else { throw CheckFailure(description: "no \(label) on the strip") }
-        button.performClick(nil)
-    }
-    /// Return or Escape in the redirect's field, with `text` typed.
-    func key(_ command: Selector, typing text: String = "") {
-        strip.redirectField.stringValue = text
-        _ = strip.control(strip.redirectField, textView: NSTextView(), doCommandBy: command)
-    }
 }
-
-private let still = "Still waiting — trying a backup request…", stalled = "First try stalled — restarting…"
 
 @MainActor private func moving(_ body: () throws -> Void) throws {
     let motion = AppPreferences.shared.values.reduceMotion, system = AppPreferences.shared.systemReducedMotion
@@ -610,41 +566,29 @@ private let still = "Still waiting — trying a backup request…", stalled = "F
     try body()
 }
 
-@MainActor private func waitStripChecks() throws {
+@MainActor private func waitLineChecks() throws {
     try moving {
         let page = try Page("A passage to draw.\n\nThe paragraph after it.")
         page.select()
         let source = Told(CannedSketch.diagram)
-        var seen: [(message: String, strokes: Int)] = [], notes: [String] = [], captions: [String] = []
-        var under = CGRect.null, below = false, offered: [String] = []
-        @MainActor func note() {
-            if let caption = page.view.pendingSketch?.caption, !caption.isEmpty, captions.last != caption { captions.append(caption) }
-        }
+        var first: (line: String, row: [String], pen: Bool, gap: Bool)?, roomWhileDrawing = false
         source.told = {
-            if page.shown {
-                seen.append((page.strip.shownMessage, page.companion.sketchStrokeCount))
-                notes += page.strip.shownNote.map { [$0] } ?? []
-                if seen.count == 1 {
-                    under = page.overlay.underline.lineShown
-                    offered = page.strip.buttons.map(\.title)
-                    let passage = page.overlay.convert(CGPoint(x: 0, y: page.editor.textContainerOrigin.y), from: page.editor)
-                    below = page.strip.frame.minY > passage.y && !page.view.documentEditor.imageGaps.isEmpty
-                }
-            }
-            note()
+            if first == nil, page.shown { first = (page.line, page.view.liveCard?.buttons ?? [], page.view.waiting, !page.view.documentEditor.imageGaps.isEmpty) }
+            if page.view.sketchPen.active, (page.view.liveAnswer?.drawing ?? 0) > 0 { roomWhileDrawing = true }
         }
         page.companion.sketch(source: source)
         try spinMainLoop("the sketch is stored", timeout: 60) {
-            note()
+            if (page.view.liveAnswer?.drawing ?? 0) > 0 { roomWhileDrawing = true }
             return page.sketched() == 1 && !page.view.sketchPen.active
         }
         settle(0.5)
-        try check(seen.first?.message == "Reading passage…" && seen.first?.strokes == 0, "strip: it reads the passage first (\(seen.first?.message ?? "-"))")
-        try check(!under.isNull && under.width > 50 && below && offered == ["Stop", "Change…"], "strip: underline, room under the passage, Stop and Change… at once (\(under), \(below), \(offered))")
-        try check(seen.contains { $0.message == "Drawing…" }, "strip: it says it draws once a line has come (\(seen.map(\.message)))")
-        try check(notes.isEmpty && !seen.contains { $0.message == still }, "strip: no backup is spoken of without one")
-        try check(captions == ["Start at f(3).", "It asks for f(2) and f(1).", "f(2) asks again."], "strip: the drawing plays with its captions, in turn (\(captions))")
-        try check(page.bare, "strip: it goes once the sketch is stored")
+        try check(first?.line == "Reading your question" && first?.row == ["Stop", "or press esc"] && first?.pen == true && first?.gap == true,
+                  "wait: plain words, the pen and Stop, in their own room (\(String(describing: first)))")
+        try check(roomWhileDrawing && page.bare, "wait: the drawing gets its room, and the wait goes once it is stored")
+        let stored = page.view.liveCard == nil ? try page.items().first { if case .sketch = $0.body { return true }; return false } : nil
+        let card = stored.flatMap { sketch in page.view.answerCard(sketch.id) }
+        try check(card.map { $0.buttons == ["Reply", "Fold", "Remove"] && $0.content.drawing > 0 && !$0.content.caption.isEmpty } == true,
+                  "wait: a drawing alone has its caption and the row (\(card?.buttons ?? []), \(card?.content.caption ?? "-"))")
         page.rig.model.onChange = nil
     }
 }
@@ -655,13 +599,12 @@ private let still = "Still waiting — trying a backup request…", stalled = "F
             let page = try Page("A passage to draw.")
             page.select()
             let source = Told(CannedSketch.diagram, chunk: after == 0 ? 8 : 100, delayMs: 5, restartAfter: after)
-            var said: (message: String, strokes: Int, wet: Int)?, again = false
-            source.restarted = { said = (page.strip.shownMessage, page.companion.sketchStrokeCount, page.view.sketchPen.wetStrokes.count) }
-            source.told = { if said != nil, page.strip.shownMessage == "Drawing…" { again = true } }
+            var said: (line: String, strokes: Int, wet: Int)?
+            source.restarted = { said = (page.line, page.companion.sketchStrokeCount, page.view.sketchPen.wetStrokes.count) }
             page.companion.sketch(source: source)
             try spinMainLoop("the second attempt is stored", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
-            try check(said?.message == stalled && said?.strokes == 0 && said?.wet == 0, "restart after \(after): the stall is said and all of it goes (\(String(describing: said)))")
-            try check(again && page.bare, "restart after \(after): then it draws again")
+            try check(said?.line == "No answer yet, asking again" && said?.strokes == 0 && said?.wet == 0, "restart after \(after): it is said and all of it goes (\(String(describing: said)))")
+            try check(page.bare, "restart after \(after): then it draws again")
             page.rig.model.onChange = nil
         }
     }
@@ -672,40 +615,76 @@ private let briefed = [#"{"type":"sketch","about":"How the calls branch."}"#,
                        #"{"type":"reply","threadID":"{{thread}}","text":"Each call makes two more."}"#,
                        "-----", CannedSketch.diagram].joined(separator: "\n")
 
-@MainActor private func waitAskChecks() throws {
+/// Words first, then the drawing under them, on one anchor; x takes both, and one Undo brings both back.
+@MainActor private func oneAnswerChecks() throws {
     try moving {
         let page = try Page("The calls form a tree.")
-        @MainActor func words() -> Bool { (try? page.items())?.contains { if case .threadMessage(_, _, .companion, "Each call makes two more.", _) = $0.body { return true }; return false } == true }
-        @MainActor func ask(delayMs: Int) throws {
-            page.companion.debugScript(briefed, chunk: 40, delayMs: delayMs, askNow: false)
-            settle(0.3)
-            page.select()
-            page.companion.ask()
+        page.companion.debugScript(briefed, chunk: 40, delayMs: 250, askNow: false)
+        settle(0.3); page.select(); page.companion.ask()
+        try spinMainLoop("the brief", timeout: 20) { page.line == "How the calls branch" }
+        var together = false
+        try spinMainLoop("the answer and its drawing are stored", timeout: 60) {
+            if page.view.liveAnswer?.typing == true, !page.view.sketchPen.wetStrokes.isEmpty { together = true }
+            return page.sketched() == 1 && !page.view.sketchPen.active && !page.companion.passInFlight
         }
-        // The brief and the underline are up before any ink event.
-        try ask(delayMs: 250)
-        try spinMainLoop("the brief", timeout: 20) { page.shown }
-        try check(page.strip.shownMessage == "How the calls branch." && !page.overlay.underline.isHidden
-                  && page.companion.sketchStrokeCount == 0 && !page.view.sketchPen.active, "ask: the brief before any ink (\(page.strip.shownMessage))")
-        // A backup request is said beside the brief.
-        page.companion.debugDeliver(.ink(item: 0, event: InkEvent(.hedging)))
-        try check(page.strip.shownMessage == "How the calls branch." && page.strip.shownNote == still, "ask: hedging beside the brief (\(String(describing: page.strip.shownNote)))")
-        page.companion.debugDeliver(.ink(item: 0, event: InkEvent(.restart)))
-        try check(page.strip.shownMessage == stalled && page.strip.shownNote == nil, "ask: a restart before anything was shown")
-        try spinMainLoop("the answer and its drawing are stored", timeout: 60) { words() && page.sketched() == 1 && !page.view.sketchPen.active }
-        try check(page.bare, "ask: the strip goes once stored")
+        settle(1)
+        try check(!together, "one: the pen never draws while the words are typed")
+        let items = try page.items()
+        guard let thread = items.first(where: { if case .marginNote = $0.body { return true }; return false }), case .marginNote(let anchor, _, _, _, _, _) = thread.body,
+              let sketch = items.first(where: { if case .sketch = $0.body { return true }; return false }), case .sketch(let under, _, _, _, _, _, _) = sketch.body
+        else { throw CheckFailure(description: "one: no answer stored") }
+        try check(anchor == under && items.filter { if case .anchor = $0.body { return true }; return false }.count == 1, "one: words and drawing share their anchor")
+        let card = page.view.answerCard(thread.id)
+        try check(card?.content.messages.map(\.text) == ["Each call makes two more."], "one: the words stand once (\(card?.content.messages.map(\.text) ?? []))")
+        try check(page.bare && card.map { $0.content.drawing > 0 && !$0.content.words.isEmpty && $0.drawingTop > 0 } == true, "one: one card, the drawing under the words")
+        page.companion.removeAnswer(anchor)
+        try spinMainLoop("x", timeout: 10) { (try? page.items())?.isEmpty == true }
+        page.notebook.undoStep(note: page.id, redo: false)
+        try spinMainLoop("Undo brings both back", timeout: 10) { (try? page.items())?.count == items.count }
+        page.rig.model.onChange = nil
+    }
+}
 
-        // A brief whose drawing never comes.
-        let fourth = try Page("The calls form a tree.")
-        fourth.companion.debugScript(#"{"type":"reply","threadID":"{{thread}}","text":"Just words."}"#, chunk: 8, delayMs: 200, askNow: false)
-        settle(0.3); fourth.select(); fourth.companion.ask()
-        try spinMainLoop("the ask", timeout: 10) { fourth.companion.passInFlight }
-        fourth.companion.debugDeliver(.sketchBrief(about: "A tree."))
-        try check(fourth.shown && fourth.strip.shownMessage == "A tree.", "brief: it shows")
-        try spinMainLoop("the pass ends", timeout: 30) { !fourth.companion.passInFlight }
-        settle(0.5)
-        try check(fourth.bare && fourth.sketched() == 0, "brief: and goes when no drawing comes")
-        for page in [page, fourth] { page.rig.model.onChange = nil }
+/// Cmd-Z with the caret in the text takes back the newest thing, whatever it was: x first, then the typing before it.
+@MainActor private func undoNewestChecks() throws {
+    let page = try Page("A passage to draw.")
+    page.select()
+    page.companion.sketch(source: CannedSketchSource(CannedSketch.thing, chunk: 400, delayMs: 1))
+    try spinMainLoop("drawn", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
+    page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
+    page.editor.insertText(" Typed.", replacementRange: page.editor.selectedRange())
+    settle(1.5)
+    let sketch = try page.items().first { if case .sketch = $0.body { return true }; return false }!
+    guard case .sketch(let anchor, _, _, _, _, _, _) = sketch.body else { return }
+    page.companion.removeAnswer(anchor)
+    try spinMainLoop("x", timeout: 10) { page.sketched() == 0 }
+    func step(_ name: String, _ what: String, _ done: @escaping () -> Bool) throws {
+        settle(0.3)
+        page.editor.perform(Selector((name)), with: nil)
+        try spinMainLoop("\(name): \(what)", timeout: 10, until: done)
+    }
+    try step("undo:", "x first") { page.sketched() == 1 && page.editor.string.hasSuffix(" Typed.") }
+    try step("undo:", "then the typing") { page.sketched() == 1 && !page.editor.string.contains("Typed") }
+    try step("redo:", "the typing first") { page.sketched() == 1 && page.editor.string.hasSuffix(" Typed.") }
+    try step("redo:", "then x") { page.sketched() == 0 }
+    page.rig.model.onChange = nil
+}
+
+@MainActor private func waitAskStopChecks() throws {
+    try moving {
+        let page = try Page("The calls form a tree.")
+        page.companion.debugScript(briefed, chunk: 8, delayMs: 300, askNow: false)
+        settle(0.3); page.select(); page.companion.ask()
+        try spinMainLoop("waiting", timeout: 20) { page.shown && page.companion.passInFlight }
+        page.companion.stopWriting()
+        try spinMainLoop("stopped", timeout: 10) { !page.companion.passInFlight }
+        settle(0.8)
+        try check((try page.items()).isEmpty && page.view.liveAnswer?.stopped == true && !page.view.sketchPen.active, "ask stop: nothing is kept, and it says so")
+        page.companion.debugScript(briefed, chunk: 200, delayMs: 5, askNow: false)
+        settle(0.3)
+        page.companion.askAgain()
+        try spinMainLoop("asked again and answered", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active && !page.companion.passInFlight }
+        page.rig.model.onChange = nil
     }
 }
 
@@ -716,77 +695,99 @@ private let briefed = [#"{"type":"sketch","about":"How the calls branch."}"#,
         page.companion.sketch(source: CannedSketchSource(CannedSketch.thing, chunk: 40, delayMs: 100))
         try spinMainLoop("waiting", timeout: 10) { page.shown }
         try check(page.companion.sketchStrokeCount == 0, "stop: mid-wait")
-        try page.press("Stop")
-        try page.gone("stop mid-wait")
-        page.select()
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.thing, chunk: 100, delayMs: 20))
+        page.companion.stopWriting()
+        try page.stoppedClean("stop mid-wait")
+        page.companion.askAgain()
         try spinMainLoop("drawing", timeout: 20) { !page.view.sketchPen.wetStrokes.isEmpty }
-        try page.press("Stop")
-        try page.gone("stop mid-draw")
+        page.companion.stopWriting()
+        try page.stoppedClean("stop mid-draw")
         // The engine's pass goes with it.
-        page.companion.debugScript(CannedSketch.diagram, chunk: 40, delayMs: 300, askNow: false)
+        page.companion.debugScript(CannedSketch.thing, chunk: 40, delayMs: 200, askNow: false)
         settle(0.3); page.select()
         page.companion.sketch()
-        try spinMainLoop("the engine is asked", timeout: 10) { page.shown && page.companion.passInFlight }
-        page.companion.debugDeliver(.ink(item: 0, event: InkEvent(.hedging)))
-        try check(page.strip.shownMessage == still && page.strip.shownNote == nil, "stop: hedging said alone without a brief (\(page.strip.shownMessage))")
-        try page.press("Stop")
-        try page.gone("stop on the engine's pass")
+        try spinMainLoop("the pass", timeout: 20) { page.companion.passInFlight && page.shown }
+        page.companion.stopWriting()
+        try page.stoppedClean("stop the engine's")
+        page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
+        page.editor.insertText(" More.", replacementRange: page.editor.selectedRange())
+        settle(0.5)
+        try check(page.bare, "stop: Stopped goes when the owner writes on")
         page.rig.model.onChange = nil
     }
 }
 
-@MainActor private func waitChangeChecks() throws {
+@MainActor private func waitQuietReadChecks() throws {
     try moving {
-        let page = try Page("A passage to draw.")
-        // Mid-wait: the drawing arrives whole behind the open field; nothing is drawn or stored until Escape.
-        page.select()
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.diagram, chunk: 100, delayMs: 20))
-        try spinMainLoop("waiting", timeout: 10) { page.shown }
-        try page.press("Change…")
-        try check(page.strip.redirecting && page.strip.shownMessage == "Held while you type a redirect", "change: the field opens (\(page.strip.shownMessage))")
-        settle(2)
-        try check(page.companion.sketchStrokeCount > 0 && page.view.sketchPen.wetStrokes.isEmpty && page.sketched() == 0 && page.view.pendingSketch == nil,
-                  "change: what arrives is held (\(page.companion.sketchStrokeCount), \(page.view.sketchPen.wetStrokes.count), \(page.sketched()))")
-        page.key(#selector(NSResponder.cancelOperation(_:)))
-        try check(!page.strip.redirecting, "change: Escape closes the field")
-        try spinMainLoop("and it completes", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
-        try check(page.bare, "change: strip gone once stored")
-        // Return with nothing typed carries on too.
-        page.select()
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.diagram, chunk: 300, delayMs: 5))
-        try spinMainLoop("waiting", timeout: 10) { page.shown }
-        try page.press("Change…")
-        page.key(#selector(NSResponder.insertNewline(_:)), typing: "  ")
-        try spinMainLoop("it completes", timeout: 60) { page.sketched() == 2 && !page.view.sketchPen.active }
-        // Mid-draw: the pen stands still, and the typed words clear every stroke and start again.
-        page.select()
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.thing, chunk: 200, delayMs: 20))
-        try spinMainLoop("drawing", timeout: 20) { !page.view.sketchPen.wetStrokes.isEmpty }
-        try page.press("Change…")
-        let wet = page.view.sketchPen.wetStrokes.count
+        let decision = #"{"decision":"speak","reason":"r","kind":"picture"}"#
+        for stalled in [false, true] {
+            let what = "quiet read, \(stalled ? "stalled" : "refused")"
+            let provider = Scripted(sideBySide: false) { request, _ in
+                switch "\(request.purpose)" {
+                case "gate": [(0.1, decision)]
+                case "ink": stalled ? [(0.05, "SAY A tree.\n"), (30, " ")] : [(0.05, "SAY A tree.\n"), (0.3, "NONE\n")]
+                default: [(0.1, #"{"type":"quiet"}"# + "\n")]
+                }
+            }
+            let page = try Page("The calls form a tree.", provider: provider, deadlines: InkDeadlines(hedge: 0.2, firstByte: 0.5, stall: 0.5))
+            page.companion.debugMode(2)
+            settle(0.5)
+            var showed = false, read = false, events: [String] = []
+            // Nothing until the gate has said there is something to say.
+            @MainActor func sample() {
+                if events.contains(where: { $0.contains("gate(") }) { return }
+                if page.view.liveAnswer != nil || page.view.sketchPen.active || !page.view.sketchPen.tip.isHidden || !page.view.documentEditor.imageGaps.isEmpty { showed = true }
+            }
+            // Before each output is handled: the state the one before left.
+            page.companion.trace = { events.append($0); sample() }
+            page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
+            page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+            try spinMainLoop("a read comes and goes", timeout: 40) {
+                if page.companion.passInFlight { read = true }
+                sample()
+                return read && !page.companion.passInFlight
+            }
+            settle(0.5); sample()
+            // A drawing nobody asked for is not asked for again: a stall ends it as a refusal does.
+            try check(events.contains { $0.contains("ink(say)") } && events.contains { $0.contains("ink(refused") } && !events.contains { $0.contains("ink(restart)") },
+                      "\(what): the caption came, then it failed (\(events))")
+            try check(!showed && page.bare && !page.view.sketchPen.active && page.view.documentEditor.imageGaps.isEmpty,
+                      "\(what): no line, row or pen while it reads, and nothing left after")
+            page.rig.model.onChange = nil
+        }
+    }
+}
+
+/// Handwriting is "writing" and keeps no room; a refused drawing with nothing to follow leaves nothing.
+@MainActor private func waitWordsChecks() throws {
+    try moving {
+        let page = try Page("Solve it.")
+        try write(page)
+        let overlay = page.overlay
+        @MainActor func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { overlay.toView(CGRect(x: x, y: y, width: 1, height: 1)).origin }
+        overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
+        page.companion.sketch(source: CannedSketchSource(CannedSketch.marks, chunk: 8, delayMs: 100))
+        try spinMainLoop("the marks are asked for", timeout: 20) { page.shown }
+        try check(page.line == "Reading your writing" && page.view.liveAnswer?.box != nil && page.view.documentEditor.imageGaps.isEmpty,
+                  "words: handwriting alone, with no room kept (\(page.line))")
+        page.companion.stopWriting()
+
+        // A canned refusal has no words to follow.
+        let plain = try Page("A passage to draw.")
+        plain.select()
+        plain.companion.sketch(source: CannedSketchSource(CannedSketch.refused, chunk: 8, delayMs: 5))
+        try spinMainLoop("asked", timeout: 10) { plain.shown }
+        try spinMainLoop("refused", timeout: 10) { plain.bare && !plain.view.sketchPen.active }
+
+        let words = #"{"type":"margin","quote":"passage","kind":"explanation","text":"It is a passage."}"# + "\n"
+        @MainActor func note(_ page: Page) -> Bool { (try? page.items())?.contains { if case .marginNote = $0.body { return true }; return false } == true }
+        let refused = try Page("A passage to draw.")
+        refused.companion.debugScript(CannedSketch.refused + "\n-----\n" + words, chunk: 24, delayMs: 200, askNow: false)
+        settle(0.3); refused.select()
+        refused.companion.sketch()
+        try spinMainLoop("answered in words", timeout: 30) { note(refused) && !refused.companion.passInFlight }
         settle(1)
-        try check(page.view.sketchPen.wetStrokes.count == wet, "change: no stroke starts while the field is open (\(wet) -> \(page.view.sketchPen.wetStrokes.count))")
-        page.key(#selector(NSResponder.insertNewline(_:)), typing: " a side view ")
-        try check(page.companion.sketchInstruction == "a side view" && page.companion.sketchStrokeCount == 0 && page.view.sketchPen.wetStrokes.isEmpty
-                  && page.strip.shownMessage == "Reading passage…" && !page.strip.redirecting, "change: a new run from nothing (\(page.strip.shownMessage))")
-        try spinMainLoop("the new one is stored", timeout: 60) { page.sketched() == 3 && !page.view.sketchPen.active }
-        // The engine's way: the words are in the request.
-        page.companion.debugScript([CannedSketch.diagram, CannedSketch.diagram].joined(separator: "\n-----\n"), chunk: 40, delayMs: 100, askNow: false)
-        settle(0.3); page.select()
-        page.companion.sketch()
-        try spinMainLoop("the engine is asked", timeout: 10) { page.shown && page.companion.passInFlight }
-        try page.press("Change…")
-        // Long enough for the first request to have taken the first answer.
-        settle(0.3)
-        page.key(#selector(NSResponder.insertNewline(_:)), typing: "a sequence diagram")
-        try spinMainLoop("the redirected sketch is stored", timeout: 60) { page.sketched() == 4 && !page.view.sketchPen.active }
-        let wire = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        var sent = ""
-        Task { await page.companion.debugRecord(at: wire); sent = (try? String(contentsOf: wire, encoding: .utf8)) ?? "-" }
-        try spinMainLoop("the request", timeout: 10) { !sent.isEmpty }
-        try check(sent.contains("a sequence diagram"), "change: the typed words are the instruction sent")
-        page.rig.model.onChange = nil
+        try check(refused.bare && refused.sketched() == 0, "words: the wait goes with the pass")
+        page.rig.model.onChange = nil; plain.rig.model.onChange = nil; refused.rig.model.onChange = nil
     }
 }
 
@@ -820,254 +821,6 @@ private final class Scripted: CompanionProvider, @unchecked Sendable {
                 if ink, case .cancelled = reason { self?.lock.withLock { self?.ended += 1 } }
             }
         }
-    }
-}
-
-/// The thread an ask's request names.
-private func thread(of request: StreamRequest) -> String {
-    let all = String(describing: request)
-    guard let found = all.range(of: #"(?<=Asked directly in thread )[^:]+"#, options: .regularExpression) else { return "" }
-    return String(all[found])
-}
-
-/// A brief, three replies and a side note, a second apart; the first drawing asked for never says anything.
-private func longAnswer() -> Scripted {
-    Scripted(sideBySide: true) { request, number in
-        if "\(request.purpose)" == "ink" { return number == 0 ? [(30, " ")] : [(0.05, CannedSketch.diagram)] }
-        let id = thread(of: request)
-        let replies = ["One.", "Two.", "Three."].map { (after: 1.0, text: #"{"type":"reply","threadID":"\#(id)","text":"\#($0)"}"# + "\n") }
-        return [(0.1, #"{"type":"sketch","about":"How the calls branch."}"# + "\n")] + replies
-            + [(0.3, #"{"type":"margin","quote":"tree","kind":"explanation","text":"Aside."}"# + "\n")]
-    }
-}
-
-extension Page {
-    /// What an ask left in the note: the question, the companion's replies in order, and the side notes.
-    func answer() -> (asked: Int, replies: [String], notes: Int) {
-        var asked = 0, replies: [(UInt32, String)] = [], notes = 0
-        for item in (try? items()) ?? [] {
-            switch item.body {
-            case .threadMessage(_, _, .you, _, _): asked += 1
-            case .threadMessage(_, let order, .companion, let text, _): replies.append((order, text))
-            case .marginNote(_, _, "Aside.", _, _, _): notes += 1
-            default: break
-            }
-        }
-        return (asked, replies.sorted { $0.0 < $1.0 }.map(\.1), notes)
-    }
-}
-
-/// Stop and Change… take only the drawing: an ask's answer is written to its end.
-@MainActor private func waitAskStopChecks() throws {
-    try moving {
-        for (change, afterFirst) in [(false, false), (false, true), (true, false), (true, true)] {
-            let what = "ask \(change ? "Change…" : "Stop") \(afterFirst ? "after" : "before") the first reply"
-            let provider = longAnswer()
-            let page = try Page("The calls form a tree.", provider: provider)
-            var replies = 0
-            page.companion.trace = { if $0.contains("item(reply") { replies += 1 } }
-            page.select()
-            page.companion.ask()
-            try spinMainLoop("the brief", timeout: 20) { page.shown && provider.inks == 1 }
-            if afterFirst { try spinMainLoop("the first reply", timeout: 20) { replies == 1 } }
-            try check(replies == (afterFirst ? 1 : 0), "\(what): \(replies) replies in")
-            let line = page.overlay.underline.lineID
-            if change {
-                try page.press("Change…")
-                page.key(#selector(NSResponder.insertNewline(_:)), typing: "as a side view")
-                try check(page.strip.shownMessage == "Redrawing once the answer is written…" && page.strip.buttons.map(\.title) == ["Stop"]
-                          && !page.view.sketchPen.active && page.view.sketchPen.tip.isHidden && line != nil && page.overlay.underline.lineID == line
-                          && provider.inks == 1, "\(what): queued (\(page.strip.shownMessage), \(page.strip.buttons.map(\.title)))")
-            } else {
-                try page.press("Stop")
-                try check(page.bare && !page.view.sketchPen.active, "\(what): the strip goes at once")
-            }
-            try spinMainLoop("the ink request is cancelled", timeout: 5) { provider.cancelledInks == 1 }
-            try check(page.companion.passInFlight, "\(what): the answer is still being written")
-            try spinMainLoop("the answer is over", timeout: 30) { replies == 3 && (!page.companion.passInFlight || page.companion.sketchInstruction != nil) }
-            if change {
-                try spinMainLoop("the new drawing is stored", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
-            }
-            settle(0.8)
-            let kept = page.answer()
-            try check(kept.asked == 1 && kept.replies == ["One.", "Two.", "Three."] && kept.notes == 1, "\(what): all of it is stored (\(kept))")
-            try check(page.sketched() == (change ? 1 : 0) && provider.inks == (change ? 2 : 1) && page.bare, "\(what): sketches \(page.sketched()), asked \(provider.inks)")
-            page.rig.model.onChange = nil
-        }
-        // Stop on a queued redraw forgets it, and only it.
-        let provider = longAnswer()
-        let page = try Page("The calls form a tree.", provider: provider)
-        page.select()
-        page.companion.ask()
-        try spinMainLoop("the brief", timeout: 20) { page.shown }
-        try page.press("Change…")
-        page.key(#selector(NSResponder.insertNewline(_:)), typing: "as a side view")
-        try page.press("Stop")
-        try check(page.bare && page.companion.passInFlight, "queued Stop: the strip goes and the answer goes on")
-        try spinMainLoop("the answer is over", timeout: 30) { !page.companion.passInFlight }
-        settle(0.8)
-        try check(page.answer().replies.count == 3 && page.sketched() == 0 && provider.inks == 1 && page.bare, "queued Stop: no redraw (\(provider.inks))")
-        page.rig.model.onChange = nil
-    }
-}
-
-/// A redirect waits only for an answer being written, and is never left behind.
-@MainActor private func waitQueueChecks() throws {
-    try moving {
-        // A read-along is running when Return is pressed: it gives way.
-        let reading = Scripted(sideBySide: false) { request, _ in
-            "\(request.purpose)" == "ink" ? [(0.3, CannedSketch.diagram)] : [(30, " ")]
-        }
-        let page = try Page("The calls form a tree.", provider: reading)
-        page.companion.debugMode(2)
-        settle(0.5)
-        page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-        page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
-        page.select()
-        page.companion.sketch()
-        try spinMainLoop("the engine is asked", timeout: 10) { page.shown && reading.inks == 1 }
-        try page.press("Change…")
-        try spinMainLoop("the sketch's pass is over", timeout: 20) { !page.companion.passInFlight }
-        add(" And after that?", to: page)
-        try spinMainLoop("a read begins behind the field", timeout: 30) { page.companion.passInFlight }
-        var said: [String] = []
-        page.key(#selector(NSResponder.insertNewline(_:)), typing: "as a side view")
-        said.append(page.strip.shownMessage)
-        try spinMainLoop("the redraw is asked for at once", timeout: 5) { said.append(page.strip.shownMessage); return reading.inks == 2 }
-        try check(said.first == "Reading passage…" && !said.contains("Redrawing once the answer is written…"), "read-along: the redraw starts at once (\(said.first ?? "-"))")
-        try spinMainLoop("it is stored", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
-        page.rig.model.onChange = nil
-
-    }
-}
-
-/// A refused drawing: an Ask's strip just goes, and while the redirect field is open nothing takes it away.
-@MainActor private func waitRefusedChecks() throws {
-    try moving {
-        // An Ask: nothing to stop, and the words are kept.
-        let provider = Scripted(sideBySide: true) { request, _ in
-            if "\(request.purpose)" == "ink" { return [(0.6, CannedSketch.refused)] }
-            let id = thread(of: request)
-            return [(0.1, #"{"type":"sketch","about":"A tree."}"# + "\n"), (0.1, #"{"type":"reply","threadID":"\#(id)","text":"One."}"# + "\n"),
-                    (1.5, #"{"type":"reply","threadID":"\#(id)","text":"Two."}"# + "\n")]
-        }
-        let asked = try Page("The calls form a tree.", provider: provider)
-        asked.select()
-        asked.companion.ask()
-        try spinMainLoop("the brief", timeout: 20) { asked.shown }
-        var offered = false
-        try spinMainLoop("refused", timeout: 10) {
-            if asked.strip.shownMessage == "Answering in words…" && asked.shown { offered = true }
-            return asked.bare
-        }
-        try check(!offered && asked.companion.passInFlight, "refused Ask: the strip goes while the words are still coming, with no Stop for them")
-        try spinMainLoop("the answer is over", timeout: 30) { !asked.companion.passInFlight }
-        settle(0.8)
-        try check(asked.answer().replies == ["One.", "Two."] && asked.bare, "refused Ask: the words are kept (\(asked.answer()))")
-
-        // A Sketch, refused while the field is open, and its pass over too.
-        let page = try Page("A passage to draw.")
-        let words = #"{"type":"margin","quote":"passage","kind":"explanation","text":"It is a passage."}"# + "\n"
-        page.companion.debugScript(CannedSketch.refused + "\n-----\n" + words, chunk: 8, delayMs: 100, askNow: false)
-        settle(0.3); page.select()
-        page.companion.sketch()
-        try spinMainLoop("the engine is asked", timeout: 10) { page.shown && page.companion.passInFlight }
-        try page.press("Change…")
-        page.strip.redirectField.stringValue = "as a side view"
-        try spinMainLoop("the pass is over", timeout: 30) { !page.companion.passInFlight }
-        settle(0.5)
-        try check(page.shown && page.strip.redirecting && page.strip.redirectField.stringValue == "as a side view",
-                  "refused behind the field: it stays with what was typed (\(page.shown), \(page.strip.redirectField.stringValue))")
-        page.key(#selector(NSResponder.cancelOperation(_:)))
-        try page.gone("refused behind the field: Escape")
-        asked.rig.model.onChange = nil; page.rig.model.onChange = nil
-    }
-}
-
-@MainActor private func waitQuietReadChecks() throws {
-    try moving {
-        let decision = #"{"decision":"speak","reason":"r","kind":"picture"}"#
-        for stalled in [false, true] {
-            let what = "quiet read, \(stalled ? "stalled" : "refused")"
-            let provider = Scripted(sideBySide: false) { request, _ in
-                switch "\(request.purpose)" {
-                case "gate": [(0.1, decision)]
-                case "ink": stalled ? [(0.05, "SAY A tree.\n"), (30, " ")] : [(0.05, "SAY A tree.\n"), (0.3, "NONE\n")]
-                default: [(0.1, #"{"type":"quiet"}"# + "\n")]
-                }
-            }
-            let page = try Page("The calls form a tree.", provider: provider, deadlines: InkDeadlines(hedge: 0.2, firstByte: 0.5, stall: 0.5))
-            page.companion.debugMode(2)
-            settle(0.5)
-            var showed = false, read = false, events: [String] = []
-            @MainActor func sample() {
-                if !page.bare || page.view.sketchPen.active || !page.view.sketchPen.tip.isHidden || !page.view.documentEditor.imageGaps.isEmpty { showed = true }
-            }
-            // Before each output is handled: the state the one before left.
-            page.companion.trace = { events.append($0); sample() }
-            page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-            page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
-            try spinMainLoop("a read comes and goes", timeout: 40) {
-                if page.companion.passInFlight { read = true }
-                sample()
-                return read && !page.companion.passInFlight
-            }
-            settle(0.5); sample()
-            // A drawing nobody asked for is not asked for again: a stall ends it as a refusal does.
-            try check(events.contains { $0.contains("ink(say)") } && events.contains { $0.contains("ink(refused") } && !events.contains { $0.contains("ink(restart)") },
-                      "\(what): the caption came, then it failed (\(events))")
-            try check(!showed, "\(what): no underline, strip or pen at any point")
-            page.rig.model.onChange = nil
-        }
-    }
-}
-
-/// The two other true lines: handwriting alone is "writing", and a refused drawing says words are on their way.
-@MainActor private func waitWordsChecks() throws {
-    try moving {
-        let page = try Page("Solve it.")
-        try write(page)
-        let overlay = page.overlay
-        @MainActor func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { overlay.toView(CGRect(x: x, y: y, width: 1, height: 1)).origin }
-        overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.marks, chunk: 8, delayMs: 100))
-        try spinMainLoop("the marks are asked for", timeout: 20) { page.shown }
-        try check(page.strip.shownMessage == "Reading your writing…" && !overlay.underline.isHidden && page.view.documentEditor.imageGaps.isEmpty,
-                  "words: handwriting alone, with no room kept (\(page.strip.shownMessage))")
-        try page.press("Stop")
-        try check(page.bare, "words: stopped")
-        // Typed words caught with it: still the writing that is read.
-        overlay.choose(loop: [at(0, 0), at(880, 0), at(880, 1000), at(0, 1000)])
-        try check(overlay.ink?.text != nil, "words: the loop caught the typed words too")
-        page.companion.sketch(source: CannedSketchSource(CannedSketch.marks, chunk: 8, delayMs: 100))
-        try spinMainLoop("asked again", timeout: 20) { page.shown }
-        try check(page.strip.shownMessage == "Reading your writing…", "words: handwriting with typed words (\(page.strip.shownMessage))")
-        try page.press("Stop")
-
-        // A canned refusal has no words to follow.
-        let plain = try Page("A passage to draw.")
-        plain.select()
-        plain.companion.sketch(source: CannedSketchSource(CannedSketch.refused, chunk: 8, delayMs: 5))
-        try spinMainLoop("asked", timeout: 10) { plain.shown }
-        try spinMainLoop("refused", timeout: 10) { plain.bare }
-        try plain.gone("words: a refusal with nothing to follow")
-
-        let words = #"{"type":"margin","quote":"passage","kind":"explanation","text":"It is a passage."}"# + "\n"
-        @MainActor func note(_ page: Page) -> Bool { (try? page.items())?.contains { if case .marginNote = $0.body { return true }; return false } == true }
-        for stop in [false, true] {
-            let page = try Page("A passage to draw.")
-            page.companion.debugScript(CannedSketch.refused + "\n-----\n" + words, chunk: 24, delayMs: 200, askNow: false)
-            settle(0.3); page.select()
-            page.companion.sketch()
-            try spinMainLoop("answering in words", timeout: 20) { page.strip.shownMessage == "Answering in words…" && page.shown }
-            try check(page.strip.buttons.map(\.title) == ["Stop"] && page.overlay.underline.isHidden && !page.view.sketchPen.active, "words: no drawing left")
-            if stop { try page.press("Stop") }
-            try spinMainLoop("the pass is over", timeout: 30) { !page.companion.passInFlight }
-            settle(1)
-            try check(page.bare && note(page) == !stop && page.sketched() == 0, "words: the strip goes with the pass (stopped \(stop), \(page.bare), \(note(page)))")
-            page.rig.model.onChange = nil
-        }
-        page.rig.model.onChange = nil; plain.rig.model.onChange = nil
     }
 }
 
@@ -1178,6 +931,7 @@ private func noteCount(_ items: [CompanionItemView]) -> Int {
     try write(merged)   // strokes that did not come from this Mac's pen
     settle(4)
     try check(asked.purposes.isEmpty, "pause: silent in all of these (\(asked.purposes))")
+    try check(pages[0].companion.debugKept == 0 && pages[1].companion.debugKept == 0, "pause: nothing written is kept in when I ask, or off")
     try check(spent.view.answers.spent && spent.view.answers.mode == .thinksWithYou, "pause: the used share is said under the title")
     try check(pages[0].view.answers.mode == .whenAsked && !pages[0].view.answers.spent && pages[1].view.answers.mode == nil, "pause: the choice shows beside the title, and not when off")
     for page in pages { page.rig.model.onChange = nil }

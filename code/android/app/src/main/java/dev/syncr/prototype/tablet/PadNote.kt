@@ -135,7 +135,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         // shortcut: two drags before the first one syncs show the first place for the moment between the two syncs.
         val before = chosen.filter { scene.ink(it) != null }.associateWith { scene.storedTransform(it) } + held
         selection.commitGesture()
-        if (before.none { (id, at) -> scene.transformOf(id) != at }) return false
+        if (before.none { (id, at) -> scene.movedTransform(id) != at }) return false
         held = before
         return true
     }
@@ -176,7 +176,14 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
             val ink = k.stroke
             if (ink != null && k.dark == contentDark) dry.adoptWetStroke(k.preview, k.dark, ink)
         }
+        shiftInk()
         invalidate()
+    }
+
+    /** Ink whose words moved is shown, and swept, where the Mac shows it: the pen's own kept strokes too. */
+    private fun shiftInk() {
+        val mac = shownMac?.takeIf { it.noteId == scene.noteId }
+        scene.inkShifts = mac?.inkShifts(scene.previews + scene.strokeHandoffs).orEmpty()
     }
 
     /**
@@ -201,7 +208,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         shown = page
         if (snapshot == null) {
             contentDark = night
-            scene.load(NotesState()); text.show(null, night); dry.show(emptyList(), night)
+            scene.load(NotesState()); shiftInk(); text.show(null, night); dry.show(emptyList(), night)
             refit()
             return
         }
@@ -210,6 +217,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         text.canvasMode = canvas
         if (canvas && canvasMode == null) canvasMode = CanvasMode(context)
         scene.load(NotesState(snapshot = snapshot, samples = page.samples))
+        shiftInk()
         val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, page.modifiedAtMs)
         text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
         dry.show(scene.previews, contentDark)

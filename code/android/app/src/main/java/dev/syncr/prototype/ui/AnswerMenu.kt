@@ -15,7 +15,9 @@ import kotlin.math.roundToInt
 
 /** One hold on an answer: copy it, play its drawing again, open a page it cites. [caption] names a drawing on its own. */
 @Composable
-internal fun AnswerMenu(note: NoteSnapshot, id: String, at: Offset, caption: String?, replay: (String) -> Unit, dismiss: () -> Unit) {
+internal fun AnswerMenu(note: NoteSnapshot, id: String, at: Offset, caption: String?, replay: (String) -> Unit,
+    /** For a dragged answer, which has no x. */
+    remove: (() -> Unit)?, dismiss: () -> Unit) {
     val answer = heldAnswer(note, id) ?: return
     val context = LocalContext.current
     val words = answer.words.ifEmpty { caption.orEmpty() }
@@ -23,6 +25,7 @@ internal fun AnswerMenu(note: NoteSnapshot, id: String, at: Offset, caption: Str
         SyncrMenu(true, dismiss) {
             if (words.isNotEmpty()) MenuItem("Copy", { dismiss(); copyText(context, words) })
             answer.drawing?.let { drawing -> MenuItem("Replay", { dismiss(); replay(drawing) }) }
+            remove?.let { MenuItem("Remove", { dismiss(); it() }) }
             answer.sources.forEach { url ->
                 MenuItem(url.substringAfter("://"), { dismiss(); runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } })
             }

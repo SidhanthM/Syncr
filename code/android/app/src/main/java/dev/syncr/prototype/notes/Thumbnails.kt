@@ -21,7 +21,8 @@ class Thumbnail(val localSequence: ULong, val width: Float, val viewHeight: Floa
 fun geometryOf(snapshot: NoteSnapshot): NoteGeometry = if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasGeometry else OpenPageGeometry()
 
 /** Pure: keeps at most about [maxPoints] points overall by taking every k-th sample (and each last one). */
-fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = OpenPageGeometry()): Thumbnail {
+fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?, maxPoints: Int = 4000, geometry: NoteGeometry = OpenPageGeometry(),
+    shifts: Map<String, Pt> = emptyMap()): Thumbnail {
     val sheets = snapshot.sheets.mapTo(HashSet()) { it.id }
     val strokes = snapshot.strokes.filter { !it.tombstone && it.sheetId in sheets }
         .mapNotNull { s -> samples(s.id)?.let { s to it } }
@@ -32,8 +33,9 @@ fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?,
         val points = FloatArray(kept.size * 2)
         kept.forEachIndexed { i, index ->
             val (x, y) = transformedPoint(channels.x[index], channels.y[index], stroke.transform)
-            points[2 * i] = x
-            points[2 * i + 1] = y
+            val (dx, dy) = shifts[stroke.id] ?: (0f to 0f)
+            points[2 * i] = x + dx
+            points[2 * i + 1] = y + dy
         }
         ThumbStroke(points, stroke.brush.copy(), FloatArray(kept.size) { channels.pressure[kept[it]] },
             IntArray(kept.size) { channels.elapsedMs[kept[it]].toInt() })

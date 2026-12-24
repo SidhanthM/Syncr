@@ -43,12 +43,6 @@ class StippleTest {
         assertEquals(5.25f, Stipple.cellUnits(2f, 3.5f), 0.01f)
         assertEquals(64f, Stipple.cellUnits(0.001f, 3.5f), 0f)
     }
-
-    @Test fun theWaitingBandIsDensestAtItsMiddleAndLoops() {
-        assertTrue(Stipple.band(0.5) > Stipple.band(0.2))
-        assertEquals(Stipple.band(0.3), Stipple.band(1.3), 1e-9)
-        assertEquals(0.0, Stipple.band(0.0), 1e-9)
-    }
 }
 
 /** What the parked grain still does. */

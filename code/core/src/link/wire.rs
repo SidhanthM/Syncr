@@ -40,6 +40,8 @@ const MAX_LIST: usize = 5_000;
 pub(crate) const MAX_LAYOUT_BLOCKS: usize = 24;
 pub(crate) const MAX_LAYOUT_LINES: usize = 1_500;
 pub(crate) const MAX_LAYOUT_CARDS: usize = 200;
+/// Runs of shifted strokes: at most about 30 KB, so a whole `layout` still fits a message.
+pub(crate) const MAX_LAYOUT_SHIFTS: usize = 400;
 /// A line starts within a block of at most this many UTF-16 units (a text block is at most 1 MiB), and tops are in tenths of a unit.
 const MAX_LAYOUT_UNITS: i64 = 1 << 21;
 /// A line's top moves by at most this many tenths either way: across the whole range of `RECT_BOUND`.
@@ -201,6 +203,7 @@ pub struct WireLimits {
     pub max_layout_blocks: u32,
     pub max_layout_lines: u32,
     pub max_layout_cards: u32,
+    pub max_layout_shifts: u32,
     /// Pointer dx, dy, sx, sy stay within plus or minus this.
     pub pointer_bound: f64,
     /// The canvas width of a page.
@@ -244,6 +247,7 @@ pub fn wire_limits() -> WireLimits {
         max_layout_blocks: const { published(MAX_LAYOUT_BLOCKS) },
         max_layout_lines: const { published(MAX_LAYOUT_LINES) },
         max_layout_cards: const { published(MAX_LAYOUT_CARDS) },
+        max_layout_shifts: const { published(MAX_LAYOUT_SHIFTS) },
         pointer_bound: POINTER_BOUND,
         reference_width: REFERENCE_WIDTH,
     }
@@ -337,6 +341,16 @@ pub struct LayoutCard {
     pub y: f64,
     pub w: f64,
     pub h: f64,
+}
+
+/// Ink shown away from where it is stored, because the words it belongs to have moved: every stroke of the layout's sheet whose
+/// id is from `first` to `last`, by (`dx`, `dy`) canvas units. A stroke in no run is shown where it is stored.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct LayoutShift {
+    pub first: String,
+    pub last: String,
+    pub dx: f64,
+    pub dy: f64,
 }
 
 /// Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
@@ -469,6 +483,8 @@ pub enum LinkMessage {
         blocks: Vec<LayoutBlock>,
         cards: Vec<LayoutCard>,
         title: Option<String>,
+        #[uniffi(default = [])]
+        shifts: Vec<LayoutShift>,
     },
     /// Phone: how the pad maps (`local`: onto the pen frame, else the Mac's whole view) and its width over height.
     PadMode {
@@ -697,6 +713,14 @@ impl Serialize for LayoutCard {
     }
 }
 
+/// A run goes as `[dx, dy, first, last]`.
+impl Serialize for LayoutShift {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let n = |v: f64| Num(tenth(v));
+        (n(self.dx), n(self.dy), &self.first, &self.last).serialize(s)
+    }
+}
+
 /// The message's JSON: `t` first, then the keys in the order the phone has always written them. Absent optional fields and false
 /// flags are left out.
 impl Serialize for LinkMessage {
@@ -797,6 +821,7 @@ impl Serialize for LinkMessage {
                 blocks,
                 cards,
                 title,
+                shifts,
             } => {
                 let scale = Num((scale * 1000.0).round() / 1000.0);
                 put!("t": "layout", "note": note, "sheet": sheet, "scale": scale, "blocks": blocks);
@@ -804,6 +829,9 @@ impl Serialize for LinkMessage {
                     put!("cards": cards);
                 }
                 some!("title": title);
+                if !shifts.is_empty() {
+                    put!("shifts": shifts);
+                }
             }
             M::PadMode { local, aspect } => {
                 put!("t": "padmode", "local": local, "aspect": Num(*aspect))
@@ -873,6 +901,7 @@ impl Serialize for LinkMessage {
 /// Why a `layout` cannot be written, if it cannot: a block or card that would be wrong (starts that do not rise, tops that
 /// fall, a count over its limit) makes the whole message an error rather than a wrong one.
 fn check_layout(
+    shifts: &[LayoutShift],
     blocks: &[LayoutBlock],
     cards: &[LayoutCard],
     title: Option<&String>,
@@ -884,6 +913,7 @@ fn check_layout(
     if blocks.len() > MAX_LAYOUT_BLOCKS
         || lines > MAX_LAYOUT_LINES
         || cards.len() > MAX_LAYOUT_CARDS
+        || shifts.len() > MAX_LAYOUT_SHIFTS
     {
         return Err("a layout is over its limits");
     }
@@ -914,7 +944,19 @@ fn check_layout(
             return Err("a layout card is not valid");
         }
     }
+    if !shifts.iter().all(valid_shift) {
+        return Err("a layout shift is not valid");
+    }
     Ok(())
+}
+
+fn valid_shift(s: &LayoutShift) -> bool {
+    valid_id(&s.first)
+        && valid_id(&s.last)
+        && s.first <= s.last
+        && [s.dx, s.dy]
+            .iter()
+            .all(|v| v.is_finite() && v.abs() <= RECT_BOUND)
 }
 
 /// In whole tenths of a unit. A float cast saturates at the ends of `i64` and gives 0 for NaN: [`check_layout`] compares
@@ -937,10 +979,11 @@ fn write_message(message: &LinkMessage, prefix: bool) -> CoreResult<Vec<u8>> {
         blocks,
         cards,
         title,
+        shifts,
         ..
     } = message
     {
-        check_layout(blocks, cards, title.as_ref()).map_err(unwritable)?;
+        check_layout(shifts, blocks, cards, title.as_ref()).map_err(unwritable)?;
     }
     let mut out = Vec::with_capacity(256);
     if prefix {
@@ -1666,7 +1709,31 @@ fn read_layout(m: &Obj) -> Option<LinkMessage> {
         }
         _ => return None,
     }
+    let mut shifts = Vec::new();
+    match m.get("shifts") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(a)) if a.len() <= MAX_LAYOUT_SHIFTS => {
+            for item in a {
+                let Value::Array(c) = item else { return None };
+                let [dx, dy, Value::String(first), Value::String(last)] = c.as_slice() else {
+                    return None;
+                };
+                let shift = LayoutShift {
+                    first: first.clone(),
+                    last: last.clone(),
+                    dx: float_of(dx)?,
+                    dy: float_of(dy)?,
+                };
+                if !valid_shift(&shift) {
+                    return None;
+                }
+                shifts.push(shift);
+            }
+        }
+        _ => return None,
+    }
     Some(LinkMessage::Layout {
+        shifts,
         note,
         sheet,
         scale,

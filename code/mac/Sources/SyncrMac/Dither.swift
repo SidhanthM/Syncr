@@ -2,7 +2,7 @@ import AppKit
 
 /// Every duration of the Mac's motion, in one place; the phone's `Motion.kt` has the same names. Calm: nothing moves at
 /// rest, motion only answers the user, every change runs 150 to 280 ms on ease-out (no springs, no bounce), appearing and
-/// leaving is the soft front, line art is drawn on once, and only the waiting band loops while the companion works.
+/// leaving is the soft front, line art is drawn on once, and only the waiting pen loops while the companion works.
 package enum Motion {
     // The table: three durations and one easing.
     /// A press, a hover, a menu: the quickest thing that still reads as an answer.
@@ -24,8 +24,6 @@ package enum Motion {
     package static let leave: CFTimeInterval = reveal * 2 / 3
     /// A line of companion text that changed (a step's name): a plain fade, where a front would be noise.
     package static let textFade: CFTimeInterval = standard
-    /// One loop of the waiting band across placeholder lines.
-    static let drift: CFTimeInterval = 1.5
     /// The sticky title appearing or leaving.
     package static let title: CFTimeInterval = dissolve
     /// The owner's own menus and panels.
@@ -39,15 +37,8 @@ package enum Motion {
 /// A view that knows whether the phone's pen is writing on it: the note view. No front starts on it or inside it meanwhile.
 @MainActor package protocol PenHost: NSView { var penBusy: Bool { get } }
 
-/// What arrives and leaves does it on a soft front from its top edge down; waiting is a denser band of stipple drifting across
-/// placeholder lines (the ordered-dither stipple, parked: it stays until the companion's waiting is redone). The stipple is a layer
-/// mask stepping through a few tiny images (one pixel per cell, scaled up unsmoothed), so the render server plays it. With Reduce
-/// motion there is no front and the placeholder stands still.
+/// What arrives and leaves does it on a soft front from its top edge down. With Reduce motion there is no front.
 @MainActor package enum Dither {
-    private static let bayer: [UInt8] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-    /// The pattern's threshold at a cell, in 0..<1.
-    static func threshold(_ x: Int, _ y: Int) -> Double { (Double(bayer[(y & 3) * 4 + (x & 3)]) + 0.5) / 16 }
-
     package static func pen(strokeOpen: Bool, idleNs: UInt64?) -> Bool { strokeOpen || (idleNs.map { $0 < Motion.penQuietNs } ?? false) }
     /// Whether the phone's pen is writing through `engine` now.
     package static func busy(_ engine: LiveInk) -> Bool { engine.strokeOpen || engine.penActive(within: Motion.penQuietNs) }
@@ -63,36 +54,8 @@ package enum Motion {
         return false
     }
 
-    /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every front stops at that point and stays, and the waiting band stands still.
+    /// `SYNCR_MAC_DITHER_FREEZE=<0...1>` (checks and screenshots): every front stops at that point and stays.
     static let freeze: Double? = ProcessInfo.processInfo.environment["SYNCR_MAC_DITHER_FREEZE"].flatMap(Double.init).map { min(1, max(0, $0)) }
-
-    /// An alpha mask of `columns` x `rows` cells, row 0 at the top; `on` says which cells show.
-    static func mask(columns: Int, rows: Int, on: (Int, Int) -> Bool) -> CGImage? {
-        var bytes = [UInt8](repeating: 0, count: columns * rows * 4)
-        for y in 0..<rows { for x in 0..<columns where on(x, y) { bytes[(y * columns + x) * 4 + 3] = 255 } }
-        return bytes.withUnsafeMutableBytes { raw in
-            CGContext(data: raw.baseAddress, width: columns, height: rows, bitsPerComponent: 8, bytesPerRow: columns * 4,
-                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
-        }
-    }
-
-    private final class Frames { let images: [CGImage]; init(_ images: [CGImage]) { self.images = images } }
-    /// Masks already made, up to 32 MB of them: cards of one size arrive and leave again and again.
-    private static let kept: NSCache<NSString, Frames> = { let cache = NSCache<NSString, Frames>(); cache.totalCostLimit = 32 << 20; return cache }()
-    /// `count` masks of one size, made on first asking. `name` holds everything but the size that `make` depends on.
-    static func frames(_ name: String, columns: Int, rows: Int, count: Int, make: (Int) -> CGImage?) -> [CGImage] {
-        let key = "\(name) \(columns)x\(rows)x\(count)" as NSString
-        if let found = kept.object(forKey: key) { return found.images }
-        let images = (0..<count).compactMap { make($0) }
-        kept.setObject(Frames(images), forKey: key, cost: columns * rows * 4 * images.count)
-        return images
-    }
-
-    /// Stipple cells are about three screen points whatever the view's own scale is (the page is in canvas units).
-    static func cell(for view: NSView, points wanted: CGFloat = 3) -> CGFloat {
-        let points = abs(view.convert(CGSize(width: 1, height: 1), to: nil).width)
-        return min(64, max(1, wanted / max(0.01, points)))
-    }
 
     package static let revealSeconds: CFTimeInterval = Motion.reveal
 
@@ -169,78 +132,5 @@ package enum Motion {
         fade.fromValue = 0; fade.toValue = 1; fade.duration = duration
         fade.timingFunction = Motion.easeOut
         view.layer?.add(fade, forKey: "fade")
-    }
-}
-
-/// Placeholder lines where the companion's words will be, while it has written nothing yet: faint stipple with a
-/// denser band drifting from left to right. The last line is short, as a paragraph's is.
-@MainActor final class DitherLines: NSView {
-    private let fill = CALayer(), stipple = CALayer()
-    private let lines: Int, lineHeight: CGFloat, gap: CGFloat, cellPoints: CGFloat
-    private var built = CGSize.zero
-    override var isFlipped: Bool { true }
-
-    /// `cellPoints`: the stipple's cell on screen; small marks want a finer one than the page does.
-    init(width: CGFloat, lines: Int = 3, lineHeight: CGFloat, gap: CGFloat? = nil, cellPoints: CGFloat = 3) {
-        self.lines = max(1, lines); self.lineHeight = lineHeight; self.gap = gap ?? lineHeight * 0.9; self.cellPoints = cellPoints
-        super.init(frame: CGRect(x: 0, y: 0, width: width, height: CGFloat(max(1, lines)) * lineHeight + CGFloat(max(0, lines - 1)) * (gap ?? lineHeight * 0.9)))
-        wantsLayer = true
-        stipple.magnificationFilter = .nearest
-        stipple.contentsGravity = .resize
-        fill.mask = stipple
-        layer?.addSublayer(fill)
-    }
-    required init?(coder: NSCoder) { fatalError("not used") }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { tint() }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); tint() }
-    private func tint() { effectiveAppearance.performAsCurrentDrawingAppearance { fill.backgroundColor = Paper.muted.cgColor } }
-    // Started as soon as the view is on screen, not only from a layout pass: a card swapped in for another one in
-    // the same turn does not always get one.
-    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); built = .zero; refresh() }
-    override func layout() { super.layout(); refresh() }
-    private func refresh() {
-        fill.frame = bounds; stipple.frame = fill.bounds
-        guard window != nil, bounds.size != built, bounds.width > 1 else { return }
-        built = bounds.size
-        tint()
-        start()
-    }
-
-    /// The band's strength at `at` (0...1 along the line) when its middle is at `middle`.
-    static func band(_ at: Double, middle: Double) -> Double { let d = (at - middle) / 0.22; return exp(-d * d) }
-
-    private func frames(count: Int) -> [CGImage] {
-        let cell = Dither.cell(for: self, points: cellPoints)
-        let columns = max(8, min(512, Int((bounds.width / cell).rounded(.up)))), rows = max(2, min(256, Int((bounds.height / cell).rounded(.up))))
-        let pitch = (lineHeight + gap) / cell, thick = lineHeight / cell
-        return Dither.frames("drift \(lines) \(pitch) \(thick)", columns: columns, rows: rows, count: count) { k in
-            // The band enters from before the left edge and leaves past the right one, so the loop has no jump.
-            let middle = -0.35 + 1.7 * Double(k) / Double(count)
-            return Dither.mask(columns: columns, rows: rows) { x, y in
-                let line = Int(CGFloat(y) / pitch)
-                guard line < lines, CGFloat(y) - CGFloat(line) * pitch < thick else { return false }
-                let at = Double(x) / Double(columns)
-                if line == lines - 1, lines > 1, at > 0.6 { return false }
-                return Dither.threshold(x, y) < 0.2 + 0.6 * Self.band(at, middle: middle)
-            }
-        }
-    }
-
-    private func start() {
-        stipple.removeAllAnimations()
-        if AppPreferences.shared.reducedMotion || Dither.freeze != nil {
-            // Still: the band parked off the edge leaves the even faint stipple.
-            stipple.contents = frames(count: 1).first
-            return
-        }
-        let images = frames(count: 28)
-        stipple.contents = images.first
-        let drift = CAKeyframeAnimation(keyPath: "contents")
-        drift.values = images
-        drift.calculationMode = .discrete
-        drift.duration = Motion.drift
-        drift.repeatCount = .infinity
-        stipple.add(drift, forKey: "drift")
     }
 }

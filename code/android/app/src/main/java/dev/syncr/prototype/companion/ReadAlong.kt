@@ -19,7 +19,9 @@ data class NewStroke(val sheetId: String, val channels: SampleChannels)
  * phone's pen count; what came by sync does not, and in Tablet mode the Mac reads. Times are in seconds.
  */
 class Written {
+    /** The newest, and no more than one read can use: a picture of 768 px shows no more writing than this. */
     val strokes = mutableListOf<NewStroke>()
+    private var samples = 0
     var letters = 0; private set
     private var typed = PauseRule.Sign.NONE
     /** The last thing written was a stroke, not a key. */
@@ -30,7 +32,8 @@ class Written {
     var nothingToSay = 0
 
     fun stroke(sheetId: String, channels: SampleChannels, now: Double) {
-        byPen = true; at = now; strokes += NewStroke(sheetId, channels)
+        byPen = true; at = now; strokes += NewStroke(sheetId, channels); samples += channels.x.size
+        while (strokes.size > 1 && (strokes.size > MOST_STROKES || samples > MOST_SAMPLES)) samples -= strokes.removeAt(0).channels.x.size
     }
 
     /** The note's words went from [before] to [after] by the keyboard. */
@@ -55,8 +58,11 @@ class Written {
         }
 
     /** A read has it all: what is new starts again. */
-    fun read() { strokes.clear(); letters = 0; typed = PauseRule.Sign.NONE; byPen = false; place = null }
+    fun read() { strokes.clear(); samples = 0; letters = 0; typed = PauseRule.Sign.NONE; byPen = false; place = null }
 }
+
+private const val MOST_STROKES = 300
+private const val MOST_SAMPLES = 30_000
 
 object ReadAlong {
     /** The Mac's reading gate, word for word (`StreamRequest.gateInstructions` in `code/companion`). */

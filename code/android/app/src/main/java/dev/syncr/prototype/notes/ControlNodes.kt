@@ -18,7 +18,9 @@ import android.view.accessibility.AccessibilityNodeProvider
 internal class ControlNodes(private val view: ViewGroup, private val controls: () -> List<CardControl>,
     private val spot: (CardControl) -> Pt?,
     /** A long press: what else can be done with the control's answer. False when it has nothing more. */
-    private val hold: (CardControl) -> Boolean, private val press: (CardControl) -> Boolean) : AccessibilityNodeProvider() {
+    private val hold: (CardControl) -> Boolean,
+    /** What is otherwise a gesture, by name. */
+    private val more: (CardControl) -> List<Pair<String, () -> Unit>>, private val press: (CardControl) -> Boolean) : AccessibilityNodeProvider() {
     private var focused = HOST_VIEW_ID
     private var hovered = HOST_VIEW_ID
     private val half get() = 24f * view.resources.displayMetrics.density
@@ -45,6 +47,7 @@ internal class ControlNodes(private val view: ViewGroup, private val controls: (
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             info.isLongClickable = true
             info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
+            more(control).forEachIndexed { i, named -> info.addAction(AccessibilityNodeInfo.AccessibilityAction(NAMED + i, named.first)) }
             info.addAction(if (id == focused) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
         }
@@ -61,7 +64,7 @@ internal class ControlNodes(private val view: ViewGroup, private val controls: (
                 if (focused == id) focused = HOST_VIEW_ID
                 send(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED); true
             }
-            else -> false
+            else -> more(control).getOrNull(action - NAMED)?.let { it.second(); true } ?: false
         }
     }
 
@@ -92,5 +95,7 @@ internal class ControlNodes(private val view: ViewGroup, private val controls: (
 
     private companion object {
         const val BUTTON = "android.widget.Button"
+        /** The first ID of the named actions: clear of the framework's own. */
+        const val NAMED = 0x7e000000
     }
 }

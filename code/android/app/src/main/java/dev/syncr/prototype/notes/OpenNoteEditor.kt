@@ -25,9 +25,11 @@ internal class OpenNoteEditor(
     private val session: CoreSession,
     private val core: CoreAdapter,
     private val newId: () -> String,
+    /** Where ink with a home is shown, away from where it is stored. */
+    private val shift: (String) -> Pt? = { null },
 ) {
     /** Re-reads the snapshot and drops each overlay whose receipt it now contains. Worker only. */
-    fun refresh() {
+    fun refresh(then: (NoteSnapshot, (String) -> SampleChannels?) -> Boolean = { _, _ -> false }) {
         val handle = session.note ?: return
         // Changes only invalidate: re-read the snapshot once if events arrived in between.
         var snapshot = handle.snapshot()
@@ -48,6 +50,7 @@ internal class OpenNoteEditor(
                 put(stroke.id, session.current.samples[stroke.id] ?: core.decode(handle.samples(stroke.id)))
             }
         }
+        if (then(snapshot, samples::get)) snapshot = handle.snapshot()
         session.update { current ->
             val remaining = current.pending.filterNot { edit ->
                 val sequence = edit.receipt?.localSequence
@@ -102,6 +105,13 @@ internal class OpenNoteEditor(
     /** The gesture an operation belongs to, if it was one of several eraser commands. */
     fun gestureOf(operationId: String): String? = gestures[operationId]
 
+    /** Makes [operations] one step of history, with any gesture one of them already belongs to. */
+    fun group(operations: List<String>): String {
+        val gesture = operations.firstNotNullOfOrNull(gestures::get) ?: newId()
+        operations.forEach { gestures[it] = gesture }
+        return gesture
+    }
+
     /** The operation undo (or redo) would target now, or null when there is none. */
     fun historyTarget(redo: Boolean): String? {
         val snapshot = session.current.snapshot ?: return null
@@ -144,7 +154,10 @@ internal class OpenNoteEditor(
             val base = Base.Operation(stroke.head.operationId)
             val mutation = when (edit) {
                 is MarkEdit.Transform -> {
-                    val next = compose(edit.gesture, stroke.transform)
+                    // The gesture is made on the ink where it is shown; a resize has to take its shift along.
+                    val (dx, dy) = shift(stroke.id) ?: (0f to 0f)
+                    val next = compose(translation(-dx.toDouble(), -dy.toDouble()),
+                        compose(edit.gesture, compose(translation(dx.toDouble(), dy.toDouble()), stroke.transform)))
                     if (!isValidTransform(next)) {
                         message("That move couldn't be applied, so nothing changed.")
                         return false

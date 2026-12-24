@@ -99,7 +99,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     let kept = Array(zip(staged.strokes, replay).dropFirst().prefix(3))
     try check(kept.allSatisfy { $0.0.delayMs == $0.1.delayMs }, "replay: the pauses match the core")
     // Removing it as the owner: one single-mutation step, and the owner's undo brings it back.
-    s = try editAndWait(model, id) { note in try CompanionStore.removeSketch(staged.recordID, note: note) }
+    s = try editAndWait(model, id) { note in try CompanionStore.removeAnswer(staged.anchorID, note: note) }
     try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == true, "remove: record goes")
     s = try editAndWait(model, id) { note in
         let snap = try note.snapshot()
@@ -192,7 +192,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
     let layer = CompanionCardLayer(editor: editor)
     var offsets: [String: SIMD2<Float>] = [:]
-    layer.onSketchOffsets = { offsets = $0 }
+    layer.onSketchOffsets = { offsets = $0; _ = $1 }
     layer.sketchExtent = { id in r.model.drawing?.sketches[id].map { CGFloat($0.bounds.y + $0.bounds.height) } }
     let items = try r.snapshot().companionItems
     layer.show(items: items, colour: .systemRed, controller: RecordingCompanionActions())
@@ -299,12 +299,12 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
         let head = pen.heads[hand]
         return head.isHidden ? nil : head.path.map { CGPoint(x: $0.boundingBox.midX, y: $0.boundingBox.midY) }
     }
-    pen.begin(at: CGPoint(x: -500, y: 10))
-    try check(ring(0) == CGPoint(x: -500, y: 10) && ring(1) == nil && ring(2) == nil, "rings: one waits at the anchor")
+    pen.begin()
+    try check(ring(0) == nil && ring(1) == nil && ring(2) == nil, "rings: none before the first stroke")
     pen.add([try stroke(0, lane: 0), try stroke(200, lane: 1)], caption: (1, "first"))
-    pen.advance(1)
-    try check(ring(0).map { $0.x > -500 && $0.x < 0 } == true && ring(1) == nil, "rings: the first travels, the next is not out yet")
-    pen.advance(99)
+    pen.advance(15)
+    try check(ring(0).map { $0.x >= 0 && $0.x < 80 } == true && ring(1) == nil, "rings: the first appears on its stroke, the next is not out yet")
+    pen.advance(85)
     try check(ring(1).map { $0.x >= 200 } == true && ring(2) == nil, "rings: a hand appears where its first stroke starts")
     try check(captions == ["first"], "caption: the step being drawn (\(captions))")
     pen.advance(1000)
@@ -330,7 +330,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     for (chosen, pens) in [(0, sketchPens()), (2, 2), (9, sketchPens())] {
         UserDefaults.standard.set(chosen, forKey: "companionPens")
         let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
-        pen.begin(at: .zero)
+        pen.begin()
         try check(pen.pens == pens, "pens: \(pen.pens) with \(chosen) chosen")
         pen.clear()
     }
@@ -345,7 +345,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
     var captions: [String] = []
     pen.onCaption = { captions.append($0) }
-    pen.begin(at: .zero)
+    pen.begin()
     let stage = try SketchStage(request: request())
     var said: [String] = []
     func play(_ events: [SketchEvent]) {
@@ -395,7 +395,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     editor.show(document: MemoryTextDocument(text), title: "Sketch", width: 1600)
     let layer = CompanionCardLayer(editor: editor)
     var offsets: [String: SIMD2<Float>] = [:]
-    layer.onSketchOffsets = { offsets = $0 }
+    layer.onSketchOffsets = { offsets = $0; _ = $1 }
     let end = UInt32("A passage to sketch.".utf8.count)
     let place = layer.sketchAnchor(passageEnd: "A passage to sketch.".utf16.count)
     let stage = try SketchStage(request: SketchRequest(seed: 1, anchorId: "a1", columnX: Float(place.x), columnWidth: Float(editor.textWidth), anchorY: Float(place.y), obstacles: [], clusters: []))
@@ -404,7 +404,9 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: end, detached: false))), companionItem(staged.recordID, staged.record)]
     let actions = RecordingCompanionActions()
     layer.show(items: items, colour: .systemRed, controller: actions)
-    try check(offsets.count == 1 && abs((offsets[staged.recordID]?.y ?? 0) - Float(place.y)) < 1, "follows: one offset per sketch at paragraph bottom")
+    guard let card = layer.identified.first?.1 as? ThreadCard else { throw CheckFailure(description: "follows: no card") }
+    let drawnAt = offsets[staged.recordID]?.y ?? 0
+    try check(offsets.count == 1 && abs(drawnAt - Float(place.y + 16 + card.drawingTop)) < 1, "follows: one offset per sketch, in its card")
     try check(!editor.imageGaps.isEmpty && layer.identified.count == 1, "follows: room under its paragraph, with its caption")
     // Text above it: the sketch offset moves down by exactly as much as its paragraph did.
     let oldBottom = place.y
@@ -415,12 +417,12 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     layer.show(items: moved, colour: .systemRed, controller: actions)
     let newBottom = layer.sketchAnchor(passageEnd: text.utf16.count - "\n\nBelow it.".utf16.count).y
     let kept = editor.imageGaps.values.reduce(0, +)
-    let dy = CGFloat(offsets[staged.recordID]?.y ?? 0) - oldBottom
+    let dy = CGFloat((offsets[staged.recordID]?.y ?? 0) - drawnAt)
     try check(dy > 50 && abs(dy - (newBottom - kept - oldBottom)) < 1, "follows: the offset moves by the paragraph's move (\(dy))")
-    // The caption's controls reach the companion.
-    let replayGlyph = layer.identified.flatMap { $0.1.subviews }.first { $0.accessibilityLabel() == "Replay the drawing" }
-    _ = replayGlyph?.accessibilityPerformPress()
-    try check(actions.calls == ["replay \(staged.recordID)"], "follows: the caption's Replay asks for a replay")
+    // Replay is in the answer's right-click menu.
+    let replay = (layer.identified.first?.1 as? ThreadCard)?.actionMenu().items.first { $0.title == "Replay" }
+    if let replay, let action = replay.action { NSApplication.shared.sendAction(action, to: replay.target, from: replay) }
+    try check(actions.calls == ["replay \(staged.recordID)"], "follows: Replay asks for a replay (\(actions.calls))")
     // Removed: no room and no offset.
     layer.show(items: [items[0]], colour: .systemRed, controller: actions)
     try check(offsets.isEmpty && editor.imageGaps.isEmpty, "follows: a removed sketch keeps no room")
@@ -462,7 +464,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     let pen = SketchPen(device: MTLCreateSystemDefaultDevice())
     var redraws = 0
     pen.redraw = { redraws += 1 }
-    pen.begin(at: .zero)
+    pen.begin()
     let stage = try SketchStage(request: request())
     _ = feed(CannedSketch.diagram, chunk: 64, into: stage)
     pen.add(stage.strokes.compactMap { PenStroke($0, transform: InkAffine.identity) }, last: true)

@@ -1,5 +1,6 @@
 package dev.syncr.prototype.ui
 
+import dev.syncr.prototype.notes.TextCommands
 import androidx.compose.runtime.Composable
 import dev.syncr.core.TextRole
 import dev.syncr.prototype.companion.PhoneCompanion
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.first
  * draws a canned drawing, fed a few bytes at a time: a tree under the open note's last paragraph, or a thing (a kite)
  * there; `marks` goes on handwriting already chosen with the AI Lasso or the ring; `refused` feeds one the core refuses.
  *
- * `adb shell am broadcast -a dev.syncr.prototype.DEBUG_ANSWER [--es do words|both|itself]` puts a made-up answer under the
+ * `adb shell am broadcast -a dev.syncr.prototype.DEBUG_ANSWER [--es do words|both|itself|watch]` puts a made-up answer under the
  * last paragraph: words, words with a kite under them, or one Syncr began by itself (a drawing alone is DEBUG_SKETCH).
  * `--ei pens 1|2|3` sets how many pens draw this and every later sketch until the app restarts; 0 goes back to the core's.
  */
@@ -25,6 +26,24 @@ internal fun SketchDebugHooks(vm: NotesViewModel, canvas: NoteCanvasView?) {
     DebugReceiver("dev.syncr.prototype.DEBUG_ANSWER", key = canvas) { intent ->
         val repo = vm.repository
         val what = intent.getStringExtra("do") ?: "words"
+        // `--es do watch`: from now on, each change of the words is logged with where the anchors stand. Offsets only, never words.
+        if (what == "watch") {
+            vm.run {
+                var before = repo.textDraft().text
+                repo.state.collect { state ->
+                    val note = state.snapshot ?: return@collect
+                    val text = note.textBlocks.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone }?.text.orEmpty()
+                    val anchors = note.companionItems.filter { !it.tombstone }.mapNotNull {
+                        ((it.body as? dev.syncr.core.CompanionBody.Anchor)?.target as? dev.syncr.core.AnchorTarget.Text)
+                            ?.let { t -> "${t.start}-${t.end}${if (t.detached) " detached" else ""}" }
+                    }
+                    val (at, cut, words) = TextCommands.splice(before, text)
+                    before = text
+                    android.util.Log.i("SyncrAnchors", "splice at=$at delete=$cut insert=${words.toByteArray().size} unsaved=${state.unsaved} anchors=$anchors")
+                }
+            }
+            return@DebugReceiver
+        }
         vm.run {
             val draft = repo.textDraft()
             val span = PhoneCompanion.passage(draft.text, draft.text.length, draft.text.length)

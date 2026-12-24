@@ -52,7 +52,7 @@ import SyncrCore
     private var leftAt: (page: SettingItem.ID?, at: NSPoint)?
     var onCommand: ((AppCommand) -> Void)?
     var onImport: (() -> Void)?
-    var libraryFolder: (() -> URL)?
+    package var libraryFolder: (() -> URL)?
     package var companionContent: (() -> CompanionSettingsView?)?
     private var companionPage: CompanionSettingsView?
     /// The phone link, for the Phone rows.

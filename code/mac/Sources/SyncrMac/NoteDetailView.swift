@@ -64,15 +64,18 @@ import SyncrCore
     package let documentEditor = DocumentEditor()
     /// The companion's cards beside and between the text (`CompanionCardLayer`).
     private let cards: CompanionCardLayer
-    /// The ask thread whose answer is being written: its stored card waits until the pass ends.
-    package var streamingAsk: String? {
-        get { cards.streamingAsk }
-        set { cards.streamingAsk = newValue }
+    /// The answer being waited for, typed, drawn or just stopped.
+    package var liveAnswer: LiveAnswer? {
+        get { cards.live }
+        set { cards.live = newValue }
     }
-    var onStreamingAskChanged: (() -> Void)? {
-        get { cards.onStreamingAskChanged }
-        set { cards.onStreamingAskChanged = newValue }
-    }
+    package var liveCard: ThreadCard? { cards.liveCard }
+    /// The pencil and its words are on the page.
+    package var waiting: Bool { cards.waiting != nil }
+    package func answerCard(_ id: String) -> ThreadCard? { cards.identified.first { $0.0 == id }?.1 as? ThreadCard }
+    /// The height the drawing being made was asked for at; it moves down under the words that come first.
+    var liveAnchorY: CGFloat = 0
+    private var foldedSketches: Set<String> = []
     var onCompanionActivity: ((Bool) -> Void)?
     var onCompanionTyped: ((String) -> Void)?
     /// "Syncr answers", beside the title.
@@ -164,7 +167,6 @@ import SyncrCore
         cards.onItemsChanged = { [weak self] in self?.companionPage.strokesChanged(); self?.refreshCanvasItems() }
         cards.sketchExtent = { [weak self] in self?.sketchExtent($0) }
         cards.onReveal = { [weak self] in self?.mover.reveal($0) }
-        companionPage.cards = { [weak self] in self?.cards.shownViews ?? [] }
         companionPage.strokes = { [weak self] in self?.ownerStrokes() ?? [] }
         companionPage.toView = { [weak self] rect in
             guard let self else { return rect }
@@ -172,28 +174,25 @@ import SyncrCore
             return self.companionPage.convert(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), from: self.textLayer)
         }
         companionPage.toCanvas = { [weak self] point in self?.textToCanvas(point) ?? point }
-        companionPage.stripSlot = { [weak self] in
-            guard let self, let wait = self.companionPage.wait else { return nil }
-            if let box = wait.box {
-                let on = self.companionPage.toView(box)
-                return CGRect(x: on.minX, y: on.maxY + 16, width: on.width, height: 0)
-            }
-            guard let top = self.cards.stripTop else { return nil }
-            return self.companionPage.toView(CGRect(x: self.documentEditor.columnLeft, y: top, width: self.documentEditor.textWidth, height: 1))
-        }
-        companionPage.onStripHeight = { [weak self] height in
-            guard let self else { return }
-            guard height > 0, let wait = self.companionPage.wait, wait.box == nil, let passage = wait.passage else { self.cards.stripSlot = nil; return }
-            let unit = self.companionPage.toView(CGRect(x: 0, y: 0, width: 100, height: 100)).height / 100
-            self.cards.stripSlot = (at: NSMaxRange(passage), room: (height + 16) / max(unit, 0.01))
-        }
         cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
         cards.sketchCaption = { [weak self] in self?.model.drawing?.sketches[$0]?.captions.last ?? "" }
-        cards.onSketchOffsets = { [weak self] offsets in
+        cards.onSketchOffsets = { [weak self] offsets, hidden in
             guard let self else { return }
             self.sketchOffsets = offsets
+            self.hideFolded(hidden)
             self.applySketchOffsets()
         }
+        cards.onLiveDrawing = { [weak self] top in
+            guard let self else { return }
+            self.sketchPen.shift = top - self.liveAnchorY
+        }
+        cards.drag.ink = { [weak self] in self?.companionPage.strokes().map(\.box) ?? [] }
+        cards.drag.sketchLocal = { [weak self] id in
+            self?.model.drawing?.sketches[id].map { CGRect(x: CGFloat($0.bounds.x), y: CGFloat($0.bounds.y), width: CGFloat($0.bounds.width), height: CGFloat($0.bounds.height)) }
+        }
+        cards.drag.insideShifts = { [weak self] in self?.inkPage.insideShifts ?? [:] }
+        cards.drag.insideChanged = { [weak self] in self?.inkPage.insideChanged() }
+        cards.ownerDrawing = { [weak self] in self?.live?.engine.currentFrame.strokes.isEmpty == false }
         cards.streamOverlay.wantsLayer = true
         cards.streamOverlay.layer?.addSublayer(sketchPen.tip)
         sketchPen.redraw = { [weak self] in self?.redrawInk() }
@@ -202,6 +201,7 @@ import SyncrCore
         textLayer.addSubview(padOutline)
         documentEditor.onActivity = { [weak self] in
             self?.onCompanionActivity?(false)
+            self?.cards.writtenOn()
             self?.sticky.activity()
             if self?.cards.hasSketches == true { self?.cards.refresh() }
         }
@@ -209,7 +209,6 @@ import SyncrCore
         answers.onChange = { [weak self] in self?.placeAnswers() }
         documentEditor.isHidden = true
         documentEditor.onSelectionChanged = { [weak self] in self?.inkPage.keepCaretOff(); self?.companionPage.refresh() }
-        documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
 
         empty.font = .systemFont(ofSize: 14)
         empty.textColor = Paper.muted
@@ -286,7 +285,11 @@ import SyncrCore
             self.inkEdit.drawingChanged()
             self.strokeRects = nil
             self.requestRedraw()
+            self.onTextLayoutChanged?()   // the pad is told the new shifts
         }
+        inkPage.inside = { [weak self] in self?.cards.drag.inside ?? [] }
+        inkPage.onInsideMoved = { [weak self] in self?.cards.refresh() }
+        inkEdit.moveAnswer = { [weak self] in self?.cards.moveDrawing($0, by: $1) ?? false }
         model.inkHome = { [weak self] in self?.inkPage.lift($0) }
         inkEdit.rehome = { [weak self] in self?.inkPage.rehome($0, by: $1) }
     }
@@ -578,24 +581,28 @@ import SyncrCore
         placeAnswers()
         if cards.takeMoved() { onTextLayoutChanged?() }
     }
-    /// Beside the title, at the column's right end; on a page too narrow on screen for both, and on a canvas, at the view's
-    /// top left, so that what may spend by itself is never out of reach.
+    /// At the right end of the title's own row, never over text: the title is cut before it, and it goes with its title. On a
+    /// canvas, which has no title, at the view's top left.
     private func placeAnswers() {
         guard answers.mode != nil else { answers.isHidden = true; documentEditor.titleTaken = 0; return }
-        let size = answers.size
-        var frame = CGRect(origin: CGPoint(x: 14, y: 10), size: size), taken: CGFloat = 0
+        var frame = CGRect(origin: CGPoint(x: 14, y: 10), size: answers.size), taken: CGFloat = 0, away = false
         if documentVisible, textLayer.bounds.width > 0 {
             let row = convert(companionPage.toView(CGRect(x: documentEditor.columnLeft, y: 70, width: documentEditor.textWidth, height: 56 * AppPreferences.shared.textScale)), from: companionPage)
-            if row.width >= size.width + 160 {
-                frame.origin = CGPoint(x: row.maxX - size.width, y: row.midY - 15)
-                taken = (size.width + 16) * documentEditor.textWidth / row.width
-            }
+            let scale = row.width / max(1, documentEditor.textWidth)
+            answers.compact = false
+            answers.compact = documentEditor.titleWords * scale + 16 + answers.size.width > row.width
+            let size = answers.size
+            frame = CGRect(origin: CGPoint(x: row.maxX - size.width, y: row.midY - 15), size: size)
+            taken = (size.width + 16) / max(0.01, scale)
+            // Scrolled or zoomed away with its title: it must not ride over the top bar or other words.
+            away = frame.minY < 0 || row.maxX > bounds.width + 1
+        } else {
+            answers.compact = false
         }
         documentEditor.titleTaken = taken
         answers.frame = frame
         answers.needsLayout = true
-        // Scrolled away with its title: it must not ride over the top bar.
-        answers.isHidden = frame.minY < 0
+        answers.isHidden = away
     }
 
     // MARK: Ink editing (tablet-tools-v1 E)
@@ -812,14 +819,7 @@ import SyncrCore
     package func showCompanion(items: [CompanionItemView], colour: NSColor, controller: any CompanionCardActions, images: [ImageMarkView] = []) {
         cards.show(items: items, colour: colour, controller: controller, images: images)
     }
-    /// The answer being written, under the passage it answers, with the named step. `passageEnd` is a UTF-16 offset in
-    /// the text; nil clears it.
-    package func showStreamAnswer(passageEnd: Int?, text: String, step: String?, thread: String? = nil, keep: Bool = false) {
-        cards.showStreamAnswer(passageEnd: passageEnd, text: text, step: step, thread: thread, keep: keep)
-    }
     package func showStreamText(_ text: String?) { cards.showStreamText(text) }
-    /// `keepAnswer`: the pass ended with an answer to store, so its words stay up until the stored reply arrives.
-    package func clearStream(keepAnswer: Bool = false) { cards.clearStream(keepAnswer: keepAnswer) }
 
     /// What the pad needs to place the phone's text where this view has it (native pad v1 N.3): per text block (the document's, then each free
     /// one shown) the UTF-16 start and the fragment top of every visual line, where the first glyph sits and the column's width, with a stamp
@@ -850,7 +850,9 @@ import SyncrCore
         }
         let whole = drawing.textBlocks.allSatisfy { b in b.tombstone || b.text.isEmpty || blocks.contains { $0.id == b.id } }
         guard !blocks.isEmpty || !placed.isEmpty || whole else { return nil }
-        return PadLayout(scale: Double(AppPreferences.shared.textScale), blocks: blocks, cards: placed, title: whole ? drawing.title : nil)
+        let ids = drawing.strokes.compactMap { $0.sheetId == drawing.sheetId ? $0.markId : nil }
+        return PadLayout(scale: Double(AppPreferences.shared.textScale), blocks: blocks, cards: placed, title: whole ? drawing.title : nil,
+                         shifts: PadLayout.runs(of: ids, shifts: drawing.shifts(of: Set(ids))))
     }
 
     /// `opening`: a note was just activated; once its pages are known the view fits the first page's width.
@@ -872,7 +874,7 @@ import SyncrCore
             // The work at each wake is named, so a long main-thread pass at pen-down is not just "other".
             // The frame first: the companion and the title can wait for it.
             PenProbe.span("draw") { self?.wake() }
-            PenProbe.span("companion activity") { self?.onCompanionActivity?(true) }
+            PenProbe.span("companion activity") { self?.onCompanionActivity?(true); self?.cards.writtenOn() }
             PenProbe.span("sticky title") { self?.sticky.activity() }
         }
         live.onStatus = { [weak self] text in self?.showStatus(text) }
@@ -930,6 +932,15 @@ import SyncrCore
         }
     }
 
+    /// A folded answer's drawing is not on the page; it comes back when the answer opens.
+    private func hideFolded(_ ids: Set<String>) {
+        let back = foldedSketches.subtracting(ids)
+        foldedSketches = ids
+        guard let drawing = model.drawing, !back.isEmpty || !ids.isSubset(of: drawing.overlay.hiddenSketches) else { return }
+        drawing.setOverlay { $0.hiddenSketches = $0.hiddenSketches.subtracting(back).union(ids) }
+        companionPage.strokesChanged()
+        requestRedraw()
+    }
     /// Applies the live anchor offsets for parametric sketches onto the shown drawing immediately (zero debounce lag).
     private func applySketchOffsets() {
         guard let drawing = model.drawing else { return }
@@ -966,21 +977,6 @@ import SyncrCore
         }
         return SketchRequest(seed: seed, anchorId: anchorID, columnX: Float(at.x), columnWidth: Float(documentEditor.textWidth),
                              anchorY: Float(at.y), obstacles: obstacles, clusters: [])
-    }
-    /// The sketch being drawn, for the cards: its record, passage end, reach and caption. Nil drops it.
-    package var pendingSketch: (record: String, at: Int, height: CGFloat, caption: String)? {
-        get { cards.pendingSketch }
-        set { cards.pendingSketch = newValue }
-    }
-    /// The sketch being waited for, on the page: its plan strip and the passage's underline.
-    package var sketchWait: SketchWait? {
-        get { companionPage.wait }
-        set { companionPage.wait = newValue }
-    }
-    /// Marks being drawn on handwriting, for the cards: their record, the box they are about (canvas units) and caption.
-    package var pendingMarks: (record: String, box: CGRect, caption: String)? {
-        get { cards.pendingMarks }
-        set { cards.pendingMarks = newValue }
     }
     /// The companion's pen moved: the wet layer only, the text stays where it is.
     private func redrawInk() {

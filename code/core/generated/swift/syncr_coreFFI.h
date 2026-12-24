@@ -1230,11 +1230,6 @@ RustBuffer uniffi_syncr_core_fn_func_ink_prompt(RustCallStatus *_Nonnull out_sta
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_WAIT_VIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_WAIT_VIEW
-RustBuffer uniffi_syncr_core_fn_func_sketch_wait_view(RustBuffer input, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_WORDS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_WORDS
 RustBuffer uniffi_syncr_core_fn_func_wait_words(RustBuffer input, RustCallStatus *_Nonnull out_status
@@ -1931,12 +1926,6 @@ uint16_t uniffi_syncr_core_checksum_func_earlier_sketch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
 uint16_t uniffi_syncr_core_checksum_func_ink_prompt(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_WAIT_VIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_WAIT_VIEW
-uint16_t uniffi_syncr_core_checksum_func_sketch_wait_view(void
     
 );
 #endif

@@ -225,6 +225,29 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
     /**
+     * Each word of the visual line [v] of [line] that shows, in [text]'s offsets, from the column's left edge. With [also]
+     * on the line, a word there begins at it: the place of one character.
+     */
+    fun words(text: String, line: MdLine, v: VLine, width: Float, also: Int? = null): List<WordSpot> {
+        val shown = text.substring(v.start, v.end)
+        val cut = also?.minus(v.start)?.takeIf { it > 0 && it < shown.length }
+        val words = WORD.findAll(shown).flatMap {
+            val (a, b) = it.range.first to it.range.last + 1
+            if (cut != null && cut > a && cut < b) listOf(a to cut, cut to b) else listOf(a to b)
+        }.toList()
+        if (words.isEmpty()) return emptyList()
+        val attrs = attributesFitting(line, false, emptyList(), width).copyOfRange(v.start - line.start, v.end - line.start)
+        // One run per stretch between word edges, so the shaper says where each edge falls; a last "x" ends the line.
+        val edges = (words.flatMap { listOf(it.first, it.second) } + 0 + shown.length).toSortedSet()
+        val runs = compress(attrs).flatMap { run ->
+            (listOf(run.start) + edges.filter { it > run.start && it < run.end } + run.end).zipWithNext { a, b -> Run(a, b, run.attr) }
+        } + Run(shown.length, shown.length + 1, Attr())
+        val at = shaper.shape(shown + "x", runs, NO_WRAP).flatMap { it.segments }.associate { it.start to it.x }
+        return words.filterNot { (a, b) -> attrs.copyOfRange(a, b).all { it.hidden } }
+            .map { (a, b) -> WordSpot(v.start + a, v.start + b, at.getValue(a), at.getValue(b)) }
+    }
+
+    /**
      * The Mac's line over [from, to) of [line], shaped on its own at no width limit so it breaks nowhere: the phone's fonts measure where each
      * run of the line starts, from the line's first glyph. Offsets stay relative to the whole logical line.
      */
@@ -347,6 +370,8 @@ internal class Typeset(private val shaper: Shaper) {
 
 /** A width no line reaches: a line shaped at it is never wrapped. */
 internal const val NO_WRAP = 1_000_000f
+private val WORD = Regex("\\S+")
+internal class WordSpot(val start: Int, val end: Int, val left: Float, val right: Float)
 
 /** Marks a label (in [Attr.kern]) whose x is its right edge. */
 internal const val RIGHT_ALIGNED = 9999f

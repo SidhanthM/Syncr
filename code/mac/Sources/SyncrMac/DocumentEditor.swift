@@ -42,6 +42,8 @@ import AppKit
     /// What the person typed or pasted, before `onActivity`; a deletion is empty.
     var onWritten: ((String) -> Void)?
     /// The room at the right of the title that the answers control takes, in page units.
+    /// How wide the title's words are at full length, in page units.
+    var titleWords: CGFloat { (title.stringValue as NSString).size(withAttributes: [.font: title.font ?? DocumentLayout.titleFont]).width }
     var titleTaken: CGFloat = 0 { didSet { if titleTaken != oldValue, !isFree { title.frame.size.width = max(0, textWidth - titleTaken) } } }
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?
@@ -419,7 +421,7 @@ import AppKit
 
     // MARK: The command panel (editor-v2 §3.2)
 
-    private var menuOpen: Bool { !panel.isHidden && (menuToken != nil || menuNote != nil) }
+    var menuOpen: Bool { !panel.isHidden && (menuToken != nil || menuNote != nil) }
     private func closeMenu() {
         let wasOpen = !panel.isHidden
         menuToken = nil; menuNote = nil
@@ -569,8 +571,6 @@ import AppKit
     package var onHistory: ((Bool) -> Void)?
     package var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any) -> Bool)?
-    /// A drag in the text started or ended (`super.mouseDown` returns when the button comes up).
-    var onSelecting: ((Bool) -> Void)?
     #if SYNCR_DEBUG_CONTROL
     func debugClick(_ offset: Int) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
@@ -637,8 +637,6 @@ import AppKit
             }
         }
         if let task = task(at: p) { onTask?(task); return }
-        onSelecting?(true)
-        defer { onSelecting?(false) }
         super.mouseDown(with: event)
     }
 }

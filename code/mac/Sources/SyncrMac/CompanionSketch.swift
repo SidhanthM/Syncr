@@ -156,14 +156,23 @@ package struct StagedSketch: Sendable {
     package let anchorID: String, recordID: String
     package let strokes: [SketchStroke]
     package let record: CompanionBody
+    /// The head of the anchor the answer's words already stand on; nil when the drawing brings its own.
+    var joins: String?
+    /// The same drawing on the anchor of the words it follows: one answer, one anchor.
+    package func onto(_ anchor: CompanionItemView) -> StagedSketch {
+        guard case .sketch(_, let lines, let seed, let x, let y, let pinned, let edits) = record else { return self }
+        return StagedSketch(anchorID: anchor.id, recordID: recordID, strokes: strokes,
+                            record: .sketch(anchorId: anchor.id, lines: lines, seed: seed, offsetX: x, offsetY: y, pinned: pinned, edits: edits), joins: anchor.head.operationId)
+    }
     /// The whole parametric sketch in one `Marks` command (2 companion items, zero `AddStroke` rows), so one undo takes it back.
     package func command(block: TextBlockView, span: ByteSpan, sheet: SheetView, began: Began? = nil) -> Command {
         command(anchor: CompanionStore.anchorMutations(anchorID, .text(blockId: block.id, start: UInt32(span.start), end: UInt32(span.end), detached: false), began: began), after: [block.head.operationId], sheet: sheet)
     }
     func command(anchor: [CompanionMutation], after: [String], sheet: SheetView) -> Command {
         let record = CompanionMutation(id: recordID, base: .absent, tombstone: false, body: record)
-        let mutations = (anchor + [record]).map { MarkMutation.setCompanionItem(mutation: $0) }
-        return Command(operationId: newId(), dependencies: after + [sheet.creationOperationId], body: .marks(mutations: mutations))
+        // A drawing that joins words stands on their anchor.
+        let mutations = ((joins == nil ? anchor : []) + [record]).map { MarkMutation.setCompanionItem(mutation: $0) }
+        return Command(operationId: newId(), dependencies: after + [sheet.creationOperationId] + (joins.map { [$0] } ?? []), body: .marks(mutations: mutations))
     }
 }
 
@@ -191,13 +200,22 @@ extension CompanionStore {
         _ = try note.submitAgent(command: sketch.command(anchor: [anchor], after: [], sheet: sheet))
         return true
     }
-    /// Removes a parametric sketch as the owner, in one single-mutation undoable step.
-    package static func removeSketch(_ id: String, note: Note) throws {
+    /// x: takes a whole answer out as the owner, whoever began it, in one step Undo brings back. An answer is everything on one anchor:
+    /// the words and their replies, and the drawing.
+    package static func removeAnswer(_ anchor: String, note: Note) throws {
         let s = try note.snapshot()
-        guard let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(let anchorID, _, _, _, _, _, _) = item.body,
-              let anchor = s.companionItems.first(where: { $0.id == anchorID }) else { return }
-        let mutation = MarkMutation.setCompanionItem(mutation: CompanionMutation(id: id, base: .operation(operationId: item.head.operationId), tombstone: true, body: item.body))
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [item.head.operationId, anchor.head.operationId], body: .marks(mutations: [mutation])))
+        let live = s.companionItems.filter { !$0.tombstone }
+        let threads = live.filter { if case .marginNote(anchor, _, _, _, _, _) = $0.body { return true }; return false }
+        let roots = Set(threads.map(\.id))
+        let messages = live.filter { if case .threadMessage(let thread, _, _, _, _) = $0.body { return roots.contains(thread) }; return false }
+        let drawings = live.filter { if case .sketch(anchor, _, _, _, _, _, _) = $0.body { return true }; return false }
+        // Each goes while what it hangs from is still there: the replies, the thread and the drawing, then the anchor.
+        let gone = messages + threads + drawings + live.filter { $0.id == anchor }
+        guard !gone.isEmpty else { return }
+        let under = s.textBlocks.filter { $0.role == .document && !$0.tombstone }.map(\.head.operationId) + s.sheets.map(\.creationOperationId)
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: Set(gone.map(\.head.operationId) + under).sorted(), body: .marks(mutations: gone.map {
+            .setCompanionItem(mutation: CompanionMutation(id: $0.id, base: .operation(operationId: $0.head.operationId), tombstone: true, body: $0.body))
+        })))
     }
 }
 

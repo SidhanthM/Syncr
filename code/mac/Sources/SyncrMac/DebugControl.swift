@@ -216,7 +216,10 @@ import SyncrCore
             // sketch-pens <n>: how many hands the next sketch or replay is drawn with (1 to 3; anything else is the core's number)
             if words.count == 2, let pens = Int(words[1]) { UserDefaults.standard.set(pens, forKey: "companionPens"); say("ack sketch-pens \(SketchPen.pens())") }
         case "sketch-replay", "sketch-remove":
-            if words.count == 2 { if words[0] == "sketch-replay" { companion.replaySketch(words[1]) } else { companion.removeSketch(words[1]) } }
+            if words.count == 2 {
+                if words[0] == "sketch-replay" { companion.replaySketch(words[1]) }
+                else if case .sketch(let anchor, _, _, _, _, _, _) = companion.snapshot?.companionItems.first(where: { $0.id == words[1] })?.body { companion.removeAnswer(anchor) }
+            }
             say("ack \(words[0])")
         case "ai-hour": if words.count == 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) { Task { self.say("ai-hour " + (await self.companion.debugHour(script: script))) } }
         case "ai-web": companion.debugStrip(web:words.last == "on"); say("ack ai-web")
@@ -225,7 +228,6 @@ import SyncrCore
         case "ai-reply": if words.count >= 3 { companion.reply(words[1],text:words.dropFirst(2).joined(separator:" ")); say("ack ai-reply") }
         case "ai-request-file": if words.count == 2 { Task { await companion.debugRecord(at:URL(fileURLWithPath:words[1])); self.say("ack ai-request-file") } }
         case "ai-report": Task { self.say("ai-report " + (await companion.debugReport())) }
-        case "ai-pin", "ai-dismiss": if words.count == 2 { companion.setState(words[1], words[0] == "ai-pin" ? .pinned : .dismissed); say("ack \(words[0])") }
         case "ai-undo": companion.undoAgent(); say("ack ai-undo")
         case "ai-redo": companion.undoAgent(redo: true); say("ack ai-redo")
         case "ai-last": companion.lastRequest(); say("ack ai-last")

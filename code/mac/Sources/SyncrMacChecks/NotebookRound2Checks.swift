@@ -87,20 +87,5 @@ import SyncrMacKit
     let answers = s.companionItems.compactMap { v -> String? in if case .threadMessage(thread, _, .companion, let t, _) = v.body { return t }; return nil }
     try check(answers.count == 1 && answers[0].contains("```python"), "the answer is a Companion message on the thread")
     try check(s.textBlocks.first { $0.role == .document }?.text == text, "the note's own text is untouched by the ask and the answer")
-    // The thread is the owner's, so pinning and dismissing it are the owner's edits, undone with theirs.
-    func state(_ s: NoteSnapshot) -> MarginState? {
-        if case .marginNote(_, _, _, _, let value, _) = s.companionItems.first(where: { $0.id == thread })?.body { return value }
-        return nil
-    }
-    for wanted in [MarginState.pinned, .dismissed] {
-        s = try edit { try CompanionStore.setState(thread, wanted, note: $0) }
-        try check(state(s) == wanted, "the owner's ask thread is \(wanted)")
-        s = try edit { note in
-            let user = try note.snapshot()
-            _ = try note.submit(command: Command(operationId: newId(), dependencies: user.undoDependencies, body: .undo(targetOperationId: user.undoTarget!)))
-        }
-        try check(state(s) == .open, "the owner's undo takes back \(wanted)")
-    }
-
     print("Notebook round 2 checks: OK (formatted text, code blocks, column borders as preferences, ask thread storage)")
 }

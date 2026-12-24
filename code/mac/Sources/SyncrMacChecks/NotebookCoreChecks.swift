@@ -451,18 +451,12 @@ import SyncrCheckKit
     try pump("box") { fields().count == 2 }
     try merge(fields().first { $0 !== page }!, .free)
 
-    // Add to Note leaves the selected words, and goes after them on a line of its own.
-    let commands = controller.companionCommands as! CompanionController
-    page.setSelectedRange((page.string as NSString).range(of: "one two")); commands.addToNote("Answer")
-    try check(page.string == "PHONE one two\nAnswer\n three!", "Add to Note after a selection: \(page.string)")
-    page.setSelectedRange(NSRange(location: page.string.utf16.count, length: 0)); commands.addToNote("End")
-    try check(page.string == "PHONE one two\nAnswer\n three!\nEnd", "Add to Note at the end: \(page.string)")
     pause(1)
     let kept = try block(.document)?.text
 
     _ = try workspace.newCanvas(title: "C")
     try pump("canvas") { model.drawing?.geometry.isCanvas == true && page.string.isEmpty }
     try check(!page.isEditable, "the field of a canvas takes no typing")
-    controller.editorShortcut("bold"); commands.addToNote("Stray"); pause(1)
+    controller.editorShortcut("bold"); pause(1)
     try check(try block(.document)?.text == kept, "the note before the canvas is left alone")
 }

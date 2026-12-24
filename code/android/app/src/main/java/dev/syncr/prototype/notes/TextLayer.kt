@@ -70,7 +70,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     private class Request(val note: NoteSnapshot, val key: Long, val dark: Boolean, val hide: String?, val title: TitleDisplay?, val cell: Float, val mine: Int,
         val canvas: Boolean = false, val paper: Int? = null, val mac: MacLayout? = null,
         val sketches: List<SketchRoom> = emptyList(), val folded: Set<String>? = null, val live: LiveAsk? = null,
-        val rows: Set<String>? = null, val syncr: String? = null,
+        val rows: Set<String>? = null, val syncr: String? = null, val ink: Map<String, dev.syncr.core.SketchRect> = emptyMap(),
         val at: Long = System.nanoTime())
     private val latest = LatestWork<Request>(executor, ::process)
     /** Jobs that started and jobs that gave up halfway, for the tests. */
@@ -105,15 +105,15 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
      */
     internal fun show(note: NoteSnapshot?, dark: Boolean, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
         sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null,
-        rows: Set<String>? = null, syncr: String? = null) {
+        rows: Set<String>? = null, syncr: String? = null, ink: Map<String, dev.syncr.core.SketchRect> = emptyMap()) {
         if (note == null) { clear(); return }
         val key = ((((fingerprint(note) * 31 + (title?.hashCode() ?: 0)) * 31 + (mac?.key ?: 0L)) * 31 + sketches.hashCode()) * 31 +
-            folded.hashCode()) * 31 + live.hashCode() + rows.hashCode() * 961L + syncr.hashCode()
+            folded.hashCode()) * 31 + live.hashCode() + rows.hashCode() * 961L + syncr.hashCode() + ink.hashCode() * 29791L
         if (note.noteId == queuedNote && key == queuedKey && dark == queuedDark && hide == queuedHide) return
         if (note.noteId != queuedNote) { done = null; onExtent(0f) }
         queuedNote = note.noteId; queuedKey = key; queuedDark = dark; queuedHide = hide
         val mine = ++generation
-        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, canvasMode, paper, mac, sketches, folded, live, rows, syncr))
+        latest.submit(Request(note, key, dark, hide, title, cellUnits, mine, canvasMode, paper, mac, sketches, folded, live, rows, syncr, ink))
     }
 
     private fun process(r: Request) {
@@ -147,6 +147,9 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
 
     /** The sketch places of the scene on screen; the last ones stand while a newer layout is made. */
     internal fun sketchPlaces(): Map<String, Pt> = done?.scene?.sketchPlaces.orEmpty()
+    internal fun inkShifts(): Map<String, Pt> = done?.scene?.inkShifts.orEmpty()
+    internal fun inkFeet(): Map<Int, Float> = done?.scene?.inkFeet.orEmpty()
+    internal fun inkCovered(): Set<Int> = done?.scene?.inkCovered.orEmpty()
     internal fun joinedDrawings(): Set<String> = done?.scene?.joined.orEmpty()
     internal fun waiting(): Wait? = done?.scene?.wait
     internal fun foldedDrawings(): Set<String> = done?.scene?.foldedDrawings.orEmpty()
@@ -155,6 +158,9 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     /** The glyph controls of the scene on screen; a newer layout in the making does not take them away (Stop must work). */
     internal fun controls(): List<CardControl> = done?.scene?.controls.orEmpty()
     internal fun marginRight(): Float = done?.scene?.marginRight ?: 0f
+    internal fun marginLeft(): Float = done?.scene?.marginLeft ?: 0f
+    internal fun answers(): List<AnswerBox> = done?.scene?.answers.orEmpty()
+    internal fun drops(): DropPage? = done?.scene?.drops
 
     /** The task box at a point of the page, if the scene on screen has one there: its block and line. */
     fun task(x: Float, y: Float): Pair<String, Int>? = done?.takeIf { it.key == queuedKey }?.scene?.tasks?.firstOrNull { it.contains(x, y) }?.let { it.blockId to it.line }
@@ -274,7 +280,7 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
         val shaper = AndroidShaper()
         val builder = NoteTextSceneBuilder(shaper)
         val scene = if (r.canvas) builder.buildCanvas(note, hide, r.mac, r.sketches, r.folded, r.live, r.rows, r.syncr)
-            else builder.build(note, hide, title, r.mac, r.sketches, r.folded, r.live, r.rows, r.syncr)
+            else builder.build(note, hide, title, r.mac, r.sketches, r.folded, r.live, r.rows, r.syncr, ink = r.ink)
         if (stale()) return null
         val painter = TextPainter(dark)
         if (r.canvas) {
@@ -498,6 +504,8 @@ internal class TextPainter(private val dark: Boolean) {
         paint.color = colour(a.tok)
         paint.isStrikeThruText = a.strike
         paint.isUnderlineText = a.underline
+        // reset() leaves the alignment a button's label set.
+        paint.textAlign = Paint.Align.LEFT
         var x = p.x
         if (a.kern == RIGHT_ALIGNED) x -= paint.measureText(p.text)
         a.background?.let { bg ->

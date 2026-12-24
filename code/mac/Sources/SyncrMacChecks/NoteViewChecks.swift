@@ -115,15 +115,16 @@ import SyncrCheckKit
     r.note("layout news after the cards: \(layoutNews > 0)")
     view.debug.scroll(x: 0, y: 120); show("scrolled")
     // An answer being written holds space under its passage; the stored one takes over.
-    view.showStreamAnswer(passageEnd: text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }, text: "", step: "Reading", thread: "q2")
+    var live = LiveAnswer()
+    live.end = text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }!; live.thread = "q2"; live.typing = true
+    view.liveAnswer = live
     settle(); show("an answer starts")
-    r.note("answering: \(view.streamingAsk ?? "-")")
-    view.showStreamAnswer(passageEnd: text.range(of: "Third paragraph follows.").map { text[..<$0.upperBound].utf16.count }, text: "A few words of an answer that is being written now.", step: nil, thread: "q2")
+    live.words = "A few words of an answer that is being written now."
+    view.liveAnswer = live
     settle(); show("the answer grows")
     view.showStreamText("A streamed margin note.")
-    view.clearStream(keepAnswer: true)
+    view.liveAnswer = nil; view.showStreamText(nil)
     settle(); show("the stream cleared")
-    r.note("answering: \(view.streamingAsk ?? "-")")
     items[1] = companionItem("m1", .marginNote(anchorId: "a1", kind: .flag, text: "This claim needs a source.", reader: "Editor", state: .dismissed, sources: []))
     view.showCompanion(items: items, colour: .systemRed, controller: controller)
     settle(); show("one dismissed")

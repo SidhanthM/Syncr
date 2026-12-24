@@ -15,6 +15,11 @@ import SyncrCore
     var setRooms: ([Int: CGFloat]) -> Void = { _ in }
     /// Strokes are shown somewhere else than before.
     var onMoved: () -> Void = {}
+    /// The answers dragged into the text, which take room as a drawing does, and where that room moved them.
+    var inside: () -> [InkInside] = { [] }
+    var onInsideMoved: () -> Void = {}
+    private(set) var insideShifts: [String: SIMD2<Float>] = [:]
+    func insideChanged() { last = nil; update() }
 
     /// One visual line: its paragraph, its characters and its box as shown.
     private struct Line { let paragraph: Int; let chars: NSRange; let box: CGRect; let at8: Int; let at16: Int }
@@ -64,7 +69,8 @@ import SyncrCore
             home(untied, text: last.page.text, on: Self.pushed(last.page.base, by: last.rooms), in: drawing)
             untied = self.untied(drawing)
         }
-        guard !drawing.homes.ties.isEmpty || !untied.isEmpty else {
+        let answers = inside()
+        guard !drawing.homes.ties.isEmpty || !untied.isEmpty || !answers.isEmpty else {
             last = nil; covered = []
             setRooms([:])
             if drawing.place([:]) { onMoved() }
@@ -79,8 +85,11 @@ import SyncrCore
             return InkTied(tie: tie, bounds: box, pointX: Float(point.x), pointY: Float(point.y))
         }
         let placed = layoutInk(input: InkLayoutInput(columnLeft: Float(editor.columnLeft), columnRight: Float(editor.columnLeft + editor.textWidth),
-                                                     paragraphs: page.base, ties: tied, inside: []))
+                                                     paragraphs: page.base, ties: tied, inside: answers))
         covered = Set(placed.covered.map(Int.init)); coveredStale = false
+        let asked = Set(answers.map(\.id))
+        let moved = Dictionary(placed.shifts.filter { asked.contains($0.id) }.map { ($0.id, SIMD2($0.dx, $0.dy)) }, uniquingKeysWith: { a, _ in a })
+        if moved != insideShifts { insideShifts = moved; DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.onInsideMoved() } } }
         var next: [Int: CGFloat] = [:]
         for (i, room) in placed.rooms.enumerated() where room > 0.01 { next[page.starts[i]] = CGFloat(room) }
         let styles = editor.styles
@@ -386,12 +395,21 @@ import SyncrCore
         let spans = Spans(ink)
         for line in page.lines { page.shown[line.paragraph].words += words(line, each: spans.meet(line.box), all) }
         // What ink's room has pushed down is taken back off.
-        var rooms = [Float](repeating: 0, count: page.starts.count)
-        for (at, room) in self.rooms() {
-            let folded = max(0, min(at, all.length - 1))
-            if let i = page.starts.lastIndex(where: { $0 <= folded }) { rooms[i] += Float(room) }
+        let under = { (gaps: [Int: CGFloat]) -> [Float] in
+            var out = [Float](repeating: 0, count: page.starts.count)
+            for (at, gap) in gaps {
+                let folded = max(0, min(at, all.length - 1))
+                if let i = page.starts.lastIndex(where: { $0 <= folded }) { out[i] += Float(gap) }
+            }
+            return out
         }
+        let rooms = under(self.rooms()), taken = under(editor.imageGaps)
         page.base = Self.pushed(page.shown, by: rooms.map { -$0 })
+        // An answer's or a picture's room under a paragraph is part of its foot: a drawing goes below it, and comes back up when it goes.
+        for i in page.shown.indices {
+            let foot = max(0, taken[i] - rooms[i])
+            page.shown[i].bottom += foot; page.base[i].bottom += foot
+        }
         return page
     }
 

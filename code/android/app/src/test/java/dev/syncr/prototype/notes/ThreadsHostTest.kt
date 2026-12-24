@@ -149,6 +149,15 @@ class ThreadsHostTest {
             assertEquals(Began.NOTICED, answer.began)
             assertEquals(Standing.Folded, answer.stand)
             assertTrue(ReadAlong.unopened(items))
+            // Writing is kept only where "when I pause" will read it.
+            repo.wrote(noteId) { typed("", "Why?", 1.0) }
+            assertFalse(repo.written(noteId).anything)
+            repo.setCompanionMode(CompanionMode.THINKS_WITH_YOU)
+            repo.state.first { !it.unsaved && !it.busy }
+            repo.wrote(noteId) { typed("", "Why?", 2.0) }
+            assertTrue(repo.written(noteId).anything)
+            repo.setCompanionMode(CompanionMode.WHEN_ASKED)
+            assertFalse(repo.written(noteId).anything)
         } finally { repo.leave(discard = false); repo.releaseLibrary(); root.deleteRecursively() }
     }
 

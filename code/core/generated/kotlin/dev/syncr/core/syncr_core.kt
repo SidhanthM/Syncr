@@ -761,8 +761,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_prompt(
     ): Int
-    external fun uniffi_syncr_core_checksum_func_sketch_wait_view(
-    ): Int
     external fun uniffi_syncr_core_checksum_func_wait_words(
     ): Int
     external fun uniffi_syncr_core_checksum_func_wait_hop_ms(
@@ -1507,8 +1505,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_prompt(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
-    external fun uniffi_syncr_core_fn_func_sketch_wait_view(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wait_words(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wait_hop_ms(uniffi_out_err: UniffiRustCallStatus, 
@@ -1825,9 +1821,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 8781) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_syncr_core_checksum_func_sketch_wait_view() and 0xFFFF) != 58792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wait_words() and 0xFFFF) != 38361) {
@@ -11193,6 +11186,58 @@ public object FfiConverterTypeLayoutCard: FfiConverterRustBuffer<LayoutCard> {
 
 
 /**
+ * Ink shown away from where it is stored, because the words it belongs to have moved: every stroke of the layout's sheet whose
+ * id is from `first` to `last`, by (`dx`, `dy`) canvas units. A stroke in no run is shown where it is stored.
+ */
+data class LayoutShift (
+    var `first`: kotlin.String
+    , 
+    var `last`: kotlin.String
+    , 
+    var `dx`: kotlin.Double
+    , 
+    var `dy`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLayoutShift: FfiConverterRustBuffer<LayoutShift> {
+    override fun read(buf: ByteBuffer): LayoutShift {
+        return LayoutShift(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LayoutShift) = (
+            FfiConverterString.allocationSize(value.`first`) +
+            FfiConverterString.allocationSize(value.`last`) +
+            FfiConverterDouble.allocationSize(value.`dx`) +
+            FfiConverterDouble.allocationSize(value.`dy`)
+    )
+
+    override fun write(value: LayoutShift, buf: ByteBuffer) {
+            FfiConverterString.write(value.`first`, buf)
+            FfiConverterString.write(value.`last`, buf)
+            FfiConverterDouble.write(value.`dx`, buf)
+            FfiConverterDouble.write(value.`dy`, buf)
+    }
+}
+
+
+
+/**
  * Every link timing. A platform reads it once and keeps it; nothing is typed in twice.
  */
 data class LinkTimings (
@@ -13770,160 +13815,6 @@ public object FfiConverterTypeSketchStroke: FfiConverterRustBuffer<SketchStroke>
 
 
 /**
- * What a host genuinely knows about an in-flight sketch right now.
- */
-data class SketchWaitInput (
-    /**
-     * What an Ask's first-line brief said it is about to draw, if any.
-     */
-    var `brief`: kotlin.String?
-    , 
-    /**
-     * The drawing's first line has arrived.
-     */
-    var `drawing`: kotlin.Boolean
-    , 
-    /**
-     * A backup request was genuinely started beside the first.
-     */
-    var `hedging`: kotlin.Boolean
-    , 
-    /**
-     * A stalled attempt is genuinely being retried.
-     */
-    var `restarting`: kotlin.Boolean
-    , 
-    /**
-     * Marks over handwriting (the writing is being read, not a typed passage).
-     */
-    var `handwriting`: kotlin.Boolean
-    , 
-    /**
-     * The drawing was refused and the pass is answering in words instead.
-     */
-    var `inWords`: kotlin.Boolean
-    , 
-    /**
-     * The owner has the redirect field open; nothing new draws until it closes.
-     */
-    var `held`: kotlin.Boolean
-    , 
-    /**
-     * A redirect waiting for an Ask's written answer to finish before starting.
-     */
-    var `queued`: kotlin.Boolean
-    , 
-    /**
-     * False once the sketch is being stored (Stop/Change are no longer safe).
-     */
-    var `stoppable`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSketchWaitInput: FfiConverterRustBuffer<SketchWaitInput> {
-    override fun read(buf: ByteBuffer): SketchWaitInput {
-        return SketchWaitInput(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SketchWaitInput) = (
-            FfiConverterOptionalString.allocationSize(value.`brief`) +
-            FfiConverterBoolean.allocationSize(value.`drawing`) +
-            FfiConverterBoolean.allocationSize(value.`hedging`) +
-            FfiConverterBoolean.allocationSize(value.`restarting`) +
-            FfiConverterBoolean.allocationSize(value.`handwriting`) +
-            FfiConverterBoolean.allocationSize(value.`inWords`) +
-            FfiConverterBoolean.allocationSize(value.`held`) +
-            FfiConverterBoolean.allocationSize(value.`queued`) +
-            FfiConverterBoolean.allocationSize(value.`stoppable`)
-    )
-
-    override fun write(value: SketchWaitInput, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`brief`, buf)
-            FfiConverterBoolean.write(value.`drawing`, buf)
-            FfiConverterBoolean.write(value.`hedging`, buf)
-            FfiConverterBoolean.write(value.`restarting`, buf)
-            FfiConverterBoolean.write(value.`handwriting`, buf)
-            FfiConverterBoolean.write(value.`inWords`, buf)
-            FfiConverterBoolean.write(value.`held`, buf)
-            FfiConverterBoolean.write(value.`queued`, buf)
-            FfiConverterBoolean.write(value.`stoppable`, buf)
-    }
-}
-
-
-
-/**
- * The exact words and actions a host shows on the plan strip.
- */
-data class SketchWaitView (
-    var `message`: kotlin.String
-    , 
-    var `note`: kotlin.String?
-    , 
-    var `canStop`: kotlin.Boolean
-    , 
-    var `canChange`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeSketchWaitView: FfiConverterRustBuffer<SketchWaitView> {
-    override fun read(buf: ByteBuffer): SketchWaitView {
-        return SketchWaitView(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: SketchWaitView) = (
-            FfiConverterString.allocationSize(value.`message`) +
-            FfiConverterOptionalString.allocationSize(value.`note`) +
-            FfiConverterBoolean.allocationSize(value.`canStop`) +
-            FfiConverterBoolean.allocationSize(value.`canChange`)
-    )
-
-    override fun write(value: SketchWaitView, buf: ByteBuffer) {
-            FfiConverterString.write(value.`message`, buf)
-            FfiConverterOptionalString.write(value.`note`, buf)
-            FfiConverterBoolean.write(value.`canStop`, buf)
-            FfiConverterBoolean.write(value.`canChange`, buf)
-    }
-}
-
-
-
-/**
  * One row of the slash menu, in menu order. `order` is the row's place in the table (0 first), so a group's rows stay together
  * and the app can sort a mixed list back into menu order. An app keeps its own icon and action for each `name`.
  */
@@ -16196,6 +16087,8 @@ data class WireLimits (
     , 
     var `maxLayoutCards`: kotlin.UInt
     , 
+    var `maxLayoutShifts`: kotlin.UInt
+    , 
     /**
      * Pointer dx, dy, sx, sy stay within plus or minus this.
      */
@@ -16244,6 +16137,7 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
             FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
             FfiConverterDouble.read(buf),
             FfiConverterDouble.read(buf),
         )
@@ -16273,6 +16167,7 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.allocationSize(value.`maxLayoutBlocks`) +
             FfiConverterUInt.allocationSize(value.`maxLayoutLines`) +
             FfiConverterUInt.allocationSize(value.`maxLayoutCards`) +
+            FfiConverterUInt.allocationSize(value.`maxLayoutShifts`) +
             FfiConverterDouble.allocationSize(value.`pointerBound`) +
             FfiConverterDouble.allocationSize(value.`referenceWidth`)
     )
@@ -16301,6 +16196,7 @@ public object FfiConverterTypeWireLimits: FfiConverterRustBuffer<WireLimits> {
             FfiConverterUInt.write(value.`maxLayoutBlocks`, buf)
             FfiConverterUInt.write(value.`maxLayoutLines`, buf)
             FfiConverterUInt.write(value.`maxLayoutCards`, buf)
+            FfiConverterUInt.write(value.`maxLayoutShifts`, buf)
             FfiConverterDouble.write(value.`pointerBound`, buf)
             FfiConverterDouble.write(value.`referenceWidth`, buf)
     }
@@ -19560,7 +19456,8 @@ sealed class LinkMessage {
         val `scale`: kotlin.Double, 
         val `blocks`: List<dev.syncr.core.LayoutBlock>, 
         val `cards`: List<dev.syncr.core.LayoutCard>, 
-        val `title`: kotlin.String?) : LinkMessage()
+        val `title`: kotlin.String?, 
+        val `shifts`: List<dev.syncr.core.LayoutShift> = listOf() ) : LinkMessage()
         
     {
         
@@ -19849,6 +19746,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterSequenceTypeLayoutBlock.read(buf),
                 FfiConverterSequenceTypeLayoutCard.read(buf),
                 FfiConverterOptionalString.read(buf),
+                FfiConverterSequenceTypeLayoutShift.read(buf),
                 )
             22 -> LinkMessage.PadMode(
                 FfiConverterBoolean.read(buf),
@@ -20084,6 +19982,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 + FfiConverterSequenceTypeLayoutBlock.allocationSize(value.`blocks`)
                 + FfiConverterSequenceTypeLayoutCard.allocationSize(value.`cards`)
                 + FfiConverterOptionalString.allocationSize(value.`title`)
+                + FfiConverterSequenceTypeLayoutShift.allocationSize(value.`shifts`)
             )
         }
         is LinkMessage.PadMode -> {
@@ -20333,6 +20232,7 @@ public object FfiConverterTypeLinkMessage : FfiConverterRustBuffer<LinkMessage>{
                 FfiConverterSequenceTypeLayoutBlock.write(value.`blocks`, buf)
                 FfiConverterSequenceTypeLayoutCard.write(value.`cards`, buf)
                 FfiConverterOptionalString.write(value.`title`, buf)
+                FfiConverterSequenceTypeLayoutShift.write(value.`shifts`, buf)
                 Unit
             }
             is LinkMessage.PadMode -> {
@@ -25520,6 +25420,34 @@ public object FfiConverterSequenceTypeLayoutCard: FfiConverterRustBuffer<List<La
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLayoutShift: FfiConverterRustBuffer<List<LayoutShift>> {
+    override fun read(buf: ByteBuffer): List<LayoutShift> {
+        val len = buf.getInt()
+        return List<LayoutShift>(len) {
+            FfiConverterTypeLayoutShift.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LayoutShift>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLayoutShift.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LayoutShift>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLayoutShift.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeMarginItem: FfiConverterRustBuffer<List<MarginItem>> {
     override fun read(buf: ByteBuffer): List<MarginItem> {
         val len = buf.getInt()
@@ -27459,20 +27387,6 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_ink_prompt(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * Pure wait-strip projection shared by Mac and Android.
-         */ fun `sketchWaitView`(`input`: SketchWaitInput): SketchWaitView {
-            return FfiConverterTypeSketchWaitView.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_syncr_core_fn_func_sketch_wait_view(
-    
-        
-        FfiConverterTypeSketchWaitInput.lower(`input`),_status)
 }
     )
     }

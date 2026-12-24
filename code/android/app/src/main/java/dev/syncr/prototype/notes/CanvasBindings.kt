@@ -52,6 +52,10 @@ data class CanvasCallbacks(
     val onControl: (CardControl) -> Unit = {},
     /** A finger held on an answer or a drawing without moving, at this point of the view. */
     val onAnswerHeld: (String, Float, Float) -> Unit = { _, _, _ -> },
+    /** A finger held on an answer while the words are being typed: typing is over. */
+    val onEndTyping: () -> Unit = {},
+    /** An answer dragged or moved to where it now stands. */
+    val onStand: (String, dev.syncr.core.StandTo) -> Unit = { _, _ -> },
     /** The pen has played the whole of the sketch with this key. */
     val onSketchPlayed: (String) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
@@ -59,7 +63,11 @@ data class CanvasCallbacks(
     /** Hears whether the page's own title is on screen (the title chip hides while it is). */
     val onTitleVisible: (Boolean) -> Unit = {},
     /** Where the line under the page's title is on screen; not on a canvas. */
-    val onTitleLine: (Float) -> Unit = {},
+    /** Where the title's row is, in screen px: the column's right end, the row's middle and where the title's words end. NaN when
+     * there is no room for a control there: no title, the row off screen or too small to part it from the text. */
+    val onTitleRow: (right: Float, middle: Float, wordsEnd: Float) -> Unit = { _, _, _ -> },
+    /** The page was laid out: what ink's homes are read from. */
+    val onInkShown: (noteId: String, gaps: Map<Int, Float>, feet: Map<Int, Float>, shifts: Map<String, Pt>) -> Unit = { _, _, _, _ -> },
     /** Hears whether the page is scrolled, so that content sits under the status bar. */
     val onContentUnderTop: (Boolean) -> Unit = {},
     /** Hears the page scroll: positive pixels when it moves toward the end of the note (reading down), negative back up. */

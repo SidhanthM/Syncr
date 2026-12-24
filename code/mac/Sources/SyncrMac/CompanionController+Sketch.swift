@@ -17,13 +17,9 @@ import SyncrCompanion
     var source: (any SketchSource)?
     /// What a read-along brought before there was a stroke to show.
     var kept: [SketchEvent] = []
-    /// Held behind the open redirect field: a refusal (and whether words follow it), and a pass over with nothing to keep.
-    var refused: Bool?
-    var over = false
-    /// A queued redraw keeps the line already drawn under the passage.
-    var underline: String?
-    /// What the plan strip says; nil while the run shows nothing.
-    var plan: SketchPlan?
+    var wait = Waiting()
+    /// The ask thread whose words this drawing follows: it is stored on their anchor.
+    var thread: String?
     /// How far below its anchor the sketch reaches, once known.
     var height: CGFloat?
     var storing = false
@@ -38,7 +34,7 @@ import SyncrCompanion
     }
 }
 
-// MARK: Sketches, plan strip, and marks on handwriting
+// MARK: Sketches and marks on handwriting
 
 extension CompanionController {
     /// "Sketch This Selection" and `/sketch`: the companion draws under the passage with its pen, and the sketch is kept, as the
@@ -78,7 +74,7 @@ extension CompanionController {
         if typed, let why { setStatus(why) }
         return why == nil
     }
-    private func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, under: String? = nil, source: (any SketchSource)?) {
+    func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, under: String? = nil, source: (any SketchSource)?) {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
         if let choice { sketchMarks(choice, instruction: instruction, typed: typed, source: source); return }
         guard let id = noteID, mayStart(id, typed: typed) else { return }
@@ -115,95 +111,14 @@ extension CompanionController {
         guard sketchRun === run, !run.storing else { return }
         do { try run.stage.restart() } catch { endSketch(run); return }
         run.inkDone = nil
-        if run.plan != nil { plan(run) { $0.drawing = false; $0.hedging = false; $0.restarting = true } }
+        run.wait.again = true; run.wait.answeredAt = nil; run.wait.decision = nil
         guard run.begun else { return }
-        detail.pendingSketch?.caption = ""
         beginSketchPen(run)
     }
 
-    // MARK: The plan strip
-
-    func plan(_ run: SketchRun, _ change: (inout SketchPlan) -> Void) {
-        var next = run.plan ?? SketchPlan()
-        change(&next)
-        run.plan = next
-        showPlan()
-    }
-    func showPlan() {
-        guard let run = sketchRun, var plan = run.plan else { detail.sketchWait = pass?.inWords; return }
-        plan.stoppable = !run.storing
-        var passage: NSRange?, box: CGRect?
-        if let crop = run.crop {
-            box = crop.chosen
-        } else {
-            let start = String(decoding: run.text.utf8.prefix(run.span.start), as: UTF8.self).utf16.count
-            passage = NSRange(location: start, length: max(0, run.passageEnd - start))
-        }
-        detail.sketchWait = SketchWait(id: (plan.queued ? run.underline : nil) ?? run.stage.recordID, passage: passage, box: box, plan: plan)
-    }
-    /// Keeps the sketch's room under its paragraph once its size is known, but not while the owner types a redirect: the strip below it
-    /// would move. Marks on handwriting take none.
-    private func keepRoom(_ run: SketchRun) {
-        guard run.crop == nil, run.plan?.held != true, let height = run.height else { return }
-        detail.pendingSketch = (run.stage.recordID, run.passageEnd, height, detail.pendingSketch?.caption ?? "")
-    }
-    /// "Stop": nothing of the sketch is kept. Once it is being answered in words, those are stopped.
-    package func stopSketch() {
-        if let run = sketchRun { if !run.storing { drop(run) } }
-        else if let state = pass, state.inWords != nil { end(state, commit: false, cancelEngine: true) }
-    }
-    /// The redirect field opened (nothing new is drawn, what arrives is kept) or closed with nothing to say.
-    package func holdSketch(_ on: Bool) {
-        guard let run = sketchRun, !run.storing, run.plan != nil else { return }
-        detail.sketchPen.held = on
-        plan(run) { $0.held = on }
-        if on { return }
-        if let wordsFollow = run.refused { refuse(run, wordsFollow: wordsFollow) }
-        else if run.over { endSketch(run) }
-        else { keepRoom(run); storeSketchIfWhole(run) }
-    }
-    /// "Change…": the same passage is sketched again, told what the owner typed.
-    package func redirectSketch(_ text: String) {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, let old = sketchRun, !old.storing else { holdSketch(false); return }
-        drop(old)
-        let next: SketchRun
-        if let crop = old.crop {
-            guard let stage = try? SketchStage(request: detail.marksRequest(anchorID: newId(), seed: .random(in: 0 ... .max), crop: crop)) else { return }
-            next = SketchRun(noteID: old.noteID, text: old.text, span: old.span, passageEnd: 0, stage: stage)
-            next.crop = crop; next.passage = old.passage
-        } else {
-            guard let run = makeSketchRun(old.noteID, text: old.text, span: old.span) else { return }
-            next = run
-            // What is drawn so far is what is changed; before that (a caption alone is no drawing), what was being changed.
-            next.earlier = old.stage.strokes.isEmpty ? old.earlier : old.stage.lines.joined(separator: "\n")
-        }
-        next.instruction = words; next.source = old.source
-        next.underline = old.stage.recordID
-        redraw(next)
-    }
-    /// Starts a redirected sketch, at once or behind the pass that is writing an answer.
-    private func redraw(_ next: SketchRun) {
-        // A read-along gives way, as it does to typed words: no answer is being written.
-        if let state = pass, state.reading { end(state, commit: false, cancelEngine: true) }
-        guard next.source == nil, let state = pass else { next.plan = nil; start(next); return }
-        // An ask is still writing its words: the new drawing is asked for when they are done, and the strip says only that.
-        sketchRun = next
-        plan(next) { $0.queued = true }
-        let done = state.done
-        state.done = { [weak self] confirmed in
-            if let self, self.sketchRun === next {
-                // A read-along may have begun while the answer was being stored.
-                self.redraw(next)
-                // Whatever was waiting on the answer waits on its drawing too.
-                if let redraw = self.pass, redraw.sketch === next { redraw.done = done; return }
-            }
-            done?(confirmed)
-        }
-    }
     /// The run goes. A pass that only draws is cancelled with it; an ask's words are not the drawing's to lose, so its pass runs to
     /// its own end with the engine told to draw nothing.
-    private func drop(_ run: SketchRun) {
+    func drop(_ run: SketchRun) {
         let state = pass.flatMap { $0.sketch === run ? $0 : nil }
         endSketch(run)
         guard let state else { return }
@@ -288,26 +203,20 @@ extension CompanionController {
         }
         return run
     }
-    /// The pen arrives at the anchor: as soon as a Sketch is asked for, or when an ask's drawing starts.
+    /// The drawing may now be shown: the waiting pen stands where the answer will, until the first stroke.
     func beginSketchPen(_ run: SketchRun) {
         run.begun = true
-        if run.plan == nil { plan(run) { $0.handwriting = run.crop != nil } }
-        let request = run.stage.request
-        let start = run.crop.map { CGPoint(x: $0.chosen.midX, y: $0.chosen.midY) }
-            ?? CGPoint(x: CGFloat(request.columnX + request.columnWidth / 2), y: CGFloat(request.anchorY) + 40)
-        detail.sketchPen.begin(at: start)
-        detail.sketchPen.held = run.plan?.held == true
-        if let crop = run.crop { detail.pendingMarks = (run.stage.recordID, crop.chosen, "") }
-        detail.sketchPen.onCaption = { [weak self] caption in
-            guard self?.sketchRun === run else { return }
-            if run.crop == nil { self?.detail.pendingSketch?.caption = caption } else { self?.detail.pendingMarks?.caption = caption }
-        }
+        detail.liveAnchorY = CGFloat(run.stage.request.anchorY)
+        detail.sketchPen.begin()
+        detail.sketchPen.held = true
+        detail.sketchPen.onCaption = { _ in }
         detail.sketchPen.onCaughtUp = { [weak self] in self?.notePenDone(run); self?.storeSketchIfWhole(run) }
         detail.sketchPen.onHandedOver = { [weak self] in
             guard let self, self.sketchRun === run else { return }
-            self.sketchRun = nil; self.detail.pendingSketch = nil; self.detail.pendingMarks = nil
+            self.sketchRun = nil
             self.detail.companionPage.refresh()
         }
+        showLive()
     }
     /// `wordsFollow`: the pass answers a refusal in words itself (the engine's), so nothing is said here.
     func sketchEvents(_ events: [SketchEvent], _ run: SketchRun, wordsFollow: Bool = false) {
@@ -316,40 +225,29 @@ extension CompanionController {
         for event in events {
             switch event {
             case .say(let step, let caption):
-                nowDrawing(run)
+                if run.wait.decision == nil, !caption.isEmpty { run.wait.decision = caption; showLive() }
                 detail.sketchPen.add([], caption: (step, caption))
             case .drawn(_, let strokes):
-                nowDrawing(run)
+                answered(run.wait)
                 detail.sketchPen.add(pen(strokes))
+                showLive()
             case .room(let b):
                 // The text below makes room, again each time the drawing needs more.
                 run.height = CGFloat(b.y + b.height - run.stage.request.anchorY)
-                keepRoom(run)
+                showLive()
             case .done:
                 run.inkDone = ProcessInfo.processInfo.systemUptime
                 detail.sketchPen.add([], last: true)
                 notePenDone(run)
             case .refused:
-                if run.plan?.held == true { run.refused = wordsFollow } else { refuse(run, wordsFollow: wordsFollow) }
+                refuse(run, wordsFollow: wordsFollow)
             }
         }
     }
-    /// The first caption or line: what the strip was waiting for has come.
-    private func nowDrawing(_ run: SketchRun) {
-        if let p = run.plan, p.drawing, !p.hedging, !p.restarting { return }
-        plan(run) { $0.drawing = true; $0.hedging = false; $0.restarting = false }
-    }
-    /// The drawing is refused: nothing of it is left. A Sketch says it is being answered in words while that is so; an Ask's answer
-    /// is already on the page, and its strip just goes.
+    /// The drawing is refused: nothing of it is left, and the words that answer instead are waited for in its place.
     func refuse(_ run: SketchRun, wordsFollow: Bool) {
-        let wait = detail.sketchWait
         endSketch(run)
-        if !wordsFollow { setStatus("Syncr could not sketch that"); return }
-        guard let wait, let state = pass, state.sketch === run, state.sketchOnly else { return }
-        var plan = SketchPlan()
-        plan.inWords = true
-        state.inWords = SketchWait(id: wait.id, passage: wait.passage, box: wait.box, plan: plan)
-        showPlan()
+        if !wordsFollow { setStatus("Syncr could not sketch that") }
     }
     /// One trace line when a live sketch's last stroke is down, in ms since the ask, beside when its drawing was whole. Only with tracing on.
     private func notePenDone(_ run: SketchRun) {
@@ -359,17 +257,23 @@ extension CompanionController {
     }
     /// Stores the sketch once the drawing is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
     func storeSketchIfWhole(_ run: SketchRun) {
-        guard sketchRun === run, run.finished, !run.storing, run.plan?.held != true, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
+        guard sketchRun === run, run.finished, !run.storing, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
         run.storing = true
-        showPlan()
-        let span = run.span, text = run.text, note = run.noteID, crop = run.crop, began = run.began, stored = WorkerBox(false)
+        let span = run.span, text = run.text, note = run.noteID, crop = run.crop, thread = run.thread, began = run.began, stored = WorkerBox(false)
         edit(note, work: { handle in
+            // A drawing that follows words is stored on their anchor: one answer.
+            let items = try thread == nil ? [] : handle.snapshot().companionItems
+            let onto = items.first { $0.id == thread && !$0.tombstone }.flatMap { item -> CompanionItemView? in
+                guard case .marginNote(let anchor, _, _, _, _, _) = item.body else { return nil }
+                return items.first { $0.id == anchor && !$0.tombstone }
+            }
+            let sketch = onto.map(sketch.onto) ?? sketch
             stored.set(try crop.map { try CompanionStore.storeMarks(sketch, over: $0, note: handle, began: began) } ?? CompanionStore.storeSketch(sketch, span: span, expectedText: text, note: handle, began: began))
         }) { [weak self] in
             guard let self, self.sketchRun === run else { return }
             guard stored.get() else { self.endSketch(run); return }
             self.setStatus("Ready")
-            if self.detail.sketchPen.active { self.detail.sketchPen.handOver(sketch.recordID) } else { self.sketchRun = nil; self.detail.pendingSketch = nil; self.detail.pendingMarks = nil }
+            if self.detail.sketchPen.active { self.detail.sketchPen.handOver(sketch.recordID) } else { self.sketchRun = nil }
             self.model.reloadInPlace(id: note)
         }
     }
@@ -377,7 +281,7 @@ extension CompanionController {
     func endSketch(_ run: SketchRun) {
         guard sketchRun === run else { return }
         run.task?.cancel(); run.begun = false; sketchRun = nil
-        detail.sketchPen.clear(); detail.pendingSketch = nil; detail.pendingMarks = nil
+        detail.sketchPen.clear()
         detail.companionPage.refresh()
         if status == "Sketching…" { setStatus("Ready") }
     }
@@ -405,14 +309,9 @@ extension CompanionController {
         drawing.setOverlay { $0.hiddenSketches.insert(id) }
         replayHidden = (drawing, id)
         let pen = detail.sketchPen
-        pen.begin(at: first.start)
+        pen.begin()
         pen.onCaption = { _ in }; pen.onHandedOver = {}
         pen.onCaughtUp = { [weak self] in self?.stopReplay() }
         pen.add(strokes, last: true)
-    }
-    /// Takes a sketch out of the note as the owner, in one step Undo brings back.
-    package func removeSketch(_ id: String) {
-        guard let note = noteID else { return }
-        edit(note, work: { try CompanionStore.removeSketch(id, note: $0) }) { [weak self] in self?.model.reloadInPlace(id: note) }
     }
 }

@@ -16,8 +16,8 @@ sealed interface Front {
 
 /**
  * What is left of the companion's ordered-dither stipple (editor-v2 §8), the same pattern as the Mac's `Dither.swift`: a 4 by 4
- * Bayer matrix, cells of about 3 dp. Reveals no longer use it ([SoftFront]); it draws what is parked: the waiting band, the
- * loading paper and a canvas card's grain edge. [frame] steps the page's companion covers.
+ * Bayer matrix, cells of about 3 dp. Reveals no longer use it ([SoftFront]); it draws what is parked: the loading paper and a
+ * canvas card's grain edge. [frame] steps the page's companion covers.
  */
 internal object Stipple {
     private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
@@ -46,11 +46,5 @@ internal object Stipple {
         val width = maxOf(1.0, edge * minOf(columns, rows))
         val d = minOf(minOf(x, columns - 1 - x), minOf(y, rows - 1 - y)) + 0.5
         return d >= width || threshold(x, y) < d / width
-    }
-
-    /** Density of the waiting band at horizontal position [u] (0..1 across the loop): a soft bump the pattern turns into cells. */
-    fun band(u: Double): Double {
-        val d = Math.abs(((u % 1.0) + 1.0) % 1.0 - 0.5) * 2 // 0 at the middle of the band
-        return (1.0 - d * 1.6).coerceIn(0.0, 1.0)
     }
 }

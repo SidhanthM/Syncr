@@ -77,6 +77,8 @@ package struct ThicknessPreview {
     package var typeAt: (CGPoint) -> Void = { _ in }
     /// Operations submitted together as one gesture (a paste of moved ink is two): the window's undo takes them back as one step.
     package var groupHistory: ([String]) -> Void = { _ in }
+    /// A lasso move that is a whole answer's drawing being dragged; true when it was stored as that.
+    var moveAnswer: (Set<String>, CGVector) -> Bool = { _, _ in false }
 
     // MARK: State
     package private(set) var selection: InkSelectionState? {
@@ -586,6 +588,11 @@ package struct ThicknessPreview {
     private func commitTransform(note: String, selection s: InkSelectionState, gesture: Affine) {
         guard let drawing else { return }
         let ids = s.ids
+        if gesture.a == 1, gesture.b == 0, gesture.c == 0, gesture.d == 1, moveAnswer(ids, CGVector(dx: gesture.tx, dy: gesture.ty)) {
+            drawing.setOverlay { $0.moving = []; $0.affine = InkAffine.identity }
+            redraw(); clearSelection()
+            return
+        }
         // What the box will be once saved, so it does not jump while the note is read again.
         let rects = s.texts
         if let content = contentBounds(ids, texts: rects, transform: gesture) {

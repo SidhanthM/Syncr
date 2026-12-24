@@ -455,6 +455,7 @@ fn block(id: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
 
 fn layout(blocks: Vec<LayoutBlock>, cards: Vec<LayoutCard>) -> LinkMessage {
     LinkMessage::Layout {
+        shifts: vec![],
         note: "01JCN0TE000000000000000009".into(),
         sheet: "01JCN0TE000000000000000003".into(),
         scale: 1.0,

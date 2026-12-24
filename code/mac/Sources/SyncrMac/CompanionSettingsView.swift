@@ -15,9 +15,12 @@ import SyncrCompanion
     package let model = SettingsPicker(label: "Model", plain: true)
     package let voice = SettingsPicker(label: "Voice", plain: true)
     private let speed = NSSlider()
-    private(set) lazy var speedRow = horizontal([
-        SettingsUI.label("Slower", size: 12, colour: Theme.soft), speed, SettingsUI.label("Faster", size: 12, colour: Theme.soft)
-    ])
+    private(set) lazy var speedRow: NSStackView = {
+        let ends = ["Slower", "Faster"].map { SettingsUI.label($0, size: 12, colour: Theme.soft) }
+        // A wrapping label stretches, and "Slower" would stand by the row's name.
+        ends.forEach { $0.setContentHuggingPriority(.required, for: .horizontal) }
+        return horizontal([ends[0], speed, ends[1]])
+    }()
     private let accountState = SettingsUI.label("", size: 12, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()

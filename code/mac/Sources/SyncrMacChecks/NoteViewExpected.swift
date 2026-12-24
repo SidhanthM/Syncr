@@ -39,21 +39,19 @@ back to the note: 0.0,0.0 x1.000
 let expectedCards = """
 no cards: cards [] line tops [260.0 343.0 425.0 508.0 590.0 673.0 755.0]
 no cards, for the pad: nothing
-three cards: cards [m1 ThreadCard -1040.0,264.0,1000.0,379.0; m2 ThreadCard 2340.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1060.0 1142.0]
-three cards, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,977.0; q1 100.0,514.0
+three cards: cards [m1 ThreadCard -1040.0,264.0,1000.0,221.0; m2 ThreadCard 2340.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 886.0 968.0]
+three cards, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,803.0; q1 100.0,514.0
 layout news after the cards: true
-scrolled: cards [m1 ThreadCard -1040.0,264.0,1000.0,379.0; m2 ThreadCard 2340.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1060.0 1142.0]
-scrolled, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,977.0; q1 100.0,514.0
-an answer starts: cards [m1 ThreadCard -1040.0,264.0,1000.0,379.0; m2 ThreadCard 2340.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1426.0 1508.0]
-an answer starts, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,977.0; q1 100.0,514.0
-answering: q2
-the answer grows: cards [m1 ThreadCard -1040.0,264.0,1000.0,379.0; m2 ThreadCard 2340.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1315.0 1397.0]
-the answer grows, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,977.0; q1 100.0,514.0
-the stream cleared: cards [m1 ThreadCard -1040.0,264.0,1000.0,379.0; m2 ThreadCard 2340.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1060.0 1142.0]
-the stream cleared, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,977.0; q1 100.0,514.0
-answering: -
-one dismissed: cards [m2 ThreadCard -1040.0,977.0,1000.0,379.0; q1 ThreadCard 100.0,514.0,2100.0,347.0] line tops [260.0 343.0 425.0 895.0 977.0 1060.0 1142.0]
-one dismissed, for the pad: 0 blocks, m2 -1040.0,977.0; q1 100.0,514.0
+scrolled: cards [m1 ThreadCard -1040.0,264.0,1000.0,221.0; m2 ThreadCard 2340.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 886.0 968.0]
+scrolled, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,803.0; q1 100.0,514.0
+an answer starts: cards [m1 ThreadCard -1040.0,264.0,1000.0,221.0; m2 ThreadCard 2340.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 1128.0 1210.0]
+an answer starts, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,803.0; q1 100.0,514.0
+the answer grows: cards [m1 ThreadCard -1040.0,264.0,1000.0,221.0; m2 ThreadCard 2340.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 1099.0 1181.0]
+the answer grows, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,803.0; q1 100.0,514.0
+the stream cleared: cards [m1 ThreadCard -1040.0,264.0,1000.0,221.0; m2 ThreadCard 2340.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 886.0 968.0]
+the stream cleared, for the pad: 0 blocks, m1 -1040.0,264.0; m2 2340.0,803.0; q1 100.0,514.0
+one dismissed: cards [m2 ThreadCard -1040.0,803.0,1000.0,221.0; q1 ThreadCard 100.0,514.0,2100.0,173.0] line tops [260.0 343.0 425.0 721.0 803.0 886.0 968.0]
+one dismissed, for the pad: 0 blocks, m2 -1040.0,803.0; q1 100.0,514.0
 none left: cards [] line tops [260.0 343.0 425.0 508.0 590.0 673.0 755.0]
 none left, for the pad: nothing
 """

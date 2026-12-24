@@ -62,11 +62,11 @@ pub use ink::preview::{
 pub use ink::samples::{decode_samples, encode_samples};
 pub use ink_item::{
     ClusterStroke, InkSketcher, SketchBeat, SketchChange, SketchEvent, SketchQuery,
-    SketchQueryInput, SketchRect, SketchRequest, SketchStroke, SketchWaitInput, SketchWaitView,
-    StrokeCluster, SynthesizedSketch, WaitFrame, WaitInput, WaitPenInput, WaitPencil, WaitPoint,
-    WaitStroke, WaitWords, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
-    edit_sketch, ink_pause_ms, ink_prompt, sketch_pens, sketch_starts, sketch_wait_view,
-    stroke_clusters, synthesize_sketch, wait_hop_ms, wait_pen, wait_words,
+    SketchQueryInput, SketchRect, SketchRequest, SketchStroke, StrokeCluster, SynthesizedSketch,
+    WaitFrame, WaitInput, WaitPenInput, WaitPencil, WaitPoint, WaitStroke, WaitWords,
+    build_sketch_prompt_text, build_sketch_query, earlier_sketch, edit_sketch, ink_pause_ms,
+    ink_prompt, sketch_pens, sketch_starts, stroke_clusters, synthesize_sketch, wait_hop_ms,
+    wait_pen, wait_words,
 };
 pub use ink_sign::{WrittenSign, written_sign};
 pub use layout::*;

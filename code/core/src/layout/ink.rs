@@ -321,6 +321,9 @@ pub fn layout_ink(input: InkLayoutInput) -> InkPlaced {
         let dy = h.rel.top;
         let height = h.rel.bottom - h.rel.top;
         let mut top = paragraphs[p].bottom + pushed[p] + dy;
+        // Where it was made or let go. Only words that start above this push it down: once it has slipped under its own
+        // paragraph, the next line, closer than `PAD`, would else count as above it, and so on to the end of the note.
+        let wanted = top;
         let at_top = |top: f32| h.rel.moved(input.column_left, top - dy);
         let on = |q: usize, pushed: f32, top: f32| {
             touches(
@@ -346,7 +349,7 @@ pub fn layout_ink(input: InkLayoutInput) -> InkPlaced {
                 let known =
                     Some(q) == next && h.into > 0.0 && (h.over || !on(q, pushed[q] + spare, top));
                 // Words that start above it push it down.
-                if at < top - 0.5 && !known {
+                if at < wanted - 0.5 && !known {
                     top = top.max(paragraphs[q].bottom + pushed[q] + PAD);
                     continue;
                 }

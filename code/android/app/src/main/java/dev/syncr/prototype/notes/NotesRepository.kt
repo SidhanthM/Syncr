@@ -64,8 +64,11 @@ class NotesRepository(
     private val id: () -> String = ReadyIds::fresh,
 ) {
     private val session = CoreSession(root, core, io)
-    private val editor = OpenNoteEditor(session, core, id)
-    private val drafts = DraftQueue(session, core, editor, id)
+    private val homing = InkHoming(session, id)
+    private val editor = OpenNoteEditor(session, core, id) { homing.shown?.shifts?.get(it) }
+    private val drafts = DraftQueue(session, core, editor, id, homing)
+    /** The page as the view last laid it out, for ink's homes. */
+    internal var inkShown: InkShown? by homing::shown
     private val told = MutableSharedFlow<GoneNote>(extraBufferCapacity = 64)
     /** Deletes made here, as they are made: the link tells the Mac. Those made while nobody listens go at the next connection. */
     val deletes: SharedFlow<GoneNote> = told
@@ -243,9 +246,28 @@ class NotesRepository(
 
     fun textDraft(blockId: String? = null, place: FreePlace? = null): TextDraft = TextCommands.draft(requireNotNull(state.value.snapshot), blockId, place)
 
+    /** Where the anchors stood under each text a block lately held: words typed back, by Undo or Redo, take their answers again. */
+    private val stood = LinkedHashMap<Pair<String?, String>, List<dev.syncr.core.CompanionItemView>>()
+
     suspend fun saveText(draft: TextDraft, text: String) {
+        fun anchors(detached: Boolean) = state.value.snapshot?.companionItems.orEmpty().filter {
+            val at = (it.body as? dev.syncr.core.CompanionBody.Anchor)?.target as? dev.syncr.core.AnchorTarget.Text
+            at != null && !it.tombstone && at.blockId == draft.blockId && at.detached == detached
+        }
+        anchors(detached = false).takeIf { it.isNotEmpty() }?.let {
+            stood[draft.blockId to draft.text] = it
+            if (stood.size > 32) stood.remove(stood.keys.first())
+        }
         if (editor.stageContent(draft.noteId) { TextCommands.save(it, draft, text, id) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "Text is queued but not yet saved. Retry saving from the note." }
+        val before = stood[draft.blockId to text] ?: return
+        val lost = anchors(detached = true).mapTo(HashSet()) { it.id }
+        val again = before.filter { it.id in lost }
+        if (again.isNotEmpty() && editor.stageContent(draft.noteId) { note ->
+                // It names the words as they are now, or the core would carry the old place through the deletion once more.
+                val words = note.textBlocks.firstOrNull { it.id == draft.blockId }?.head?.operationId
+                TextCommands.putBack(note, again, id)?.let { c -> c.copy(dependencies = (c.dependencies + listOfNotNull(words)).distinct().sorted()) }
+            }) retry()
     }
 
     /** Stores the canvas's whole waypoint list. */
@@ -370,6 +392,12 @@ class NotesRepository(
     private val writing = HashMap<String, dev.syncr.prototype.companion.Written>()
     /** What was written on this phone in [noteId] since Syncr last read it. Main thread. */
     fun written(noteId: String) = writing.getOrPut(noteId) { dev.syncr.prototype.companion.Written() }
+    /** Records writing made here in the open note [noteId], only where "when I pause" will read it. */
+    fun wrote(noteId: String, record: dev.syncr.prototype.companion.Written.() -> Unit) {
+        val note = state.value.snapshot?.takeIf { it.noteId == noteId } ?: return
+        if (note.companionSettings?.settings?.mode != dev.syncr.core.CompanionMode.THINKS_WITH_YOU) writing.remove(noteId)
+        else written(noteId).record()
+    }
     /** When the last read or ask went out, in the clock of `seconds()`. */
     var lastRead: Double? = null
 
@@ -388,6 +416,7 @@ class NotesRepository(
     suspend fun setCompanionMode(mode: dev.syncr.core.CompanionMode) {
         val snap = state.value.snapshot ?: return
         if (mode == dev.syncr.core.CompanionMode.OFF) { cancelAsk(); cancelSketch() }
+        if (mode != dev.syncr.core.CompanionMode.THINKS_WITH_YOU) writing.remove(snap.noteId)
         val current = snap.companionSettings?.settings
             ?: dev.syncr.core.companionWords().defaultSettings
         val next = current.copy(mode = mode)
@@ -651,7 +680,15 @@ class NotesRepository(
      * its commands are undone (or redone) together, each saved before the next is staged.
      */
     suspend fun history(redo: Boolean) {
-        val gesture = editor.historyTarget(redo)?.let(editor::gestureOf)
+        val target = editor.historyTarget(redo) ?: return
+        var gesture = editor.gestureOf(target)
+        val note = state.value.snapshot
+        if (!redo && note != null) {
+            // A stroke's home is saved after it: one step takes both. Read from the note, so after a restart too.
+            val tied = homedBy(note, target)
+            val written = note.strokes.filter { it.id in tied }.map { it.head.operationId }
+            if (written.isNotEmpty()) gesture = editor.group(written + target)
+        }
         do {
             if (!editor.stageHistory(redo)) return
             retry()
@@ -687,7 +724,8 @@ class NotesRepository(
                 if (current.atRisk && !discard && !current.recoveryExported) return@work
                 // The card comes from the durable snapshot only, never from drafts, and needs no extra FFI.
                 val closing = current.snapshot
-                val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it)) }
+                val thumbnail = closing?.let { buildThumbnail(it, current.samples::get, geometry = geometryOf(it),
+                    shifts = inkShown?.takeIf { shown -> shown.noteId == it.noteId }?.shifts.orEmpty()) }
                 cancelSketch()
                 session.closeNote()
                 editor.forgetGestures()

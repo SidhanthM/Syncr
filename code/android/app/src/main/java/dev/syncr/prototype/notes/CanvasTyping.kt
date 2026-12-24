@@ -72,7 +72,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         val extras = view.text.extras()?.takeIf { it.second == value }
         val placed = caretWish?.let { TapRouter.place(it, value) }
         startedOnNewLine = placed?.third == true
-        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty()), view.contentDark, placed?.second ?: caret?.coerceAtMost(value.length))
+        input.begin(placed?.first ?: value, rect, sheetTap, EditorExtras(extras?.first.orEmpty(), if (extras == null) emptySet() else view.text.inkCovered()), view.contentDark, placed?.second ?: caret?.coerceAtMost(value.length))
         lastTap = null; caretWish = null
         view.showText(editingBlock)
     }

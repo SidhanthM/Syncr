@@ -47,7 +47,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300)); content.wantsLayer = true; window.contentView = content
     let sidebar = ThemedView(frame: NSRect(x: 0, y: 0, width: 100, height: 300)); sidebar.fill = Theme.well
     let page = ThemedView(frame: NSRect(x: 100, y: 0, width: 300, height: 300)); page.fill = Paper.page
-    let strip = SketchStrip(); strip.frame = NSRect(x: 150, y: 20, width: 200, height: 80)
+    let strip = RaisedSurface(radius: 8); strip.frame = NSRect(x: 150, y: 20, width: 200, height: 80)
     content.addSubview(sidebar); content.addSubview(page); content.addSubview(strip)
     store.apply()
     let spot = NSPoint(x: 20, y: 150), paper = NSPoint(x: 300, y: 50)

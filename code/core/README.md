@@ -43,7 +43,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ink_item/edit.rs` | The owner's edits to a stored sketch: `edit_sketch` writes them into the record, synthesis applies them |
 | `ink_item/lines.rs` | The drawing language: what a line means, read loosely, and the form a record keeps |
 | `ink_sign.rs` | `written_sign`: a handwritten `?` or `=`, told from the shape of the last two strokes |
-| `ink_item/wait.rs` | The words shown while the companion works: `wait_words` (and the older `sketch_wait_view`, for the drawing strip) |
+| `ink_item/wait.rs` | The words shown while the companion works: `wait_words` |
 | `ink_item/waiting.rs` | The waiting pen: `wait_pen` gives the underline, the loops and the pencil's place at one moment, from the clock and the places |
 | `ink_item/tidy.rs`, `geometry.rs` | The one placing rule: writing that something crosses moves to the nearest clear spot, or is written a little smaller |
 | `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
@@ -95,7 +95,7 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
 | Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins`, `ink_home`, `ink_ties`, `layout_ink`, `aside_box`, `aside_drop`, `answer_handle`, `handle_shape` |
 | Companion threads | `companion_words`, `companion_threads`, `ask_thread_command`, `margin_state_command`, `clip_ask_text`, `companion_answers`, `stand_command` |
-| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `sketch_wait_view`, `wait_words`, `wait_pen`, `wait_hop_ms`, `written_sign`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `ink_pause_ms`, `sketch_starts`, `sketch_pens`, `wait_words`, `wait_pen`, `wait_hop_ms`, `written_sign`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 

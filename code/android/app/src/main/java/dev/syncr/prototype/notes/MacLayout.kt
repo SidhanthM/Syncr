@@ -32,6 +32,20 @@ internal class MacLayout(val message: LinkMessage.Layout) {
 
     fun card(id: String): Card? = cards[id]
 
+    /** Where the Mac shows those of [strokes] that it shows away from where they are stored. Its runs come in ID order. */
+    fun inkShifts(strokes: List<InkPreview>): Map<String, Pt> {
+        val runs = message.shifts
+        if (runs.isEmpty()) return emptyMap()
+        return buildMap {
+            for (stroke in strokes) {
+                if (stroke.sheetId != sheetId) continue
+                val i = runs.binarySearchBy(stroke.id) { it.first }
+                val run = runs.getOrNull(if (i >= 0) i else -i - 2)?.takeIf { stroke.id <= it.last } ?: continue
+                put(stroke.id, run.dx.toFloat() to run.dy.toFloat())
+            }
+        }
+    }
+
     /**
      * The page to show for the phone's [copy] of the note (null: it has none). A message with a title came by Bluetooth only, where no sync brings
      * the copy up to date: the title and the words are then the Mac's, and text and cards the Mac does not name are gone. Else it is [copy].

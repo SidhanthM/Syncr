@@ -44,7 +44,7 @@ import SyncrCore
 /// The raised look of the window's own chrome (the canvas controls): panel fill, hairline, a soft shadow. The selection's pill and
 /// Style panel and the pad bar's options sit on it, in both themes.
 @MainActor package class RaisedSurface: NSView {
-    init(radius: CGFloat) {
+    package init(radius: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = radius; layer?.borderWidth = 1

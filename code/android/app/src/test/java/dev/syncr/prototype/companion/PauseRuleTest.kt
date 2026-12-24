@@ -2,6 +2,7 @@ package dev.syncr.prototype.companion
 
 import dev.syncr.core.Began
 import dev.syncr.core.CompanionMode
+import dev.syncr.core.SampleChannels
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -93,6 +94,18 @@ class PauseRuleTest {
         requests(speak).let { (asked, look) -> assertEquals(listOf("cheap", "good"), asked); assertEquals("Because.", look.words) }
         requests("""{"decision":"quiet","reason":"r","kind":"question"}""").let { (asked, look) -> assertEquals(listOf("cheap"), asked); assertFalse(look.spoke) }
         requests(speak, stale = true).let { (asked, look) -> assertEquals(listOf("cheap"), asked); assertNull(look.words) }
+    }
+
+    @Test fun noMoreStrokesAreKeptThanOneReadCanUse() {
+        val written = Written()
+        fun stroke(samples: Int) = SampleChannels(List(samples) { 1f }, List(samples) { 1f }, List(samples) { 1f }, List(samples) { 0u }, null, null)
+        repeat(400) { written.stroke("s", stroke(2), it.toDouble()) }
+        assertEquals(300, written.strokes.size)
+        written.stroke("s", stroke(29_999), 500.0)
+        assertEquals(1, written.strokes.size)
+        written.read()
+        written.stroke("s", stroke(2), 501.0)
+        assertEquals(1, written.strokes.size)
     }
 
     @Test fun onlyAPlainSpeakIsAnswered() {

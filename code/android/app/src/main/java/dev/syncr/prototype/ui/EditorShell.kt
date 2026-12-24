@@ -102,7 +102,8 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
             { editor.paste = null }, dark)
         over()
         editor.held?.let { (id, at) ->
-            AnswerMenu(snapshot, id, at, editor.view?.captionOf(id), replay = vm.repository::replaySketch) { editor.held = null }
+            AnswerMenu(snapshot, id, at, editor.view?.captionOf(id), replay = vm.repository::replaySketch,
+                remove = if (editor.view?.isAside(id) == true) ({ vm.run { vm.repository.removeAnswer(snapshot.noteId, id) } }) else null) { editor.held = null }
         }
         val context = LocalContext.current
         if (!reading && vm.repository.companionEnabled(snapshot)) editor.pill?.let { (subject, box) -> CompanionPill(box) { ask(subject, vm, editor, context) } }

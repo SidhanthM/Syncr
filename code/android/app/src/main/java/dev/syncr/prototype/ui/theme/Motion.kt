@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.IntSize
 /**
  * One motion vocabulary (the Mac's `Motion` in Dither.swift has the same names). Calm: nothing moves at rest, motion only
  * answers the user, every change runs 150 to 280 ms on [EASE_OUT] (no springs, no bounce), appearing and leaving is the
- * soft front, line art is revealed once by drawing it on, and nothing here loops except the waiting band while the
+ * soft front, line art is revealed once by drawing it on, and nothing here loops except the waiting pen while the
  * companion works. With reduced motion ([Syncr.reducedMotion]) changes are instant or a short crossfade.
  */
 object Motion {
@@ -51,8 +51,6 @@ object Motion {
     const val REVEAL_MS = 420
     /** The same dissolve run backwards when something is dismissed, replaced or undone: two thirds of the time. */
     const val LEAVE_MS = REVEAL_MS * 2 / 3
-    /** One loop of the waiting band across placeholder lines. */
-    const val DRIFT_MS = 1500
     /** A dissolve does not start on the page while the pen is down or was active this recently. */
     const val PEN_QUIET_MS = 150L
     /** Steps of the page's companion covers ([dev.syncr.prototype.notes.TextLayer]). */
@@ -102,8 +100,6 @@ object Motion {
         if (reduced) fadeOut(menu(true)) else slideOutHorizontally(shape()) { if (back) it else -it / 4 } + fadeOut(menu())
     /** The companion's dissolve, run on a straight line over [ms]. */
     fun <T> linear(ms: Int): FiniteAnimationSpec<T> = tween(ms, easing = LinearEasing)
-    /** The waiting band's loop. */
-    fun <T> drift(): InfiniteRepeatableSpec<T> = infiniteRepeatable(tween(DRIFT_MS, easing = LinearEasing), RepeatMode.Restart)
     /** The saving ring's pulse: [halfMs] each way. */
     fun <T> pulse(halfMs: Int): InfiniteRepeatableSpec<T> = infiniteRepeatable(tween(halfMs, easing = FastOutSlowInEasing), RepeatMode.Reverse)
 
