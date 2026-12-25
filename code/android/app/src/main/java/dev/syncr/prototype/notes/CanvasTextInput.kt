@@ -39,9 +39,8 @@ import kotlin.math.abs
 import dev.syncr.prototype.ui.theme.PaperColours
 
 /**
- * The actual IME/selection surface lives on the paper, not in a dialog. The field is laid out in canvas units, in the
- * reading layer's column, fonts and line boxes (see [EditorStyler]), and drawn at the page's zoom by a view transform, so
- * its lines break exactly where the rendered note's do at any zoom. Typing rules run on every change ([Typing.reconcile]).
+ * The keyboard and selection surface on the paper. It uses the reading layer's column and fonts in canvas units, so lines
+ * break as they are rendered at any zoom.
  */
 internal class CanvasTextInput(private val host: FrameLayout) {
     /** The text, its selection and whether undo and redo have anything, after every change or move. */
@@ -251,7 +250,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     fun undo() { history?.undo()?.let { put(it, restart = true); publish() } }
     fun redo() { history?.redo()?.let { put(it, restart = true); publish() } }
 
-    /** A new baseline (after Reload, or once the save before a turn of the phone has landed): the text as it is on the page now, with a fresh history. */
+    /** New baseline with fresh history (after Reload, or once the save before a phone rotation lands). */
     fun reset(text: String, caret: Int) {
         if (!active) return
         val now = TextSel(text, caret.coerceIn(0, text.length))
@@ -360,9 +359,8 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         }
 
         /**
-         * The text and selection as they were when an input method committed text or a paste began. Both collapse the
-         * selection first and then replace it, so `beforeTextChanged` alone would never see what was selected (typing `(`
-         * over a word, pasting a link over it): the typing rules need it.
+         * Text and selection when an IME commit or paste began. Both collapse the selection before replacing it, so
+         * `beforeTextChanged` can't see what was selected, which typing rules need.
          */
         var beforeEdit: TextSel? = null
         private inline fun <T> over(block: () -> T): T {
@@ -458,7 +456,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
         private var boxLine = -1
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            // A rendered task box flips on a tap: the caret stays and no keyboard opens (T18).
+            // A tap on a rendered task box flips it; the caret stays and no keyboard opens.
             if (event.actionMasked == MotionEvent.ACTION_DOWN) boxLine = taskBoxAt(event.x, event.y)
             if (boxLine >= 0) {
                 if (event.actionMasked == MotionEvent.ACTION_UP && taskBoxAt(event.x, event.y) == boxLine) {

@@ -2,8 +2,8 @@ import Foundation
 import SyncrCore
 import SyncrCompanion
 
-/// One validated write path for recorded and live providers. Only the model's serial worker
-/// calls these functions; a provider never receives a core handle or writes the user's words.
+/// The one validated write path for recorded and live providers. Call only on the model's serial worker; providers never get a
+/// core handle or write user's words.
 package enum CompanionStore {
     /// The fixed words and default settings, from the core, which also keeps the thread rules the phone shares.
     package static let words = companionWords()
@@ -47,9 +47,8 @@ package enum CompanionStore {
         let head = s.companionSettings?.head ?? EntityHead(operationId: initial, confirmedRevision: nil)
         _ = try note.submit(command: Command(operationId: newId(), dependencies: [head.operationId], body: .setCompanionSettings(settings: settings, base: .operation(operationId: head.operationId))))
     }
-    /// Where `span` of `old` stands in `new`: what was asked about may be edited while the answer is on its way, and the
-    /// answer still hangs in the same place. Words typed just outside the span stay outside it. When nothing of it is left,
-    /// the paragraph there; nil only in a blank note.
+    /// Where `span` of `old` is in `new`, as asked text may be edited. Text typed just outside stays outside; if nothing
+    /// remains, the paragraph there. Nil only if blank.
     package static func moved(_ span: ByteSpan, from old: String, to new: String) -> ByteSpan? {
         guard let splice = TextSplice.between(old, new) else { return span }
         let at = Int(splice.offset), end = at + Int(splice.delete), grown = splice.insert.utf8.count, shift = grown - Int(splice.delete)
@@ -74,8 +73,8 @@ package enum CompanionStore {
         let stands = items.filter { if case .stand(answer.anchorId, _) = $0.body { return !$0.tombstone }; return false }
         return !stands.isEmpty && stands.allSatisfy { $0.authorId == author }
     }
-    /// What a finished pass staged, written as one companion command. `expectedText` is what was read: quotes are found in
-    /// it, and each place is carried to the note as it is now.
+    /// A finished pass's staged items as one companion command. Quotes are found in `expectedText` (what was read), then
+    /// carried to the current note.
     package static func apply(_ items: [StreamItem], note: Note, reader: String, expectedText: String, readingAlong: Bool = false, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil, began: Began? = nil) throws {
         let s = try note.snapshot()
         let block = s.textBlocks.first(where: { $0.role == .document && !$0.tombstone })
@@ -112,7 +111,7 @@ package enum CompanionStore {
         guard !mutations.isEmpty else { return }
         _ = try note.submitAgent(command: Command(operationId: newId(), dependencies: deps.sorted(), body: .companionMarks(mutations: mutations)))
     }
-    /// `text` in parts of at most `limit` bytes, cut after a line break where there is one, and inside a character only when it is longer than that.
+    /// `text` in parts of at most `limit` bytes, cut after a line break, inside a character only if that exceeds the limit.
     package static func pieces(_ text: String, limit: Int = 8192) -> [String] {
         var parts: [String] = [], rest = text
         while rest.utf8.count > limit {

@@ -7,8 +7,8 @@ import androidx.compose.ui.graphics.luminance
 import dev.syncr.core.ThemePalette
 
 /**
- * The page and what is drawn straight on it, as ARGB ints for the [dev.syncr.prototype.notes.NoteCanvasView]. It comes from the
- * generated [PaperColours], the same on the Mac: dark or light, never a theme's.
+ * Page colours as ARGB for [dev.syncr.prototype.notes.NoteCanvasView], from generated [PaperColours] as on the Mac: dark or
+ * light, never a theme's.
  */
 object PaperPalette {
     fun desk(dark: Boolean): Int = PaperColours.desk(dark)
@@ -20,12 +20,11 @@ object PaperPalette {
 }
 
 /**
- * What the app draws with: the chrome's colours, from the chosen theme ([syncrColors]), and the paper's ([paper], [paperDesk]),
- * which may be dark inside light chrome and the other way round. A thing with its own surface takes chrome for its ground and
- * words; a thing drawn on the page takes [PaperColours].
+ * Chrome colours from the theme ([syncrColors]) and paper's ([paper], [paperDesk]); either may be dark while the other is
+ * light. Own surfaces use chrome; things drawn on the page use [PaperColours].
  *
- * Surfaces rise in four steps ([desk], [surface1], [surface2], [surface3]); a dark theme's raised ones draw a faint top edge, a
- * light theme's cast a shadow ([raised]). [faint], [accent] and [attention] are for marks and decoration, not for reading.
+ * Four surface steps ([desk], [surface1], [surface2], [surface3]); raised ones get a top edge (dark) or shadow (light)
+ * ([raised]). [faint], [accent], [attention] are not for reading.
  */
 @Immutable
 data class SyncrColors(
@@ -77,10 +76,7 @@ data class SyncrColors(
     /** The page is dark; ink on it takes its dark colours. */
     val paperDark: Boolean,
 ) {
-    /**
-     * A pen's colour ([argb] for dark or light paper) as a mark on a themed surface: as the page has it, unless it would be lost
-     * there (black ink's dot on a dark bar), then the theme's kind of it.
-     */
+    /** [argb] (for dark or light paper) as a mark on a themed surface: the page's colour unless lost there, then the theme's. */
     fun onChrome(argb: (dark: Boolean) -> Int): Color {
         val asWritten = Color(argb(paperDark))
         val a = asWritten.compositeOver(surface2).luminance(); val b = surface2.luminance()

@@ -9,9 +9,8 @@ import java.io.DataOutputStream
 import java.io.File
 
 /**
- * Library card preview of the canvas's top-left: origin-placed, transformed, decimated samples, with
- * pressure and time so cards draw with the same Ink brushes as the page. Disposable display data
- * built on the IO worker; never a source of truth.
+ * Card preview of the canvas's top-left: placed, transformed, decimated samples with pressure and time for the page's Ink
+ * brushes. Disposable, built on the IO worker.
  */
 class ThumbStroke(val points: FloatArray, val brush: Brush, val pressure: FloatArray = FloatArray(points.size / 2) { 0.5f },
     val elapsedMs: IntArray = IntArray(points.size / 2) { it })
@@ -44,10 +43,7 @@ fun buildThumbnail(snapshot: NoteSnapshot, samples: (String) -> SampleChannels?,
     return contentThumbnail(snapshot.localSequence, built)
 }
 
-/**
- * A canvas card shows the content bounds, not the top-left: the ink is moved so its box is centred in a frame of the
- * card's 4:5 shape, with a margin of 4% the frame's width on top of the stroke's own reach.
- */
+/** A canvas card shows content bounds, centred in a 4:5 frame with 4% width margin beyond stroke reach. */
 internal fun contentThumbnail(localSequence: ULong, strokes: List<ThumbStroke>): Thumbnail {
     var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY; var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
     for (s in strokes) {
@@ -149,8 +145,8 @@ internal object ThumbnailCache {
 }
 
 /**
- * Draws a thumbnail with the page's own Ink brushes, so cards match the note. [canvas] must already map
- * page units to pixels at [scale]; hairlines are kept at least [minPixels] wide. Safe off the UI thread.
+ * Draws with the page's Ink brushes. [canvas] must map page units to pixels at [scale]; lines at least [minPixels]. Safe off
+ * the UI thread.
  */
 fun drawThumbnail(canvas: Canvas, thumbnail: Thumbnail, dark: Boolean, scale: Float, minPixels: Float = 1.2f) {
     val renderer = CanvasStrokeRenderer.create()

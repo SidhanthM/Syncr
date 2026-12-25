@@ -12,9 +12,8 @@ import org.junit.Test
 import java.util.Random
 
 /**
- * Culling with 5,000 strokes spread over a 60,000 x 40,000 unit area: the per-stroke bounds scan the page already does
- * against the 512-unit grid index, for a phone-sized view at three zooms. Prints what it measured; asserts only that the two
- * agree and that a frame's cull is far under a frame (the numbers are in the report).
+ * Culling 5,000 strokes over 60,000 x 40,000 units: per-stroke bounds scan against the 512-unit grid, phone-sized view at
+ * three zooms. Prints measurements; asserts they agree and a cull is far under a frame.
  */
 class CanvasCullBenchTest {
     private val n = 5000

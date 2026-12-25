@@ -6,24 +6,17 @@ import Network
 import SyncrCore
 import os
 
-/// Bluetooth ink v1 B.3: the Mac's Bluetooth LE receiver for live ink, the third path beside the connection and the datagrams.
+/// The Mac's Bluetooth LE receiver for live ink, a third path beside connection and datagrams.
 ///
-/// In the role the B.0 probe chose, the Mac is the peripheral: for each welcomed connection it advertises a service UUID made for
-/// that connection (sent to the phone in the `bluetooth` message, never the pairing token), with one characteristic the phone
-/// writes payloads to without response. Each payload goes straight to the live ink engine with its receive time, from the
-/// Bluetooth queue: no hop to the main thread. No pairing or bonding is asked for, so anyone near can write here: each write is sealed
-/// (`InkSeal`), and one that does not open changes nothing. The phone's first says that it is there while the pen rests (`state`); it also
-/// subscribes to the characteristic (nothing is ever sent on it), which is how the Mac hears that it left.
+/// The Mac is peripheral: per welcomed connection it advertises a new service UUID (sent in `bluetooth`, never the pairing
+/// token); payloads go straight to the ink engine on the Bluetooth queue. No pairing or bonding, so anyone near can write: each
+/// write is sealed (`InkSeal`) and one that does not open changes nothing. Bluetooth-only uses one fixed service (`listen`)
+/// naming the L2CAP channel.
 ///
-/// With Bluetooth only there is no Wi-Fi connection to hand out such a service, so while phones are paired the Mac also offers one fixed
-/// service (`listen`): it says which L2CAP channel carries the link, and has the same characteristic for that link's live ink.
-///
-/// Only an app bundle that declares the Bluetooth usage creates the manager: an unbundled `swift run`, the checks and the joined
-/// test never touch the radio or raise the macOS prompt.
+/// Only a bundle declaring Bluetooth usage creates the manager: `swift run`, checks and joined test never touch the radio.
 package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchecked Sendable {
     static let shared = BluetoothInk()
-    /// The characteristic inside each connection's service, the same in both apps: the core's `bluetooth_ink_layout`, asked once
-    /// (every write is compared with it).
+    /// The ink characteristic, same in both apps, from `bluetooth_ink_layout`, asked once.
     private static let characteristicID = bluetoothInkLayout().characteristic
     static var characteristic: CBUUID { CBUUID(string: characteristicID) }
     /// The service of Bluetooth only, the same for every Mac: a phone that connects still has to prove its pairing.
@@ -107,8 +100,8 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         return manager?.state == .poweredOn ? manager : nil
     }
 
-    /// Bluetooth only: this Mac can be found by the phones paired with it, and each channel one opens goes to `accept` (on the Bluetooth
-    /// queue). nil, or Bluetooth not allowed or off by setting: it cannot.
+    /// Lets paired phones find this Mac; each channel opened goes to `accept` (Bluetooth queue). nil or not allowed/off:
+    /// cannot.
     func listen(log: @escaping (String) -> Void = { _ in }, _ accept: (@Sendable (any LinkPipe) -> Void)?) {
         queue.async { [self] in
             #if SYNCR_HITCH
@@ -145,8 +138,8 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         return true
     }
 
-    /// Advertises `service` for one connection; every payload written to it goes to `receive` (on the Bluetooth queue). A newer
-    /// offer replaces an older one. False when Bluetooth may not run here or is off by setting.
+    /// Advertises `service` for one connection; writes go to `receive` (Bluetooth queue). Newer offer replaces older. False if
+    /// Bluetooth is not allowed or off.
     func open(service: UUID, connection: UInt64, log: @escaping (String) -> Void, receive: @escaping (Data, UInt64) -> Bool) -> Bool {
         guard Self.allowedHere, Self.enabled else { return false }
         queue.async { [self] in
@@ -192,8 +185,8 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         manager.add(offer.service)
     }
 
-    /// What a phone may be looking for: the open connection's own service until its phone is there, and the link's, for a phone that comes by
-    /// Bluetooth only. One fits in an advertisement, so with both they take turns (`watch` calls this once a second).
+    /// Advertises the open connection's service until its phone arrives, and the link's; they take turns (`watch`, once a
+    /// second).
     private func advertise() {
         guard let manager else { return }
         var wanted: [CBUUID] = []
@@ -208,8 +201,8 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
         manager.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [next]])
     }
 
-    /// While the phone writes, advertising stops (it only costs air time then); after 2 s with no write it starts again, so a phone
-    /// that dropped (or has not found the Mac yet) can find it. Looks once a second while there is something to find, not otherwise.
+    /// Advertising stops while the phone writes, restarts after 2 s of silence. Polls once a second only while there is
+    /// something to find.
     private func watch() {
         guard !watching, manager != nil, offer != nil || accept != nil else { return }
         watching = true
@@ -294,10 +287,8 @@ package final class BluetoothInk: NSObject, CBPeripheralManagerDelegate, @unchec
 }
 
 #if SYNCR_HITCH
-/// Bluetooth ink v1 B.4, development builds only: with `SYNCR_MAC_FAKE_BLUETOOTH=1` the joined test stands in for the radio. A
-/// loopback UDP socket takes each datagram as one Bluetooth payload, stamped when it is read, and hands it to the connection's
-/// offer exactly as a write from the phone would be. CoreBluetooth is never created. The port is logged at listen time. A connection to the
-/// same port over TCP stands for a phone's channel (Bluetooth only).
+/// Development builds, `SYNCR_MAC_FAKE_BLUETOOTH=1`: a loopback UDP socket stands in for the radio, each datagram one payload;
+/// TCP to the same port is a phone's channel. No CoreBluetooth; port logged.
 final class FakeRadio: @unchecked Sendable {
     static let shared: FakeRadio? = ProcessInfo.processInfo.environment["SYNCR_MAC_FAKE_BLUETOOTH"] == "1" ? FakeRadio() : nil
     let port: UInt16

@@ -1,7 +1,7 @@
 import AppKit
 import SyncrMacKit
 
-/// The salmon scrollbar (scrollbar v1): where the bar is, when there is none, and when it opens and settles. The clock is passed in.
+/// The salmon scrollbar: position, absence, opening and settling. Clock passed in.
 @MainActor func scrollBarChecks() throws {
     func scroll(_ top: CGFloat, content: CGFloat = 6000) -> NoteScroll { NoteScroll(top: top, maxTop: 6000, visible: 2000, content: content) }
     func thumb(_ s: NoteScroll) -> (y: CGFloat, length: CGFloat) { ScrollBarGeometry.thumb(s, track: 800) ?? (-1, -1) }

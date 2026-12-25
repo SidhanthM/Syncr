@@ -18,22 +18,9 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /**
- * The phone's side of note sync, as an adapter over the core's [SyncPlan] (deepen-link P.3). The plan decides which note to ask
- * for, announce and send, and when a transfer is refused, retried or given up; this does what it says: reads digests and heads
- * and exports off the link thread, stages, hashes and merges incoming files, streams chunks, and waits for the phone's editor.
- * The session drives the phone-to-Mac half here and hands the Mac's files to [receiver].
- *
- * Phone to Mac (wifi-link-v0 §3.3):
- * - After `welcome` ([welcome]): every non-deleted note, as `notes` messages.
- * - A changed note is told to the Mac at once (latency-v1 T.3), when its digest differs from the last one told. A Mac known to
- *   hold everything older gets just the new operations as a delta nobody asked for; otherwise it gets a `notes` announcement
- *   and asks.
- * - On `want`: `export_copy` into the temp folder off the link thread, SHA-256, then `file`, chunks, `file_end`, one transfer at
- *   a time; the temp file is deleted once sent. `have` completes it; `file_error` retries once per connection.
- *
- * Link thread only, except [LinkLoop.background] blocks, the files thread and the merge thread. The plan is never asked anything
- * that blocks and never calls back: its results to work done elsewhere come back as events on the link thread, and a result that
- * comes after the connection ended is dropped by the plan.
+ * The phone's note sync: the core's [SyncPlan] decides what to do, and this class does the I/O, one transfer at a time. It
+ * runs on the link thread only, except for [LinkLoop.background], files and merge threads. The plan never blocks or calls
+ * back.
  */
 internal class SyncEngine(
     private val source: NoteSource,
@@ -356,8 +343,8 @@ internal class SyncEngine(
                 file.delete() // exportDelta refuses an existing file, like exportCopy
                 val delta = a.base?.let { source.exportDelta(a.id, it, file) }?.takeIf { file.isFile }
                 if (a.pushed && delta?.operations == 0) {
-                    // A push of nothing: the Mac already holds every operation (this note changed only by merging the Mac's own). The newest
-                    // IDs alone would not say so: an operation can carry an older ID than one made before it.
+                    // A push of nothing: the Mac holds every operation. The newest IDs alone would not say so: an operation
+                    // can carry an older ID than one made before it.
                     result = ExportResult.Nothing
                 } else {
                     if (delta == null) file.delete()
@@ -384,7 +371,7 @@ internal class SyncEngine(
     private fun offer(a: SyncAction.Offer) {
         val file = exports.remove(a.ticket) ?: return
         val offer = a.offer
-        // Small chunks: a pen frame or pointer packet that comes up mid-transfer waits behind one at most (remaining-v1 L.5).
+        // Small chunks: a pen frame or pointer packet mid-transfer waits behind one at most.
         val stream = FileStream(file, offer.xfer, offer.chunks, disk, SendScheduler.CHUNK_BYTES, files, scheduler.wake)
         scheduler.sendControl(LinkMessage.File(offer))
         scheduler.file = stream
@@ -417,10 +404,8 @@ internal class SyncEngine(
         val mine = generation
         val id = a.offer.id
         val merge = Runnable {
-            // The editor stores typed text several times a second; between a store's staging and its commit a merge is refused.
-            // The source waits for the editor's saves before it merges; a store staged just after that still refuses it, so try
-            // again, rather than refusing the file and fetching the whole note (which is then refused too, while the phone's own
-            // pushes wait).
+            // A merge is refused between the editor staging a save and committing it. A save staged just after the wait still
+            // refuses it, so try again instead of fetching the whole note.
             var result: CopyOutcome = CopyOutcome.Refused("not run")
             var attempt = 0
             try {
@@ -520,8 +505,6 @@ internal class SyncEngine(
     }
 
     companion object {
-        /** `file_error` reason: a delta fell short; the sender is released and the whole note is asked for separately. */
-        const val DELTA_SHORT = "delta short"
         /** The plan's clock work (held-back requests, the answer timeout) needs no finer a pass than this. */
         private const val PLAN_TICK_MS = 250L
     }

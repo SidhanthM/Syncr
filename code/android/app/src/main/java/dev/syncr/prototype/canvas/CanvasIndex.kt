@@ -3,10 +3,9 @@ package dev.syncr.prototype.canvas
 import kotlin.math.floor
 
 /**
- * A 512-unit grid over item bounds, after xnotes' `SpatialIndex`, kept as one sorted array of packed (cell, item) longs
- * instead of a hash map of lists: a rebuild is a fill and a primitive sort (no boxing, no per-cell lists), which matters
- * because it runs after every save. An item spanning more than [MAX_SPAN] cells on an axis goes in an oversized list every
- * query scans. Items are dense indices into the caller's own list (the scene's previews).
+ * A 512-unit grid over item bounds: one sorted array of packed (cell, item) longs, not a hash map, because it rebuilds after
+ * every save. An item spanning more than [MAX_SPAN] cells on an axis goes in an oversized list every query scans. Items are
+ * indices into the caller's list.
  */
 internal class CanvasIndex(private val cell: Double = CELL) {
     private var keys = LongArray(0)

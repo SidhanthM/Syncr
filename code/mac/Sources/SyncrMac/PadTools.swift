@@ -1,9 +1,8 @@
 import Foundation
 import SyncrCore
 
-// The tool state the pad and the Mac share (tablet-tools-v1 B.6). One model: the bar, the hotkeys and
-// the ink-editing parts read it. It is updated from `tool` messages and from the bar, and tells its owner about local changes only
-// (`onLocalChange`), so a received message is never echoed. No UI and no sockets.
+// The tool state pad and Mac share. Read by bar, hotkeys and ink editing; updated from `tool` messages and the bar. Only local
+// changes reach `onLocalChange`, so a received message is never echoed. No UI or sockets.
 
 package enum PadTool: String, CaseIterable, Sendable {
     case pen, highlighter, eraser, lasso, typing
@@ -176,8 +175,8 @@ package struct PadToolState: Equatable, Sendable {
 
     package func newPeer() { taken = 0; sent = 0 }
 
-    /// A `tool` message from the phone. False when it was stale, or crossed a change made here: the phone made it before it had seen
-    /// the Mac's latest (`ack` below `sent`), and the phone adopts the Mac's when it arrives, so both end on the Mac's.
+    /// Takes a `tool` message from the phone. It returns false when the message is stale or was made before the phone saw the
+    /// Mac's latest change (`ack` below `sent`), so both end on the Mac's.
     @discardableResult package func adopt(_ m: PadToolMessage) -> Bool {
         guard m.n > taken else { return false }
         taken = m.n

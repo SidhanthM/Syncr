@@ -39,8 +39,8 @@ internal class CanvasViewport {
     private fun atFit() = geometry !== CanvasGeometry && width > 0 && mapping?.let { Viewport.isFit(it.scale, fitScale) } == true
 
     /**
-     * Rotation and width changes keep the zoom but return to the left edge, and a view at the fit goes to the new fit; a change of height
-     * alone (the keyboard) keeps the place.
+     * Rotation and width changes keep zoom and return to the left edge (a view at fit goes to the new fit); height-only
+     * changes (keyboard) keep the place.
      */
     fun resize(newWidth: Int, newHeight: Int, oldWidth: Int) {
         val fitted = newWidth != oldWidth && atFit()
@@ -74,7 +74,7 @@ internal class CanvasViewport {
         mapping = clamp(m.navigate(0f, 0f, scale / m.scale, focusX, focusY, if (geometry === CanvasGeometry) CanvasGeometry.scaleRange(1f) else 0.001f..100f))
     }
 
-    /** Zooms to [scale] with the sheet's left edge [tx] pixels in, keeping the sheet point at height [anchorSheetY] where it is on screen (the text column fills the width). */
+    /** Zooms to [scale] with the sheet's left edge at [tx] px, keeping sheet height [anchorSheetY] at its screen position. */
     fun fitText(scale: Float, tx: Float, anchorSheetY: Float, anchorScreenY: Float) {
         mapping = clamp(SheetMapping(scale, tx, anchorScreenY - anchorSheetY * scale))
     }
@@ -86,9 +86,7 @@ internal class CanvasViewport {
         mapping = clamp(m.navigate(dx, dy, next / m.scale, focusX, focusY))
     }
 
-    /**
-     * Where a pinch that ends here settles: fit-width and 100% when close; a canvas, which has no fit, at 100% within 3%. Null when it stays put.
-     */
+    /** Where an ending pinch settles: fit-width or 100% when close; on a canvas, 100% within 3%. Null to stay. */
     fun snapTarget(): Float? {
         val m = mapping ?: return null
         if (geometry === CanvasGeometry) {
@@ -134,11 +132,8 @@ internal class CanvasViewport {
 data class FlingBounds(val startX: Int, val startY: Int, val minX: Int, val minY: Int, val maxX: Int = 0, val maxY: Int = 0)
 
 /**
- * Finger pan and pinch. One finger pans. Two fingers pan by the movement of the point between them, and zoom only once
- * they have clearly pinched: their spread has to change by [zoomSlop], and by more the further the pair has travelled, so
- * two fingers that drift apart while scrolling never zoom. From then on the zoom follows the spread, lightly smoothed,
- * about that point, until a finger lifts. Forgetting the focus whenever a pointer goes down or up makes the next move
- * re-anchor instead of jumping.
+ * One finger pans, and two fingers pan by their midpoint. They zoom only after their spread changes by [zoomSlop] (more the
+ * further they have travelled), and putting a pointer down or up resets the focus to avoid jumps.
  */
 internal class PanZoomTracker(private val zoomSlop: Float = 0f, private val minSpan: Float = 1f) {
     /** The previous centroid, or null when the next move only re-anchors. */

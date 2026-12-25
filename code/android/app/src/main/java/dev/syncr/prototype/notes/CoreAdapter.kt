@@ -108,7 +108,7 @@ class GeneratedCoreAdapter : CoreAdapter {
 }
 
 fun diagnostic(error: Throwable): String {
-    // Binding amendment: safe payload is detail, not a hand-written message field.
+    // The safe payload is `detail`, not a hand-written message field.
     val detail = when (error) {
         is CoreException.InvalidInput -> error.detail
         is CoreException.InvalidText -> error.detail
@@ -139,8 +139,8 @@ internal object ReadyIds {
     fun warm() = worker.execute(pool::topUp)
 
     /**
-     * An ID made now. Operations take these: sync reads the newest ID per author as "has everything before it", so an operation
-     * with an ID made before another one's is never sent. Marks' own IDs may come from [next].
+     * Returns a new ID, which every operation must use, because sync never sends an operation whose ID is older than the
+     * newest one already seen from that author. IDs for marks themselves may come from [next].
      */
     fun fresh(): String = newId()
 

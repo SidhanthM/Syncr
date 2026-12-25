@@ -37,14 +37,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
 
 /**
- * The note's text and the companion's comments, drawn under the ink (read-only). Everything slow happens on one
- * background thread: [show] only compares a cheap fingerprint of the text and companion entities and, when it changed,
- * asks for a job that lays the scene out and records it into banded [Picture]s. The pen's path never waits: [draw] replays
- * the finished bands that are on screen, and a new scene is swapped in with one volatile write, then asks for a redraw.
+ * Read-only text and companion comments under the ink. Slow work runs on one background thread: [show] only compares a
+ * fingerprint and queues layout into banded [Picture]s. The pen's path never waits: [draw] replays finished bands; a new scene
+ * swaps in by one volatile write.
  *
- * Latest only (latency-v1 T.4): at most one job runs and at most one newer request waits, replaced by each later one. A job
- * checks whether it is still the newest before each expensive stage and gives up if not; the scene on screen stays until the
- * newest one is ready, so a burst of edits costs one layout in flight plus one, not one per edit.
+ * One job runs, one newer request waits (replaced by later ones); a job gives up before expensive stages if stale, and the old
+ * scene stays meanwhile.
  */
 internal class TextLayer(private val invalidate: () -> Unit, private val onExtent: (Float) -> Unit) {
     private class Band(val top: Float, val bottom: Float, val picture: Picture, val left: Float = 0f, val right: Float = Float.POSITIVE_INFINITY)
@@ -100,8 +98,8 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     var paper: Int? = null
 
     /**
-     * Called from [NoteCanvasView.update] on the main thread; does no layout. [mac] (the pad only) is where the Mac put the text lines and cards
-     * of the sheet it shows: the text is placed by it where its words are the Mac's.
+     * Called from [NoteCanvasView.update] on the main thread; does no layout. [mac] (pad only) places text where its words
+     * match the Mac's.
      */
     internal fun show(note: NoteSnapshot?, dark: Boolean, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
         sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null,
@@ -126,8 +124,8 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
             if (r.mine == generation) {
                 done = result; version++; onExtent(result.bottom)
                 dev.syncr.prototype.link.TextTrace.published(r.note.noteId, r.at)
-                // Items that came or went on a note already on screen dissolve and the text glides, unless the pen is busy or
-                // animations are off: then the new page simply lands finished. A newer scene ends what was running.
+                // Items that come or go on a shown note dissolve and text glides, unless the pen is busy or animations are
+                // off. A newer scene ends what was running.
                 running = null
                 val change = result.change
                 if (change != null && !reduced && (StippleFreeze.value != null || !penBusy())) {
@@ -308,8 +306,8 @@ internal class TextLayer(private val invalidate: () -> Unit, private val onExten
     }
 
     /**
-     * Canvas tiles: primitives filed by their left edge and top into 2,400 x 1,200 unit tiles (sparse: only tiles with
-     * something in them exist), each recorded with room to spill right so a wide line is not cut at the tile edge.
+     * Canvas tiles: primitives filed by left/top into sparse 2,400 x 1,200 unit tiles, recorded with spill room on the right
+     * so wide lines aren't cut.
      */
     private fun tiled(scene: NoteTextScene, painter: TextPainter, stale: () -> Boolean): List<Band>? {
         val tiles = LinkedHashMap<Long, MutableList<Prim>>()

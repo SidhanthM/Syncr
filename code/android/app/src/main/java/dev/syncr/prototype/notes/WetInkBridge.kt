@@ -12,18 +12,12 @@ import androidx.input.motionprediction.MotionEventPredictor
 import androidx.ink.brush.Brush as InkBrush
 
 /**
- * Wet ink (design §4.1): Ink's [InProgressStrokesView] draws the stroke under the pen on the
- * front-buffer path, from the same pen MotionEvents and with the same brush as dry ink, so a stroke
- * keeps its shape when the pen lifts. A finished stroke stays on this layer until Ink reports it
- * finished, then becomes the preview's dry ink in the same frame: there is no blank frame. The Ink
- * stroke is only a rendering cache; canonical samples come from [MeasuredGesture].
+ * Wet ink: [InProgressStrokesView] draws on the front buffer from the same events and brush as dry ink. A finished stroke
+ * stays until Ink reports it, then becomes dry ink in the same frame. Canonical samples come from [MeasuredGesture].
  *
- * Prediction lives only here: [MotionEventPredictor] output goes straight to Ink's `addToStroke`,
- * which draws it as a provisional tail and discards it on the next real input or on finish. It is
- * never given to [PenCapture], the dry layer or the repository ("drawn and thrown away, never stored").
+ * Predicted input goes only to Ink as a provisional tail, never to [PenCapture], dry layer or repository.
  *
- * Ink's stroke calls take a pointer ID (`MotionEvent.getPointerId`), not an index. The bridge keeps
- * the ID from pen-down, so callers can't mix the two up.
+ * Ink calls take a pointer ID, not index; the bridge keeps it from pen-down.
  */
 internal class WetInkBridge(
     context: Context,

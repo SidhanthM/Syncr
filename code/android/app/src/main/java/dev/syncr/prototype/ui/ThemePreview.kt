@@ -46,8 +46,8 @@ internal data class PreviewPart(
 )
 
 /**
- * Two small phone screens in [theme], as the app would draw them: the home page, and a sheet over it. Back to front. On a
- * light theme the app's floating surfaces are blended from the panel colour, not the raised one, so they count as panel.
+ * Two small phone screens in [theme] (home, sheet), back to front. Light themes blend floating surfaces from the panel colour,
+ * so they count as panel.
  */
 internal fun themePreview(theme: Theme): List<PreviewPart> {
     val palette = themePalette(theme)

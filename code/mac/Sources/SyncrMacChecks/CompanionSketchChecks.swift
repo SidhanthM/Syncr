@@ -4,7 +4,7 @@ import SyncrCompanion
 import SyncrMacKit
 import SyncrCheckKit
 
-// Companion ink v1, slice 3: a sketch from its bytes to the note and back, without a window.
+// A sketch from bytes to note and back, without a window.
 
 @MainActor let companionSketchSuite: [Check] = [
     Check("sketch.stage", "sketch") { try sketchStageChecks() },
@@ -108,8 +108,7 @@ private func strokes(_ events: [SketchEvent]) -> [SketchStroke] {
     try check(s.companionItems.first { $0.id == staged.recordID }?.tombstone == false, "remove: one undo restores it")
 }
 
-/// The lasso and the eraser on a stored sketch: selecting writes nothing, an edit is written into the sketch's record
-/// in one command, and one undo takes it back.
+/// Lasso and eraser on a stored sketch: selecting writes nothing; an edit is one command in its record, one undo.
 @MainActor func sketchEditChecks() throws {
     let r = try Rig([])
     let text = "Recursion calls itself.\n\nAfter.\n"
@@ -336,7 +335,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     }
 }
 
-/// A caption comes on its own, ahead of its strokes: it is shown when the pen begins that stage, not when it arrives, and the last stays.
+/// An early caption shows when the pen begins its stage, not on arrival; the last stays.
 @MainActor func sketchCaptionOrderChecks() throws {
     let motion = AppPreferences.shared.values.reduceMotion
     try AppPreferences.shared.update { $0.reduceMotion = false }
@@ -473,8 +472,7 @@ private func stroke(_ x: Float, lane: UInt32, step: UInt32 = 1) throws -> PenStr
     try check(!pen.active && redraws > 0 && pen.overlay(nil) == nil, "reduced motion: clearing leaves nothing")
 }
 
-/// The engine's ink pass with the core's reader behind it (phase 2), against a recorded provider: the strokes arrive as the core's own
-/// events and stage whole; a refused item is answered in words by the same pass.
+/// The engine's ink pass with the core's reader on a recorded provider: strokes stage whole; a refusal is answered in words.
 @MainActor func sketchEngineChecks() throws {
     let note = "The calls form a tree.\n\nAfter."
     let input = RequestInput(markdown: note, selection: ByteSpan(start: 0, end: 22), instruction: "")

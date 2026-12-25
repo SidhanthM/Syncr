@@ -290,8 +290,8 @@ impl State {
             },
         );
     }
-    /// Of `before`, taken ahead of an edit of `block`, the places `inverse` would not give back to the anchors as they are now: those are all an
-    /// undo has to keep. Typing moves no anchor in a way that cannot be taken back, so it keeps none.
+    /// Positions from `before` (taken before an edit of `block`) that `inverse` would not restore: all an undo must keep.
+    /// Typing keeps none.
     pub(crate) fn lost_positions(
         &self,
         block: &MarkId,
@@ -428,8 +428,8 @@ impl State {
             })
             .collect()
     }
-    /// `body`, once what it hangs from is there. An anchor made on an older text is moved with the edits made since (`text_missed`), as it would
-    /// have been had it come first, so the order two devices met in does not matter; with it, where it was before each of them.
+    /// `body` once its target exists. An anchor made on older text is moved by edits since (`text_missed`), so device meeting
+    /// order does not matter; also returns prior places.
     fn placed_body(
         &self,
         body: &CompanionBody,
@@ -497,8 +497,8 @@ impl State {
             | CompanionBody::Sketch { anchor_id, .. }
             | CompanionBody::Stand { anchor_id, .. }
             | CompanionBody::Ink { anchor_id, .. } => {
-                // Live is enough here and below, and only for an edit made here: a pin, a move or a removal made on the other device since
-                // must not have one device refuse what the other keeps. What hangs from a removed item stays, hidden.
+                // Live is enough, only for local edits: a remote pin, move or removal must not make one device refuse what the
+                // other keeps. Children of a removed item stay, hidden.
                 self.companion_items
                     .iter()
                     .find(|v| {
@@ -534,7 +534,7 @@ impl State {
         }
         Ok((body, places))
     }
-    /// An anchor that came after edits of its text was at `places` before them: undoing one puts it back there, as on the device that had it first.
+    /// An anchor arriving after edits was at `places` before them; undo restores that, as on the first device.
     fn remember_places(&mut self, id: &MarkId, places: Vec<(OperationId, AnchorTarget)>) {
         for (operation, target) in places {
             let AnchorTarget::Text { block_id, .. } = &target else {
@@ -719,8 +719,7 @@ pub enum Began {
 pub enum CompanionBody {
     Anchor {
         target: AnchorTarget,
-        /// Why Syncr began the answer that hangs here by itself. None: the owner asked, or it is no answer's. Set when
-        /// the anchor is first stored and kept from then on.
+        /// Why Syncr began this answer itself; None: asked, or not an answer. Set at first store and kept.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[uniffi(default = None)]
         began: Option<Began>,
@@ -746,8 +745,8 @@ pub enum CompanionBody {
         title: String,
         svg: String,
     },
-    /// A sketch as builds before the drawing language stored it, by the kind of drawing it was. Read, merged and synced;
-    /// never shown, and the companion cannot add one. Its JSON is part of stored identities: nothing here may change.
+    /// A pre-drawing-language sketch. Read, merged, synced; never shown or added. Its JSON is part of stored identities:
+    /// nothing here may change.
     #[serde(rename = "Sketch")]
     OldSketch {
         anchor_id: MarkId,
@@ -769,8 +768,7 @@ pub enum CompanionBody {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         style: Option<String>,
     },
-    /// A drawing the companion made, kept as its lines in the drawing language and penned anew whenever it is shown,
-    /// in place of the 50 to 500 strokes it comes to.
+    /// A companion drawing, kept as drawing-language lines and penned on each show instead of storing 50 to 500 strokes.
     #[serde(rename = "Lines")]
     Sketch {
         anchor_id: MarkId,
@@ -791,9 +789,8 @@ pub enum CompanionBody {
     },
     /// Where the answer hung from `anchor_id` stands. The newest live record for an anchor wins; none means in the text.
     Stand { anchor_id: MarkId, how: Standing },
-    /// Ties handwriting to the words it was written by. `x`, `y` is where the anchor's reference point was when these
-    /// strokes were made: the shift shown is where it is now minus that, so no stored stroke is ever moved. The newest
-    /// live record for a stroke wins.
+    /// Ties handwriting to words. `x`, `y`: the anchor's reference point when drawn; shift is current minus that, so strokes
+    /// never move. Newest live record per stroke wins.
     Ink {
         anchor_id: MarkId,
         strokes: Vec<MarkId>,
@@ -809,8 +806,8 @@ fn is_zero(v: &u32) -> bool {
     *v == 0
 }
 /// What one drawn stroke of a sketch has become.
-// shortcut: `index` names the same stroke only while the core pens an item the same way; keep every stroke's samples
-// in the record if the letters or the pen change after launch.
+// shortcut: `index` names the same stroke only while the core pens an item the same way; keep every stroke's samples in the
+// record if letters or pen change after launch.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchEdit {
     /// The stroke's place in what the record draws with no edits. One past the end is ignored.
@@ -820,8 +817,8 @@ pub struct SketchEdit {
 }
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct SketchPart {
-    /// A piece the eraser left, as SYNS bytes in the sketch's own coordinates (what `synthesize_sketch(body, 0, 0)`
-    /// draws in). None: the whole stroke as drawn, allowed only as the one part.
+    /// A piece the eraser left: SYNS bytes in sketch coordinates (as `synthesize_sketch(body, 0, 0)`). None: the whole stroke,
+    /// only as the sole part.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

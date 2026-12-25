@@ -1,15 +1,10 @@
-//! What one frame of live ink costs the core on each side. A long pad stroke (view-relative, tilt and orientation, four
-//! samples a frame) is sent whole, many times over:
+//! Core cost per live-ink frame for a long stroke, four samples a frame:
 //!
-//! - phone: [`InkOut::samples`] (encode and collect) and the [`InkOut::pop`] that hands the frame back, with the stream
-//!   alone and with the datagram and Bluetooth paths on;
-//! - Mac: [`InkIn::accept_stream`] and the [`InkIn::wet_take`] after it, one frame a drain.
+//! - phone: [`InkOut::samples`] and [`InkOut::pop`], stream alone and with datagram and Bluetooth;
+//! - Mac: [`InkIn::accept_stream`] then [`InkIn::wet_take`].
 //!
-//! These are the Rust calls alone: what UniFFI adds to each call from Kotlin or Swift is not in them.
-//!
-//! Each figure is per frame, in microseconds: the p50, p95 and mean of one pass over the stroke, then the median of that
-//! figure over the measured passes, so one disturbed pass does not move it. The clock ticks every 42 ns on Apple silicon.
-//! Run: `cargo bench --locked --bench ink_cost`.
+//! Rust only, no UniFFI overhead. Microseconds: median over passes of per-pass p50, p95, mean. Clock tick 42 ns on Apple
+//! silicon. Run: `cargo bench --locked --bench ink_cost`.
 use std::{hint::black_box, time::Instant};
 use syncr_core::*;
 
@@ -21,8 +16,7 @@ const PASSES: usize = 30;
 const EPOCH: u32 = 7;
 const KEY: u64 = 0x5359_4e43_5249_4e4b;
 
-/// The packed batch of `PER_FRAME` samples from `first`, as the phone's pen ring hands it over (`ink_out.rs`): a
-/// wandering line with changing pressure, 4 ms a sample.
+/// `PER_FRAME` packed samples from `first`, as the phone's ring sends (`ink_out.rs`); 4 ms apart.
 fn batch(first: u32) -> Vec<u8> {
     let mut b = Vec::new();
     b.extend_from_slice(&first.to_le_bytes());

@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Flow I.1: the two sources of "pen out" and the rule that inserted always wins. */
+/** The two sources of "pen out" and the rule that inserted always wins. */
 class PenPresenceTest {
     private var now = 1_000_000L
     private val presence = PenPresence { now }

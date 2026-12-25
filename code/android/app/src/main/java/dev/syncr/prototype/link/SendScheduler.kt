@@ -20,9 +20,8 @@ interface FileSource {
 }
 
 /**
- * Reads [file] in chunks of [chunkBytes], one per [next], then yields the `file_end` control message. With [files], every
- * chunk is read ahead on that thread so the link thread never waits for the disk (remaining-v1 L.5): [next] returns null
- * until the next chunk is ready, and [wake] runs when it is. A read that fails is thrown from [next], as without [files].
+ * Reads [file] in chunks of [chunkBytes], one per [next], and then returns the `file_end` message. With [files], chunks are
+ * read ahead on that thread, so [next] returns null until one is ready and [wake] then runs. [next] throws if a read fails.
  */
 class FileStream(
     private val file: File,
@@ -38,7 +37,7 @@ class FileStream(
     private val buffer = ByteArray(chunkBytes)
     private var readIndex = 0L
 
-    // The link thread's side.
+    // Link thread's side.
     private var index = 0L
     private var endSent = false
 
@@ -109,9 +108,8 @@ class FileStream(
 }
 
 /**
- * One message for the socket, as [SendScheduler.poll] hands it out (one instance, reused; link thread only). A live ink message
- * ([framed]) comes from the core ready to write: its 4-byte length is already in front, and the second path's datagram, when there is
- * one, follows it in the same array. Any other message is unframed: the writer adds the length.
+ * This is one message for the socket, and the instance is reused on the link thread only. A [framed] message already has its
+ * 4-byte length in front, and may have the datagram after it in the same array; the writer adds the length to other messages.
  */
 class Outgoing internal constructor() {
     var bytes: ByteArray = ByteArray(0)
@@ -159,12 +157,9 @@ class Outgoing internal constructor() {
 }
 
 /**
- * Link thread: picks the next message to write, by wifi-link-v0 §2's priority. Control first, then preview and
- * stroke-commit frames (pumped from the pen's ring into the core's send queue, then popped), then file chunks. Called
- * once per write, so a preview that arrives while a chunk is being written waits for that one chunk and no more.
- * No chunk of a large file is started while the pen is writing or hovering ([FeedPump.penActive]) or pointer motion went out
- * within [INPUT_GRACE_NS]: the link loop looks again shortly. A small file (one chunk, a delta of typed words) goes at once,
- * still behind every control and live frame.
+ * The link thread uses this to pick the next message: control first, then preview and stroke-commit frames, then file chunks.
+ * No large-file chunk starts while the pen is busy or the pointer moved within [INPUT_GRACE_NS], but a one-chunk file goes at
+ * once.
  */
 class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, private val clock: Clock = Clock.SYSTEM) {
     /** A control message, or a trackpad packet ([pointer]) with the time the app handed it over ([atMs], [atNs] on [clock]). */
@@ -185,8 +180,8 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     var log: (String) -> Unit = {}
 
     /**
-     * Whether the stream writer has room in a lane (improve-v1 P3): asked before a message is taken from where it waits, so nothing is
-     * taken that cannot be handed over at once. The connection sets its writer's; alone (tests) every lane has room.
+     * Whether the stream writer has room in a lane, asked before a message is taken, so nothing is taken that cannot be handed
+     * over. The connection sets its writer's; alone (tests) every lane has room.
      */
     internal var room: (StreamWriter.Lane) -> Boolean = { true }
 
@@ -219,9 +214,8 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     }
 
     /**
-     * Any thread (the trackpad's UI thread): queues one packet, stamped now. This is its only queue; the link thread judges it once,
-     * when it reaches the head ([poll]): waited longer than [POINTER_MAX_AGE_NS], or more than [POINTER_QUEUE_MAX] waiting, and every
-     * waiting packet is dropped and `pointermode` off goes in its place, as one message among the others (nothing overtakes it).
+     * Any thread may queue a stamped packet here. If the first packet is older than [POINTER_MAX_AGE_NS], or more than
+     * [POINTER_QUEUE_MAX] are waiting, the link thread drops them all and queues `pointermode` off.
      */
     fun queuePointer(input: PointerInput) {
         pointerAt = clock.nowNs()
@@ -248,11 +242,8 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     private val outgoing = Outgoing()
 
     /**
-     * The next message, or null when there is nothing to send or the writer has no room for what is next. The returned holder is
-     * reused by the next call. A message is taken only when its lane has room ([room]), so the link thread never waits on the stream:
-     * a control message that has to wait holds back everything behind it, a trackpad packet is judged when nothing is ahead of it on
-     * the stream, a preview frame (numbered as the core hands it out) is taken only when it can be handed over, and a file chunk only
-     * when the writer is idle.
+     * Returns the next message, or null when there is nothing to send or no room, and the returned object is reused. It takes
+     * a message only when its lane has room, so the link thread never waits on the stream.
      */
     fun poll(): Outgoing? {
         lastControl = null
@@ -300,12 +291,11 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
     }
 
     /**
-     * Link thread, [head] just taken from the queue: the packet to write, or null. Null with [lastControl] set: the queue rule fired
-     * (every waiting packet dropped, `pointermode` off is to be written). Null alone: the session does not want pointer input now.
-     * Packets that waited behind [head] are merged into it while each holds the same buttons with no click and no scroll end, so a
-     * slow write sends the motion as one packet; a click, a button change or a scroll end is never merged or moved. A packet that
-     * changes the buttons goes alone: the Mac presses or lifts where that packet puts the pointer, not where a later one would.
-     * A trackpad packet is written here, not by the core: a crossing per packet adds work to a live path.
+     * Link thread. Returns the packet to write for [head], just taken from the queue. Null with [lastControl] set means that
+     * `pointermode` off is to be written; null alone means that the session does not want pointer input. Packets waiting
+     * behind [head] are merged into it while they hold the same buttons; a click, a button change or a scroll end is never
+     * merged or moved. A packet that changes the buttons goes alone, because the Mac presses or lifts where that packet puts
+     * the pointer.
      */
     private fun pointerPacket(head: Pending, input: PointerInput): LinkMessage.Pointer? {
         val waiting = pointersWaiting.getAndDecrement()
@@ -357,9 +347,8 @@ class SendScheduler(private val out: PreviewOut, private val pump: FeedPump, pri
         private fun mergeable(p: PointerInput) = p.click == 0 && !p.scrollEnd
 
         /**
-         * [a] and then [b] as one packet, or null when they may not be one: a click, a scroll end, other buttons, a sum past the bound,
-         * or cursor motion with scroll (the Mac ends a scroll before it moves the cursor, so the two summed would run in another order).
-         * The pen's packets are places, not motion: two with the same button are the later one, and one never merges with a finger's.
+         * Merges [a] and [b] into one packet, or returns null when they may not be merged, for example when one has a click or
+         * their buttons differ. For pen packets the later place wins, and they never merge with finger packets.
          */
         internal fun merge(a: PointerInput, b: PointerInput): PointerInput? {
             if (!mergeable(a) || !mergeable(b) || a.buttons != b.buttons || a.pen != b.pen) return null

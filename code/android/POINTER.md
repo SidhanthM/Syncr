@@ -91,7 +91,7 @@ Status distinguishes pairing/offline, waiting for the Mac's pointer state, Mac a
 
 ## Versioned pointer extension
 
-The Wi-Fi link is version 2 (note sync and pen streams; ink and paths in canvas units only), the `version` the core's `wire_limits()` publishes; both apps must be the current build. Pointer support has its **own version 1**, advertised as a `pointerstate` after an authenticated welcome. Until it arrives the phone sends no pointer controls.
+The Wi-Fi link is version 3 (note sync and pen streams; ink and paths in canvas units only), the `version` the core's `wire_limits()` publishes; both apps must be the current build. Pointer support has its **own version 1**, advertised as a `pointerstate` after an authenticated welcome. Until it arrives the phone sends no pointer controls.
 
 - `pointerstate`: `v`, `ready`, `message`, and `aspect` (the Mac screen the pen acts on, width over height) once the phone may control it (Mac → phone).
 - `pointermode`: `v`, `on` (phone → Mac); explicit approval required for `on`.

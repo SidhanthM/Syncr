@@ -49,8 +49,7 @@ package enum CanvasCommands {
     }
 }
 
-/// What a Canvas snapshot carries beyond a Note's: the saved views, with the head a command needs. The core's
-/// `canvas_background` is ignored: a canvas is plain paper in the theme's colour (owner, 2026-11-21).
+/// What a Canvas snapshot adds to a Note's: saved views and their head. `canvas_background` is ignored (plain themed paper).
 package struct CanvasState: Equatable {
     package var waypoints: [Waypoint]
     var waypointsHead: EntityHead

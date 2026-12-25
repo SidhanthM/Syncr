@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-// The phone's tool bar on the Mac (tablet-tools-v1 B): the open bar turned on its side, in the Mac's raised chrome, with the
-// phone's own glyphs and each tool's key in its corner. It reads and writes one `PadTools`; it never takes keyboard focus.
+// The phone's tool bar on the Mac: turned on its side, with its glyphs and each tool's key. Reads and writes one `PadTools`;
+// never takes keyboard focus.
 
 /// An ink as a colour on screen: the named palette or the core's gamut-mapped custom ink, as the Mac draws strokes.
 package enum PadInkColour {
@@ -516,8 +516,8 @@ extension KeyBinding {
     }
 }
 
-/// The system colour panel as the way to a custom ink (the pad bar's options, the selection's Style panel): each change becomes the
-/// nearest OKLCH ink once the panel has been still for `settle` seconds, so a drag makes one change, not hundreds.
+/// The system colour panel for a custom ink (pad bar, Style panel): a change becomes the nearest OKLCH ink once still for
+/// `settle` seconds, so a drag makes one change.
 @MainActor final class InkColourPanel: NSObject {
     var onPick: ((Oklch) -> Void)?
     private let settle: TimeInterval

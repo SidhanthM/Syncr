@@ -20,11 +20,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * The phone side of the link as a plain JVM process, for testing against a real Mac app without a phone. It pairs, sends
- * the manifest of a temp library (two new notes, or a copy of `--library`, never the original), serves `want`ed notes with the core's real
- * `export_copy`, and can play a scripted mirrored stroke and a scripted Tablet Stream stroke at realistic timing (240 Hz
- * samples, one frame per 4-sample batch). Every result is one greppable line starting `PROBE`; the last is `PROBE done ok`
- * or `PROBE FAIL ...`. Needs the host core library (`-PsyncrNativeHost=true`).
+ * Runs the phone side of the link as a plain JVM process against a real Mac app, using a temporary library (never the original
+ * `--library`). Result lines start with `PROBE`, the last one is `PROBE done ok` or `PROBE FAIL ...`, and it needs
+ * `-PsyncrNativeHost=true`.
  */
 class Probe(private val o: Options, private val print: (String) -> Unit) {
     class Options(
@@ -79,7 +77,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             return try { note.export(dest.absolutePath).exportedLocalSequence.toLong() } finally { note.closeDurably() }
         }
 
-        // ---- link v1: what the phone's app does through its repository, done directly on the core for the host test ----
+        // What the phone app's repository does, done directly on the core for the host test
 
         @Synchronized override fun digests(ids: List<String>): Map<String, NoteDigest> = ids.mapNotNull { id ->
             runCatching { access.noteSyncDigest(id) }.getOrNull()?.let { id to NoteDigest(it.digest, it.operationCount.toLong()) }
@@ -87,7 +85,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
 
         @Synchronized override fun trash(): List<String> = access.goneNotes()
 
-        // ---- delta sync, straight on the core like the app's repository does it ----
+        // Delta sync, straight on the core like the app's repository
 
         @Synchronized override fun heads(id: String): Map<String, String>? =
             runCatching { access.noteSyncHeads(id) }.getOrNull()?.associate { it.authorId to it.newestId }
@@ -115,7 +113,7 @@ class Probe(private val o: Options, private val print: (String) -> Unit) {
             arrivals += System.currentTimeMillis() to documentText(id).length
         }
 
-        /** Native pad N.0: what the copy of [traceNote] held (live and erased strokes) right after each merge into it, and when. */
+        /** What the copy of [traceNote] held (live and erased strokes) right after each merge into it, and when. */
         class StrokeCount(val atMs: Long, val live: Int, val dead: Int)
         @Volatile var traceNote: String? = null
         val strokeTrace = CopyOnWriteArrayList<StrokeCount>()

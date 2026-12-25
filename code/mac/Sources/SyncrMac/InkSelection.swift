@@ -1,9 +1,8 @@
 import Foundation
 import SyncrCore
 
-// The phone's selection logic (Selection.kt, SelectionBox.kt, SelectionClip.kt, SelectionStyle.kt, the eraser and hit rules of
-// SheetGeometry.kt and CanvasScene.kt), ported one for one and kept pure: nothing here touches AppKit, the core's handles or the
-// disk, so every rule is a check. Affine convention is the core's: x' = a·x + c·y + tx, y' = b·x + d·y + ty.
+// The phone's selection, clip, style, eraser and hit logic, ported one for one with no AppKit, core handles or disk. The
+// affine matches the core's: x' = a·x + c·y + tx, y' = b·x + d·y + ty.
 
 package typealias Pt = SIMD2<Float>
 
@@ -64,8 +63,8 @@ package struct InkBounds: Equatable, Sendable {
     }
 }
 
-/// A stroke's saved sample points (x and y only: what hit-testing needs), with their own bounds worked out once, when the stroke
-/// is built. Held in memory next to the stroke's mesh, so the eraser and the lasso never read the core.
+/// A stroke's saved sample x and y with bounds computed once. Held next to the mesh, so the eraser and lasso never read the
+/// core.
 package struct InkSamples: Equatable, Sendable {
     package let x: [Float]
     package let y: [Float]
@@ -143,8 +142,8 @@ package enum InkGeometry {
         return false
     }
 
-    /// Whether the eraser's sweep from `a` to `b`, with `radius`, passes within reach of the stroke's polyline placed by `affine`.
-    /// On the pen's path, once per sample per nearby stroke, so it allocates nothing.
+    /// Whether the eraser's sweep from `a` to `b` with `radius` reaches the stroke's polyline placed by `affine`. Runs per
+    /// sample per nearby stroke, so it allocates nothing.
     package static func hitsSweep(_ a: Pt, _ b: Pt, radius: Float, _ samples: InkSamples, _ affine: Affine) -> Bool {
         let (ma, mb, mc, md, tx, ty) = (Float(affine.a), Float(affine.b), Float(affine.c), Float(affine.d), Float(affine.tx), Float(affine.ty))
         let r2 = radius * radius
@@ -204,8 +203,8 @@ package enum BoxHandle: Int, CaseIterable {
 /// One gesture on the box: the canvas-space transform it makes so far, and whether a rotation sits on a snap angle.
 package struct BoxGesture: Equatable { package var affine: Affine; package var snapped = false }
 
-/// The selection box's geometry, in canvas units. The box is the bounding rectangle of what was taken, padded; it is upright
-/// between gestures and turns only while a gesture is in progress. Every gesture comes out as one `Affine`, which is what is committed.
+/// The box is the padded bounds of the selection, in canvas units; upright between gestures, turning only during one. Every
+/// gesture commits as one `Affine`.
 package enum SelectionBox {
     static let minScale: Float = 0.1, maxScale: Float = 20
     /// Rotation snaps to multiples of this, within `snapWithinDeg`.
@@ -246,8 +245,8 @@ package enum SelectionBox {
         return rect.contains(x, y) ? .move : nil
     }
 
-    /// The transform a drag from `start` to `now` makes with `handle` held: a move; a uniform scale about the opposite corner; a stretch
-    /// along one axis about the opposite edge; or a turn about the centre that snaps to multiples of 45 degrees.
+    /// The transform of a drag with `handle`: a move, a uniform scale about the opposite corner, a one-axis stretch about the
+    /// opposite edge, or a turn about the centre snapping to 45 degrees.
     package static func gesture(_ rect: InkBounds, _ handle: BoxHandle, start: Pt, now: Pt) -> BoxGesture {
         let dx = now.x - start.x, dy = now.y - start.y
         switch handle {
@@ -357,8 +356,8 @@ package enum StyleRules {
     }
 }
 
-/// The Style panel's thickness slider: position 0...1 is a factor from 0.25 to 4 in even steps by ratio, 1 in the middle. A brush has
-/// three sizes (2, 4 and 8 units), so the stored result is the size nearest the scaled width, by ratio.
+/// Thickness slider: position 0...1 is a factor 0.25 to 4, even by ratio, 1 in the middle. A brush has three sizes (2, 4, 8
+/// units), so the stored size is the nearest to the scaled width, by ratio.
 package enum Thickness {
     static let lower: Float = 0.25, upper: Float = 4
     package static func factor(_ t: Float) -> Float { lower * Float(pow(Double(upper / lower), Double(Swift.min(1, Swift.max(0, t))))) }
@@ -409,10 +408,8 @@ package struct Clip: Equatable {
 struct AddPlan { var commands: [Command]; var skipped: Int }
 
 enum SelectionCommands {
-    /// Copies each item of `clip`, moved by `shift`, onto `sheetOf` (the sheet it goes on, or nil to skip it), under `ids` (one fresh id
-    /// per item, in order). Strokes and text go in one Marks command; strokes that were
-    /// moved, scaled or turned get a second that sets their transform (a mark cannot be added and changed in one command), so a scaled
-    /// copy keeps its scaled width, as on the phone. The caller submits both as one undo step. `encode` is the core's sample codec.
+    /// Copies each `clip` item, moved by `shift`, onto `sheetOf` (nil skips it) under fresh `ids`, one per item in order.
+    /// Transforms need a second command, so submit both as one undo step.
     static func add(note: NoteSnapshot, clip: Clip, shift: Pt, sheetOf: (ClipItem) -> String?, ids: [String],
                     operation: () -> String, encode: (SampleChannels) throws -> Data) rethrows -> AddPlan {
         precondition(ids.count == clip.items.count, "One id per item")

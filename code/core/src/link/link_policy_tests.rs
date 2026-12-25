@@ -1,4 +1,4 @@
-//! LinkWatch and link_timings (deepen-link P.1, P.2). A supplied clock, no sleeps.
+//! LinkWatch and link_timings. A supplied clock, no sleeps.
 use crate::{LinkRole, LinkTimings, LinkWatch, WatchAction, WatchClose, WatchPass, link_timings};
 use std::sync::Arc;
 
@@ -219,8 +219,8 @@ fn a_pong_gives_the_round_trip_and_the_clock_window_chooses_the_lowest() {
 
 #[test]
 fn a_ping_timed_finer_than_a_millisecond_keeps_the_offset_exact() {
-    // Loopback: a 0.2 ms round trip. The pass runs at 1_000 ms (the ping really left at 1_000.6); the phone's whole-ms clock reads
-    // 6_000 when it answers at 1_000.7 on ours, so the offset is 6000 - 1000.7 = 4999.3. Whole milliseconds would say 5000.
+    // Loopback, 0.2 ms round trip: the ping left at 1_000.6 and the phone's whole-ms clock reads 6_000 at our 1_000.7, so the
+    // offset is 4999.3. Whole milliseconds would say 5000.
     let w = LinkWatch::new(LinkRole::Mac, 0);
     w.hello_done();
     let WatchAction::SendPing { id } = w.welcome(1_000) else {
@@ -241,8 +241,8 @@ fn a_ping_timed_finer_than_a_millisecond_keeps_the_offset_exact() {
 
 #[test]
 fn a_pong_that_says_when_it_read_the_ping_leaves_the_hold_out_of_the_offset() {
-    // The first ping, at welcome, waited 10 ms on the phone's busy link thread before it was answered. Same clock on both sides
-    // (offset 0): it left at 1_000.0, was read at 1_000.1, answered at 1_010.1, and the pong came back at 1_010.2.
+    // The first ping waited 10 ms on the phone before its answer. Offset 0: left at 1_000.0, read at 1_000.1, answered at
+    // 1_010.1, back at 1_010.2.
     let w = LinkWatch::new(LinkRole::Mac, 0);
     w.hello_done();
     let WatchAction::SendPing { id } = w.welcome(1_000) else {
@@ -261,7 +261,7 @@ fn a_pong_that_says_when_it_read_the_ping_leaves_the_hold_out_of_the_offset() {
         "offset {:?}",
         w.clock_offset_ms()
     );
-    // Without the read time the same pong reads +5 ms: the old answer, which `pong` still gives.
+    // Without the read time the same pong reads +5 ms, which `pong` gives.
     let old = LinkWatch::new(LinkRole::Mac, 0);
     old.hello_done();
     let WatchAction::SendPing { id } = old.welcome(1_000) else {

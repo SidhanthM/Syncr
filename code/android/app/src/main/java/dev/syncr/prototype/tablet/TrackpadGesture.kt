@@ -7,12 +7,11 @@ import kotlin.math.hypot
 internal data class PadContact(val id: Int, val x: Float, val y: Float)
 
 /**
- * Finger-first relative trackpad. Contact-count changes always reanchor, never move the cursor.
+ * Finger-first relative trackpad. Contact-count changes reanchor, never move the cursor.
  *
- * A second tap that lands soon after a first is only a *candidate* drag: nothing is pressed until the finger moves
- * past slop or is held (see [heartbeat]). A second finger landing first (a scroll starting right after a tap) drops
- * the candidate untouched, and a quick second tap is a double click. Two-finger scrolling is closed with an explicit
- * [PointerInput.scrollEnd] when a finger lifts, a drag starts or the gesture is cancelled.
+ * A quick second tap is only a drag candidate until the finger moves past slop or is held ([heartbeat]); a second finger first
+ * (scroll) drops it, and a quick tap is a double click. Two-finger scroll ends with [PointerInput.scrollEnd] on lift, drag or
+ * cancel.
  */
 internal class TrackpadGesture(private val slop: Float, private val doubleTapMs: Long, private val emit: (PointerInput) -> Unit) {
     private var previous = emptyList<PadContact>()

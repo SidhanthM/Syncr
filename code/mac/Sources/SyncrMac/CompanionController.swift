@@ -56,14 +56,12 @@ import SyncrCompanion
     /// Where the pen's own trace lines go: the engine's file, when tracing is on.
     package var penTrace = TraceSink.fromEnvironment()
     let images = NoteImageStore()
-    private(set) var voiceNotes: Set<String> = []
     package private(set) var voicePreferences = VoicePreferences()
-    private var spoken = Set<String>()
     /// One engine per shown note whose companion is on: created when the note is first used, shut down when another is shown or the
     /// note's companion is turned off.
     var engines: [String: CompanionEngine] = [:]
     var pass: CompanionPass?
-    /// The sketch being drawn for the shown note (companion ink v1, slice 3).
+    /// The sketch being drawn for the shown note.
     var sketchRun: SketchRun? {
         didSet { showLive() }
     }
@@ -81,13 +79,9 @@ import SyncrCompanion
     package var engineCount: Int { engines.count }
     package var readingAlong: Bool { timer != nil }
     package var passInFlight: Bool { pass != nil }
-    /// What the sketch being drawn was told.
-    package var sketchInstruction: String? { sketchRun?.instruction }
     #if SYNCR_DEBUG_CONTROL
     /// Checks only: how long a sketch may stay silent, for engines made from here on.
     package var debugInkDeadlines: InkDeadlines?
-    /// Checks only: an engine output for the pass in flight, for what a recorded provider cannot say (a backup request).
-    package func debugDeliver(_ output: EngineOutput) { if let pass { handle(output, pass) } }
     #endif
     /// The strokes staged for the sketch being drawn.
     package var sketchStrokeCount: Int { sketchRun?.stage.strokes.count ?? 0 }
@@ -220,9 +214,8 @@ import SyncrCompanion
         if !on { timer?.invalidate(); timer = nil }
         else if timer == nil { timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.readAlong() } } }
     }
-    /// The shown note's mode, taken up by what runs for it. Off: the pass in flight is dropped, and there is no engine and no timer.
-    /// The engine is turned off before it goes, so that a pass still holding it cannot send, and what it had spent is saved. On: both,
-    /// configured for the mode.
+    /// Applies the note's mode. Off: drop the pass, turn the engine off first so it cannot send, save spend, no engine or
+    /// timer. On: configure both.
     private func run(_ mode: SyncrCompanion.CompanionMode, unpinned: Int, for id: String) {
         setReadingAlong(mode != .off)
         if mode != .thinksWithYou { dropRead(evenWriting: true); written[id] = nil }
@@ -288,7 +281,6 @@ import SyncrCompanion
     /// A read of the shown note arrived (after a change made here, or a phone's merge), unless a newer one already has.
     package func adopt(_ s: NoteSnapshot) {
         guard s.noteId == noteID, s.localSequence >= (snapshot?.localSequence ?? 0) else { return }
-        if snapshot == nil { spoken.formUnion(s.companionItems.map(\.id)) }
         snapshot = s; updateUI()
         detail.companionPage.refresh()
     }
@@ -306,11 +298,6 @@ import SyncrCompanion
     func updateUI() {
         guard let s = snapshot, let id = noteID else { return }
         let settings = CompanionStore.settings(s)
-        let speak = voiceNotes.contains(id)
-        for item in s.companionItems where !item.tombstone && !spoken.contains(item.id) {
-            spoken.insert(item.id)
-            if speak { readAloud(item.body) }
-        }
         let text = detail.documentEditor.textView.string
         if renderItems != s.companionItems || renderText != text || renderImages != s.images || renderColour != settings.colour {
             renderItems = s.companionItems; renderText = text; renderImages = s.images; renderColour = settings.colour
@@ -460,7 +447,7 @@ import SyncrCompanion
         if !reading { written[id]?.read() }
         agentLink.expect(askedFor)
         detail.companionPage.refresh()
-        // A Sketch draws into its run; an ask on a passage may draw after its words, and a pause instead of them, under the same passage.
+        // A Sketch draws into its run; an ask may draw after its words, a pause instead of them, under the same passage.
         if let sketch { state.sketch = sketch; state.pageRegion = input.pageRegion }
         else if kind == .ask || reading || replyThread != nil, !text.isEmpty, sketchRun == nil, !detail.sketchPen.active, let span = input.selection,
                 !CompanionRequestBuilder.passage(span, in: text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -480,10 +467,8 @@ import SyncrCompanion
         reportActivity(to: engine)
         Task { [weak self] in
             guard let self, self.pass === state else { return }
-            // Marks on handwriting already carry their one picture, the tagged crop.
-            // For typed-text asks, attach a page PNG ONLY when owner handwriting actually sits in the
-            // region near the selection (or the note is ink-only). Pure-text notes with companion sketches
-            // never trigger vision rasterization or the 2x ACP title call.
+            // Marks on handwriting already carry the tagged crop. Typed asks attach a page PNG only when owner handwriting is
+            // near the selection (or ink-only note); companion sketches never trigger rasterization or the 2x ACP title call.
             let tagged = sketch?.crop != nil
             if !tagged, let drawing = self.model.drawing, !drawing.strokes.isEmpty {
                 let ownerStrokes = drawing.strokes
@@ -538,8 +523,8 @@ import SyncrCompanion
                 self.end(state, commit: false)
             case .failure(let error)?:
                 if case CompanionError.budget = error, !reading {
-                    // The question waits for the owner's answer to this.
-                    // Once for a run of readers: the next one starts only when this is confirmed, and carries the answer on.
+                    // The question waits for the owner's answer. Once per run of readers: the next starts only when confirmed,
+                    // carrying the answer.
                     state.asked = nil; state.done = nil
                     self.end(state, commit: false)
                     SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Today’s limit is used up",
@@ -618,8 +603,8 @@ import SyncrCompanion
             end(state, commit: true)
         }
     }
-    /// Provisional words: the ones of an answer go into its place, others (staged complete items first, then the text still arriving)
-    /// stand as one quiet block at the margin. Coalesced so token-rate updates do not lay the page out each time.
+    /// Provisional words: an answer's go in its place; others show as one quiet margin block. Coalesced to avoid layout per
+    /// token.
     private func scheduleStreamRefresh(_ state: CompanionPass) {
         streamRefresh.request(afterMs: 66) { [weak self] in
             guard let self, let state = self.pass, !state.ended else { return }
@@ -853,7 +838,6 @@ import SyncrCompanion
     }
     /// `done` runs whatever happened to the write; `stored` is told whether it was kept.
     func edit(_ id:String,work:@escaping @Sendable (Note) throws -> Void,done:(() -> Void)? = nil,stored:((Bool) -> Void)? = nil) {
-        // Reading view: the companion changes nothing in the note, not even a pin or a reply.
         model.editNote(id:id,work:work) { [weak self] result in
             guard let self else { return }
             switch result {
@@ -867,9 +851,8 @@ import SyncrCompanion
     // MARK: Voice
 
     private func loadVoice() {
-        (voiceNotes, voicePreferences) = CompanionLibraryFiles.voice(model)
+        voicePreferences = CompanionLibraryFiles.voice(model)
         voice.voiceID = voicePreferences.identifier; voice.rate = voicePreferences.rate
-        spoken = []
     }
     package func saveVoice(_ value: VoicePreferences) {
         voicePreferences = value; voice.voiceID = value.identifier; voice.rate = value.rate
@@ -906,8 +889,8 @@ import SyncrCompanion
               Int(end) <= detail.documentEditor.textView.string.utf8.count else { return nil }
         return ByteSpan(start: Int(start), end: Int(end))
     }
-    /// A reply typed in a thread's card: stored as the owner's, then answered. False when it cannot be sent now.
-    /// The field clears when this says yes; `restore` gives it its words back if the write is then refused, and nothing is asked.
+    /// A card reply: stored as owner's, then answered. False if it cannot be sent. Field clears on true; `restore` returns
+    /// words if the write is refused.
     @discardableResult package func reply(_ id: String, text: String, restore: @escaping (String) -> Void = { _ in }) -> Bool {
         guard let note = noteID, snapshot.map({CompanionStore.settings($0).mode != .off}) == true else { setStatus("Companion is off for this note"); return false }
         dropRead(evenWriting: true)

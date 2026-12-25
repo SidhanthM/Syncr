@@ -9,8 +9,8 @@ package struct PageStroke {
     let affine: Affine
 }
 
-/// Choosing handwriting on the page (companion ink v1, slice 7). It reads the strokes the view already holds, on the owner's mouse
-/// moves and clicks only, never as the pen draws.
+/// Choosing handwriting on the page. Reads strokes the view holds, only on the owner's mouse moves and clicks, never as the pen
+/// draws.
 package enum Handwriting {
     /// Strokes closer down the page than this are one block of writing: more than the room between the lines of a hand.
     static let lineGap: CGFloat = 90
@@ -43,8 +43,8 @@ package struct TaggedCrop: Sendable {
     package let heads: [String: String]
     package let png: Data
 
-    /// The core's numbered clusters of the owner's writing inside `chosen`. Pure: no note is read and nothing is locked.
-    /// The strokes given are the owner's alone, so no author needs reading from the note.
+    /// The core's numbered clusters of owner writing inside `chosen`. Pure, no note read or locks; strokes given are the
+    /// owner's only.
     static func clusters(_ strokes: [ClusterStroke], chosen: CGRect) -> [StrokeCluster] {
         strokeClusters(strokes: strokes, companion: "companion", region: SketchRect(chosen))
     }

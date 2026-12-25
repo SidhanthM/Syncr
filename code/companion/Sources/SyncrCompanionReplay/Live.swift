@@ -2,9 +2,8 @@ import Foundation
 import SyncrCompanion
 import SyncrJudgment
 
-/// Real provider, real engine, the same trace. Each ask is one live model call: at most 20 per run, each appended to the ledger
-/// before it is made. Prints per-ask first text plus the engine's own stage times (from the trace),
-/// then p50 and max. Without a signed-in pi it stops before any call.
+/// Live run: real provider and engine, at most 20 calls, each in the ledger before it is made. Stops before any call without a
+/// signed-in pi.
 func liveRun(_ options: Options, _ fixtures: Fixtures) async -> Never {
     func stop(_ message: String, _ code: Int32) -> Never { print(message); exit(code) }
     guard (1...20).contains(options.live), let ledger = options.ledger else { stop("--live needs 1...20 and --ledger <live-calls.jsonl>", 2) }
@@ -153,8 +152,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     exit(rows.count == cases.count && rows.allSatisfy(\.ok) ? 0 : 1)
 }
 
-/// Counts every provider request against the ledger before it is made. `inkOnly` also stops the words that follow a refused
-/// sketch, to spend a capped run on items.
+/// Ledgers every provider request before it is made. `inkOnly` also stops the words after a refused sketch.
 final class Ledgered: CompanionProvider, @unchecked Sendable {
     private let inner: any CompanionProvider; private let ledger: String; private let maxCalls: Int; private let inkOnly: Bool
     private let lock = NSLock(); private var sketching = false

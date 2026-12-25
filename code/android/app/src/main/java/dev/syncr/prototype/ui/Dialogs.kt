@@ -97,10 +97,7 @@ private fun NotebookGlyphGrid(selected: String?, onPick: (String) -> Unit, modif
     }
 }
 
-/**
- * One text field, focused with its text selected, and anything [below] it. [problem] returns why the name can't be saved (an
- * empty string blocks saving without showing a message), shown only once the user has typed.
- */
+/** A focused, preselected field with [below] under it. [problem] blocks saving (empty string: silently), shown only once typed. */
 @Composable
 private fun NameDialog(heading: String, fieldLabel: String, initial: String, problem: (String) -> String?,
     onDismiss: () -> Unit, onSave: (String) -> Unit, below: @Composable () -> Unit = {}) {
@@ -156,10 +153,7 @@ fun MoveNoteDialog(title: String, current: String?, notebooks: List<String>, onD
     }
 }
 
-/**
- * The one question before a note is deleted for good. Keeping it is the safe answer: it has the pen's line and the focus, so
- * Return presses it, and Back or Esc leave the note too.
- */
+/** Confirms permanent delete. Keep has focus: Return presses it; Back or Esc leave the note too. */
 @Composable
 fun DeleteNoteDialog(title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -173,7 +167,7 @@ fun DeleteNoteDialog(title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
     }
 }
 
-/** Shown when a note with fixed pages is refused on open: Syncr no longer has fixed pages (decision 57). */
+/** A note with fixed pages is refused on open: Syncr no longer has them. */
 @Composable
 fun FixedPagesDialog(title: String, onClose: () -> Unit) {
     SyncrDialog(onClose, title = quoted(title), confirm = { TextAction("Close", onClose) }) {

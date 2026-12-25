@@ -1,5 +1,6 @@
 import SyncrMacKit
-// Recorded from the note view (updated for no sideways scrolling at the document view's width, for the readable-line-length column, 100 to 2200, and for open pages: one page per note, no paged tools). A line changes only when the view is meant to behave differently.
+// Recorded from the note view (no sideways scroll at document width, column 100 to 2200, one page per note). Change a line
+// only for an intended behaviour change.
 let expectedViewport = """
 opened: 0.0,0.0 x1.000
 scrolled down: 0.0,1200.0 x1.000

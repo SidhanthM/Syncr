@@ -37,20 +37,13 @@ import dev.syncr.prototype.notes.WetInkBridge
 import dev.syncr.prototype.notes.CanvasRect as SheetRect
 
 /**
- * The Tablet mode pad (design §8.7, the `tablet-screen` mock): pure black, one thin solid outline round the
- * active area, the note drawn from the phone's copy, and a one-line caption in the area's bottom-right
- * corner. The pen's hover is the system's own S Pen cursor (nothing here draws or hides one). Nothing else is drawn: no outline and no
- * map, edge to edge as the trackpad is; the pad's buttons ([PadRail]) float over it on the right, and the tools are chosen on the Mac's tool bar.
- * Pen-only: the stylus writes into the Mac's note over the Wi-Fi link. Fingers never write: in Local mode a two-finger
- * drag moves and, pinched, resizes the pen frame.
+ * The Tablet mode pad: black, a thin outline round the active area, note from the phone's copy, one-line caption; [PadRail]
+ * floats right. Pen-only: the stylus writes into the Mac's note over Wi-Fi. Fingers never write; in Local mode two move/resize
+ * the pen frame.
  *
- * Stream has one coordinate space, the note's canvas units, and the pad stands for one rectangle of it ([rect]): in Local mode the pen
- * frame, a rectangle of the Mac's page with the pad's shape, and in Whole view what the Mac's window shows, centred in the pad in its
- * own shape. The Mac owns the frame; fingers ask for a new one and the view shows the asked-for frame at once. The note under the pen
- * is the phone's own copy of it, drawn by the notes screen's renderer ([PadNoteLayer], native pad v1 N.2). The pen's own stroke
- * is drawn wet with the brush it is sent with, by the notes screen's wet layer ([WetInkBridge]), stays as dry ink in the note
- * after pen-up, and becomes the copy's stroke in the frame the copy holds it ([PadInkHandover]), so what is on the pad never waits
- * for the Mac. The Mac sends no picture of the note: the pad draws it itself.
+ * It works in the note's canvas units and stands for [rect]: the pen frame (Local) or the Mac's view. The Mac owns the frame;
+ * an asked-for frame shows at once. The copy is drawn by [PadNoteLayer]; the pen's stroke is wet ([WetInkBridge]), then kept
+ * dry until the copy holds it ([PadInkHandover]). The Mac sends no picture.
  */
 @SuppressLint("ViewConstructor")
 class TabletPadView(
@@ -66,7 +59,7 @@ class TabletPadView(
     var inputEnabled = true
         set(value) { if (!value) releaseAll(); field = value }
 
-    /** What the pen does now (tablet-tools-v1): ink as always, or a path sent to the Mac. A stroke in progress keeps the tool it began with. */
+    /** What the pen does: ink, or a path sent to the Mac. A stroke in progress keeps its tool. */
     enum class PenTool { INK, ERASE, SELECT, TYPE }
     private var penTool = PenTool.INK
     /** The tool of the gesture in progress. */
@@ -199,8 +192,8 @@ class TabletPadView(
         addView(wet.view, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
-    // Every touch and hover is the pad's; the wet layer only draws. The pad sets no pointer icon and overrides no icon resolution, so
-    // the system shows its own S Pen hover cursor over it (consuming the hover event does not hide that cursor).
+    // All touch and hover are the pad's. No pointer icon is set, so the system's S Pen hover cursor shows (consuming hover
+    // doesn't hide it).
     override fun onInterceptTouchEvent(e: MotionEvent) = true
     override fun onInterceptHoverEvent(e: MotionEvent) = true
 
@@ -238,10 +231,7 @@ class TabletPadView(
         invalidate()
     }
 
-    /**
-     * The phone's copy of the target note, or null while it has none. Redraws at once from it. A pen stroke the copy now holds is the
-     * copy's to draw (matched by ID), so the pad's own kept stroke goes in the same frame; nothing is drawn twice or left out between them.
-     */
+    /** The target note's copy or null; redraws at once. A kept stroke the copy holds (by ID) switches in the same frame. */
     fun setCopy(next: NoteCopy?, night: Boolean) {
         copy = next
         if (syncing) gone = emptySet() // the copy says it now
@@ -274,8 +264,8 @@ class TabletPadView(
     fun strokeRefused(id: String) { handover.refused(id); syncKept(); invalidate() }
 
     /**
-     * The link to the Mac is up or down. A kept stroke's wait for the copy only counts while the link brings copies: by [bluetooth] only it
-     * brings none, and instead [goneNow] lists the shown note's strokes that the Mac no longer has where the pad shows them.
+     * Link up or down. Kept strokes' wait counts only while copies arrive; by [bluetooth] only, [goneNow] lists shown strokes
+     * the Mac no longer has there.
      */
     fun setLink(up: Boolean, bluetooth: Boolean, goneNow: Set<String>?) {
         syncing = up && !bluetooth
@@ -338,8 +328,8 @@ class TabletPadView(
         // The whole view, edge to edge; the buttons float over it (PadRail).
         val bounds = PadRect(0.0, 0.0, width.toDouble(), height.toDouble())
         if (bounds.width <= 0 || bounds.height <= 0) return
-        // One scale, in the rectangle's own shape. In Local mode that is the pen frame's, which the Mac made the pad's own shape, so the
-        // area fills the pad; in Whole view it is centred. With no rectangle yet the area is the pad, and the pen writes nothing.
+        // One scale in the rectangle's shape. Local mode: pen frame (pad-shaped, fills); Whole view: centred. No rectangle:
+        // area is the pad, pen writes nothing.
         val of = mapRect()
         val m = padMapper(bounds, of, localWanted)
         mapperShape = of?.let { it.w / it.h }
@@ -472,7 +462,7 @@ class TabletPadView(
         syncKept()
     }
 
-    // ---- Paths: Eraser, Lasso and Typing send what the pen does, not ink (tablet-tools-v1 W.2) ----
+    // ---- Paths: Eraser, Lasso and Typing send what the pen does, not ink ----
 
     /** Pen down under a path tool: the gesture keeps the pen frame it began with, as a stroke does. */
     private fun pathDown(e: MotionEvent, i: Int) {
@@ -552,8 +542,8 @@ class TabletPadView(
     }
 
     /**
-     * Starts the wet stroke under the pen with the brush it is sent with, mapped through the stroke's rectangle [f] into its sheet's
-     * own units (the copy's units), so the kept stroke and the copy's stroke lie exactly where the wet one was drawn.
+     * Starts the wet stroke with the sent brush, mapped through [f] into sheet units, so kept and copy strokes lie exactly on
+     * it.
      */
     private fun wetDown(pen: StreamPen, e: MotionEvent, i: Int, m: TabletMapper, f: CanvasRect) {
         val id = pen.lastStrokeId ?: return
@@ -568,7 +558,7 @@ class TabletPadView(
         val frozen = SheetMapping(k.toFloat(), (a.left - f.x * k).toFloat(), (a.top - f.y * k).toFloat())
         val clip = SheetRect(f.x.toFloat(), f.y.toFloat(), f.right.toFloat(), f.bottom.toFloat())
         val brush = brushOf()
-        val dark = noteLayer.contentDark
+        val dark = noteLayer.night
         val samples = wetSamples.also { it.reset(frozen, hasTilt = sampler.hasTilt, hasOrientation = sampler.hasOrientation) }
         wet.start(e, e.getPointerId(i), frozen, width, height, clip, InkBrushes.brush(brush, dark), dark, InkPreferencesStore.state(context).value)
         if (!wet.isDrawing) return
@@ -608,8 +598,8 @@ class TabletPadView(
         kept?.add(s.x, s.y, s.pressure, s.timeMs, s.tilt, s.orientation)
     }
 
-    // Pad pixel to what Stream sends: canvas units through the rectangle [f] (the maths of [FrameMapping.toCanvas], without its
-    // allocation per sample). A point outside the active area clamps to its edge.
+    // Pad pixel to canvas units through [f] (as [FrameMapping.toCanvas], allocation-free). Outside the active area clamps to
+    // its edge.
     private fun streamX(m: TabletMapper, f: CanvasRect, x: Float): Float {
         val a = m.activeArea
         val u = ((x - a.left) / a.width).coerceIn(0.0, 1.0)
@@ -669,7 +659,7 @@ class TabletPadView(
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 if (penId == -1) {
                     hoverX = e.x; hoverY = e.y
-                    // Every tool, so the Mac shows where the pen hovers whatever it is about to do (the owner, 2026-11-29).
+                    // Every tool, so the Mac shows where the pen hovers whatever it is about to do.
                     val pen = stream
                     val m = mapper
                     val f = rect
@@ -696,8 +686,8 @@ class TabletPadView(
     }
 
     /**
-     * The note itself, from the phone's own copy (native pad v1 N.2): the rectangle the pad stands for. It is drawn from the frame
-     * being shown, asked-for or answered, so a frame moved or resized with two fingers redraws at once with no wait for the Mac. With no copy it is blank paper.
+     * The note from the phone's copy, for the frame shown (asked-for or answered), so a two-finger move redraws without
+     * waiting. No copy: blank paper.
      */
     private fun drawNote(canvas: Canvas, a: PadRect) {
         val t = target
@@ -733,8 +723,8 @@ class TabletPadView(
     }
 
     /**
-     * One line inside the area's bottom-right corner, e.g. "Mac · Wi-Fi". Its colour is the link's state (there is
-     * no separate dot): green = connected, red = not connected, amber with the problem named in the words = needs attention.
+     * One line in the area's bottom-right. Colour is the link state: green connected, red not connected, amber needs attention
+     * (problem in words).
      */
     private fun drawCaption(canvas: Canvas, a: PadRect) {
         captionPaint.textSize = u(8.5f, 10f, 13f)
@@ -757,8 +747,8 @@ class TabletPadView(
 
     companion object {
         /**
-         * Who draws the pen's own stroke: the wet layer, the pad's kept dry ink, or the copy. It outlives the view, so a pad opened again still
-         * shows what the copy does not have yet (by Bluetooth only, everything written since the last Wi-Fi). Main thread.
+         * Who draws the pen's stroke: wet layer, kept dry ink or copy. Outlives the view, so a reopened pad shows what the
+         * copy lacks. Main thread.
          */
         private val handover = PadInkHandover<PadKeptInk>()
         /** Strokes the pad leaves out though it holds them: undone, erased or moved on the Mac since the last copy. */

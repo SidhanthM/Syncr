@@ -8,7 +8,7 @@ import SyncrMacKit
 @MainActor func penGlyphChecks() throws {
     let tools = [PenArtData.fountain, PenArtData.ballpoint, PenArtData.fineliner, PenArtData.highlighter, PenArtData.eraser, PenArtData.lasso, PenArtData.caret]
     let actions = [PenArtData.undo, PenArtData.redo, PenArtData.fit, PenArtData.more, PenArtData.grip]
-    // The home page's and the selection's glyphs (flow-v1 A.6): upright and centred like the tools.
+    // The home page's and selection's glyphs: upright and centred like the tools.
     let home = [PenArtData.settings, PenArtData.tablet, PenArtData.nibplus, PenArtData.note, PenArtData.canvas, PenArtData.search, PenArtData.archive,
                 PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
                 PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]

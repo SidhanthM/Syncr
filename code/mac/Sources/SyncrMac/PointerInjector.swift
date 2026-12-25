@@ -2,16 +2,8 @@ import AppKit
 // Accessibility exposes legacy C globals without Swift concurrency annotations.
 @preconcurrency import ApplicationServices
 
-/// Turns the armed phone's trackpad packets into mouse and scroll events, on the thread that decoded them (the connection's queue):
-/// once a session is armed, a packet never waits for the main thread (deepen-link-v2 T.2). Arming and disarming are `RemotePointer`'s,
-/// on main: consent, the Accessibility check, the registry guard and the lease timer stay there.
-///
-/// One lock owns everything a packet touches: the armed session, `seq`, the button state, the scroll emitter, the lease clock, the
-/// event source, the display list and the last Accessibility answer. Events are posted while it is held, so two connections (or a
-/// packet and the lease timer) never interleave events.
-///
-/// Kept between packets: the event source (made when a session is armed), the display list (dropped by a display reconfiguration
-/// callback and listed again on the next packet) and the Accessibility answer (asked by the lease timer, not per packet).
+/// Turns the armed phone's packets into mouse and scroll events on the connection's queue, never waiting for main. One lock
+/// guards all packet state and is held while events are posted, so they never interleave.
 package final class PointerInjector: @unchecked Sendable {
     /// What the lease timer found.
     package enum Lease: Equatable { case idle, ok, timedOut, permissionLost }
@@ -133,9 +125,8 @@ package final class PointerInjector: @unchecked Sendable {
 
     // MARK: Any thread: packets
 
-    /// The connection's queue: one packet from [session]. Refused (no events) when [session] is not the armed one, the packet is out of
-    /// order, or Accessibility was found removed. A late packet is neutered (`PointerPacket.late`), never refused: a release and the
-    /// end of a scroll still go through, and the session carries on.
+    /// Handles one packet on the connection's queue, refusing it if the session is not armed, it is out of order or
+    /// Accessibility was removed. A late packet is neutered, never refused, so releases and scroll ends still go through.
     package func receive(_ incoming: PointerPacket, from session: LinkSession) {
         let now = nowNs()
         lock.lock(); defer { lock.unlock() }
@@ -207,8 +198,8 @@ package final class PointerInjector: @unchecked Sendable {
         hypot(p.x - min(max(p.x, r.minX), r.maxX), p.y - min(max(p.y, r.minY), r.maxY))
     }
 
-    /// One pen packet: the cursor goes to that place on the pen's screen. A press is posted there after a move there, lifting lets go,
-    /// and a press that has not moved `penWobble` points stays a tap, so a click is not turned into a drag by a shaking hand.
+    /// One pen packet: cursor goes there on the pen's screen. A press moves then presses; lifting releases; a press not moved
+    /// `penWobble` points stays a tap, so a shaky hand does not drag.
     private func pen(_ packet: PointerPacket, ax: Double, ay: Double) {
         let now = lastInput
         guard let screen = penScreenLocked(at: now) else { return }

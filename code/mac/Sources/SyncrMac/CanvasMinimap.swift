@@ -1,7 +1,6 @@
 import AppKit
 
-/// The minimap's maths (xnotes `CanvasMinimap`): 168 x 120 points, 14 from the bottom-right corner, 8 of padding. It maps the
-/// union of the content and the viewport, so the whole canvas and where you are in it are always on show.
+/// Minimap maths: 168 x 120 points, 14 from bottom-right, 8 padding; maps the union of content and viewport.
 package struct CanvasMinimapMap: Equatable {
     package static let size = CGSize(width: 168, height: 120)
     package static let margin: CGFloat = 14
@@ -40,8 +39,7 @@ package struct CanvasMinimapMap: Equatable {
     }
 }
 
-/// The minimap, a card in the canvas's bottom-right corner. Draws item boxes and the viewport outline in the accent
-/// colour; a tap or drag centres the view. Items come in as rects so a 5,000-stroke canvas costs one array.
+/// The minimap card: item boxes and accent viewport outline; tap or drag centres. Rects, so 5,000 strokes cost one array.
 @MainActor final class CanvasMinimapView: NSView {
     var items: [CGRect] = [] { didSet { needsDisplay = true } }
     var viewport: CGRect = .zero { didSet { if viewport != oldValue { needsDisplay = true } } }

@@ -16,16 +16,8 @@ struct LiveTarget: Equatable, Sendable {
     var mirror = false
 }
 
-/// Decides, per presented frame, whether `arrival-adaptive` presents with the window's Core Animation transaction.
-/// A frame is "moving" when its viewport or the canvas size differs from the previous frame's, or an animation (slide,
-/// live resize) is running. Moving frames and the one frame after them go through the transaction, so text, ink, margin
-/// content and the pad outline always change viewport together; a stable view presents like `arrival`. It only looks at
-/// frames already being drawn: nothing here schedules a frame.
-///
-/// A frame that carries fresh pen ink (`ink`) never goes through the transaction, whatever the view is doing: the
-/// transaction costs the pen one or two refreshes, and the owner's strokes each began with a few such frames (2026-11-27;
-/// with every frame presented on arrival, 2026-11-28, no stroke did). The view's motion is still followed, so the frames
-/// around the ink are judged as before.
+/// Frames that move the view, and the one after, present in the Core Animation transaction so that text and ink move together.
+/// A frame with fresh pen ink never does, because that would delay the pen.
 package struct PresentPolicy {
     private var last: Viewport?
     private var lastSize = CGSize.zero
@@ -56,8 +48,8 @@ package struct LiveStats: Equatable, Sendable {
 }
 
 #if SYNCR_DEBUG_CONTROL
-/// Rolling window of frame-received to presented times. Software side only. Only in builds that can report it (debug builds, and the
-/// latency harness's release build): a plain release build keeps no times and attaches no handler for them.
+/// Rolling window of frame-received to presented times, software side only. Only debug and latency-harness builds keep it; a
+/// plain release attaches no handler.
 package final class LatencyStats: @unchecked Sendable {
     package struct Summary: Equatable, Sendable { package var count = 0, p50 = 0.0, p95 = 0.0, max = 0.0 }
     static let scope = "software side only: frame received to drawable presented; excludes pen, Wi-Fi and display scan-out"
@@ -118,8 +110,8 @@ package struct WetFrame: @unchecked Sendable {
     package var isEmpty: Bool { strokes.isEmpty && hover == nil }
 }
 
-/// One live stroke as drawn: the pieces the core built for it (`InkIn.wetTake`), in GPU buffers made on the ingest queue.
-/// The core keeps the samples and decides the windows; this keeps only what the renderer draws.
+/// One live stroke as drawn: the pieces the core built (`InkIn.wetTake`), in GPU buffers made on the ingest queue. The core
+/// keeps the samples.
 final class WetEntry {
     let id: String
     let brush: Brush
@@ -147,8 +139,8 @@ final class WetEntry {
     }
 }
 
-/// The strokes whose previews were taken down, so that a late frame cannot bring one back: the last `limit` of them. The set is kept
-/// beside the list because every publish asks it; building one from the list at each publish was most of what a publish cost.
+/// Strokes whose previews were taken down (last `limit`), so a late frame cannot bring one back. The set is kept beside the
+/// list because every publish asks it.
 package struct RemovedStrokes {
     static let limit = 256
     private var order: [String] = []
@@ -162,13 +154,8 @@ package struct RemovedStrokes {
     package mutating func removeAll() { order.removeAll(); ids.removeAll() }
 }
 
-/// The live-ink engine: encoded frame bytes in (from the connection and from the second path's
-/// datagrams), a `WetFrame` and committed strokes out. No sockets and no UI. `receive` may be called
-/// from any queue. Everything else of the pipeline (the core's `InkIn`: ordering of the two paths,
-/// decode, receiver, reassembly, wet ink pieces; then GPU buffer creation) runs on one serial queue,
-/// in arrival order, so neither the main thread nor the display callback ever waits on it. The display side takes the latest frame
-/// with `take()`: frames that arrive faster than the display refreshes are merged, because the
-/// queue drains everything pending and tessellates once per stroke.
+/// The live-ink engine takes frame bytes and gives out a `WetFrame` and commits. `receive` may be called from any queue, and
+/// the rest runs on one serial queue, so the main thread and display never wait.
 package final class LiveInk: @unchecked Sendable {
     static let hoverIdleNs: UInt64 = 1_000_000_000
     static let tickNs: Double = 0.1
@@ -178,14 +165,14 @@ package final class LiveInk: @unchecked Sendable {
     /// Per-stage times, each measured from the frame's receive time. Names in `stageOrder`.
     static let stageOrder = ["ingest start", "accepted", "meshed", "buffered", "published", "draw start", "encoded", "scheduled", "gpu done",
                              "presented", "presented (handler time)", "first frame after idle: presented"]
-    /// Debug only (deepen-link-v2 L.1, `SYNCR_PEN_TRACE=1`, never set in the app): the drain also stamps "accepted" (the core's
-    /// accept calls for every frame taken), "meshed" (the core's `wetTake`) and "buffered" (the meshes copied into Metal buffers).
+    /// Debug only (`SYNCR_PEN_TRACE=1`, never set in the app): the drain also stamps "accepted", "meshed" (core `wetTake`) and
+    /// "buffered" (Metal buffers).
     static let traceStages: Bool = ProcessInfo.processInfo.environment["SYNCR_PEN_TRACE"] == "1"
     let stages: [String: LatencyStats] = Dictionary(uniqueKeysWithValues: LiveInk.stageOrder.map { ($0, LatencyStats()) })
     /// Phone socket write to Mac presented, when a clock offset is known (software and Wi-Fi side only).
     package let phoneLatency = LatencyStats()
-    /// What `phoneLatency` measures (improve-v1 C2): it starts at the frame's `sent_ms`, which the phone stamps when its link thread takes
-    /// the pen's batch from the ring (the pump), not at the pen event; the phone logs pen event to pump beside it.
+    /// `phoneLatency` starts at the frame's `sent_ms`, stamped when the phone's link thread takes the pen batch from the ring
+    /// (the pump), not at the pen event.
     static let phoneScope = "phone pump (the frame's sent_ms) to Mac drawable presented, clock offset from the lowest-round-trip ping; includes the phone's send queue, stream writer, socket and whichever carrier came first; excludes pen event to pump (the phone logs it), the digitiser and display scan-out"
     /// A stroke's End arrived (ingest queue). For the debug latency log.
     var onStrokeEnded: (@Sendable () -> Void)?
@@ -210,8 +197,8 @@ package final class LiveInk: @unchecked Sendable {
     private var inbox: [Item] = []
     private var draining = false
     private var lastReceiveNs: UInt64 = 0
-    /// True while the phone's pen is writing or hovering: a live frame arrived within `ns`. The link holds its bulk
-    /// traffic (note copies) back meanwhile, because it shares the phone's radio and its one connection with the ink.
+    /// True while the phone's pen writes or hovers (a live frame within `ns`). The link holds note copies back meanwhile: they
+    /// share the radio and connection.
     func penActive(within ns: UInt64 = 400_000_000) -> Bool {
         lock.lock(); let last = lastReceiveNs; lock.unlock()
         return last != 0 && monotonicNs() &- last < ns
@@ -236,7 +223,6 @@ package final class LiveInk: @unchecked Sendable {
     private var workValue = (last: 0, max: 0)
     /// The core's live ink input. Called on `ingest` only (its own lock makes `datagramFrames` safe from anywhere).
     private let ink = InkIn(epoch: 1)
-    // Confined to `ingest`.
     private var wet: [String: WetEntry] = [:]
     private var order: [String] = []
     private var hover: (x: Float, y: Float, ns: UInt64)?
@@ -271,8 +257,8 @@ package final class LiveInk: @unchecked Sendable {
     /// The shown note's first sheet and the sheets it has a page for. Main thread, whenever the note or its layout changes.
     func setSheets(first: String?, known: Set<String>) { lock.lock(); sheets = (first, known); lock.unlock() }
 
-    /// Whether ink sent for `sheet` has a page here. The first sheet always does (an old note has only it); every page starts at the
-    /// origin, so a known sheet needs no offset. A later page the Mac has not got yet gets its ink with the sync instead.
+    /// Whether ink for `sheet` has a page here. The first sheet always does (an old note has only it). Pages start at the
+    /// origin, so no offset is needed; a later page not yet here gets its ink by sync.
     private func sheetKnown(_ sheet: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return sheets.first == nil || sheet == sheets.first || sheets.known.contains(sheet)
@@ -328,13 +314,8 @@ package final class LiveInk: @unchecked Sendable {
         return current == epoch ? Int(ink.datagramFrames()) : saved ?? 0
     }
 
-    /// Simulated disconnect: previews, hover, reassembly and wet ink are cleared; the next epoch is adopted.
-    /// `epoch`: adopt this one (a new link connection) instead of the next number; `wait`: return only once
-    /// it has taken effect (never from the ingest queue), so frames sent right after are read in the new epoch.
-    /// `onlyIfEpoch`: do nothing unless the engine is still in this epoch, decided on the ingest queue. A connection that ended must
-    /// not clear what a newer connection (already welcomed, in a newer epoch) is drawing: the close and the new welcome race when
-    /// the phone reconnects at once.
-    /// `key`: the new connection's datagram key (0: it takes no datagrams).
+    /// Simulates a disconnect by clearing all live ink. With `wait` it returns once applied (never call it from the ingest
+    /// queue), and `onlyIfEpoch` stops a dead connection from clearing a newer one's ink.
     package func reset(epoch: UInt32? = nil, key: UInt64 = 0, wait: Bool = false, onlyIfEpoch: UInt32? = nil, bluetoothOnly: Bool = false) {
         let work: @Sendable () -> Void = { [self] in
             let leaving = ink.datagramFrames()
@@ -413,10 +394,8 @@ package final class LiveInk: @unchecked Sendable {
         #endif
     }
 
-    /// Drops previews whose strokes are now part of the shown note, because its newer copy was just swapped
-    /// in. Call in the same main-thread block that swaps the drawing, so no draw sees a stroke twice or
-    /// in neither place. `ids` includes strokes the copy holds as deleted, so an erased stroke's preview goes
-    /// too. Strokes not in `ids` (still being written, or saved after that copy) stay.
+    /// Drops previews of strokes now in the swapped-in note. Call in the same main-thread block as the swap, so no draw shows a
+    /// stroke twice or not at all. `ids` includes deleted strokes; others stay.
     package func finishMirror(strokeIds ids: Set<String>) {
         lock.lock()
         let published = frame.strokes.map(\.id).filter(ids.contains)
@@ -436,10 +415,8 @@ package final class LiveInk: @unchecked Sendable {
 
     package enum CommitOutcome: Equatable, Sendable { case saved, failed(String), refused }
 
-    /// The Mac wrote, failed to write or refused a committed stroke. Removes its preview from the
-    /// published frame immediately, under the same lock `take()` uses, so the caller can add the
-    /// committed stroke to the drawing and call this in one main-thread block: the next draw has the
-    /// one and not the other. A failed or refused stroke leaves no ghost ink either.
+    /// The Mac wrote, failed or refused a committed stroke: removes its preview at once, under `take()`'s lock, so adding the
+    /// stroke and calling this in one main-thread block shows one, not both. No ghost ink on failure.
     package func finishCommit(strokeId: String, _ outcome: CommitOutcome) {
         lock.lock()
         removed.add(CollectionOfOne(strokeId))
@@ -634,8 +611,8 @@ package final class LiveInk: @unchecked Sendable {
         }
     }
 
-    /// A reassembled commit. The live target does not decide here: it decides only what is drawn as live ink. The coordinator judges the
-    /// stroke against the library and answers the phone exactly once, whichever note is on screen.
+    /// A reassembled commit. The live target decides only what is drawn as live ink; the coordinator judges the stroke against
+    /// the library and answers the phone exactly once, whatever note is shown.
     private func handle(_ commit: StrokeCommit, _ item: Item) {
         bump { $0.commitsReassembled += 1 }
         lock.lock(); let known = commits[commit.strokeId]; lock.unlock()

@@ -11,10 +11,9 @@ data class PointerStatus(
 )
 
 /**
- * Relative logical-point motion; buttons is the current left-button state, not a toggle.
- * [scrollEnd] closes a two-finger scroll (the Mac sends its "ended" phase); it travels as an optional `se` key.
- * The S Pen is [ax], [ay] instead (both or neither): where it is, 0 to 1 across and down the Mac screen the pad stands for, with
- * [dx], [dy] 0; [buttons] says whether it touches.
+ * Relative logical-point motion; buttons is the current left-button state, not a toggle. [scrollEnd] closes a two-finger
+ * scroll (optional `se` key). The S Pen uses [ax], [ay] instead (both or neither): position 0 to 1 across and down the Mac
+ * screen, with [dx], [dy] 0; [buttons] says whether it touches.
  */
 data class PointerInput(val dx: Double = 0.0, val dy: Double = 0.0, val sx: Double = 0.0, val sy: Double = 0.0,
     val buttons: Int = 0, val click: Int = 0, val scrollEnd: Boolean = false, val ax: Double? = null, val ay: Double? = null) {

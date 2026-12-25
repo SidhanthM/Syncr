@@ -1,7 +1,7 @@
 import AppKit
 
-/// The companion's formatted text: paragraphs, ordered and unordered lists, inline code and fenced code blocks.
-/// Nothing else is interpreted, and an unterminated fence (a stream still arriving) is a code block to the end.
+/// Formatted text: paragraphs, lists, inline and fenced code; nothing else. An unterminated fence (still streaming) is code to
+/// the end.
 package enum CompanionMarkup {
     package enum Block: Equatable {
         case paragraph(String)

@@ -63,11 +63,8 @@ import kotlin.math.roundToInt
 internal class FanItem(val label: String, val tone: ActionTone = ActionTone.DEFAULT, val glyph: @Composable (Color) -> Unit)
 
 /**
- * The fan's discs (brand-handwritten F0): a 44 dp disc with its glyph and its word under it for every item, each at its slot of
- * the [layout], and an optional [centre] disc on the point itself. They all open at once, in [Motion.FAN_MS] ([shown], 0..1). The
- * disc [aimed] swells to 1.25, takes an accent ring and its word brightens. With [onPick] each is a button; without it the overlay
- * takes no input (the S Pen's fan is read from the pen above the canvas). Everything that changes with the pen or the animation is
- * read only while laying out and drawing, so a composed fan costs nothing until it moves.
+ * A 44 dp disc and word per item at its [layout] slot, plus optional [centre]; [shown] 0..1. [aimed] swells with a ring.
+ * Without [onPick] it takes no input. Pen and animation state is read only in layout and draw.
  */
 @Composable
 internal fun FanOverlay(items: List<FanItem>, centre: FanItem?, layout: () -> Fan.Layout?, aimed: () -> Int, shown: () -> Float,
@@ -114,10 +111,7 @@ private fun FanDisc(item: FanItem, aimed: () -> Boolean, shown: () -> Float, at:
     }
 }
 
-/**
- * A note's fan while it is held or open (brand-handwritten F1): where the point is and which disc the finger aims at. Set by
- * [fanHold] as the finger holds and slides, shown by [FanPopup]. [lay] opens a fan of so many options round a point.
- */
+/** A note's fan while held or open: its point and aimed disc. [fanHold] sets it, [FanPopup] shows it; [lay] places options. */
 @Stable
 internal class FanHold(private val lay: (at: Offset, count: Int) -> Fan.Layout) {
     /** How many options it will have; the screen sets this before it can open. */
@@ -143,10 +137,7 @@ internal class FanHold(private val lay: (at: Offset, count: Int) -> Fan.Layout) 
     fun aim(at: Offset) { aimed = layout?.aim(at.x, at.y) ?: -1 }
     fun close() { layout = null; aimed = -1; warm = false }
 
-    /**
-     * The held finger leaving the open fan: lifted on an aimed disc, the fan closes and that disc is returned to be done; lifted in
-     * the middle, it stays open (-1). A cancelled touch (a system gesture, the window losing the pointer) closes it and does nothing.
-     */
+    /** Lifted on a disc: closes and returns it. In the middle: stays open (-1). Cancelled: closes, does nothing. */
     fun lift(cancelled: Boolean): Int {
         val picked = if (cancelled) -1 else aimed
         if (cancelled || picked >= 0) close()
@@ -162,11 +153,9 @@ internal fun rememberFanHold(count: Int): FanHold {
 }
 
 /**
- * The hold that opens a note's fan (F1). A finger held still for [Motion.FAN_HOLD_MS] opens it in place; one that moves past the
- * touch slop before then is a scroll, one that lifts before then is a tap, and both are left to whatever is below (this modifier
- * takes nothing until the fan is open). Then the finger slides to aim, and lifting on a disc closes the fan and calls [onRelease]
- * with it; lifting in the middle leaves the fan open; a cancelled touch closes it and does nothing. From the open on, the touch is this modifier's: nothing below sees it. Put it above the item's
- * click handling.
+ * A still hold of [Motion.FAN_HOLD_MS] opens the fan; earlier scroll or tap passes below. Then slide and lift on a disc
+ * ([onRelease]); middle stays open, cancel closes. Once open the touch is only this modifier's. Put it above the item's click
+ * handling.
  */
 @Composable
 internal fun Modifier.fanHold(hold: FanHold, enabled: Boolean, onRelease: (Int) -> Unit): Modifier {
@@ -199,8 +188,7 @@ internal fun Modifier.fanHold(hold: FanHold, enabled: Boolean, onRelease: (Int) 
             hold.show(to.localToWindow(down.position))
             while (true) {
                 val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                // Compose hands a cancelled touch over as a lift already consumed (as its own `waitForUpOrCancellation` reads it),
-                // so read that before this hold consumes the change itself.
+                // Compose delivers a cancel as an already consumed lift, so read that before consuming.
                 val cancelled = c.isConsumed
                 c.consume()
                 if (!c.pressed) { hold.lift(cancelled = cancelled).let { if (it >= 0) release(it) }; break }
@@ -215,16 +203,12 @@ private object WholeWindow : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset.Zero
 }
 
-/**
- * [hold]'s fan, over everything: open while [FanHold.layout] is set. A tap on a disc picks it ([onPick] runs once the fan is
- * closed); a tap anywhere else, or Back, closes it. Nothing here is composed while it is closed.
- */
+/** [hold]'s fan, open while [FanHold.layout] is set. Tapping a disc picks it after closing; elsewhere or Back closes. */
 @Composable
 internal fun FanPopup(hold: FanHold, items: List<FanItem>, onPick: (Int) -> Unit) {
     if (!hold.open && !hold.warm) return
     val open = hold.open
-    // Warm, the window already has its full size but shows nothing and takes no focus; the held finger stays with the window
-    // it went down in. It becomes the fan when the hold completes, with no resize to wait for.
+    // Warm: full-size, empty, unfocusable window; the finger stays with its original window. No resize on open.
     Popup(WholeWindow, onDismissRequest = hold::close, properties = PopupProperties(focusable = open, clippingEnabled = false)) {
         val reduced = Syncr.reducedMotion
         val shown = remember { Animatable(if (reduced) 1f else 0f) }

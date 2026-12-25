@@ -145,10 +145,7 @@ private fun Modifier.sheetEdge(dark: Boolean): Modifier =
         drawRect(Color.White.copy(alpha = 0.06f), size = Size(size.width, 1.dp.toPx()))
     }
 
-/**
- * How a dialog leaves: it fades out the way it faded in, and only then does what was asked (close it, save, delete). A
- * second request while it is leaving is ignored, and a request that leaves the dialog open brings it back.
- */
+/** Dialog fades out, then does what was asked. Repeats while leaving are ignored; if it stays open, it fades back. */
 internal class DialogExit(private val shown: MutableTransitionState<Boolean>, private val scope: CoroutineScope) {
     private var leaving = false
     fun leave(then: () -> Unit) {
@@ -179,10 +176,8 @@ internal fun rememberDialogAction(onClick: () -> Unit): () -> Unit {
 }
 
 /**
- * The app's dialog: a centred card on the level-three surface, a title in the title style, body copy in the body
- * style and right-aligned text actions supplied by the caller. It fades in on [Motion.MENU_MS] with a slight scale
- * from 0.96 and leaves on the same fade (both a fade alone with animations off): the window stays up until the fade
- * is done, then [onDismiss] or the button's action runs.
+ * The app's dialog, fading and scaling in (fade only with animations off). The window stays until fade-out ends, then
+ * [onDismiss] or the action runs.
  */
 @Composable
 fun SyncrDialog(onDismiss: () -> Unit, title: String, confirm: @Composable () -> Unit,

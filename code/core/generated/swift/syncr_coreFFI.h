@@ -1193,11 +1193,6 @@ RustBuffer uniffi_syncr_core_fn_func_stroke_clusters(RustBuffer strokes, RustBuf
 RustBuffer uniffi_syncr_core_fn_func_edit_sketch(RustBuffer body, float column_x, float anchor_y, RustBuffer changes, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PAUSE_MS
-uint32_t uniffi_syncr_core_fn_func_ink_pause_ms(float from_x, float from_y, float to_x, float to_y, int8_t same_label, int8_t new_step, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PENS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PENS
 uint32_t uniffi_syncr_core_fn_func_sketch_pens(RustCallStatus *_Nonnull out_status
@@ -1884,12 +1879,6 @@ uint16_t uniffi_syncr_core_checksum_func_stroke_clusters(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_EDIT_SKETCH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_EDIT_SKETCH
 uint16_t uniffi_syncr_core_checksum_func_edit_sketch(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PAUSE_MS
-#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PAUSE_MS
-uint16_t uniffi_syncr_core_checksum_func_ink_pause_ms(void
     
 );
 #endif

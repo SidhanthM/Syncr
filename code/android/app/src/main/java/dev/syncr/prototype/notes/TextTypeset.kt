@@ -3,13 +3,11 @@ package dev.syncr.prototype.notes
 import kotlin.math.roundToInt
 
 /**
- * Typesetting that reproduces the Mac's note text (`DocumentLayout.swift`, `NoteDetailView.positionText`) in canvas
- * units. Pure: line breaking and glyph widths come from a [Shaper] (the phone's StaticLayout in [TextLayer]; a fixed-width
- * fake in tests), so the vertical geometry, the part that decides whether text lines up with ink, is unit tested.
+ * Typesetting that reproduces the Mac's note text in canvas units. Pure: breaks and widths come from a [Shaper] (StaticLayout;
+ * a fake in tests).
  *
- * Mac metrics (measured with NSLayoutManager on the system font, see [MacMetrics]): a line is round(ascent) + round(descent)
- * tall, the paragraph's line spacing (a third of the body size) is added under every visual line, and 10 units follow a
- * paragraph. Hidden syntax is a 0.01 unit font; list markers and quote marks keep their width but are drawn clear.
+ * Mac metrics ([MacMetrics]): line is round(ascent) + round(descent), plus a third of body size under each visual line and 10
+ * units after a paragraph. Hidden syntax is a 0.01 font; list and quote marks keep width, drawn clear.
  */
 internal object MacMetrics {
     const val BODY = 48f
@@ -121,9 +119,8 @@ internal class DocLayout(val prims: List<Prim>, val vlines: List<VLine>, val log
     val tasks: List<TaskSpot> = emptyList())
 
 /**
- * Where the Mac put a text block's visual lines (native pad v1 N.3): each line's UTF-16 start in the block's text and its fragment top in
- * canvas units, both rising, and the Mac's text size as a multiple of the default. [Typeset.document] breaks its lines where these start and
- * sets each at its top, so text the pad draws lands where the Mac has it whatever the phone's own fonts and line pitch are.
+ * The Mac's visual lines for a text block: UTF-16 starts and fragment tops (canvas units, both rising) and text size multiple.
+ * [Typeset.document] breaks and places lines there, so the pad matches the Mac despite phone fonts.
  */
 internal class LinePlacement(val scale: Float, private val starts: IntArray, private val tops: FloatArray) {
     val size get() = starts.size
@@ -132,8 +129,8 @@ internal class LinePlacement(val scale: Float, private val starts: IntArray, pri
     fun top(i: Int) = tops[i]
 
     /**
-     * The Mac lines that cover the logical line [start, end) (one line for an empty one), by index, or null when the Mac has no line that starts
-     * exactly at [start]: the phone then lays that line out itself.
+     * Mac line indices covering logical line [start, end) (one if empty), or null if no Mac line starts exactly at [start];
+     * then the phone lays it out.
      */
     fun of(start: Int, end: Int): IntRange? {
         var lo = 0; var hi = starts.size
@@ -147,9 +144,8 @@ internal class LinePlacement(val scale: Float, private val starts: IntArray, pri
 
 internal class Typeset(private val shaper: Shaper) {
     /**
-     * [gaps] adds space after the
-     * paragraph at a logical line index (answers placed under their passage). With [placed] every logical line the Mac has lines for is broken
-     * where the Mac broke it and set at the Mac's tops (the pad), the text size following the Mac's; the others are laid out as without it.
+     * [gaps] adds space after a logical line's paragraph (for answers). With [placed], lines the Mac has break and sit where
+     * the Mac's do, text size following; others as usual.
      */
     fun document(text: String, x: Float, y: Float, width: Float, gaps: Map<Int, Float> = emptyMap(),
         shown: Set<Int> = emptySet(), placed: LinePlacement? = null): DocLayout {
@@ -225,8 +221,8 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
     /**
-     * Each word of the visual line [v] of [line] that shows, in [text]'s offsets, from the column's left edge. With [also]
-     * on the line, a word there begins at it: the place of one character.
+     * Visible words of line [v] in [text] offsets, from the column's left. A word starts at [also] too, to locate one
+     * character.
      */
     fun words(text: String, line: MdLine, v: VLine, width: Float, also: Int? = null): List<WordSpot> {
         val shown = text.substring(v.start, v.end)
@@ -248,8 +244,8 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
     /**
-     * The Mac's line over [from, to) of [line], shaped on its own at no width limit so it breaks nowhere: the phone's fonts measure where each
-     * run of the line starts, from the line's first glyph. Offsets stay relative to the whole logical line.
+     * The Mac's line [from, to), shaped alone unwrapped so phone fonts measure run starts from the line's first glyph. Offsets
+     * stay relative to the logical line.
      */
     private fun macFragment(line: MdLine, runs: List<Run>, from: Int, to: Int): ShapedLine {
         val end = to.coerceIn(from, line.text.length)
@@ -285,9 +281,8 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
     /**
-     * The Mac's `attributed(...)` for one line: syntax hidden, prefixes kept or hidden as it does. With [shown] (the line
-     * holds the caret or is selected) the syntax keeps its size and takes the faint colour instead, so the line's own
-     * glyph sizes, and with them its height, do not change.
+     * The Mac's `attributed(...)` for one line. With [shown] (caret or selection), syntax keeps its size in faint colour, so
+     * line height doesn't change.
      */
     fun attributes(line: MdLine, shown: Boolean = false, code: List<LineSpan> = emptyList(), hideTargets: Boolean = false): Array<Attr> {
         val n = line.text.length
@@ -340,9 +335,8 @@ internal class Typeset(private val shaper: Shaper) {
     }
 
     /**
-     * [attributes] for a line that may show its syntax, held to the rule that showing it never breaks the line anywhere
-     * else than the rendered note does (§5.1). When the shown syntax of a link or note link (a long target) would add a
-     * visual line at [width], that syntax stays hidden; if even then the line would grow, the line stays as it reads.
+     * [attributes] without letting shown syntax change line breaks from the rendered note: a long link target that would add a
+     * line stays hidden, else the line reads as rendered.
      */
     fun attributesFitting(line: MdLine, shown: Boolean, code: List<LineSpan>, width: Float): Array<Attr> {
         val full = attributes(line, shown, code)

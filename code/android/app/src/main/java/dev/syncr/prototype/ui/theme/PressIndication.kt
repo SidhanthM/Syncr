@@ -25,9 +25,8 @@ internal fun pressFill(width: Float, height: Float, maxRadius: Float): PressFill
 }
 
 /**
- * The one press indication: a soft fill in [color] that fades in under a finger and out when it lifts, drawn only
- * inside the element's own bounds as a disc or a rounded rectangle, never Compose's square ripple. With reduced
- * motion the fade is short and the same.
+ * The one press fill in [color], inside the element's bounds (disc or rounded rectangle), never Compose's square ripple.
+ * Reduced motion: shorter fade.
  */
 internal class SyncrIndication(private val color: Color, private val reduced: Boolean) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = PressNode(interactionSource, color, reduced)

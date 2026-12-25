@@ -3,8 +3,8 @@ import Darwin
 import SyncrCompanion
 import SyncrCheckKit
 
-// The pi-ai route against the real helper running pi-ai's fake provider (`--faux`), and against a helper that dies or stalls.
-// No model is called and the Keychain is never touched. They need `npm ci` in `code/companion-helper`.
+// The pi-ai route against the real helper with fake provider (`--faux`), and dying or stalling helpers. No model or Keychain;
+// needs `npm ci` in `code/companion-helper`.
 
 private func helper(_ store: PiAIMemoryStore, cancelGrace: TimeInterval = 2, passTimeout: TimeInterval = 60, idleTimeout: TimeInterval = 60) -> PiAIHelper {
     PiAIHelper(store: store, arguments: ["--faux"], cancelGrace: cancelGrace, passTimeout: passTimeout, idleTimeout: idleTimeout)

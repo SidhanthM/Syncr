@@ -9,16 +9,8 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Feathered lines for the "ink and grain" motion style (flow-v1 A): rules and uneven dashes made of a few
- * thin, tapered, nearly straight strands that fan at one end and flick a little past corners, the same recipe as the glyphs
- * (`code/shared/brand/generate-pens.py`, `strand()`), applied to any polyline. Pure Kotlin, no Android types: the Compose
- * side and the editor's View canvas both fill the polygons that `PenOutline` builds from these strands.
- *
- * Everything is seeded from a stable id ([seedOf]), so the same thing looks the same every time. Coordinates are in the
- * caller's unit (dp for Compose, pixels for a View); [Look.unit] says how many of them one "grid unit" of the glyph recipe is
- * (the recipe's numbers were tuned on a 24-unit sheet shown about 34 dp tall, so 1.4).
- * Strands come back longest first, ties in the direction of writing (top to bottom, then left to right), which is the order
- * they are drawn on in.
+ * These are feathered lines made of thin tapered strands, for any polyline, in the caller's unit. [Look.unit] is the number of
+ * units per glyph grid unit. Strands come back in drawing order: longest first, with ties in writing order.
  */
 object Strands {
     /** How a line is made. [weight] 1 gives strands 0.4 to 0.8 dp wide at the default unit. */

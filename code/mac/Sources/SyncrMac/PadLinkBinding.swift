@@ -73,7 +73,7 @@ import SyncrCore
         onChange?()
     }
 
-    // MARK: Pad tool bar (tablet-tools-v1 B)
+    // MARK: Pad tool bar
 
     /// The bar is for the phone's pen in Tablet mode and for the cursor in Draw mode.
     private var barShown: Bool { link?.toolsOn == true || detail.drawingMode }
@@ -122,8 +122,8 @@ import SyncrCore
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 
-    /// The pad's own switches, as the phone's pad bar has them. Only the phone can change these today, so they are shown, not
-    /// offered: Trackpad or Pen, and whether the pad maps onto the pen frame or the whole view.
+    /// The pad's switches as on the phone, shown not offered (only the phone changes them): Trackpad or Pen, and pen frame or
+    /// whole view.
     private func moreMenu(at view: NSView) {
         guard let link else { return }
         let menu = NSMenu()

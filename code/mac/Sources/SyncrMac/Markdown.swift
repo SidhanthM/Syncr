@@ -13,8 +13,8 @@ package struct TextSplice: Equatable {
         return TextSplice(offset: UInt64(String(a[..<p]).utf8.count),
                           delete: UInt64(String(a[p..<(a.count - s)]).utf8.count), insert: String(b[p..<(b.count - s)]))
     }
-    /// The edit `base -> edited` as a splice of `stored`, which another writer changed from `base` meanwhile. An edit clear of the
-    /// other writer's moves with it; one that overlaps it only inserts, after the other's text, so neither side's words are lost.
+    /// The edit `base -> edited` as a splice of `stored`, changed by another writer since `base`. An edit clear of theirs moves
+    /// with it; an overlapping one only inserts after theirs, so neither side loses words.
     package static func rebased(base: String, edited: String, onto stored: String) -> TextSplice? {
         guard !edited.utf8.elementsEqual(stored.utf8) else { return nil }
         guard var mine = between(base, edited) else { return nil }

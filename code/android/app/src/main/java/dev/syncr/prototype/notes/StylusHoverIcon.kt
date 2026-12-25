@@ -8,9 +8,8 @@ import androidx.core.graphics.createBitmap
 import kotlin.math.roundToInt
 
 /**
- * The stylus hover pointer. The OS draws and composites it, so hovering never redraws the canvas;
- * we only swap its picture for a ring the size of the brush on screen. Android 14+ honours this for
- * styluses; where an OEM build ignores it, its own dot stays.
+ * The stylus hover pointer, drawn by the OS so hovering never redraws the canvas; we swap in a brush-sized ring. Android 14+
+ * honours this for styluses; some OEM builds keep their dot.
  */
 internal class StylusHoverIcon(private val density: Float) {
     private data class Key(val diameterPx: Int, val colour: Int, val dashed: Boolean)

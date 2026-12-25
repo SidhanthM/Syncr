@@ -30,11 +30,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * Bluetooth only: the link's byte stream with no Wi-Fi at all. The Mac advertises one service whose characteristic says which channel carries
- * the link; the phone opens that channel (Bluetooth LE L2CAP, a stream the radio delivers whole and in order), and the link runs over it,
- * sealed with the pairing ([SealedStream]), exactly as it runs over TCP. Nothing is bonded in Android's settings.
- *
- * [connect] blocks, as a TCP connect does; the link thread calls it. One connection at a time.
+ * The link over a BLE L2CAP channel, without Wi-Fi and sealed with the pairing ([SealedStream]). [connect] blocks the link
+ * thread, and there is one connection at a time.
  */
 @RequiresApi(33)
 @SuppressLint("MissingPermission") // [LinkController] asks for one only with "Nearby devices" granted

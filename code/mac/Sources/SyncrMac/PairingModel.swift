@@ -1,7 +1,6 @@
 import Foundation
 
-/// What the "Pair a phone" window shows, step by step (remaining-v1 P.1; design page section 5). Pure: the window and the checks
-/// both drive it with the time they have.
+/// What the "Pair a phone" window shows, step by step. Pure: window and checks drive it with their own time.
 package struct PairingModel: Equatable {
     package enum Stage: Equatable {
         /// Nothing to show a code for: the phone link is off or this Mac has no local address.

@@ -108,7 +108,7 @@ fn crash_probe() {
     if stage.starts_with("gone_") {
         lib.delete_note_forever(NOTE.into()).unwrap();
     } else if stage == "typing_then_kill" {
-        // remaining-v1 L.3: many commits, most without a stored projection, then a kill.
+        // Many commits, most without a stored projection, then a kill.
         let note = lib.open_note(NOTE.into()).unwrap();
         for i in 0..TYPED {
             note.submit(typed(i)).unwrap();
@@ -121,7 +121,7 @@ fn crash_probe() {
             note.submit(typed(i)).unwrap();
         }
         if exported {
-            // The old way: the projection is current whatever close does.
+            // The projection is current whatever close does.
             let copies = Path::new(&root).join("copies");
             std::fs::create_dir_all(&copies).unwrap();
             note.export_copy(path(&copies.join("copy.snote"))).unwrap();
@@ -159,10 +159,8 @@ fn typed(i: usize) -> Command {
     c
 }
 
-/// The projection is stored only when it is due; the log holds each commit. A writer killed
-/// between stores loses nothing: a reader sees every commit before the note is reopened, and the
-/// reopened projection equals a replay of the log from empty (remaining-v1 L.3). Opening it
-/// changes nothing in the file.
+/// The projection is stored only when due; the log holds each commit. A writer killed between stores loses nothing: a reader
+/// sees every commit, and the reopened projection equals a replay from empty. Opening changes nothing in the file.
 #[test]
 fn a_kill_between_projection_stores_loses_no_commit() {
     let root = tempfile::tempdir().unwrap();
@@ -223,8 +221,8 @@ fn stored_sequence(file: &Path) -> u64 {
         .sequence
 }
 
-/// Commits store the projection every `SAVE_EVERY`th time; a close stores it only when it is due by the same rule, so a closed
-/// note is left fewer than `SAVE_EVERY` commits behind its log. An export always stores it: a copy leaves the library.
+/// Commits store the projection every `SAVE_EVERY`th time; a close only when due by the same rule, leaving a closed note fewer
+/// than `SAVE_EVERY` commits behind its log. An export always stores it: a copy leaves the library.
 #[test]
 fn a_close_stores_the_projection_when_due_and_an_export_always_does() {
     let root = tempfile::tempdir().unwrap();
@@ -266,8 +264,8 @@ fn a_close_stores_the_projection_when_due_and_an_export_always_does() {
     assert!(behind && state.sequence == 11 && state.strokes.len() == 10);
 }
 
-/// The property a read of the closed file used to rely on: after a close that left the projection behind, the next open gives the
-/// snapshot and the sync digest the note had before the close, and an export of it carries a current projection.
+/// After a close that left the projection behind, the next open gives the same snapshot and sync digest, and an export carries
+/// a current projection.
 #[test]
 fn a_close_that_left_the_projection_behind_changes_neither_snapshot_nor_digest_and_export_is_current()
  {
@@ -427,10 +425,8 @@ fn stored_and_tail_bytes(file: &Path) -> (u64, u64) {
     (stored.len() as u64, tail as u64)
 }
 
-/// A close also stores the projection when what a reader would replay to catch up is heavy: the payloads logged after it
-/// come to an eighth of the projection's size and at least 64 KiB. Below that a close leaves it behind; a reader that
-/// catches up gets the same note either way. Typed text is in its payload and can be that heavy; a pen stroke's samples
-/// are not, however many there are.
+/// A close also stores the projection when the payloads logged after it reach an eighth of its size and at least 64 KiB. Typed
+/// text is in its payload and can be that heavy; a pen stroke's samples are not.
 #[test]
 fn a_close_stores_the_projection_when_the_payloads_after_it_are_heavy() {
     let root = tempfile::tempdir().unwrap();
@@ -526,8 +522,8 @@ fn killed_after_close(stage: &str) -> tempfile::TempDir {
     root
 }
 
-/// A note closed after a few commits and then killed, reopened: every commit is there, and it reads exactly as the same note closed with a
-/// current projection (the old way) does: same snapshot, same digest, same listed sequence.
+/// A note closed after a few commits, killed and reopened has every commit: same snapshot, digest and listed sequence as one
+/// closed with a current projection.
 #[test]
 fn a_note_closed_after_a_few_commits_comes_back_whole_whatever_close_stored() {
     for n in [1usize, 2, 63, 64, 65] {

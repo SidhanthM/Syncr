@@ -69,8 +69,7 @@ private func sharedFile(_ name: String) throws -> [String: Any] {
     return try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
 }
 
-/// That the generated binding reads and writes the shared bytes unchanged. What each field means, and what bad input does, is the
-/// core's tests' to check.
+/// The generated binding round-trips the shared bytes; meaning and bad input are the core's tests.
 func vectorChecks() throws {
     for file in ["vectors.json", "vectors-v1.json"] {
         let vectors = try sharedFile(file)["vectors"] as! [[String: Any]]
@@ -173,7 +172,7 @@ func clockChecks() throws {
     try check(rig.logs.contains { $0.contains("disconnect cause=watchdog since-inbound=") }, "the drop leaves one line with its cause")
 }
 
-/// Link K.1: a quiet link is caught in 5 s when something would be lost, a stalled Mac is never mistaken for a quiet phone.
+/// A quiet link is caught in 5 s when something would be lost; a stalled Mac is never a quiet phone.
 func watchdogChecks() throws {
     // A pad is open: 5 s of silence closes it, 4 s does not.
     let pad = SessionRig(); try pad.welcome()
@@ -203,7 +202,7 @@ func watchdogChecks() throws {
     try check(busy.pings.count >= before + 2, "pings every second with a pad open")
 }
 
-/// Remaining-v1 P.2: a pointer packet that sat in the socket through a Mac stall is judged by the phone's clock, not by when the Mac read it.
+/// A pointer packet held in the socket through a Mac stall is judged by the phone's clock, not read time.
 func latePointerChecks() throws {
     let rig = SessionRig(); try rig.welcome()
 
@@ -215,8 +214,8 @@ func latePointerChecks() throws {
     func packet(_ seq: UInt64, dx: Double = 0, sy: Double = 0, buttons: Int = 0, click: Int = 0, ageMs: UInt64, end: Bool = false) -> PointerPacket {
         PointerPacket(seq: seq, dx: dx, dy: 0, sx: 0, sy: sy, buttons: buttons, click: click, scrollEnd: end, sentMs: phoneNow() - ageMs)
     }
-    // The session places each packet for the injector's one rule (T.1.5): read time, and `ts` on the Mac's clock. No core call.
-    // The Mac stalls for one second and then reads what was already in the socket.
+    // The session stamps each packet with read time and Mac-clock `ts`, no core call. The Mac stalls 1 s, then reads the
+    // backlog.
     let sent = packet(1, dx: 4, ageMs: 0)
     rig.now += 1_000_000_000
     rig.feed(.pointer(sent)); rig.feed(.pointer(packet(2, dx: 4, ageMs: 5)))
@@ -256,12 +255,12 @@ func latePointerChecks() throws {
     try check(fresh.droppingLateMotion(buttonDown: false) == fresh, "a fresh packet is returned as it came")
 }
 
-/// Link K.4: the phone's kept strokes are confirmed by ID.
+/// The phone's kept strokes are confirmed by ID.
 func strokeKeepChecks() throws {
     let keep = SessionRig(); try keep.welcome()
     keep.session.sendStrokeAck(id: "S1", ok: true); keep.session.sendStrokeAck(id: "S2", ok: false)
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S1", ok: true), .strokeAck(id: "S2", ok: false)], "the Mac confirms strokes by ID, saved or refused")
-    // Deepen-link S.4: why a stroke was not taken, and the placement echo.
+    // Why a stroke was not taken, and the placement echo.
     keep.session.sendStrokeAck(id: "S3", ok: false, why: "later"); keep.session.sendStrokeAck(id: "S4", ok: true, why: "later")
     try check(keep.controls.suffix(2) == [.strokeAck(id: "S3", ok: false, why: "later"), .strokeAck(id: "S4", ok: true)], "stroke_ack carries why only when not ok")
 }
@@ -476,7 +475,7 @@ func pairingChecks() throws {
 }
 
 
-// MARK: - Push (latency-v1 T.3)
+// MARK: - Push
 
 @MainActor func pushChecks() throws {
     let held = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRSZ"], exported = ["AUTHOR1": "01M7PEC69Z6M1T1WDDDTS8FRT0"]
@@ -531,8 +530,8 @@ func pairingChecks() throws {
     try check(rig.pushRefused == ["A2"], "a refused push is handed back to be announced")
     try check(!rig.session.push("A2"), "and the heads are forgotten, so the next change is announced")
 
-    // A phone file that says what the phone held: once it is installed, the next push leaves those operations out instead of
-    // sending the phone's own typing back to it (remaining-v1 L.4).
+    // After a phone file that states what the phone held is installed, the next push omits those operations, not echoing the
+    // phone's typing.
     let echo = SessionRig(dir: dir.appendingPathComponent("d"))
     try echo.welcome()
     answerWithFile(echo)
@@ -563,7 +562,7 @@ func pairingChecks() throws {
 
 }
 
-// MARK: - One answer where the two sides differed (deepen-link P.4)
+// MARK: - One answer where the two sides differed
 
 @MainActor func syncPolicyChecks() throws {
     let dir = linkTemp(); defer { try? FileManager.default.removeItem(at: dir) }
@@ -776,12 +775,10 @@ func pairingChecks() throws {
     try check(swappedIds != ["wrong"], "reloading a note that is not shown does nothing")
 }
 
-// MARK: - Live frames behind an incoming file (remaining-v1 L.5)
+// MARK: - Live frames behind an incoming file
 
-/// A phone sends a 2.6 MB note at 20 Mbit/s (a 65,000-byte chunk every 26 ms) to a Mac whose disk takes 15 ms per chunk, while
-/// its pen sends a frame every 16.7 ms on the same connection. Each frame is timed from the moment the connection read it to
-/// the moment it reached live ink. With the chunks written on the connection's own queue a frame waits behind a write; with
-/// them written on the files queue it does not. The note still arrives whole.
+/// A 2.6 MB note arrives at 20 Mbit/s with 15 ms disk writes per chunk, pen frames every 16.7 ms. Frames are timed from read to
+/// live ink: writes on the connection queue stall them, on the files queue not. The note arrives whole.
 @MainActor func bulkInputChecks() throws {
     func run(offQueue: Bool) throws -> (p50: Double, p95: Double, max: Double, n: Int, installed: Bool) {
         let connection = DispatchQueue(label: "check.link.connection"), filesQueue = DispatchQueue(label: "check.link.files")
@@ -832,8 +829,7 @@ func pairingChecks() throws {
     try check(off.p95 <= 8, "with the files queue a slow disk adds at most 8 ms p95 to live frames (\(off.p95) ms)")
 }
 
-/// Remaining-v1 merge: the connection stops reading while the Mac's own disk is 4 MB behind on an incoming note (L.5) and the
-/// watchdog counts any inbound byte as life with a 5 s limit (K.1). A phone that is alive but not being read is not a dead one.
+/// Reading stops while the disk is 4 MB behind, and the watchdog counts inbound bytes (5 s): a live, unread phone is not dead.
 @MainActor func slowDiskWatchdogChecks() throws {
     func rigWithStuckDisk() throws -> (SessionRig, OSAllocatedUnfairLock<[@Sendable () -> Void]>) {
         let queued = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
@@ -865,9 +861,8 @@ func pairingChecks() throws {
     try check(hung.closed, "a disk stuck for more than 30 s no longer excuses the silence")
 }
 
-/// Remaining-v1 merge: the same phone connects again (K.2, the old session is told `bye: replaced`) while the old connection's
-/// incoming note is still being written on its files queue (L.5). The old partial file must go once, after its queued writes, and
-/// never install; the new connection's transfer of the same note completes and leaves staging empty.
+/// The same phone reconnects (`bye: replaced`) mid-write: the old partial file goes once, after its queued writes, and never
+/// installs; the new transfer completes, staging empty.
 @MainActor func replacedWhileWritingChecks() throws {
     let queued = OSAllocatedUnfairLock(initialState: [@Sendable () -> Void]())
     let old = SessionRig(files: { block in queued.withLock { $0.append(block) } })
@@ -894,9 +889,9 @@ func pairingChecks() throws {
     try check(old.logs.contains { $0.contains("transfer-aborted") && $0.contains("partial-file-removed=true") }, "the abort is logged once the file is gone")
 }
 
-// MARK: - An incoming file's order (improve-v1 A4)
+// MARK: - An incoming file's order
 
-/// A file refused part way says so once, whatever of it arrives afterwards, and a write that fails behind `file_end` says so once.
+/// A file refused part way, or a write failing after `file_end`, says so exactly once.
 @MainActor func incomingOrderChecks() throws {
     let data = Data((0..<300).map { UInt8($0 % 251) })
     let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -923,8 +918,7 @@ func pairingChecks() throws {
     try check(slow.controls == [.fileError(xfer: 4, id: "A1", reason: "write")] && !slow.session.transferInProgress && slow.stagingFiles.isEmpty,
               "a write failing behind file_end refuses the file once, as a write (\(slow.controls))")
 
-    // The core refuses by name a hash given before the end (N4). The session cannot get there on its own, so the plan is made to
-    // disagree with it: with the hash still to come, the same transfer starts again behind the session's back.
+    // The core refuses a hash before the end, unreachable from the session, so restart the transfer behind its back.
     let later = Held()
     let odd = SessionRig(files: { later.blocks.append($0) })
     try odd.welcome(); odd.clearSent()
@@ -939,10 +933,10 @@ func pairingChecks() throws {
     try check(odd.logs.contains { $0.hasPrefix("link: incoming-order id=A1 ") }, "and says so in the log (\(odd.logs))")
 }
 
-// MARK: - One stream of events (deepen-link-v2 R)
+// MARK: - One stream of events
 
-/// Every kind of message a phone can send is sorted in one place: acted on by the session, handed up as one `.message` event, or not
-/// expected (logged once per kind). Messages that are not a phone's are ignored with one line, however often they come.
+/// Each phone message is acted on, handed up as `.message`, or unexpected (logged once per kind). Non-phone messages are
+/// ignored with one line.
 func relayChecks() throws {
     let rig = SessionRig()
     try rig.welcome()

@@ -78,8 +78,7 @@ pub(crate) struct Action {
     pub before: Side,
     pub after: Side,
 }
-/// An action as the stored projection spells it, each side of each kind under its own key. The keys and their order are
-/// stored data. Borrowed to write, owned when read.
+/// An action as the stored projection spells it. Keys and their order are stored data.
 #[derive(Serialize, Deserialize)]
 struct StoredAction<'a> {
     operation: Cow<'a, OperationId>,
@@ -154,24 +153,22 @@ impl From<StoredAction<'_>> for Action {
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct History {
-    // Shared, like the entity lists of `State`: every commit works on a clone of the state, which then copies only what
-    // the command writes.
+    // Shared like `State`'s entity lists: a commit's state clone copies only what it writes.
     pub undo: Vec<Arc<Action>>,
     pub redo: Vec<Arc<Action>>,
     pub expected: Arc<BTreeMap<TargetKey, OperationId>>,
     /// Steps ever pushed onto this history; the next pushed step takes `steps + 1`.
     #[serde(default, skip_serializing_if = "no_step")]
     pub steps: u64,
-    /// Steps up to this were made before this library was opened, a session that has ended: undo and redo do not offer them. Never stored.
+    /// Steps up to this predate this library's opening: undo and redo do not offer them. Never stored.
     #[serde(skip)]
     pub closed: u64,
-    /// The author's first step order after another author last changed an entity. Their older steps there can never be taken back, not even once
-    /// this one is: they would take the other's change with them.
+    /// The author's first step order after another author last changed an entity. Older steps there can never be undone: they
+    /// would take the other's change too.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub since: BTreeMap<TargetKey, u64>,
 }
-/// Undo and redo may replace entity `id` only while it still has the head its history last
-/// gave it (`History::expected`), and the command must depend on that head.
+/// Undo and redo may replace entity `id` only while it has `History::expected`'s head, and the command must depend on it.
 pub(crate) fn check_history_head(
     expected: &BTreeMap<TargetKey, OperationId>,
     key: TargetKey,
@@ -223,8 +220,8 @@ pub(crate) struct State {
     // For the command being applied: how the text its anchors name changed since they were made (`store::missed_text`).
     #[serde(skip)]
     pub text_missed: Vec<(MarkId, Vec<MissedEdit>)>,
-    // For the command being applied: made on this device now, so what it hangs from must still be there. Not set for a merge or a replay,
-    // where the other device may have removed it meanwhile: refusing there would leave the two devices different for good.
+    // Set when the command is made on this device now: what it hangs from must exist. Not for merge or replay, where refusing
+    // would diverge the devices for good.
     #[serde(skip)]
     pub made_here: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -327,9 +324,8 @@ impl State {
             waypoints: self.waypoints_view(),
         }
     }
-    /// Companion items and images as a screen shows them: what hangs from a removed item reads as removed too. A merge keeps a note, reply,
-    /// sketch or image the other device added under something removed here (refusing it would leave the two different for good), and no
-    /// screen may show it. Undoing the removal brings it back.
+    /// Items and images as shown: what hangs from a removed item reads removed. Merge keeps such additions (refusing would
+    /// diverge devices); undoing the removal restores them.
     fn shown_companion(&self) -> (Vec<CompanionItemView>, Vec<ImageMarkView>) {
         let items = &self.companion_items;
         let mut gone: HashSet<&MarkId> = (items.iter().filter(|v| v.tombstone))
@@ -378,8 +374,8 @@ impl State {
             })
             .collect()
     }
-    /// The current heads of the entities `keys` name (a step's: at most 1,024, tombstones included). A list each: a mark and a page may be
-    /// spelled alike.
+    /// Heads of the entities `keys` name (at most 1,024, tombstones included). A list each: a mark and page may be spelled
+    /// alike.
     fn heads_of(
         &self,
         keys: impl IntoIterator<Item = TargetKey>,
@@ -398,10 +394,9 @@ impl State {
         (self.sheets.iter()).for_each(|s| add(s.id.as_str(), &s.page_head()));
         heads
     }
-    /// The newest step of the author's that undo (or redo) can still take back, and what a command that does it depends on. Every entity
-    /// the step changed must have the head this history last gave it, with no other author's change between: a step another author has
-    /// changed something of since can never be taken back, so it is passed over instead of blocking the ones below it. Only those that
-    /// share an entity with it are blocked: it was made on top of what they left.
+    /// The newest step undo (or redo) can still take back, and its dependencies. Every entity it changed must still have the
+    /// head this history gave it. A step another author has since changed is skipped, so only steps sharing an entity with it
+    /// are blocked.
     fn reachable(&self, author: &AuthorId, redo: bool) -> Option<(OperationId, Vec<OperationId>)> {
         let history = self.histories.get(author)?;
         let stack = if redo { &history.redo } else { &history.undo };
@@ -424,7 +419,7 @@ impl State {
             Some((action.operation.clone(), dependencies.into_iter().collect()))
         })
     }
-    /// An undo or redo made here must take back the step this author is offered. One from another copy or the log was, where it was made.
+    /// An undo or redo made here must take the offered step; one from a copy or the log already did.
     pub(crate) fn check_offered(&self, body: &CommandBody, author: &AuthorId) -> CoreResult<()> {
         let (target, redo) = match body {
             CommandBody::Undo {
@@ -448,7 +443,7 @@ impl State {
         let next = history.steps + 1;
         let mut parted = vec![];
         for (key, base) in edited(body) {
-            // Almost every change is made on the author's own last one. The rest are looked up: a mark and a page may share a key.
+            // Almost every change builds on the author's own last one. Otherwise search all: mark and page may share a key.
             if let (Base::Operation { operation_id }, Some(last)) =
                 (base, history.expected.get(&key))
                 && operation_id != last
@@ -462,8 +457,8 @@ impl State {
             history.since.extend(parted);
         }
     }
-    /// A projection that does not know [`History::since`]: on an entity that another author changed too, that change may have come between any
-    /// two of an author's steps. So only the newest can still be undone, or the ones undone last be redone: those were undone in one go.
+    /// Without [`History::since`], another author's change may lie between any two steps on a shared entity: only the newest
+    /// undo, or the last-undone redos, remain.
     pub(crate) fn part_unknown_steps(&mut self) {
         if std::mem::replace(&mut self.knows_since, true) {
             return;
@@ -509,8 +504,8 @@ impl State {
         }));
         history.redo.clear();
     }
-    /// The strokes that differ from `previous`, in this state's order, each with its state before (None for a new stroke) and after.
-    /// The previous strokes are indexed by ID once, so the cost is linear in the note, not quadratic (the first match wins, as a search would).
+    /// Strokes differing from `previous`, in this order, with before (None if new) and after. Indexed once: linear; first ID
+    /// match wins.
     pub fn mark_effects_since(&self, previous: &Self) -> Vec<MarkEffect> {
         // Still shared: the command wrote no stroke, and there is nothing to index.
         if Arc::ptr_eq(&self.strokes, &previous.strokes) {
@@ -539,9 +534,8 @@ impl State {
         }
         self.apply_logged(c, author)
     }
-    /// Whether a command would spell a new page as a mark, or a new mark as a sheet: sheets and marks share the keys
-    /// of `History::expected`. The first sheet is left out of the second question (`pinned.txt` holds a text block
-    /// spelled as it).
+    /// Whether a command spells a new page as a mark or a new mark as a sheet (shared `History::expected` keys). The first
+    /// sheet is exempt from the latter (`pinned.txt` has such a text block).
     fn crosses_ids(&self, body: &CommandBody) -> bool {
         let sheet = |id: &MarkId| {
             self.sheets
@@ -659,8 +653,7 @@ impl State {
         }
     }
 
-    /// Applies one gesture as a unit and pushes it onto the author's undo stack. The
-    /// caller discards the whole state on error, so a failing mutation leaves nothing.
+    /// Applies one gesture as a unit, pushed on the author's undo stack. On error the caller discards the whole state.
     fn apply_marks(
         &mut self,
         mutations: &[MarkMutation],
@@ -813,8 +806,8 @@ impl State {
         Ok(ChangeKind::MetadataChanged)
     }
 
-    /// Undo or redo one of the author's steps ([`Self::check_offered`] says which may be asked for here). Every affected entity must still
-    /// carry the head this history last gave it; the whole inverse is checked before any of it is installed.
+    /// Undo or redo one step ([`Self::check_offered`]). Every entity must still have its expected head; the whole inverse is
+    /// checked before any is installed.
     fn apply_history(
         &mut self,
         target: &OperationId,

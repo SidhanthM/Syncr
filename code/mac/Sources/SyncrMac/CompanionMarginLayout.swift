@@ -1,9 +1,8 @@
 import Foundation
 import SyncrCore
 
-/// The Mac's side of the shared margin layout (core `layoutMargins`, vectors in `code/shared/layout`): this measures
-/// the text lines and the cards, the core decides lanes, spacing, anchoring and hit rectangles, the view draws them.
-/// Canvas-space lanes, independent of the viewport: centering must not strand the left margin.
+/// Mac side of core `layoutMargins` (vectors in `code/shared/layout`): measures and draws; core decides lanes and hit rects.
+/// Canvas-space, so centering cannot strand the left margin.
 package struct CompanionMarginLayout {
     /// One measured visual line of the document: its range in UTF-16 units and its top.
     package struct Line {

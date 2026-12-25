@@ -11,10 +11,8 @@ import dev.syncr.prototype.canvas.UnitRect
 import dev.syncr.prototype.ui.theme.PaperPalette
 
 /**
- * What one frame of a note is drawn with: the mapping from canvas units to the destination's pixels, the destination's
- * size, and the note's layout. The destination is the canvas' own (0, 0, [width], [height]); to draw into another
- * rectangle of a bigger canvas, translate and clip to it first. One instance is kept and refilled each frame, so a frame
- * allocates nothing.
+ * What a frame is drawn with: canvas-to-destination mapping, size and layout. The destination is (0, 0, [width], [height]);
+ * translate and clip first for elsewhere. One instance is refilled, so frames allocate nothing.
  */
 internal class NoteFrame {
     /** Canvas units to destination pixels. */
@@ -43,8 +41,8 @@ internal class NoteFrame {
 private const val OFF_SCREEN = 8f
 
 /**
- * What a drawn note asks of the screen that owns its editing state. The editing view fills this in with its pen, wet-ink,
- * selection and text-field state; a view-only user passes [NONE]. Nothing here is owned by the renderer.
+ * What a drawn note asks of the screen owning its editing state (pen, wet ink, selection, text field). View-only users pass
+ * [NONE].
  */
 internal interface NoteOverlay {
     /** The open text field's box in the text's units, cut out of the text while the page's own copy of its words is still drawn. */
@@ -74,13 +72,8 @@ internal interface NoteOverlay {
 }
 
 /**
- * The drawing half of the note canvas: the open page's paper, the typed text with its margin notes
- * ([TextLayer]), and dry ink ([DryInkLayer]), drawn for the part of the note a [NoteFrame]'s mapping shows. It reads
- * input and editing state only through [NoteOverlay], owns no gesture and no View, and draws nothing wet. Its collaborators
- * ([scene], [text], [dry]) are the caches and are kept by the caller, which loads and rebuilds them (`CanvasScene.load`,
- * `TextLayer.show`, `DryInkLayer.show`); this class only draws what they hold.
- *
- * [requestFrame] is asked to draw another frame while the text's page-change dissolve runs.
+ * Draws the page paper, typed text, margin notes and dry ink, and it reads editing state only through [NoteOverlay]. The
+ * caller owns and loads [scene], [text] and [dry], and [requestFrame] asks for frames while a page change dissolves.
  */
 internal class NoteRenderer(
     private val scene: CanvasScene,
@@ -208,8 +201,8 @@ internal class NoteRenderer(
     }
 
     /**
-     * The moving layer for this frame: records the selection's strokes once per gesture (again only if what they are drawn from changes)
-     * and returns their IDs, or releases it and returns null when no gesture runs or this canvas cannot replay a recording.
+     * Records the selection's strokes once per gesture (again if their inputs change) and returns their IDs, or releases and
+     * returns null with no gesture or no replay support.
      */
     private fun prepareMoving(canvas: Canvas, scale: Float, overlay: NoteOverlay): Set<String>? {
         if (Build.VERSION.SDK_INT < 29) return null

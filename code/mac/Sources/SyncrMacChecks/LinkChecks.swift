@@ -3,11 +3,8 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Wi-Fi link, Mac side. Framing and hostile
-// input, every shared vector, pairing, clock maths, the sync state machine, mirror mode, the Stream
-// target and finally a real loopback socket through the Network.framework layer with a Swift fake
-// phone. Everything runs on disposable libraries and binds to 127.0.0.1 only.
-// The checks are in `LinkSessionChecks`, `LinkSocketChecks` and `LinkPadChecks`; what they share is in `LinkCheckSupport`.
+// Wi-Fi link, Mac side, on disposable libraries, 127.0.0.1 only. Checks in `LinkSessionChecks`, `LinkSocketChecks`,
+// `LinkPadChecks`; shared code in `LinkCheckSupport`.
 
 @MainActor private func pixelCounterChecks() throws {
     let pixels: [[UInt8]] = [[255, 255, 255, 255], [255, 255, 255, 255], [254, 255, 255, 255],

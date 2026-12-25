@@ -1,13 +1,11 @@
-//! A stroke's brush on the wire and in canonical operation bytes: one encoding for both.
+//! A stroke's brush is encoded the same way on the wire and in canonical operation bytes, and plain brushes stay three bytes so
+//! stored operations keep their identity.
 //!
-//! Plain brushes are the original three bytes, so every stored operation keeps its identity.
-//! Additive parts, all new tags:
-//!
-//! - family byte: Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; bit
-//!   `0x10` says a feel block follows the colour.
+//! - family byte: Pen/Fountain `0`, Highlighter `1`, Pen/Ballpoint `2`, Pen/Fineliner `3`; bit `0x10` means a feel block
+//!   follows the colour.
 //! - size byte: Small `0`, Medium `1`, Large `2`.
-//! - colour byte: named Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` = custom OKLCH ink,
-//!   followed by three little-endian f32 (l, c, h).
+//! - colour byte: named Ink `0`, Red `1`, Green `2`, Blue `3`, Orange `4`; `5` is custom OKLCH ink, followed by three
+//!   little-endian f32 (l, c, h).
 //! - feel block: pressure u8, smoothing u8, taper u8 (0 or 1).
 #![deny(
     clippy::cast_possible_truncation,

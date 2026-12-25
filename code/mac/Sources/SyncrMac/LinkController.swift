@@ -3,9 +3,8 @@ import Foundation
 import os
 import SyncrCore
 
-// Main-thread glue between the phone link and the app: the listener's lifetime, who is connected,
-// the pairing code on screen, installing synced notes, Follow phone, the Tablet Stream target, and
-// the debug event lines. The protocol itself is `LinkSession`; sockets are `LinkServer`.
+// Main-thread glue between the phone link and the app: listener lifetime, connections, pairing code, installing synced notes,
+// Follow phone, Tablet Stream target, debug lines. The protocol is `LinkSession`; sockets are `LinkServer`.
 
 /// What the Tablet Stream target says, without the revision: the thing whose change makes the Mac send it again.
 package struct TargetSnapshot: Equatable {
@@ -25,8 +24,8 @@ package struct TargetSnapshot: Equatable {
     }
 }
 
-/// Decides when `target` goes to the phone. A burst of changes (scrolling) is coalesced: the first goes out at once, later
-/// ones wait for the minimum interval, and whatever the state is when the wait ends is sent, so the final state always arrives.
+/// Coalesces bursts of `target` (scrolling): the first goes out at once, later ones wait the minimum interval, then the current
+/// state is sent, so the final state always arrives.
 @MainActor package final class TargetPublisher {
     package var minIntervalMs = 50.0
     package var current: () -> TargetSnapshot = { TargetSnapshot() }
@@ -60,11 +59,8 @@ package struct TargetSnapshot: Equatable {
     }
 }
 
-/// Decides when `layout` goes to the phone (native pad v1 N.3): where this Mac put the text lines and cards of the sheet it shows. A change
-/// is told at once when the last one went more than `minIntervalMs` ago, else when that time has passed, with whatever the layout is then, so
-/// a burst of typing sends a few a second and the last one always arrives. Nothing goes when the layout equals what was sent; `reset` makes
-/// the next one go whatever it was (the pad came on, a phone connected). The layout is read on a later turn of the main queue, never inside
-/// the change that announced it.
+/// Sends `layout` to the phone at most once per `minIntervalMs`, and the last state always arrives. Unchanged layouts are
+/// skipped unless `reset`, and it is read on a later main-queue turn.
 @MainActor package final class LayoutPublisher {
     var minIntervalMs = 250.0
     package var current: () -> LinkControl? = { nil }
@@ -113,8 +109,8 @@ package struct PadLayout {
         return Array(out.suffix(Int(wireLimits().maxLayoutShifts)))
     }
 
-    /// The places alone: a phone on Wi-Fi has the words in its own copy. With `words` for one on Bluetooth only, which takes no copy: the title
-    /// and every word too, unless some are missing or they are too long for that radio. Nil with nothing to say.
+    /// Sends only the places, but with `words` (Bluetooth only) it adds the title and text, unless any are missing or too long.
+    /// It returns nil when there is nothing to say.
     package func message(note: String, sheet: String, words: Bool) -> LinkControl? {
         if words, let title {
             // The phone reads no string of more than 1,024 characters.
@@ -148,8 +144,8 @@ package final class LinkRegistry<Session: AnyObject> {
     package var isEmpty: Bool { byPhone.isEmpty }
 }
 
-/// Bluetooth only: no copies of a note go back to the phone, so it is told which strokes of the shown note are no longer where it shows them
-/// (undone, erased or moved), all of them each time. It shows each where its own copy has it, or where it was first written on this link.
+/// Over Bluetooth only, no note copies reach the phone, so it is told where strokes moved, erased or undone on the shown note
+/// no longer match.
 package struct PhoneSight {
     private var places: [String: [String: Affine]] = [:]
     /// The notes the phone has said how far its copy of goes, on this connection: before that nothing is known of what it shows.
@@ -206,8 +202,8 @@ extension LinkController: MacPadHost {
     package func padLog(_ line: String) { log(line) }
 }
 
-/// The sink every session is given: the events of all connections arrive here on their queues, and each goes to the main thread
-/// once (deepen-link-v2 R.1). Two do not: a log line needs no hop, and a closed session is untracked before the hop.
+/// The sink for all sessions: events arrive on their queues and each goes to main once, except a log line (no hop) and a closed
+/// session (untracked before the hop).
 final class LinkBridge: @unchecked Sendable {
     weak var controller: LinkController?
     private let all = OSAllocatedUnfairLock(initialState: [ObjectIdentifier: LinkSession]())
@@ -256,7 +252,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     package let publisher = TargetPublisher()
     /// The selection as the pad was last told it, so a pad that opens later is told too.
     private var selected: (note: String, ids: [String])?
-    /// Tells the pad where this Mac's text lines and cards are (native pad v1 N.3).
+    /// Tells the pad where this Mac's text lines and cards are.
     let layoutOut = LayoutPublisher()
     /// The same with the words, for a phone on Bluetooth only: more bytes on a slower radio, so less often.
     let wordsOut = LayoutPublisher()
@@ -318,7 +314,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private var latencyLog: DispatchWorkItem?
     #endif
     /// The sessions the Mac already sent its full notes list to. What each phone has been told is the session's plan's.
-    private var announced: [ObjectIdentifier: Bool] = [:]
+    private var announced: Set<ObjectIdentifier> = []
     /// What note sync remembers across connections: operation sets whose copy gained nothing (shared by every session's plan).
     private let syncMemory = SyncMemory()
     private var dirty: Set<String> = []
@@ -473,7 +469,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
                 // Only a large copy waits for the pen (a small delta goes at once); it waits until the pen has rested a while.
                 penActive: { engine.penActive(within: LinkLimits.timings.macHoldMs * 1_000_000) },
                 files: { files.async(execute: $0) },
-                // Trackpad packets go from the connection's queue to the injector: no hop to the main thread (deepen-link-v2 T.2).
+                // Trackpad packets go from the connection's queue to the injector: no hop to the main thread.
                 pointer: { injector.receive($1, from: $0) })
             var config = LinkSession.Config(macName: name, macId: macId, epoch: epoch, stagingDir: staging,
                                             udpPort: bluetooth ? nil : server?.udpPort, udpKey: UInt64.random(in: 1...UInt64.max), memory: memory)
@@ -597,8 +593,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// "Pair a phone" turns the link on: asking to pair is asking for it.
     func setEnabledForPairing() { if !settings.enabled { setEnabled(true) } }
 
-    /// The code for the "Pair a phone" window: where this Mac listens and who it is. nil, with the reason to show, when there is no
-    /// port yet (the link is starting or failed) or no local address (no Wi-Fi).
+    /// The code for the "Pair a phone" window: where this Mac listens and who it is. nil, with the reason to show, when there
+    /// is no port yet or no local address (no Wi-Fi).
     package func pairingLink(now: Date = Date()) -> (link: PairingLink?, reason: String) {
         guard settings.enabled else { return (nil, "The phone link is off. Turn it on to pair a phone.") }
         guard let port else { return (nil, failure.map { "The phone link could not start: \($0)" } ?? "The phone link is starting. Try again in a moment.") }
@@ -613,7 +609,6 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         if let session = registry.byPhone[phoneId] { remotePointer.stop(session) }
         remotePointer.forget(phone: phoneId)
         store.forget(id: phoneId)
-        if let s = registry.byPhone[phoneId] { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
         for s in bridge.sessions where s.phoneId == phoneId { let s = s; s.onExecutor { s.close(bye: "unpaired") } }
         listenBluetooth()
         onStatus?()
@@ -621,7 +616,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Session events (main thread)
 
-    /// The one place a session's events are handled (deepen-link-v2 R.1). No `default`: a new event is a build error until it is here.
+    /// The one place a session's events are handled. No `default`: a new event is a build error until it is here.
     package func handle(_ event: LinkEvent) {
         switch event {
         case .needsCode(let session, let phone, let code): showCode(session, phone: phone, code: code)
@@ -694,7 +689,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         publishTarget()
         sights[ObjectIdentifier(session)] = nil
         tellGone()
-        announced[ObjectIdentifier(session)] = nil
+        announced.remove(ObjectIdentifier(session))
         tellDeletes((try? model.deletesToSend()) ?? [], to: [session])
         paperChanged()
         onStatus?()
@@ -721,7 +716,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         remotePointer.stop(session, resumable: true)
         let wasRegistered = registry.phoneId(of: session) != nil
         registry.remove(session)
-        announced[ObjectIdentifier(session)] = nil
+        announced.remove(ObjectIdentifier(session))
         paperSent[ObjectIdentifier(session)] = nil
         sights[ObjectIdentifier(session)] = nil
         hideCode(session)
@@ -736,9 +731,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         onStatus?()
     }
 
-    /// No phone is connected: previews, offsets and revisions of the old connection are gone. `closing`: the epoch of the session
-    /// that ended; the live-ink reset then happens only if the engine is still in it (a phone that reconnected at once has already
-    /// had the engine moved to its own epoch, and clearing that would drop its ink).
+    /// No phone connected: drop the old connection's previews, offsets and revisions. `closing` is the ended session's epoch;
+    /// live ink resets only if the engine is still in it, so a phone that reconnected at once keeps its ink.
     private func endMirror(closing epoch: UInt32? = nil) {
         live.mirrorEnabled = false
         live.engine.reset(onlyIfEpoch: epoch)
@@ -820,8 +814,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// A verified copy is staged. A note the Mac lacks is installed; one it has is merged (never replaced); the heavy work
-    /// runs off the main thread, and only the library refresh and the in-place reload run here.
+    /// A verified copy is staged: a note the Mac lacks is installed, one it has is merged (never replaced). Heavy work runs off
+    /// main; only library refresh and in-place reload run here.
     fileprivate func install(_ offer: FileOffer, file: URL, from session: LinkSession, reply: @escaping @Sendable (InstallOutcome) -> Void) {
         let incoming = offer.delta ? model.syncIncomingDelta : model.syncIncoming
         log("link: file-in id=\(offer.id) size=\(offer.size) delta=\(offer.delta) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
@@ -876,8 +870,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// The full notes list to a phone, once per connection. (The session's plan leaves out the notes the phone deleted.)
     private func announceAll(to session: LinkSession) {
         let key = ObjectIdentifier(session)
-        guard announced[key] == nil else { return }
-        announced[key] = true
+        guard announced.insert(key).inserted else { return }
         model.syncAnnouncements { [self] list in
             log("link: announce-all count=\(list.count)")
             let s = session
@@ -885,8 +878,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         }
     }
 
-    /// A commit on the Mac (typing, ink, companion, pad strokes, renames, menu imports): tell the phones within `announceCoalesceMs`.
-    /// Commits inside that window ride along, and none pushes it back, so continuous typing is announced as often as it commits.
+    /// A commit on the Mac is announced to phones within `announceCoalesceMs`. Commits inside that window ride along and none
+    /// pushes it back, so continuous typing is announced as often as it commits.
     static let announceCoalesceMs = 10.0
 
     private func noteCommitted(_ id: String) {
@@ -895,14 +888,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         announceTimer.request(afterMs: Self.announceCoalesceMs) { [weak self] in self?.flushAnnouncements() }
     }
 
-    /// Tells each phone what changed. A phone known to hold everything older gets just the new operations pushed (small ones
-    /// even while its pen is writing: the session sends only large copies after the pen rests); otherwise the note is announced
-    /// and the phone asks for it.
+    /// Tells each phone what changed. One known to hold everything older gets just the new operations pushed (small ones even
+    /// while its pen writes); otherwise the note is announced and the phone asks.
     private func flushAnnouncements() {
         let ids = dirty
         dirty = []
         guard !ids.isEmpty else { return }
-        let targets = registry.sessions.filter { announced[ObjectIdentifier($0)] != nil }
+        let targets = registry.sessions.filter { announced.contains(ObjectIdentifier($0)) }
         guard !targets.isEmpty else { return }
         for s in targets {
             s.onExecutor { [weak self] in
@@ -915,7 +907,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     private func announce(ids: Set<String>, pushed: Set<String>, to s: LinkSession) {
         let key = ObjectIdentifier(s)
         for id in pushed { log("link: push id=\(id) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))") }
-        guard !ids.isEmpty, announced[key] != nil else { return }
+        guard !ids.isEmpty, announced.contains(key) else { return }
         model.syncAnnouncements(only: ids) { [self] list in
             // The session's plan tells the phone only what it has not been told (a digest that differs, a sequence not gone backwards).
             guard !list.isEmpty else { return }
@@ -930,9 +922,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         announce(ids: [id], pushed: [], to: s)
     }
 
-    /// A copy of `id` changed in the library. The shown note is reloaded in place (viewport kept) and its previews are
-    /// dropped in the same main-thread block as the swap; a note the phone is viewing and that was waiting for its first
-    /// copy opens now.
+    /// A copy of `id` changed in the library. The shown note reloads in place (viewport kept), previews dropped in the same
+    /// main-thread block as the swap; a note the phone views that awaited its first copy opens now.
     private func installed(_ id: String) {
         if workspace.active == id {
             model.reloadInPlace(id: id) { [engine = live.engine] ids in engine.finishMirror(strokeIds: ids) }
@@ -1056,7 +1047,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
     #endif
 
-    // MARK: Disconnect record (K.7)
+    // MARK: Disconnect record
 
     /// The file a lost connection leaves its one line in: `<library>/.mac/link-disconnects.log`, newest last, never more than about 64 KB.
     /// The same line goes to the unified log (subsystem `dev.syncr.mac`, category `link`), so `log show` finds it too.
@@ -1089,7 +1080,7 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     // MARK: Logging
 
-    /// A session's log line: one line per lost connection is kept even without the debug flag (K.7), so a real drop can be read afterwards.
+    /// One line per lost connection is kept even without the debug flag, so a real drop can be read afterwards.
     nonisolated func sessionLog(_ line: String) {
         if line.hasPrefix("link: disconnect ") { recordDisconnect(line) }
         log(line)

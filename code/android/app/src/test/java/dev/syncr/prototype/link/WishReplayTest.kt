@@ -15,9 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Improve v1 A1: what the app wants from the link (viewing, pad, pad wish, frame, tool, pointer) is told to the Mac at welcome and on
- * change in one order. [everyCombinationAtWelcome] and [aScriptOfChanges] compare with `link/wish-replay.txt`, written on the code
- * before A1 (`SYNCR_WRITE_WISH_GOLDEN=1` writes it again), so moving the wishes into one module changes no message and no order.
+ * What the app wants from the link is told to the Mac at welcome and on change in one order. [everyCombinationAtWelcome] and
+ * [aScriptOfChanges] compare with `link/wish-replay.txt` (`SYNCR_WRITE_WISH_GOLDEN=1` rewrites it).
  */
 class WishReplayTest {
     private val sizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
@@ -25,7 +24,7 @@ class WishReplayTest {
     private fun tool(name: PadTool = PadTool.PEN, n: Long = 0) = PadToolMessage(name, PenLook.FOUNTAIN, sizes, inks, false, n)
     private val rect = CanvasRect(900.0, 700.0, 1600.0, 1000.0)
 
-    // ---- the app's side, in one place: the only lines A1 changes
+    // The app's side, in one place
 
     private fun SessionHarness.viewing(id: String?) = wishes.viewing(id)
     private fun SessionHarness.pad(on: Boolean) = wishes.pad(on)
@@ -219,8 +218,8 @@ class WishReplayTest {
     }
 
     /**
-     * The trackpad queue rule ends pointer mode "until the app asks again" (POINTER.md). A reconnect is not the app asking: the
-     * Mac's `pointerstate` on the new connection must not turn it back on; Retry (off, then on) does.
+     * The trackpad queue rule ends pointer mode until the app asks again (POINTER.md). A reconnect is not asking:
+     * `pointerstate` must not turn it back on; Retry (off, then on) does.
      */
     @Test fun aTrackpadThatFellBehindStaysOffAcrossAReconnectUntilTheAppAsksAgain() {
         val mac = FakeMac().also { macs += it }

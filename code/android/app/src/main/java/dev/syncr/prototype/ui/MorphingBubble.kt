@@ -60,15 +60,8 @@ internal val BubbleDisc = 44.dp
 private val BubbleTarget = 64.dp
 
 /**
- * The tool bubble and its bar as one continuous shape (design "Canvas, resting" and "Canvas, tool bar open").
- * Collapsed it is a 44dp disc with [ring] and [glyph] at [center]; tapping it stretches the disc into a pill
- * holding [bar], anchored at the bubble and growing toward the side with room. The bar's items fade and scale in,
- * staggered, and the bubble's glyph travels to the item marked as the anchor. [options] emerge from the bar's
- * far edge.
- *
- * The shape is the card colour with a strong edge and a lifted shadow, so it stays high-contrast on paper in
- * either theme. Fills its parent; [center] is in that parent's pixels. A critically damped spring, about 300 ms;
- * with reduced motion it is a quick crossfade between the two states.
+ * Tool bubble and bar as one shape: a 44dp disc ([ring], [glyph] at [center], parent px) stretches into a pill holding [bar];
+ * glyph travels to the anchor item; [options] leave the far edge. Reduced motion: crossfade.
  */
 @Composable
 fun MorphingBubble(

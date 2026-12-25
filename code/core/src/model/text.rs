@@ -47,8 +47,7 @@ pub(crate) enum TextChange {
     Transform(Affine),
     Style(TextStyle),
 }
-/// What one operation did to a text that an anchor being placed was made before: the operation, the one it took back when it is an undo, and
-/// its edit (a gesture edits one text once).
+/// An operation a text underwent after an anchor's base: its ID, what it undid if an undo, and its edit.
 #[derive(Clone)]
 pub(crate) struct MissedEdit {
     pub operation: OperationId,

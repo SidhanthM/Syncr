@@ -10,8 +10,8 @@ private func startingPalette(dark: Bool) -> ThemePalette { themePalette(theme: p
 private let chosenPalettes = OSAllocatedUnfairLock(uncheckedState: (dark: startingPalette(dark: true), light: startingPalette(dark: false)))
 private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 
-/// What surrounds a note, in the chosen themes (themes-v1): the dark one in dark appearance, the light one in light. The page and
-/// what is written on it are `Paper`; a surface that floats over the page is themed, ground and words both.
+/// The chosen themes' colours around a note. Page and writing are `Paper`; surfaces floating over the page are themed, ground
+/// and words.
 @MainActor package enum Theme {
     private static func dynamic(_ pick: @escaping @Sendable (ThemePalette) -> UInt32) -> NSColor {
         NSColor(name: nil) { appearance in
@@ -20,8 +20,8 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
         }
     }
     package static func use(dark: ThemePalette, light: ThemePalette) { chosenPalettes.withLockUnchecked { $0 = (dark, light) } }
-    /// Draws every window again after the chosen colours changed. A dynamic colour resolves afresh on each draw; what keeps a
-    /// resolved one (a layer's `cgColor`, a tinted picture, styled text) is redone by the hook that handles light and dark.
+    /// Redraws after a colour change. Resolved colours (layer `cgColor`, tinted pictures, styled text) are redone by the
+    /// light/dark hook.
     package static func repaint(_ windows: [NSWindow]? = nil) {
         func redo(_ view: NSView) {
             view.viewDidChangeEffectiveAppearance()
@@ -81,8 +81,7 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
     }
 }
 
-/// The page and what is drawn straight on it (`PaperColours`), the same on the phone. Dark or light with the appearance; no theme
-/// changes it.
+/// The page and what is drawn on it (`PaperColours`), as on the phone. Follows appearance, never theme.
 @MainActor package enum Paper {
     private static func dynamic(_ argb: @escaping @Sendable (Bool) -> UInt32) -> NSColor {
         NSColor(name: nil) { appearance in NSColor(argb: argb(isDark(appearance))) }

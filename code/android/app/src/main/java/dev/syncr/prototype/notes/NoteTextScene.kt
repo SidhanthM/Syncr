@@ -43,11 +43,11 @@ internal data class TaskHit(val blockId: String, val line: Int, val x: Float, va
     fun contains(px: Float, py: Float) = px >= x - 8 && px <= x + w + 8 && py >= y - 8 && py <= y + h + 8
 }
 
-/** What the canvas draws under the ink for a note's text and companion content, in canvas units. */
 data class ContentTarget(val id: String, val response: Boolean)
 internal data class ContentHit(val target: ContentTarget, val x: Float, val y: Float, val width: Float, val height: Float) {
     fun contains(px: Float, py: Float) = px >= x && px <= x + width && py >= y && py <= y + height
 }
+/** What the canvas draws under the ink for a note's text and companion content, in canvas units. */
 internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     val hits: List<ContentHit> = emptyList(),
     /** Room the document gives its lines beyond the words, by logical line: after answers. */
@@ -70,8 +70,8 @@ internal class NoteTextScene(val prims: List<Prim>, val bottom: Float,
     val marginLeft: Float = 0f,
     /** The anchors of drawings that stand under words as one answer, which carries their row and needs no caption. */
     val joined: Set<String> = emptySet(),
-    /** The drawings folded away. */
     val wait: Wait? = null,
+    /** The drawings folded away. */
     val foldedDrawings: Set<String> = emptySet(),
     /** The answers that can be dragged, where they stand now. */
     val answers: List<AnswerBox> = emptyList(),
@@ -92,19 +92,14 @@ internal data class TitleDisplay(val text: String, val meta: String,
     val taken: Float = 0f)
 
 /**
- * Builds [NoteTextScene] from a snapshot with the Mac's default geometry (page at x 0, text column x 100, y 260, width
- * block.width - 200; margin cards placed by the core's shared margin layout; see `NoteDetailView.showCompanion`). Pure and read-only: a snapshot
- * in, drawing instructions out. Pictures stored before the companion wrote ink are not shown.
+ * Builds a [NoteTextScene] from a snapshot using the Mac's default geometry (page x 0, column x 100, y 260, width block.width
+ * - 200). It only reads, and it does not show pictures stored before the companion wrote ink.
  */
 internal class NoteTextSceneBuilder(private val shaper: Shaper, private val margins: (MarginInput) -> MarginLayout = ::layoutMargins) {
     private val typeset = Typeset(shaper)
     private val rich = RichText(shaper)
 
-    /**
-     * The page's title band, drawn only; nothing below it moves (the text column starts at [MacMetrics.TEXT_Y] as on the Mac).
-     * A display-size title in ink with tight tracking (cut to one line with an ellipsis), a quiet letter-spaced meta line
-     * under it, and a short salmon rule as the only accent.
-     */
+    /** The title band, drawn only; the text column still starts at [MacMetrics.TEXT_Y] as on the Mac. */
     private val TITLE_BAND_TOP = 56f
 
     private fun titleBand(title: String, meta: String, width: Float): List<Prim> {
@@ -126,14 +121,9 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     }
 
     /**
-     * [hide] is the ID of a text block being edited in the field above the page: its own words are left out, the rest is built as usual.
-     * [mac] (the pad only): where the Mac put the lines and cards of the sheet it shows. A text block whose words are the ones the Mac laid out
-     * is broken where the Mac broke it and set at the Mac's tops; with the document so placed, a card the Mac placed sits in the Mac's rectangle.
-     * Everything else is laid out as without it.
-     * [folded] (the notes screen only) puts a row of buttons under answers, and folds those it names; null draws neither.
-     * [live] is an answer still arriving, drawn where its thread will be. [rows] are the answers whose buttons show now
-     * (null: all of them); the others keep the room. [syncr] is the companion's author in this note. [ink] is the box of
-     * each stroke as stored, for those with a home to be placed by the words.
+     * [hide] is the block being edited, and [mac] (pad only) makes matching blocks use the Mac's layout. [folded] (notes
+     * screen only) adds buttons under answers and folds the named ones, [rows] says which answers show buttons (null means
+     * all), [live] is an answer still arriving, [syncr] is the companion's author, and [ink] is the stored stroke boxes.
      */
     fun build(note: NoteSnapshot, hide: String? = null, title: TitleDisplay? = null, mac: MacLayout? = null,
         sketches: List<SketchRoom> = emptyList(), folded: Set<String>? = null, live: LiveAsk? = null,
@@ -217,8 +207,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         }
 
         var layout = typeset.document(text, textX, MacMetrics.TEXT_Y, columnWidth, gaps, placed = macDoc?.lines)
-        // Ink keeps its words: a drawing's room is a gap after its paragraph. In Tablet mode the Mac places the ink.
-        // A failure here leaves the ink where it is stored, never the page without its words.
+        // Ink keeps its words: a drawing's room is a gap after its paragraph. In Tablet mode the Mac places the ink. A failure
+        // here leaves ink where stored, never the page without words.
         val feet: Map<Int, Float> = HashMap(gaps)
         fun stoodBox(it: Stood, page: DocLayout): SketchRect {
             val byTop = if (it.end == null) 0f else page.vlines.lastOrNull { line -> line.start < utf16.at(it.end).coerceAtLeast(1) }?.top ?: 0f
@@ -389,10 +379,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     }
 
     /**
-     * The canvas's text: free blocks wherever they sit, and companion cards beside the box they hang from, placed by the
-     * core's shared `layoutCanvasCards` (the Mac runs the same function). No title band, no document column, no margin lanes.
-     * A card's anchor is the free block its passage is in, or the canvas box the anchor names; an unknown anchor puts the card
-     * at the origin, as the core does. [hide] is a block being edited in the field above the canvas.
+     * Lays out the canvas's text, with free blocks and companion cards placed by the core's `layoutCanvasCards`, as on the
+     * Mac. A card whose anchor is unknown goes to the origin, and [hide] is the block being edited.
      */
     fun buildCanvas(note: NoteSnapshot, hide: String? = null, mac: MacLayout? = null, sketches: List<SketchRoom> = emptyList(),
         folded: Set<String>? = null, live: LiveAsk? = null, rows: Set<String>? = null, syncr: String? = null): NoteTextScene {
@@ -483,8 +471,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     }
 
     /**
-     * Lays out a free block whose origin is at ([x], [y]), its text [FREE_TEXT_DROP] lower (by the Mac's lines when [mac] has them), adding
-     * what it draws (unless it is [hide], being edited) and its task boxes. Returns the block's hit box and the bottom of its text.
+     * Lays out a free block with origin ([x], [y]), text [FREE_TEXT_DROP] lower (Mac's lines if [mac] has them); adds its
+     * drawing (unless [hide]) and task boxes. Returns hit box and text bottom.
      */
     private fun freeBlock(block: TextBlockView, x: Float, y: Float, mac: MacLayout?, hide: String?, prims: MutableList<Prim>,
         tasks: MutableList<TaskHit>): Pair<ContentHit, Float> {
@@ -587,8 +575,8 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
     }
 
     /**
-     * The core's threads that have words, in the order their passages end, with the answer still arriving: on the end of the
-     * thread it replies to, or as the thread it will be. An ask's own question is not shown: it was asked of the passage.
+     * The core's threads that have words, in passage-end order, with the arriving answer on its thread or a new one. An ask's
+     * own question is not shown.
      */
     private fun threads(views: List<ThreadView>, live: LiveAsk?, note: NoteSnapshot, byId: Map<String, CompanionItemView>): List<Thread> {
         val stored = views.map { view ->
@@ -623,8 +611,7 @@ internal class NoteTextSceneBuilder(private val shaper: Shaper, private val marg
         val start = nearest(text, live.passage, live.start)
         val end = start?.let { text.substring(0, it + live.passage.length).toByteArray().size.toUInt() }
         if (live.stopped != null) return Thread(live.key, end, listOf(MessageWho.YOU to STOPPED), false, writing = true, stopped = true)
-        return Thread(live.key, end, listOf(MessageWho.COMPANION to live.answer.trim()),
-            live.question == dev.syncr.prototype.companion.PhoneCompanion.CHALLENGE_QUESTION, writing = true, cursor = !live.done)
+        return Thread(live.key, end, listOf(MessageWho.COMPANION to live.answer.trim()), false, writing = true, cursor = !live.done)
     }
 
     /** A dragged answer is as wide as its drawing, and never narrower than 208 pt. */

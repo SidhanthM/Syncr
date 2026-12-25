@@ -149,9 +149,9 @@ private func scriptedHourChecks(tmp: URL) async throws {
     try await expectError("Off accepted", matching: isOff) { _ = try await collect(hour,.ask(input),at:3700) }
     try check(hourProvider.attempts == 240,"Off zero further attempts")
     let feedback = LocalDecisionLog(stateFolder:tmp)
-    for action in [FeedbackAction.dismiss,.pin,.addToNote] { try await feedback.recordFeedback(action:action,passage:"cache",itemID:"fixture") }
+    for action in [FeedbackAction.dismiss] { try await feedback.recordFeedback(action:action,passage:"cache",itemID:"fixture") }
     let log = try String(contentsOf:tmp.appendingPathComponent("companion-decisions.jsonl"))
-    try check(log.split(separator:"\n").count >= 183 && log.contains("addToNote"),"local decisions and feedback JSONL")
+    try check(log.split(separator:"\n").count >= 183 && log.contains("\"dismiss\""),"local decisions and feedback JSONL")
 }
 
 private func gateBudgetChecks() async throws {

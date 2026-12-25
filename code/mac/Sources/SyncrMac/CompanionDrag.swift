@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-// An answer dragged out of the text. The core says where it stands, what it hangs from and what its handle looks like; here it is
-// only laid there, carried by the mouse and drawn. Nothing here is in the pen's path, and a drag redraws no page.
+// An answer dragged out of the text. The core decides placement and handle; this lays, carries and draws it. Nothing here is
+// in the pen's path; drags redraw no page.
 
 /// Canvas units to a point.
 @MainActor private let pt = AnswerRow.unit
@@ -113,7 +113,6 @@ private extension CGRect {
 }
 
 extension CompanionCardLayer {
-    /// The offset in UTF-16 of a byte offset in `text`.
     private static func utf16(_ byte: UInt32, _ text: String) -> Int {
         let bytes = Array(text.utf8)
         return Int(byte) <= bytes.count ? String(decoding: bytes[..<Int(byte)], as: UTF8.self).utf16.count : 0
@@ -167,7 +166,7 @@ extension CompanionCardLayer {
             shape(view, round: box, clearOf: drag.lines.map(\.rect) + drag.ink() + others + drag.boxes.filter { $0.key != anchor }.map(\.value))
             view.down = { [weak self] in self?.grab(anchor, $0) }
             view.dragged = { [weak self] in self?.carry($0) }
-            view.up = { [weak self, weak controller] in self?.letGo($0, controller) }
+            view.up = { [weak self, weak controller] _ in self?.letGo(controller) }
             view.menu = answer.card.menu
             view.moveLeft = { [weak self, weak controller] in self?.moveAside(anchor, left: true, controller) }
             view.moveRight = { [weak self, weak controller] in self?.moveAside(anchor, left: false, controller) }
@@ -189,7 +188,7 @@ extension CompanionCardLayer {
         card.addGrips { grip in
             grip.down = { [weak self] in self?.grab(anchor, $0) }
             grip.dragged = { [weak self] in self?.carry($0) }
-            grip.up = { [weak self, weak controller] in self?.letGo($0, controller) }
+            grip.up = { [weak self, weak controller] _ in self?.letGo(controller) }
         }
     }
 
@@ -236,7 +235,7 @@ extension CompanionCardLayer {
         }
         card.setFrameOrigin(origin)
     }
-    private func letGo(_ event: NSEvent, _ controller: (any CompanionCardActions)?) {
+    private func letGo(_ controller: (any CompanionCardActions)?) {
         guard let held = drag.held else { return }
         let box = held.answer.card.frame
         // Less than 30 pt from where it was: it goes back.

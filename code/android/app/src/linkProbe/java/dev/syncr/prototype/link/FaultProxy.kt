@@ -9,17 +9,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 
 /**
- * A TCP proxy on 127.0.0.1 between the phone's link client and the Mac that injects the faults of a Wi-Fi path (K.0). Each
- * direction has its own [Dir] and can be changed while connections are open:
+ * TCP proxy on 127.0.0.1 between the phone's link client and the Mac, injecting Wi-Fi faults. Each [Dir] can change while
+ * connections are open:
  *
- * - PASS: bytes go through (after [Dir.delayMs], at no more than [Dir.bytesPerSec] when that is set: delay and throttle).
- * - STALL: bytes are held and released when the direction goes back to PASS. A path that blips: TCP survives it.
+ * - PASS: bytes flow, after [Dir.delayMs], at most [Dir.bytesPerSec] if set.
+ * - STALL: bytes are held until PASS, a blip TCP survives.
  *
- * [blackhole] is a fault of the connections open at that moment: their bytes vanish, nothing is closed and they never recover on
- * their own; a connection made afterwards works (the path is fine, the old flow is dead).
- *
- * [cut] closes every open connection at once (a FIN, or an RST with `rst`). New connections are answered by [accepting]:
- * OK, REFUSE (closed at once, as a Wi-Fi that is off refuses a connect) or HANG (accepted and left silent: no answer ever).
+ * [blackhole]: connections open now lose their bytes for good, unclosed; new ones work. [cut] closes all (FIN, or RST with
+ * `rst`). [accepting] answers new ones: OK, REFUSE or HANG (silent).
  */
 class FaultProxy(private val targetHost: String, targetPort: Int, private val log: (String) -> Unit = {}) : AutoCloseable {
     enum class Mode { PASS, STALL }

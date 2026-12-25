@@ -15,9 +15,8 @@ import dev.syncr.core.SampleChannels
 data class InkPreview(val id: String, val sheetId: String, val channels: SampleChannels, val brush: Brush)
 
 /**
- * An edit retained until a durable core receipt is represented in a snapshot. [command] is built
- * once and retried unchanged. Where building it runs the sample codec it is prepared on the worker: a new stroke's from
- * [preview], a paste's or duplicate's by [build].
+ * An edit kept until its durable receipt is in a snapshot. [command] is built once and retried unchanged; codec work runs on
+ * the worker, from [preview] for new strokes, [build] for paste/duplicate.
  */
 data class PendingEdit(
     val id: String,
@@ -38,8 +37,8 @@ data class PendingEdit(
 )
 
 /**
- * One selection gesture = one atomic Marks command = one undo step. The eraser commits as it moves, so one
- * eraser gesture is several Delete commands sharing a [Delete.gesture]; undo and redo take them as one step.
+ * One selection gesture is one Marks command and undo step. An eraser gesture is several Delete commands sharing
+ * [Delete.gesture], undone as one.
  */
 sealed interface MarkEdit {
     val ids: Set<String>
@@ -57,8 +56,8 @@ sealed interface MarkEdit {
     data class Style(override val ids: Set<String>, val change: StyleChange, override val sketches: Map<String, Pt> = emptyMap()) : MarkEdit
 
     /**
-     * Copies of [clip]'s marks, moved by [shift] (paste and duplicate), under [newIds] (one per item, in order). They go on [sheetId]
-     * or, when that is null, each on its own sheet. One undo step.
+     * Copies of [clip]'s marks moved by [shift] (paste, duplicate) under [newIds] (one per item, in order), on [sheetId] or,
+     * if null, their own sheets. One undo step.
      */
     data class Add(val clip: Clip, val shift: Pt, val sheetId: String?, val newIds: List<String>) : MarkEdit {
         override val ids: Set<String> get() = newIds.toSet()
@@ -110,7 +109,7 @@ data class NotesState(
     val creation: CreateNoteRequest? = null,
     /** Edits the core refused for good, taken out of the queue so later writing saves; kept for the recovery export. */
     val setAside: List<Command> = emptyList(),
-    /** A note that was asked for and refused because it has fixed pages (decision 57); shown as a message. */
+    /** A requested note refused for having fixed pages; shown as a message. */
     val refused: RefusedNote? = null,
     val authorId: String? = null,
     val busy: Boolean = false,

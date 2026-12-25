@@ -1,8 +1,7 @@
 import AppKit
 import SyncrCore
 
-/// What Syncr is doing, where the answer will stand: one line of plain words, and its pen going on in loops beside it. The core
-/// draws the pen (`wait_pen`); this view holds the clock and the layers, and nothing of it redraws the page.
+/// The waiting line and its looping pen. The core draws it (`wait_pen`); this holds clock and layers, never redrawing the page.
 @MainActor package final class WaitView: NSView {
     /// Where the wait stands, in this view's points: the boxes round what was asked about, and the words' start on their baseline.
     struct Place: Equatable { var asked: [CGRect]; var handwriting: Bool; var at: CGPoint; var width: CGFloat }

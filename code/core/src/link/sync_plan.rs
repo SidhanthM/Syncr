@@ -1,20 +1,7 @@
-//! Note sync policy (deepen-link P.3): which note to ask for, announce and send, on both sides.
-//!
-//! [`SyncPlan`] decides; the platform does. It lives as long as the app, with a role. Everything per connection is one `Link`
-//! that [`SyncPlan::connected`] and [`SyncPlan::closed`] replace whole; what must outlive a connection (the "nothing to gain" set,
-//! this side's notes) is outside it.
-//!
-//! Every event is a method that returns the [`SyncAction`]s the platform should carry out, in order. The plan never blocks and never
-//! calls back: work that takes time (reading digests or heads, exporting, merging) is an action that carries a `ticket`, and its
-//! result comes back as an event with that ticket. A ticket from before the last `connected` or `closed` is not known any more, so a
-//! late result is dropped. Time is `now_ms`, supplied by the caller.
-//!
-//! An incoming file is the one thing the platform drives in steps of its own: each chunk, the end, then the hash of what it wrote.
-//! The plan judges each ([`IncomingStep`]), so it never takes the platform's word that a file is whole; a hash given before the end
-//! was accepted is the one call that is an error.
-//!
-//! The platform keeps sockets, files, hashing, chunk streaming, the disk backlog, the editor, and every executor hop. Transfers are one
-//! at a time in each direction. Pushing, delta, the bounce guard and the answer timeout are decided here, once, for both roles.
+//! [`SyncPlan`] decides which note to ask for, announce and send, and the platform does the work by carrying out the returned
+//! [`SyncAction`]s in order. It never blocks: slow work carries a `ticket`, and tickets from before the last `connected` or
+//! `closed` are dropped. Time is `now_ms`, there is one transfer at a time each way, and a hash given before the end of a file
+//! was accepted is an error.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -40,8 +27,8 @@ use std::{
 const MAX_QUEUE: usize = 2_000;
 type Heads = HashMap<String, String>;
 
-/// What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
-/// made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+/// What outlives a connection: per note, the peer's operation set whose copy merged nothing new, so it is not asked for again.
+/// Plans of successive connections share one.
 #[derive(uniffi::Object)]
 pub struct SyncMemory {
     fruitless: Mutex<HashMap<String, String>>,
@@ -90,8 +77,8 @@ pub enum ExportResult {
 /// What putting a verified incoming file into the library came to.
 #[derive(Clone, Debug, PartialEq, uniffi::Enum)]
 pub enum ApplyResult {
-    /// Installed or merged. `rejected`: operations of the peer's that did not apply. `nothing_new`: nothing applied and something
-    /// was rejected, so asking for this operation set again would change nothing.
+    /// Installed or merged. `rejected`: the peer's operations that did not apply. `nothing_new`: nothing applied and something
+    /// was rejected, so asking again would change nothing.
     Applied {
         seq: u64,
         digest: Option<String>,
@@ -301,8 +288,8 @@ fn wire_int(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// A note of the peer's of which only the ID, and perhaps the digest, is known: `Compare` and the bounce guard need an entry.
-/// The sequence is a stand-in past any real one.
+/// A stand-in entry for a peer note known only by ID (and maybe digest), for `Compare` and the bounce guard. Its sequence is
+/// past any real one.
 fn unlisted(id: String, digest: Option<String>) -> NoteEntry {
     NoteEntry {
         id,
@@ -349,7 +336,7 @@ impl SyncPlan {
         })
     }
 
-    // ------------------------------------------------------------------ the connection
+    // The connection.
 
     /// A connection reached `welcome`. Everything per-connection starts clean; what this side holds ([`SyncPlan::local_notes`])
     /// and the "nothing to gain" set stay.
@@ -365,14 +352,11 @@ impl SyncPlan {
         lock(&self.state).link = Link::default();
     }
 
-    // ------------------------------------------------------------------ this side's notes
+    // This side's notes.
 
-    /// This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
-    /// the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-    /// push when it is known to hold everything older, else as an announcement.
-    ///
-    /// A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
-    /// sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+    /// Call this when this side's notes change: with `replace`, `notes` is the whole list (phone), otherwise only the changes
+    /// (Mac). With `first` (right after `connected`) the whole list goes to the peer; otherwise untold notes are pushed if the
+    /// peer is known to hold everything older, else announced. A sequence that has gone backwards says nothing.
     pub fn local_notes(
         &self,
         notes: Vec<NoteEntry>,
@@ -501,7 +485,7 @@ impl SyncPlan {
         }
     }
 
-    // ------------------------------------------------------------------ deleted for good
+    // Deleted for good.
 
     /// Tells the peer of deletes: `deletes_to_send` on every connection, and each one right after it is made. Nothing of
     /// these notes waits to be sent any more.
@@ -535,7 +519,7 @@ impl SyncPlan {
         vec![send(LinkMessage::Want { ids, base: None })]
     }
 
-    // ------------------------------------------------------------------ asking
+    // Asking.
 
     /// The peer's `notes` message. Its notes with digests go to the platform to compare with its own (`Compare`).
     pub fn peer_notes(&self, notes: Vec<NoteEntry>, trash: Option<Vec<String>>) -> Vec<SyncAction> {
@@ -613,7 +597,7 @@ impl SyncPlan {
         })]
     }
 
-    // ------------------------------------------------------------------ sending
+    // Sending.
 
     /// The peer asked for notes (`want`); `base`: per note, what it already holds.
     pub fn peer_want(
@@ -746,8 +730,8 @@ impl SyncPlan {
         }];
         if let Some(a) = s.link.active.take_if(|a| a.id == id) {
             let note = s.link.note(&id);
-            // The peer applied the whole file, so it holds everything this side held when the export began.
-            // It may have said it holds more since then, in a file of its own.
+            // The peer applied the whole file, so it holds all this side held when the export began. It may since have said it
+            // holds more, in its own file.
             for (author, newest) in a.heads {
                 let known = note
                     .peer_heads
@@ -836,7 +820,7 @@ impl SyncPlan {
         out
     }
 
-    // ------------------------------------------------------------------ an incoming file
+    // An incoming file.
 
     /// The peer offers a file. Accepted (`AcceptFile`) or refused: "busy" while another is being received, verified or merged,
     /// "bad offer" when its numbers do not fit.
@@ -912,9 +896,8 @@ impl SyncPlan {
         }
     }
 
-    /// The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-    /// file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
-    /// (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
+    /// The SHA-256 (hex) of what the platform wrote for incoming file `xfer`. Matching the offer: merge (`Apply`); else refused
+    /// ("hash"). An error, changing nothing, while chunks are still arriving; stale and repeated calls get nothing.
     pub fn incoming_hashed(&self, xfer: i64, sha256: String) -> CoreResult<IncomingStep> {
         let mut s = lock(&self.state);
         match std::mem::take(&mut s.link.incoming) {
@@ -985,8 +968,8 @@ impl SyncPlan {
                 rejected,
                 nothing_new,
             } => {
-                // The peer holds at least what it said it held: the next push leaves that out instead of sending it back. Only when
-                // nothing was rejected: a copy that lost operations proves less.
+                // The peer holds at least what it said, so the next push leaves it out. Only when nothing was rejected: a copy
+                // that lost operations proves less.
                 if rejected == 0
                     && let Some(h) = offer.heads.clone()
                 {
@@ -1044,7 +1027,7 @@ impl SyncPlan {
         out
     }
 
-    // ------------------------------------------------------------------ the clock
+    // The clock.
 
     /// A pass of the clock: requests the bounce guard held back are tried again once a slot frees, and a transfer nobody answered ends.
     pub fn tick(&self, now_ms: u64) -> Vec<SyncAction> {
@@ -1115,7 +1098,7 @@ impl SyncPlan {
         out
     }
 
-    // ------------------------------------------------------------------ questions
+    // Questions.
 
     /// A note is on its way out, or an export for one is being made.
     pub fn sending(&self) -> bool {
@@ -1178,8 +1161,8 @@ impl SyncPlan {
         true
     }
 
-    /// True while this side holds changes newer than the file the peer last confirmed, or has a push waiting or in flight: a different
-    /// digest in the peer's `have` then means nothing this side lacks.
+    /// True while this side has changes newer than the file the peer last confirmed, or a push waiting or in flight: a
+    /// different digest in the peer's `have` then means nothing is missing here.
     fn moved_on(&self, s: &PlanState, id: &str) -> bool {
         let note = s.link.notes.get(id);
         let pending = note.is_some_and(|n| n.push_later || n.pushing)
@@ -1390,23 +1373,22 @@ impl SyncPlan {
     }
 }
 
-/// Splits deletes into `gone` messages that fit, by the same budget as `notes`.
-fn gone_batches(notes: Vec<GoneNote>) -> Vec<Vec<GoneNote>> {
-    let mut out: Vec<Vec<GoneNote>> = Vec::new();
+/// Splits `items` into messages that fit: at most the entry limit, and the byte budget by each item's `cost`.
+fn split<T>(items: impl IntoIterator<Item = T>, cost: impl Fn(&T) -> usize) -> Vec<Vec<T>> {
+    let mut out: Vec<Vec<T>> = Vec::new();
     let mut size = 0usize;
-    for n in notes {
-        // An ID, and per author two IDs, a count and their punctuation.
-        let cost = 80 + n.heads.len() * 80;
+    for item in items {
+        let cost = cost(&item);
         match out.last_mut() {
             Some(batch)
                 if size + cost <= NOTES_BATCH_BYTES as usize
                     && batch.len() < NOTES_PER_MESSAGE as usize =>
             {
-                batch.push(n);
+                batch.push(item);
                 size += cost;
             }
             _ => {
-                out.push(vec![n]);
+                out.push(vec![item]);
                 size = cost;
             }
         }
@@ -1414,29 +1396,19 @@ fn gone_batches(notes: Vec<GoneNote>) -> Vec<Vec<GoneNote>> {
     out
 }
 
-/// Splits notes into `notes` messages that fit: at most the entry limit and a byte budget (titles are cut, and costed at their
-/// worst-case JSON escaping, plus a digest).
+/// Deletes as `gone` messages that fit.
+fn gone_batches(notes: Vec<GoneNote>) -> Vec<Vec<GoneNote>> {
+    // An ID, and per author two IDs, a count and their punctuation.
+    split(notes, |n| 80 + n.heads.len() * 80)
+}
+
+/// Splits notes into `notes` messages that fit (titles are cut, and costed at their worst-case JSON escaping, plus a digest).
 fn batches(notes: Vec<NoteEntry>) -> Vec<Vec<NoteEntry>> {
-    let mut out = Vec::new();
-    let mut batch: Vec<NoteEntry> = Vec::new();
-    let mut size = 0usize;
-    for mut n in notes {
+    let cut = notes.into_iter().map(|mut n| {
         if n.title.chars().count() > MAX_NOTE_TITLE as usize {
             n.title = n.title.chars().take(MAX_NOTE_TITLE as usize).collect();
         }
-        let cost = 160 + n.id.len() + n.title.chars().count() * 6;
-        if !batch.is_empty()
-            && (size + cost > NOTES_BATCH_BYTES as usize
-                || batch.len() >= NOTES_PER_MESSAGE as usize)
-        {
-            out.push(std::mem::take(&mut batch));
-            size = 0;
-        }
-        batch.push(n);
-        size += cost;
-    }
-    if !batch.is_empty() {
-        out.push(batch);
-    }
-    out
+        n
+    });
+    split(cut, |n| 160 + n.id.len() + n.title.chars().count() * 6)
 }

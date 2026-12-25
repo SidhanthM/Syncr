@@ -123,10 +123,8 @@ data class LinkUi(
 data class PairingTarget(val name: String, val endpoint: Endpoint? = null, val problem: String? = null)
 
 /**
- * The app's one link to the Mac (wifi-link-v0). Owns the client, discovery and the Wi-Fi lock, and lives while the app is
- * in the foreground and the link is enabled: [bind] counts started activities, so going from the notes to the pad does not
- * drop the connection, and a stop waits [LinkPolicy.STOP_GRACE_MS] so a screen Android makes again does not either. Off by
- * default; nothing touches the network until the user turns it on in Settings.
+ * The app's one link to the Mac, kept while the app is in the foreground and the link is enabled. It is off by default, and
+ * nothing touches the network until it is turned on in Settings.
  */
 class LinkController private constructor(private val app: Application) {
     private val prefs = app.getSharedPreferences("syncr-link", Context.MODE_PRIVATE)
@@ -138,9 +136,8 @@ class LinkController private constructor(private val app: Application) {
 
     private val layoutFlow = MutableStateFlow<LinkMessage.Layout?>(null)
     /**
-     * Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3), the newest `layout` of this connection; null before
-     * one comes, after the link drops, and once the Mac shows another note. One with the note's words (Bluetooth only) stays through a drop, as
-     * the pad does, until a connection by Wi-Fi, which syncs. Its own flow: it changes as often as the Mac's text does.
+     * The newest `layout` of this connection; null before one, after a drop, or once the Mac shows another note. One carrying
+     * the note's words (Bluetooth only) survives a drop until a Wi-Fi connection syncs. Its own flow: it changes often.
      */
     val macLayout: StateFlow<LinkMessage.Layout?> = layoutFlow.asStateFlow()
 
@@ -186,10 +183,10 @@ class LinkController private constructor(private val app: Application) {
     }
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
-    /** For the note canvas (wifi-link-v0 §3.4). */
+    /** For the note canvas. */
     val mirror: InkMirror = CanvasMirror(feed, ids)
 
-    /** For the Tablet pad in Stream (§3.5). */
+    /** For the Tablet pad in Stream. */
     private val penDiagnostics = PenDiagnostics()
     val streamPen = StreamPen(feed, ids, { target }, { penBrush }, penDiagnostics::offer) {
         when {
@@ -361,7 +358,7 @@ class LinkController private constructor(private val app: Application) {
     /** The pad opened or closed in Stream. */
     fun padOpened(on: Boolean) = wishes.pad(on)
 
-    /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo (tablet-tools-v1). Dropped unless connected with the pad open. */
+    /** The pad's paths under Eraser, Lasso and Typing, and its Undo and Redo. Dropped unless connected with the pad open. */
     fun sendPath(path: PadPath) { client?.sendPath(path) }
     fun sendHistory(redo: Boolean) { client?.sendHistory(redo) }
 
@@ -376,7 +373,7 @@ class LinkController private constructor(private val app: Application) {
     fun pointerAgain() = wishes.pointerAgain()
     fun pointerInput(input: PointerInput) { client?.pointerInput(input) }
 
-    /** How the pad maps (rework-v1 §V); null when the pad is not asking. */
+    /** How the pad maps; null when the pad is not asking. */
     fun setPadWish(wish: PadWish?) = wishes.padWish(wish)
 
     /** A finger gesture on the pad moved or resized the pen frame. */
@@ -395,8 +392,8 @@ class LinkController private constructor(private val app: Application) {
     }
 
     /**
-     * The app's repository ([NotesRepository.get]), which the link follows from its first use: sync applies Mac changes whichever
-     * screen is in front, the notes screen or the pad, and in a process the system restored straight into the pad (native pad N.2a).
+     * The app's repository, followed by the link from first use: sync applies Mac changes whichever screen is in front, even
+     * in a process restored straight into the pad.
      */
     val notes: NotesRepository by lazy { NotesRepository.get(app).also(::attachNotes) }
 
@@ -420,7 +417,7 @@ class LinkController private constructor(private val app: Application) {
         return Projection(notes.values.toList(), state.snapshot?.noteId)
     }
 
-    // ---- Lifecycle ----
+    // Lifecycle
 
     /** The stop waiting out [LinkPolicy.STOP_GRACE_MS] after the last screen stopped; cancelled when a screen starts again. */
     private var pendingStop: Job? = null

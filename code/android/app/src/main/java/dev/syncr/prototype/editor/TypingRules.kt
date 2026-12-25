@@ -56,12 +56,12 @@ internal object Lists {
     }
 }
 
-/** Obsidian-style typing rules as pure functions over (text, selection) (editor-v2 contract §4). */
+/** Obsidian-style typing rules as pure functions over (text, selection). */
 internal object Typing {
     private val pairs = mapOf('(' to ')', '[' to ']', '{' to '}', '"' to '"', '\'' to '\'', '*' to '*', '`' to '`', '~' to '~', '=' to '=')
     private val closers = setOf(')', ']', '}', '"', '\'', '*', '`', '~', '=')
 
-    // ---- Enter ----
+    // Enter
 
     /**
      * Enter: list, task, number and quote continuation, leaving a list, opening a fence. A selection is replaced by the new line (and its
@@ -110,8 +110,8 @@ internal object Typing {
     // ---- Tab ----
 
     /**
-     * Indents or outdents every line the selection touches by one step (T8), the empty ones too; a caret takes its line. Outdent takes a
-     * tab or up to four spaces. A selection's start stays at the start of its first line; the end moves with the text.
+     * Indents or outdents every line the selection touches by one step, including empty lines, and a caret takes its own line.
+     * Outdent removes a tab or up to four spaces.
      */
     fun tab(s: TextSel, outdent: Boolean): TextSel {
         val first = lineAt(s.text, s.lo)
@@ -144,7 +144,7 @@ internal object Typing {
         return Lists.renumber(moved, only = text.substring(0, moved.lo.coerceIn(0, text.length)).count { it == '\n' })
     }
 
-    // ---- Backspace and paired characters ----
+    // Backspace and paired characters
 
     /** Backspace with a caret after a list or quote marker (T10) or between a pair (T14). Null means a plain delete. */
     fun backspace(s: TextSel): TextSel? {
@@ -195,7 +195,7 @@ internal object Typing {
         return TextSel(s.text.substring(0, s.lo) + link + s.text.substring(s.hi), s.lo + link.length)
     }
 
-    // ---- Formatting toggles ----
+    // Formatting toggles
 
     enum class Format(val open: String, val close: String, val span: SpanKind) {
         BOLD("**", "**", SpanKind.BOLD), ITALIC("*", "*", SpanKind.ITALIC), STRIKE("~~", "~~", SpanKind.STRIKE),
@@ -213,8 +213,8 @@ internal object Typing {
     }
 
     /**
-     * Wraps or unwraps (T11, T12). A caret takes the word it is in; with no word, an empty pair with the caret between, and a second press
-     * takes the empty pair away. Marks are read from the text, not from spans: a `*` run counts odd or even, so italic comes off a bold-italic word.
+     * Wraps or unwraps the formatting marks, and a caret takes the word it is in (with no word it adds an empty pair, and a
+     * second press removes it). Marks are read from the text, where a `*` run counts as odd or even.
      */
     fun toggle(s: TextSel, f: Format): TextSel {
         if (f == Format.LINK) return toggleLink(s)
@@ -277,7 +277,7 @@ internal object Typing {
 
     private fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
 
-    // ---- Line toggles ----
+    // Line toggles
 
     /** Cycles the heading of the caret's line: none, 1, 2, 3, none. */
     fun cycleHeading(s: TextSel): TextSel {
@@ -315,7 +315,7 @@ internal object Typing {
         return TextSel(text.substring(0, box) + (if (p.checked) " " else "x") + text.substring(box + 1), 0)
     }
 
-    // ---- Reconciling what the keyboard did with the rules ----
+    // Reconciling what the keyboard did with the rules
 
     /**
      * The editor lets the keyboard change the text, then asks what the rules make of it: [before] is the state just

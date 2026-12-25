@@ -2,8 +2,9 @@ import Foundation
 import SyncrCore
 import SyncrCompanion
 
-// Companion ink on the Mac (slice 3): a sketch from its bytes to strokes in the note, without AppKit, so the checks run it whole.
+// Companion ink: sketch bytes to note strokes, without AppKit, so checks run it whole.
 
+#if SYNCR_DEBUG_CONTROL
 /// Made-up drawings, in the core's language, for the checks and the debug control.
 package enum CannedSketch {
     /// A tree told in three stages.
@@ -47,14 +48,16 @@ package enum CannedSketch {
     /// The model's refusal.
     package static let refused = "NONE\n"
 }
+#endif
 
 /// Where a sketch's bytes come from: a canned drawing in the engine's place.
 @MainActor package protocol SketchSource: AnyObject {
-    /// Feeds the drawing to `stage` as it arrives, handing each batch of events to `deliver`, and returns when it is whole or refused.
-    /// `restart`: it is being made again from the start; what was delivered is to be dropped.
+    /// Feeds the drawing to `stage`, delivering events, until whole or refused. `restart`: remade from the start; drop what was
+    /// delivered.
     func run(_ stage: SketchStage, deliver: @escaping @MainActor ([SketchEvent]) -> Void, restart: @escaping @MainActor () -> Void) async
 }
 
+#if SYNCR_DEBUG_CONTROL
 /// A canned drawing fed in small chunks with a pause between them, as a stream would arrive.
 @MainActor package final class CannedSketchSource: SketchSource {
     let bytes: Data, chunk: Int, delay: Duration
@@ -76,9 +79,10 @@ package enum CannedSketch {
         if stage.refusal == nil { deliver(stage.finish()) }
     }
 }
+#endif
 
-/// One sketch from its bytes to the one command that stores it (M1). The core's `InkSketcher` reads and pens the drawing;
-/// its strokes are staged here and stored only when the drawing is whole. A refusal drops them all.
+/// One sketch from bytes to the one command storing it. The core's `InkSketcher` pens; strokes are staged, stored only when
+/// whole. Refusal drops all.
 @MainActor package final class SketchStage {
     package let request: SketchRequest
     /// The ID the sketch's record will be stored under.
@@ -120,8 +124,8 @@ package enum CannedSketch {
     }
 }
 
-/// The core's reader behind the engine's `InkReader`: the engine feeds it the ink model's bytes on its own actor, and each event carries
-/// the core's `SketchEvent` (with its strokes) back to the app untouched.
+/// Core reader behind the engine's `InkReader`, fed on the engine's actor; events carry the core's `SketchEvent` and strokes
+/// untouched.
 package struct CoreInkReader: InkReader {
     let sketcher: InkSketcher
     package init(_ sketcher: InkSketcher) { self.sketcher = sketcher }
@@ -137,8 +141,7 @@ package struct CoreInkReader: InkReader {
         }
         return SyncrCompanion.InkEvent(kind, payload: e)
     }
-    /// What the engine needs to draw where `request` says: the core's prompt, its builder of the user message, and a new reader
-    /// for each attempt, since a used one cannot read a drawing from the start.
+    /// The core's prompt, user-message builder and a new reader per attempt (a used one cannot restart).
     package static func support(_ request: SketchRequest) -> InkSupport {
         InkSupport(prompt: inkPrompt(), queryBuilder: { try query($0, request) },
                    reader: { _ in CoreInkReader(try InkSketcher(request: request)) })
@@ -151,7 +154,6 @@ package struct CoreInkReader: InkReader {
     }
 }
 
-/// A whole sketch, ready to store.
 package struct StagedSketch: Sendable {
     package let anchorID: String, recordID: String
     package let strokes: [SketchStroke]
@@ -186,8 +188,7 @@ extension CompanionStore {
         _ = try note.submitAgent(command: sketch.command(block: block, span: here, sheet: sheet, began: began))
         return true
     }
-    /// Stores marks on handwriting, hung from the place on the canvas that was chosen, if every stroke of the picture's clusters is
-    /// still as it was. Returns whether it did.
+    /// Stores marks on the chosen canvas place only if every clustered stroke is unchanged; returns whether it did.
     @discardableResult
     package static func storeMarks(_ sketch: StagedSketch, over crop: TaggedCrop, note: Note, began: Began? = nil) throws -> Bool {
         let s = try note.snapshot()
@@ -200,8 +201,8 @@ extension CompanionStore {
         _ = try note.submitAgent(command: sketch.command(anchor: [anchor], after: [], sheet: sheet))
         return true
     }
-    /// x: takes a whole answer out as the owner, whoever began it, in one step Undo brings back. An answer is everything on one anchor:
-    /// the words and their replies, and the drawing.
+    /// x: removes a whole answer (all on one anchor: words, replies, drawing) as the owner, whoever began it, in one undoable
+    /// step.
     package static func removeAnswer(_ anchor: String, note: Note) throws {
         let s = try note.snapshot()
         let live = s.companionItems.filter { !$0.tombstone }
@@ -219,8 +220,8 @@ extension CompanionStore {
     }
 }
 
-/// The strokes of sketches as ink an edit can work on, under the IDs the drawing shows them by. A sketch is stored as its recipe, so no
-/// stroke command can name one: `commands` writes an edit of one into the sketch's record, and it stays one companion item.
+/// Sketch strokes as editable ink under their shown IDs. Sketches are stored as recipes, so no stroke command can name them:
+/// `commands` writes edits into the record.
 package struct SketchInk {
     /// To be read beside the note's own strokes, with their samples.
     package private(set) var strokes: [StrokeView] = []
@@ -248,8 +249,8 @@ package struct SketchInk {
         }
     }
 
-    /// The one command for an edit (none for an empty one): stroke changes as they are, and for each sketch with an edited stroke one
-    /// change to its record. A sketch left drawing nothing is removed.
+    /// The one command for an edit (none if empty): stroke changes as is, one record change per edited sketch. An emptied
+    /// sketch is removed.
     package func commands(_ mutations: [MarkMutation], after: Set<String>) throws -> [Command] {
         var out: [MarkMutation] = [], edits: [String: MarkMutation] = [:], deps = after
         for m in mutations {
@@ -287,8 +288,8 @@ package struct SketchInk {
     }
 }
 
-/// One stroke as the pen plays it: SYNS samples (times from 0) drawn through `transform`, by the hand of its `lane`, after `delayMs`
-/// off the paper, as part of `step`.
+/// One stroke as the pen plays it: SYNS samples (times from 0) through `transform`, hand `lane`, after `delayMs` off paper, in
+/// `step`.
 package struct PenStroke: Sendable {
     package let id: String
     package let samples: Data
@@ -313,8 +314,8 @@ package struct PenStroke: Sendable {
     package func drawn(at ms: Double) -> Int { max(1, channels.elapsedMs.firstIndex { Double($0) > ms } ?? channels.elapsedMs.count) }
 }
 
-/// When each stroke of a sketch is drawn (M2). The core says when each stroke's pause begins (`sketchStarts`): the strokes of one
-/// hand follow each other, and several hands draw at once. Times in ms on the pen's own clock.
+/// When each stroke is drawn: core's `sketchStarts` gives pauses; one hand's strokes follow each other, hands draw at once.
+/// Times in pen-clock ms.
 package struct SketchTimeline {
     /// Where one stroke is at a time: not begun, the hand on its way to it, partly down, or whole.
     package enum State: Equatable { case waiting, lifting(fraction: Double), drawing(ms: Double), done }

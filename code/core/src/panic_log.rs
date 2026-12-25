@@ -1,8 +1,6 @@
-//! A panic hook that records what a panic was, never what it was about (link part K.6). On 2026-11-16 a physical phone
-//! panicked under delta sync and the library lock was poisoned; nothing was kept that could say where. The hook writes one
-//! line per panic to logcat (tag `SyncrCore`, Android only) and to a small file under the library root, and then runs the
-//! hook that was there before. A line holds the thread's name, the source location, the message cut to printable ASCII
-//! and a short backtrace (function names only). No note content is read: a message is the programmer's text, trimmed.
+//! A panic hook recording what a panic was, never what it was about. One line per panic to logcat (tag `SyncrCore`, Android
+//! only) and a small file under the library root, then the previous hook: thread, location, message cut to printable ASCII,
+//! function names. No note content is read.
 use std::{
     backtrace::Backtrace,
     fs::{self, OpenOptions},

@@ -5,7 +5,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`) through the app's own door to the core's reader. */
+/** The shared pairing link vectors (`code/shared/link-v1/pair-link-v1.json`) through the app's door to the core's reader. */
 class PairLinkVectorsTest {
     private val table = JSONObject(File("../../shared/link-v1/pair-link-v1.json").canonicalFile.readText())
     private fun rows(name: String) = table.getJSONArray(name).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }

@@ -43,19 +43,14 @@ impl Drop for CloseGuard<'_> {
 
 /// Change events kept per open handle; an older cursor gets `ResyncRequired`.
 const EVENT_RING: usize = 256;
-/// The projection is stored with every `SAVE_EVERY`th commit, or the first commit `SAVE_AFTER` after
-/// the last store, and whenever the note is exported. A close stores it when it is due by those two rules
-/// or when the payloads logged after it are heavy (`Runtime::projection_due`), and an open stores nothing:
-/// a note closed after a few light commits is left up to `SAVE_EVERY - 1` commits behind its log, and
-/// `store::load` catches up from the log (remaining-v1 L.3). Rewriting the whole projection with every
-/// typed commit cost ~19 MiB/s of writes on a 2,000-stroke note, and with every close of a note the Mac
-/// saves one stroke at a time, the same.
+/// The projection is stored with every `SAVE_EVERY`th commit or the first one `SAVE_AFTER` after the last store, and on export.
+/// A close stores it when due by those rules or the payloads after it are heavy (`Runtime::projection_due`); an open stores
+/// nothing, and `store::load` catches up from the log. Storing on every commit cost ~19 MiB/s of writes on a 2,000-stroke note.
 const SAVE_EVERY: u64 = 64;
 const SAVE_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
-/// Heavy, for a close: the payloads logged after the stored projection come to at least an eighth of the
-/// projection's size and at least `HEAVY_TAIL_FLOOR`. Every reader of the file parses those payloads to catch
-/// up: a typed insertion's text is in its payload. Past this a store costs less than the reads it saves; below
-/// it a reader's catch-up costs at most an eighth more than parsing the projection, or under a millisecond.
+/// Heavy, for a close: payloads logged after the stored projection come to at least an eighth of its size and at least
+/// `HEAVY_TAIL_FLOOR`. Readers parse them to catch up; below this that costs at most an eighth more than parsing the
+/// projection, or under a millisecond.
 const HEAVY_TAIL_SHARE: u64 = 8;
 const HEAVY_TAIL_FLOOR: u64 = 64 * 1024;
 /// Largest page `changes_since` returns.
@@ -117,11 +112,9 @@ impl Runtime {
     }
 }
 
-/// A command changes the live state only after its transaction commits, and an unwinding
-/// panic rolls the transaction back, so the file is always whole. The memory copy can differ
-/// only if the panic fell between the commit and the assignment, so it is read back from the
-/// file. The event ring and the digest cache are dropped: a new stream makes every
-/// outstanding cursor ask for a resync, which is the contract for a changed stream.
+/// A command changes live state only after its commit, so the file is always whole. Memory can differ only if the panic fell
+/// between commit and assignment, so it is read back. The event ring and digest cache are dropped: a new stream makes
+/// outstanding cursors resync.
 impl super::Recover for Runtime {
     fn recover(&mut self) {
         if let Some(db) = &self.db
@@ -265,8 +258,7 @@ impl Runtime {
         let bottom = self.content_bottom()?;
         Ok(self.state.snapshot(author, cursor, bottom))
     }
-    /// The auto-height page's content bottom (K4), from stroke sample bounds read once per stroke and kept; 0 for a note
-    /// with no such page.
+    /// The auto-height page's content bottom, from stroke sample bounds read once per stroke; 0 for a note with no such page.
     fn content_bottom(&mut self) -> CoreResult<f32> {
         let Runtime {
             db,
@@ -370,9 +362,9 @@ pub(super) fn get_image_bytes(note: &Note, image_id: MarkId) -> CoreResult<Vec<u
     .ok_or_else(missing)
 }
 
-/// What the companion may submit: new items (never a picture) and changes to its own, undo and redo, marking images
-/// seen, and ink: adding strokes (with its items, as one step), and moving or deleting strokes it made. Whose they are
-/// is looked up under the lock the commit then keeps.
+/// What the companion may submit: new items (never a picture), changes to its own, undo and redo, marking images seen, adding
+/// strokes (with its items, as one step) and moving or deleting its own strokes. Ownership is checked under the lock the commit
+/// keeps.
 pub(super) fn submit_agent(note: &Note, command: Command) -> CoreResult<Receipt> {
     let mut touched: Vec<&MarkId> = vec![];
     let mut items: Vec<&CompanionMutation> = vec![];
@@ -677,8 +669,7 @@ pub(super) fn close_note(note: &Note) -> CoreResult<()> {
         status: &note.status,
         closed: false,
     };
-    // The file keeps the log whole whatever happens here, and every reader catches up from it, so a close stores the projection
-    // only when it is due, by count, time or the weight of what a reader would replay (exports store it always: copies leave the library).
+    // The log stays whole and readers catch up from it, so a close stores the projection only when due; exports always do.
     if r.projection_due() {
         r.store_projection()?;
     }

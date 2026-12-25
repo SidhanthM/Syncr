@@ -7,9 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * A document another app handed to Syncr (Files, mail, Quick Share: "Open with" or "Share to"). The activity reads it
- * off the intent and clears the intent, so a rotation or a return to the app never imports it twice; the app picks
- * it up from here and imports it.
+ * Holds a document that another app handed to Syncr until the app imports it. The activity clears the intent after reading it,
+ * so a rotation or return never imports it twice.
  */
 object IncomingFiles {
     private val waiting = MutableStateFlow<Uri?>(null)

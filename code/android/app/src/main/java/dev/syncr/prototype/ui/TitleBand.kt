@@ -1,11 +1,9 @@
 package dev.syncr.prototype.ui
 
 /**
- * When the sticky title band is shown (look-and-ink v1 §4.1). Pure: callers pass the clock in milliseconds.
- *
- * It needs a scrolled-off masthead, and it steps aside for the pen, typing and scrolling down. It comes back on a
- * scroll up, a tap on the status area, or [RETURN_MS] after writing stops (never while typing, never when the last
- * thing written sits under the band: then only a scroll up or a tap brings it back).
+ * When the sticky title band shows (pure; clock in ms). Needs a scrolled-off masthead; steps aside for pen, typing and
+ * scrolling down. Returns on scroll up, status tap, or [RETURN_MS] after writing stops (never while typing; after writing
+ * under the band only scroll up or tap).
  */
 data class TitleBand(
     val titleOnScreen: Boolean = true,

@@ -1,6 +1,6 @@
 package dev.syncr.prototype.notes
 
-/** What the bar of typing options does around the keyboard (flow-v1 I.3). Pure. */
+/** What the typing option bar does around the keyboard. Pure. */
 object TypingBar {
     /** Shown only while a field is being edited and the soft keyboard is up (or a hardware keyboard is attached). */
     fun visible(editing: Boolean, imeVisible: Boolean, hardwareKeyboard: Boolean) = editing && (imeVisible || hardwareKeyboard)
@@ -9,17 +9,14 @@ object TypingBar {
     fun lift(imeBottom: Int, imeMax: Int, hardwareKeyboard: Boolean): Float =
         if (hardwareKeyboard || imeMax <= 0) (if (hardwareKeyboard) 1f else 0f) else (imeBottom.toFloat() / imeMax).coerceIn(0f, 1f)
 
-    /**
-     * The tool bubble shows whenever the typing bar does not: with no editing session, and also while a session is alive with the
-     * keyboard down (the bar has left with it). It goes again when the keyboard and bar come back.
-     */
+    /** The tool bubble shows whenever the typing bar doesn't: no session, or a session with the keyboard down. */
     fun bubbleVisible(editing: Boolean, barShown: Boolean) = !editing || !barShown
 
     /** The keyboard has just gone away while editing: what was typed is stored now. */
     fun flushOnHide(wasVisible: Boolean, nowVisible: Boolean, editing: Boolean) = editing && wasVisible && !nowVisible
 }
 
-/** One press of Back, top rung first (flow-v1 I.4). */
+/** One press of Back, top rung first. */
 enum class BackStep { CLOSE_MENU, CLOSE_STYLE, DESELECT, FOLD_TOOLS, HIDE_KEYBOARD, END_EDITING, LEAVE }
 
 /** What is open, read when Back is pressed. */

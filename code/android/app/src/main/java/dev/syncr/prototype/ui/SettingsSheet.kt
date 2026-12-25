@@ -91,11 +91,7 @@ internal fun <T> found(groups: List<Pair<String, List<T>>>, query: String, words
         rows.filter { "$group ${words(it)}".contains(query.trim(), ignoreCase = true) }.takeIf { it.isNotEmpty() }?.let { group to it }
     }
 
-/**
- * Settings: one page of rows under a title that stays. A row with an arrow opens a page inside the sheet, sliding in
- * from the right on [Motion.shape]; Back returns. Preferences change only local presentation and input; they never
- * rewrite a note or its ink.
- */
+/** Settings: one page of rows; arrows slide in subpages, Back returns. Never rewrites notes or ink. */
 @Composable
 fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, onDismiss: () -> Unit) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }

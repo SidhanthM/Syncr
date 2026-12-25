@@ -92,8 +92,8 @@ import UniformTypeIdentifiers
         } catch { fail(error) }
     }
 
-    /// File > Export a Copy…: the open document as a standalone file (`<Title>.snote` or `.scanvas`), by the
-    /// core's own export. The library is not touched.
+    /// File > Export a Copy…: the open document as a standalone file (`<Title>.snote` or `.scanvas`). The library is not
+    /// touched.
     func exportCopy() {
         guard let id = workspace.active, let summary = workspace.note(id) else { return }
         let panel = NSSavePanel()

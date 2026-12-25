@@ -4,9 +4,8 @@ import androidx.compose.runtime.mutableStateListOf
 import dev.syncr.prototype.editor.EditHistory
 
 /**
- * The owner's changes to answers (x, Fold, Open, a drag, Put back) in one order with the steps of the typing field, so that
- * Undo takes back the newest thing whatever it was, and Redo the same. The note's own Undo (handwriting) holds them
- * already; this is for the typing bar, which otherwise knows only the field.
+ * Keeps the owner's changes to answers (x, Fold, Open, drag, Put back) in order with the typing field's steps, so the typing
+ * bar's Undo and Redo always act on the newest one. The note's own (handwriting) Undo already holds these changes.
  */
 internal class AnswerHistory {
     class Change(val noteId: String, val undo: suspend () -> Unit, val redo: suspend () -> Unit) {

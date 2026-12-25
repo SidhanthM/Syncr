@@ -1,7 +1,6 @@
 import Foundation
 
-/// Every app command the palette lists. Execution lives with the window; availability and
-/// filtering live here so they can be checked without a window.
+/// Every palette command. The window executes; availability and filtering live here to be checkable without one.
 package enum AppCommand: String, CaseIterable, Sendable {
     case settings, hotkeys, commandPalette
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote
@@ -13,8 +12,8 @@ package enum AppCommand: String, CaseIterable, Sendable {
     case importMarkdown, exportMarkdown, slashMenu, freeText
     /// The phone link: on/off, Follow phone, and forgetting a paired phone.
     case pairPhone, phoneLink, followPhone, forgetPhone
-    /// The pad's tool bar (tablet-tools-v1 B.3): choose the tool. Bare letters by default, so they act only while the bar is showing
-    /// and no text is being edited; rebound to a modified key they work always.
+    /// Pad tool bar. Bare letters by default, so they act only while the bar shows and no text is edited; modified keys always
+    /// work.
     case toolPen, toolHighlighter, toolEraser, toolLasso, toolTyping
     /// Debug-only (launch flag): in-process live-ink replays. Listed only when `Workspace.debugCommands` is set.
     case replayTestStroke, replayHighlighter, replayCancelled, simulateDisconnect
@@ -87,7 +86,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
     /// Default hint for model-only consumers. Live UI uses HotkeyStore's effective binding.
     package var shortcut: String { KeyBinding.defaultBinding(for: self)?.compact ?? "" }
 
-    /// The tool a pad-tool command chooses.
     package var padTool: PadTool? {
         switch self {
         case .toolPen: .pen

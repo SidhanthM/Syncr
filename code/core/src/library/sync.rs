@@ -1,7 +1,6 @@
-//! Two-way sync: the operation-set digest, merging a copy's operations into a note, installing
-//! a copy, and the phone's rebase onto a Mac copy. An operation has the same canonical bytes
-//! on every device, so merging is "append what the log lacks, under the original author,
-//! through the normal reducer". Nothing is ever deleted from a log.
+//! Two-way sync: the operation-set digest, merging a copy's operations, installing a copy, and the phone's rebase onto a Mac
+//! copy. An operation has the same canonical bytes everywhere, so merging appends what the log lacks, under the original
+//! author, through the normal reducer. Nothing is ever deleted from a log.
 use super::{Note, SyncrLibrary, catalog, lock, note, path_input};
 use crate::{
     error::{collision, internal, invalid, storage},
@@ -17,7 +16,7 @@ use std::{path::Path, sync::Arc};
 /// Prefix of rebase staging files in the library root; removed on the next open.
 pub(super) const REBASE_PREFIX: &str = ".syncr-rebase-";
 
-// ---- SHA-256 (no dependency may be added) ------------------------------------------------
+// SHA-256 (no dependency may be added).
 
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -100,7 +99,7 @@ pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-// ---- digest ------------------------------------------------------------------------------
+// Digest.
 
 fn compute_digest(db: &Connection) -> CoreResult<SyncDigest> {
     let mut statement = db.prepare("SELECT id FROM operations").map_err(storage)?;
@@ -159,7 +158,7 @@ pub(super) fn read_note<T>(
     result
 }
 
-// ---- merge -------------------------------------------------------------------------------
+// Merge.
 
 /// Opens a copy read-only after the normal version and application checks. Nothing is
 /// written to it.
@@ -356,7 +355,7 @@ pub(super) fn merge_copy(note: &Note, copy_path: String) -> CoreResult<MergeRepo
     report
 }
 
-// ---- install -----------------------------------------------------------------------------
+// Install.
 
 pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreResult<NoteSummary> {
     path_input(&copy_path, "Copy must be an app-owned filesystem path")?;
@@ -385,7 +384,7 @@ pub(super) fn install_copy(library: &SyncrLibrary, copy_path: String) -> CoreRes
     installed
 }
 
-// ---- rebase ------------------------------------------------------------------------------
+// Rebase.
 
 pub(super) fn rebase_onto_copy(
     library: &Arc<SyncrLibrary>,

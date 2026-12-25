@@ -16,7 +16,7 @@ object Xn {
     val ZOOM_STEP get() = pageRules.zoomStep
 }
 
-/** Every note is one open page: one auto-height sheet. A note with any other pages is a fixed-page note (decision 57), which the app no longer opens. */
+/** Every note is one auto-height sheet; a note with other pages is fixed-page, which the app no longer opens. */
 object OpenPage {
     fun hasFixedPages(snapshot: NoteSnapshot): Boolean {
         if (snapshot.kind == NoteKind.CANVAS) return false

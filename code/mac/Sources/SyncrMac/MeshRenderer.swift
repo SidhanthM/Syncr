@@ -131,10 +131,8 @@ package final class MeshRenderer {
     package private(set) var lastPassCount = 0
     package private(set) var lastStencilResetCount = 0
 
-    /// The committed ink, rendered once and resolved, so a wet frame only has to copy it and draw the live strokes
-    /// (`render(... cacheDry:)`). `SYNCR_MAC_DRY_CACHE=0` turns it off and every frame draws as it always did.
-    /// The background's dots or rulings over what the view shows, as quads in canvas units; nil when there is nothing to draw
-    /// or the zoom would crowd them closer than a few pixels. `points` is canvas units per pixel.
+    /// The background's dots or rulings over the view, as quads in canvas units; nil when nothing to draw or the zoom would
+    /// crowd them closer than a few pixels. `points` is canvas units per pixel.
     static func marks(_ g: NoteGeometry, viewport: Viewport, visible: SIMD2<Float>, points: Float) -> (positions: [SIMD2<Float>], indices: [UInt32])? {
         let step = Float(g.spacing)
         guard g.pattern != .none, step > 0, step / points >= 6 else { return nil }
@@ -232,9 +230,8 @@ package final class MeshRenderer {
             stencilTarget = try texture(.stencil8)
             attachmentBuildCount += 1
         }
-        // A drawing that replaces another (a reload, another note) takes over the buffers of the meshes it shares with it. A buffer holds
-        // a mesh's bytes and nothing else, so it is kept by the mesh's identity; where the stroke is placed, its colour and whether it
-        // shows come from the new stroke and drawing at each frame. Recent drawings stay cached so switching notes rebuilds nothing.
+        // A replacing drawing (reload, another note) takes over buffers of shared meshes, kept by mesh identity; place, colour
+        // and visibility come from the new stroke each frame. Recent drawings stay cached.
         var held: [ObjectIdentifier: Upload] = [:]
         if drawingID != drawing?.id {
             // Drop any cached GPU buffers whose `Drawing` has been evicted or replaced.
@@ -324,15 +321,10 @@ package final class MeshRenderer {
         CGRect(x: CGFloat(s.mesh.minX + s.originX), y: CGFloat(s.mesh.minY + s.originY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
 
-    /// A single 4x MSAA pass for either output. Pass a drawable to present without blocking, or `completion` alone to draw
-    /// offscreen without blocking; with neither, wait for offscreen pixel inspection. No per-stroke render passes.
-    /// `wet` is the live-ink layer: drawn after the committed strokes in this same pass, continuing
-    /// the same stencil references, so a live highlighter stroke is one coverage like a committed one.
-    /// `stage` gets (name, monotonic ns) as the frame goes through: "encoded", "scheduled", "gpu done",
-    /// "presented" (the drawable's presented time; "presented (handler time)" when the system reports none;
-    /// offscreen, GPU completion).  `afterScheduled`: present only once the GPU work is scheduled, for
-    /// layers with `presentsWithTransaction`. `cacheDry`: the view is still, so the committed ink may come from the
-    /// dry cache (two passes in one command buffer: rebuild if stale, then cache + wet); leave it false while the view moves.
+    /// One 4x MSAA pass. Pass `drawable` to present, or `completion` alone for offscreen; neither waits for pixel inspection.
+    /// `wet` draws after committed strokes, continuing stencil references, so a live highlighter is one coverage. `stage`:
+    /// (name, monotonic ns). `afterScheduled`: present after scheduling (`presentsWithTransaction`). `cacheDry`: only while the
+    /// view is still.
     package func render(_ drawing: Drawing?, wet: WetFrame? = nil, viewport: Viewport, dark: Bool, target: MTLTexture,
                 presenting drawable: MTLDrawable? = nil,
                 completion: (@Sendable (String?) -> Void)? = nil,

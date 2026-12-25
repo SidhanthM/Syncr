@@ -6,7 +6,7 @@ use syncr_core::*;
 #[test]
 fn what_a_restarted_app_makes_comes_after_what_it_has_stored() {
     const ROOT: &str = "SYNCR_IDS_ROOT";
-    // The app before the restart (this test again, in a process of its own) stores a pad stroke under the phone's ID, whose clock runs ahead.
+    // The pre-restart app (this test in its own process) stores a pad stroke under the phone's ID, its clock ahead.
     if let Ok(root) = std::env::var(ROOT) {
         let library = open_library(root).unwrap();
         let request = request(None);

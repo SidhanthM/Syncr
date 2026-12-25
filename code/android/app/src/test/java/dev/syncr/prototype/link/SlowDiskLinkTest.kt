@@ -15,10 +15,9 @@ import dev.syncr.prototype.link.FakeClock.Companion.READER
 import dev.syncr.prototype.link.FakeClock.Companion.WATCH
 
 /**
- * Merge of remaining-v1 parts K and L. The reader stops reading while this phone's disk is 4 MB behind on an incoming note (L.5),
- * and the watchdog counts inbound bytes as life with a short limit (K.1). A disk stuck that long must not make a live Mac look dead,
- * and the phone must keep proving itself alive to the Mac meanwhile (its pings leave the link thread, never behind the disk).
- * A real [LinkClient] against [FakeMac]; the disk is a [BulkDisk] that blocks until released.
+ * The reader stops while the disk is 4 MB behind on an incoming note; the watchdog counts inbound bytes as life with a short
+ * limit. A stuck disk must not make a live Mac look dead, and the phone's pings must not wait on it. Real [LinkClient] against
+ * [FakeMac], blocking [BulkDisk].
  */
 class SlowDiskLinkTest {
     private val mac = FakeMac(queuedWrites = true)
@@ -43,7 +42,7 @@ class SlowDiskLinkTest {
 
     private fun client(staleMs: Long, staleActiveMs: Long, forgivenMs: Long = 30_000): LinkClient {
         val config = ClientConfig(
-            "Test phone", MemoryStore(), NotesFixture(), clock, temp, FakeOut(), PenFeed(clock), { logs += it },
+            "Test phone", MemoryStore(), NotesFixture(), clock, temp, FakeOut(), PenFeed(), { logs += it },
             datagrams = false, staleMs = staleMs, staleActiveMs = staleActiveMs, disk = stuckDisk, diskForgivenMs = forgivenMs,
             backoff = Backoff { 0.5 },
         )
@@ -64,7 +63,7 @@ class SlowDiskLinkTest {
     private fun watchdogClosed() = logs.any { it.startsWith("disconnect cause=watchdog") }
 
     @Test fun aLiveMacIsNotDeadBecauseThisPhonesDiskIsBehind() {
-        // Limits of 3 s (the fake Mac answers the phone's 2 s pings): the disk is stuck for 5.5 s, past both.
+        // Limits of 3 s (the fake Mac answers the phone's 2 s pings): the disk is stuck 5.5 s, past both.
         val c = client(staleMs = 3_000, staleActiveMs = 3_000)
         val connections = mac.connections.get()
         macSendsNote()

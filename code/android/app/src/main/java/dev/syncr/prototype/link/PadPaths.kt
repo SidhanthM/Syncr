@@ -5,12 +5,8 @@ import dev.syncr.core.PadPathKind
 import dev.syncr.core.PadPathPhase
 
 /**
- * The pad's pen under Eraser, Lasso or Typing, as `path` messages (tablet-tools-v1 W.2). Main thread only (the pad view's touch
- * handler); it queues on [send], which hops to the link thread, so nothing here waits on the core, disk or network.
- *
- * Points are batched: [add] sends at most every [BATCH_MS]; [flush] sends what is waiting (the pad calls it from a short timer
- * as well, so a pen held still does not keep its last points back). A select gesture is held back until the pen leaves the tap slop,
- * so a tap with the Lasso is one `tap` message (a Paste offer) and a drag is a lasso or a move.
+ * Sends the pad pen's `path` messages for Eraser, Lasso and Typing. It runs on the main thread only and never waits on the
+ * core, disk or network. A Lasso tap is sent as one `tap`, which offers Paste.
  */
 class PadPaths(private val send: (PadPath) -> Unit, private val now: () -> Long, private val tapSlop: Float) {
     private val session = java.lang.Long.toHexString(now() xor System.nanoTime()).takeLast(8)

@@ -2,8 +2,7 @@ import Foundation
 import SyncrCore
 import SyncrMacKit
 
-/// Look-and-ink v1: the Mac's colour for a custom ink. The core runs the shared OKLCH vectors and tests that strokes keep the
-/// look they were drawn with.
+/// The Mac's custom ink colour. The core runs the OKLCH vectors and stroke-look tests.
 @MainActor func inkChecks() throws {
     // The Mac draws a custom ink as chosen in both themes; near-black and near-white greys take the window's ink.
     let teal = Oklch(l: 0.7, c: 0.12, h: 200)

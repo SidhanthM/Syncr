@@ -105,7 +105,7 @@ class ThreadsHostTest {
 
     @Test fun pinnedAndChallengeThreadsSitInTheMargin() {
         val plain = with(fixtures) { NoteTextSceneBuilder(shaper).build(note(listOf(block(text)))) }
-        for (items in listOf(asked(MarginState.PINNED), asked(question = PhoneCompanion.CHALLENGE_QUESTION))) {
+        for (items in listOf(asked(MarginState.PINNED), asked(question = dev.syncr.core.companionWords().challengeQuestion))) {
             val s = scene(items)
             assertEquals(plain.baseline("later"), s.baseline("later"), 0.01f)
             assertTrue(s.row.isNotEmpty() && s.row.all { it.x > 1600f })
@@ -173,7 +173,7 @@ class ThreadsHostTest {
             val handle = library.openNote(noteId)
             var next = 0
             val before = handle.snapshot()
-            handle.submitAgent(TextCommands.explanation(before, TextCommands.draft(before), 0, 8, "Think.", { next++; newId() }))
+            handle.submitAgent(TextCommands.draft(before).let { d -> TextCommands.response(d.head!!, AnchorTarget.Text(d.blockId!!, 0u, 8u, false), "Think.", null) { next++; newId() } })
             handle.closeNote(); handle.close(); library.close()
 
             repo = NotesRepository(root.absolutePath)
@@ -205,7 +205,7 @@ class ThreadsHostTest {
             suspend fun undo() { repo.answers.undo(noteId, field)?.invoke() ?: field.undo()?.let { repo.saveText(repo.textDraft(), it.text) } }
             suspend fun redo() { repo.answers.redo(noteId, field)?.invoke() ?: field.redo()?.let { repo.saveText(repo.textDraft(), it.text) } }
             type("$text typed")
-            repo.saveExplanation(repo.textDraft(), 0, 8, "Think.")
+            repo.saveByItself(noteId, repo.textDraft(), dev.syncr.prototype.companion.PhoneCompanion.Span(0, 8), null, "Think.", Began.SUM)
             repo.removeAnswer(noteId, answer().id)
             assertFalse(shown())
             undo()
@@ -244,7 +244,7 @@ class ThreadsHostTest {
             val library = openLibrary(root.absolutePath)
             val handle = library.openNote(noteId)
             val before = handle.snapshot()
-            handle.submitAgent(TextCommands.explanation(before, TextCommands.draft(before), 0, 8, "Think.", ::newId, Began.NOTICED))
+            handle.submitAgent(TextCommands.draft(before).let { d -> TextCommands.response(d.head!!, AnchorTarget.Text(d.blockId!!, 0u, 8u, false), "Think.", Began.NOTICED, ::newId) })
             val items = handle.snapshot().companionItems
             handle.submitAgent(standCommand(items, items.single { it.body is CompanionBody.Anchor }.id, StandTo.Folded))
             handle.closeNote(); handle.close(); library.close()
@@ -342,7 +342,7 @@ class ThreadsHostTest {
 
     @Test fun anAnswerOnThePageIsStoredOnlyWhenWholeUnderItsPassage() = withNote { repo ->
         var key = ""
-        repo.askInPlace(repo.textDraft(), later, PhoneCompanion.CHALLENGE_QUESTION) { onText ->
+        repo.askInPlace(repo.textDraft(), later, PhoneCompanion.DEFAULT_QUESTION) { onText ->
             onText("What")
             key = repo.asking.value!!.key
             assertEquals("What", repo.asking.value!!.answer)
@@ -354,7 +354,7 @@ class ThreadsHostTest {
         assertNull(repo.state.value.error); assertNull(repo.asking.value)
         val items = repo.state.value.snapshot!!.companionItems
         assertEquals(key, items.single { it.body is CompanionBody.MarginNote }.id)
-        assertEquals(PhoneCompanion.CHALLENGE_QUESTION, items.mapNotNull { it.body as? CompanionBody.ThreadMessage }.single { it.order == 0u }.text)
+        assertEquals(PhoneCompanion.DEFAULT_QUESTION, items.mapNotNull { it.body as? CompanionBody.ThreadMessage }.single { it.order == 0u }.text)
         val anchor = (items.mapNotNull { it.body as? CompanionBody.Anchor }.single().target as AnchorTarget.Text)
         assertEquals(19u to 24u, anchor.start to anchor.end)
     }
@@ -391,8 +391,6 @@ class ThreadsHostTest {
         assertEquals(cursors(true) + 1, cursors(false))
         assertTrue(under.row.single().x < 1500f && under.marginRight == 0f)
         assertTrue(under.baseline("later") > scene(emptyList()).baseline("later") + 100f)
-        val challenge = live(PhoneCompanion.CHALLENGE_QUESTION)
-        assertTrue(challenge.row.single().x > 1600f && challenge.marginRight > 1600f)
     }
 
     @Test fun thePillGoesBelowTheSelectionAndAboveItWhenThereIsNoRoom() {

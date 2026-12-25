@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-/// One line at the bottom of the window: the word count and the companion's budget. A save that failed shows there
-/// too, in the needs-you colour, since it warns of lost words; so does live ink's own line.
+/// Bottom line: word count and companion budget. A failed save shows in needs-you colour (words at risk), as does live ink's
+/// line.
 @MainActor final class StatusBarView: ThemedView {
     private let failure = NSTextField(labelWithString: "")
     private let words = NSTextField(labelWithString: "")

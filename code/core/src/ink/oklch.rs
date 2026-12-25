@@ -1,13 +1,10 @@
-//! OKLCH custom inks: the one conversion every device uses (`code/shared/colour/oklch-v1.json`
-//! holds the shared vectors, checked by cargo, an Android unit test and a Mac check).
+//! OKLCH custom inks: the one conversion every device uses (shared vectors in `code/shared/colour/oklch-v1.json`).
 //!
-//! OKLCH -> OKLab -> linear sRGB -> sRGB (Bjorn Ottosson's matrices). A colour outside the sRGB
-//! gamut keeps its lightness and hue and loses chroma: the largest chroma that still fits is found
-//! by bisection. Channels are never clipped to fit, which would shift the hue.
+//! OKLCH -> OKLab -> linear sRGB -> sRGB. Out of gamut, a colour keeps lightness and hue and loses chroma (bisection); channels
+//! are never clipped, which would shift the hue.
 //!
-//! Dark mode: a custom ink draws exactly as chosen in both themes, except a near-black or
-//! near-white low-chroma ink, which would vanish on the other theme's paper and so draws in the
-//! theme's own ink instead (see [`uses_theme_ink`]).
+//! A custom ink draws as chosen in both themes, except near-black or near-white low-chroma ink, which draws in the theme's ink
+//! (see [`uses_theme_ink`]).
 use crate::Oklch;
 
 pub const MAX_CHROMA: f32 = 0.37;
@@ -123,8 +120,8 @@ pub fn oklch_to_srgb(ink: Oklch) -> u32 {
     0xff00_0000 | encode_channel(r) << 16 | encode_channel(g) << 8 | encode_channel(b)
 }
 
-/// True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
-/// inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
+/// True for near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), which draws in the theme's own ink.
+/// Same in both themes.
 #[uniffi::export]
 pub fn oklch_uses_theme_ink(ink: Oklch) -> bool {
     let (l, c, _) = sanitise(ink);

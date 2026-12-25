@@ -61,7 +61,7 @@ class TrackpadGestureTest {
         assertTrue(sent.none { it.dx != 0.0 || it.dy != 0.0 || it.buttons != 0 || it.click != 0 })
     }
 
-    // ---- Two-finger scroll sequences (polish v2, T.1) ----
+    // Two-finger scroll sequences
     private fun scrolling(sent: MutableList<PointerInput>, g: TrackpadGesture, t0: Long = 1000) {
         g.down(listOf(p(0, 10f, 10f)), t0)
         g.down(listOf(p(0, 10f, 10f), p(1, 100f, 10f)), t0 + 4)

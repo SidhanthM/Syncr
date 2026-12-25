@@ -48,7 +48,6 @@ macro_rules! id_types {
                 Self(text.into())
             }
         }
-        /// As the text alone.
         impl fmt::Debug for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 fmt::Debug::fmt(&self.0, f)
@@ -88,8 +87,7 @@ id_types!(
     StreamId,
 );
 
-/// A key of `History::expected`, which holds marks and page sheets in one map: the text of either, so that a mark and a
-/// sheet spelled alike share a key, as they always have.
+/// A key of `History::expected`, which holds marks and page sheets in one map: a mark and a sheet spelled alike share a key.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub(crate) struct TargetKey(String);

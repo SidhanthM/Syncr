@@ -2,11 +2,7 @@ package dev.syncr.prototype.notes
 
 import android.os.Trace
 
-/**
- * A Perfetto/systrace slice around [block]. The platform call is a cheap no-op unless a trace is
- * being recorded for this (debuggable or profileable) app, so it costs nothing in normal use.
- * Section names are fixed strings: no allocation on the input path.
- */
+/** A systrace slice round [block]; a no-op unless tracing. Names are fixed strings: no allocation on input. */
 internal inline fun <T> trace(name: String, block: () -> T): T {
     Trace.beginSection(name)
     try {

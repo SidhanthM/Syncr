@@ -1,8 +1,7 @@
 import Foundation
 
-// The check registry of `SyncrMacChecks` and `SyncrCompanionChecks` (the Command Line Tools ship no XCTest or Testing). A check is a
-// name and a block that throws when it fails. A run goes through every selected check, prints one line for each that failed, and
-// goes on. A crash (a force unwrap, a trap) still ends the run.
+// The check registry of `SyncrMacChecks` and `SyncrCompanionChecks` (no XCTest or Testing in Command Line Tools). A check is a
+// name and a block that throws on failure. Failures are printed and the run goes on; a crash ends it.
 
 public protocol NamedCheck {
     /// `area.what`, unique in its registry.
@@ -34,8 +33,8 @@ public struct AsyncCheck: NamedCheck {
     }
 }
 
-/// What the command line asks for: nothing (the full run), `--<group>`, `--only <pattern>` (the check of that name, else every check
-/// whose name contains it) or `--list`.
+/// What the command line asks for: nothing (full run), `--<group>`, `--only <pattern>` (exact name, else substring) or
+/// `--list`.
 public struct CheckSelection<C: NamedCheck> {
     public let checks: [C]
     /// The arguments that chose them, as the summary line shows them.
@@ -99,8 +98,7 @@ private func select<C: NamedCheck>(_ all: [C], _ arguments: [String]) -> CheckSe
 }
 
 extension Check {
-    /// Runs what `arguments` (without the program's name) asks of `all`, and returns the exit status: 0, 1 for failures, 2 for
-    /// arguments that select nothing.
+    /// Runs what `arguments` (without the program name) ask of `all`; returns 0, 1 for failures, 2 when nothing is selected.
     @MainActor public static func runAll(_ all: [Check], title: String, arguments: [String]) -> Int32 {
         guard let selection = select(all, arguments) else { return 2 }
         if selection.listOnly { print(selection.listing); return 0 }

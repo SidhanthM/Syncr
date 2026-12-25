@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 import androidx.ink.brush.Brush as InkBrush
 import androidx.ink.brush.BrushFamily as InkFamily
 
-/** The core's ink numbers (pressure curve, speed damping, brush widths, eraser reach), read once when this file's class loads, so the pen's path reads a plain field. */
+/** The core's ink numbers, read once at class load so the pen path reads a plain field. */
 internal val inkNumbers: InkNumbers = dev.syncr.core.inkNumbers()
 
 /** A brush's nominal width in canvas units. Highlighters are five times wider. */
@@ -39,9 +39,8 @@ fun brushWidth(brush: Brush): Float {
 }
 
 /**
- * A brush's ARGB colour under the theme. A custom OKLCH ink draws exactly as chosen (gamut-mapped by the
- * core) in both themes, except near-black and near-white greys, which draw in the theme's ink so writing
- * stays readable. Highlighters are translucent.
+ * ARGB for a brush. Custom OKLCH ink draws as chosen (gamut-mapped) in both themes, except near-black/white greys, which use
+ * theme ink. Highlighters are translucent.
  */
 fun inkColour(brush: Brush, dark: Boolean = false): Int {
     val custom = brush.customInk
@@ -59,10 +58,8 @@ fun inkColour(brush: Brush, dark: Boolean = false): Int {
 }
 
 /**
- * Pure description of how one stored [Brush] is drawn. Sizes and lengths are in page units unless named
- * "sizes" (multiples of [size]). Wet and dry ink, library thumbnails and the Mac all draw from the same
- * style, which the core derives from the brush alone, so a stroke keeps its shape when the pen lifts and
- * never changes with a later setting.
+ * How a stored [Brush] is drawn; lengths in page units unless in "sizes" (multiples of [size]). Wet, dry, thumbnails and Mac
+ * share it, derived by the core from the brush alone, so strokes never change shape.
  */
 data class StrokeStyle(
     val size: Float,
@@ -103,20 +100,10 @@ data class StrokeStyle(
 
 /** The mapping from a stored brush to a [StrokeStyle] is the core's (`default_stroke_style`); this adds the Ink-side constants. */
 object InkStyles {
-    /**
-     * Mesh tolerance in page units. Pages are 1600 units wide and the deepest zoom is about 4 px per
-     * unit, so 0.05 units stays under a quarter pixel there; at fit-width it is a few hundredths.
-     */
-    const val EPSILON = 0.05f
-
     /** S Pen pressure during ordinary handwriting sits around here. */
     const val TYPICAL_PRESSURE = 0.3f
 
-    /**
-     * Gentle ease-out response (CSS-style cubic Bézier control points x1, y1, x2, y2): light touches
-     * already give a usable line, typical writing lands mid-range, and the last stretch of force adds
-     * width slowly, like a flexing nib.
-     */
+    /** Gentle ease-out pressure curve (cubic Bézier x1, y1, x2, y2), like a flexing nib. */
     val PRESSURE_CURVE: FloatArray = inkNumbers.pressureCurve.toFloatArray()
 
     /** The same curve Ink evaluates, for tests and nominal widths. */
@@ -129,7 +116,7 @@ object InkStyles {
         return bezier(y1, y2, (lo + hi) / 2)
     }
 
-    /** Speed thinning lag: enough to stop width flicker on jittery speed, short enough to follow. 18 ms; the core draws the Mac with the same. */
+    /** Speed thinning lag (18 ms): stops width flicker yet follows. The core draws the Mac with the same. */
     val SPEED_DAMPING_SECONDS: Float get() = inkNumbers.speedDampingSeconds
 
     private val styles = ConcurrentHashMap<Pair<Brush, Float>, StrokeStyle>()
@@ -157,11 +144,9 @@ object InkStyles {
 }
 
 /**
- * Builds and caches AndroidX Ink brush families for [StrokeStyle]s. Thread-safe.
+ * Builds and caches Ink brush families for [StrokeStyle]s. Thread-safe.
  *
- * Lint reports the custom-brush builders below as RestrictedApi. They are public
- * `@ExperimentalInkCustomBrushApi` API in Ink 1.0.0 (only members such as `nativePointer` are
- * `@RestrictTo`), so the check is a false positive; the opt-in is the real contract.
+ * Lint's RestrictedApi warnings are false positives: the custom-brush builders are public `@ExperimentalInkCustomBrushApi`.
  */
 @SuppressLint("RestrictedApi")
 object InkBrushes {
@@ -189,8 +174,7 @@ object InkBrushes {
         val seen = hashSetOf<Triple<Float, Float, Long>>()
         channels.x.indices.forEach { i ->
             val t = channels.elapsedMs[i].toLong()
-            // Rust retains every measured sample. Ink disallows repeated x/y/time triplets,
-            // so deduplicate ONLY this disposable renderer input, never the canonical data.
+            // Ink rejects repeated x/y/time triplets, so dedupe only this renderer input, never the canonical data.
             if (!seen.add(Triple(channels.x[i], channels.y[i], t))) return@forEach
             val orientation = channels.orientation?.get(i)?.let(::inkOrientation)
             input.update(channels.x[i], channels.y[i], t, InputToolType.STYLUS,

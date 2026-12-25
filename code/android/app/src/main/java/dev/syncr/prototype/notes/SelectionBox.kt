@@ -11,7 +11,7 @@ import kotlin.math.min
 import kotlin.math.round
 import kotlin.math.sin
 
-/** The handles of the selection box (flow-v1 S.2): four corners, four edge midpoints, a rotate handle, and the inside. */
+/** The selection box's handles: corners, edge midpoints, rotate, and inside. */
 enum class BoxHandle { TOP_LEFT, TOP_RIGHT, BOTTOM_RIGHT, BOTTOM_LEFT, TOP, RIGHT, BOTTOM, LEFT, ROTATE, MOVE }
 
 /** One gesture on the box: the canvas-space transform it makes so far, and whether a rotation sits on a snap angle. */
@@ -68,8 +68,8 @@ object SelectionBox {
     }
 
     /**
-     * The transform a drag from [start] to [now] makes with [handle] held: a move; a uniform scale about the opposite corner;
-     * a stretch along one axis about the opposite edge; or a turn about the centre that snaps to multiples of 45 degrees.
+     * Drag from [start] to [now] with [handle]: move; uniform scale about the opposite corner; one-axis stretch about the
+     * opposite edge; or turn about the centre, snapping to 45 degrees.
      */
     fun gesture(rect: Bounds, handle: BoxHandle, start: Pt, now: Pt): BoxGesture {
         val dx = now.first - start.first; val dy = now.second - start.second
@@ -135,7 +135,7 @@ object SelectionBox {
         BoxHandle.TOP, BoxHandle.RIGHT, BoxHandle.BOTTOM, BoxHandle.LEFT)
 }
 
-/** Where the pill of actions goes (flow-v1 S.3). Pure. */
+/** Where the pill of actions goes. Pure. */
 object PillPlacement {
     /**
      * A pill [width] by [height] centred [gapAbove] (8 dp, plus the room the turn handle needs) above [box], [gap] (8 dp) below it, kept inside [screen] by [margin]; below the box when

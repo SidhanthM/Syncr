@@ -1,20 +1,16 @@
 package dev.syncr.prototype.tablet
 
 /**
- * Which strokes the pad hides while its Eraser moves (native pad v1, fixes after the first look). The Mac erases live and the phone's
- * copy only changes when the Mac's commit syncs back after pen-up, so the pad hides, as the pen moves, each stroke the eraser's sweep
- * touches. Pure (no Android types), main thread only.
+ * Strokes the pad hides while its Eraser moves: the Mac erases live but the copy only syncs after pen-up. Pure, main thread
+ * only.
  *
- * The hit rule is [sweep]'s: the notes screen's own eraser (`CanvasScene.strokesSwept`), which is the Mac's (`InkGeometry.hitsSweep`
- * with `eraserRadius` plus half the brush width), in the shown note's canvas units. A hidden stroke stays hidden:
- * - until the copy no longer holds it live after holding it (the Mac's erase has synced; nothing draws it any more, so the entry goes);
- * - or, [boundMs] after pen-up, whatever the copy says: the Mac did not erase it (refused, other note, too many in one gesture, the link
- *   went), so it is shown again;
- * - at once when the gesture is canceled (the Mac puts back what a canceled erase had hidden), or the target note changes.
- * While the pen is down nothing is shown again. A stroke the pass hits that is already hidden stays hidden with the bound it has.
+ * Hit rule is [sweep]'s (the Mac's, `eraserRadius` plus half brush width, canvas units). A hidden stroke stays hidden until:
+ * - the copy held it live and no longer does;
+ * - [boundMs] after pen-up, whatever the copy says (the Mac didn't erase it);
+ * - the gesture is canceled or the target note changes (at once).
+ * Nothing reappears while the pen is down.
  *
- * [live] is the IDs of the strokes the shown copy holds that are not erased; it is read only when a stroke is first hidden and when
- * [copy] runs with something hidden.
+ * [live] (copy's unerased stroke IDs) is read only on first hide and on [copy] with something hidden.
  */
 internal class PadEraseHide(
     private val sweep: (from: Pair<Float, Float>, to: Pair<Float, Float>) -> List<String>,

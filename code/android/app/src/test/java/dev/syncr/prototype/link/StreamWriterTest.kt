@@ -10,7 +10,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Decision 44: the link thread hands stream messages to the writer thread and goes on; a stalled write holds up only the stream. */
+/** The link thread hands stream messages to the writer thread and goes on; a stalled write holds up only the stream. */
 class StreamWriterTest {
     private fun item(n: Int, len: Int = 100, alone: Boolean = false, body: Int = 2) =
         StreamWriter.Item(ByteArray(len), len, framed = true, body = body, number = n, alone = alone)

@@ -25,11 +25,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Improve v1 P3: the datagrams (and Bluetooth, fed by the same link thread) keep carrying a stroke while the phone's stream write is
- * held, whatever waits on the stream. A real [LinkClient] and the real core against [FakeMac], over a path the test can hold, with
- * the Mac's datagram port a socket of the test's own. Each case prints one `CARRIER` line: how many datagrams came during the hold,
- * the longest gap between them while the pen wrote, and how old each pen batch handed over during the hold was when its frame's
- * first datagram arrived.
+ * The datagrams (and Bluetooth) keep carrying a stroke while the phone's stream write is held. Real [LinkClient] and core
+ * against [FakeMac], datagram port owned by the test. Each case prints one `CARRIER` line: datagrams during the hold, longest
+ * gap, and batch age at first datagram.
  */
 class CarrierIndependenceTest {
     private val mac = FakeMac()
@@ -187,9 +185,8 @@ class CarrierIndependenceTest {
     }
 
     /**
-     * The stream held 3 s while the pen writes one sample a frame (the writer's queue fills): afterwards every frame a datagram
-     * numbered is on the stream once, at its number, byte for byte, and nothing is on the stream twice. The Mac matches the stream's
-     * count against the datagrams' numbers, so a frame dropped or doubled after it was numbered would shift every later one.
+     * After a 3 s stream hold, every numbered frame is on the stream exactly once, byte for byte: the Mac matches stream count
+     * to datagram numbers, so a dropped or doubled frame shifts all later ones.
      */
     @Test fun aLongHoldDropsNoNumberedFrameFromTheStream() {
         start()

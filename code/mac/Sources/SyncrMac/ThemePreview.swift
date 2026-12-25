@@ -1,8 +1,7 @@
 import AppKit
 import SyncrCore
 
-/// A small Syncr window drawn in the theme being edited, whatever theme the app itself is in: every one of the ten colours is
-/// somewhere in it. The colour that is `lit` stands out where it is used, and a click on a part asks for its colour.
+/// A small Syncr window in the edited theme showing all ten colours. `lit` stands out; clicking a part picks its colour.
 @MainActor package final class ThemePreview: HandView {
     /// Where a colour shows: a place in the picture, and how round it is.
     package struct Part { package let colour: ThemeColour; package let rect: NSRect; let radius: CGFloat }

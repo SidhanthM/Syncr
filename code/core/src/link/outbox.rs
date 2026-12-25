@@ -1,13 +1,13 @@
-//! The phone's stroke outbox: owns a finished pad stroke from pen-up until the Mac's verdict (deepen-link S.1).
+//! The phone's stroke outbox: owns a finished pad stroke from pen-up until the Mac's verdict.
 //!
-//! `keep` is memory only and O(1), so the link thread may call it. `persist` writes the files and is called off the link
-//! thread; the disk work happens outside the state lock. One file per stroke in `<dir>/<stroke id>.stroke`, written to a
-//! temporary name, synced, renamed without replacing anything, and the folder synced. File layout (little-endian): version u8 (2), then a body, then the
-//! CRC-32 of version and body. Body: sequence u64, note id [16], sheet id [16], stroke id [16], brush (`ink/brush.rs`), sample
-//! length u32, SYNS blob. Version 1 also had a space, a revision and a placement after the brush, and is still read.
+//! `keep` is memory only and O(1), safe on the link thread. `persist` writes files off it, outside the state lock. One file per
+//! stroke, `<dir>/<stroke id>.stroke`, written to a temporary name, synced, renamed without replacing, folder synced. Layout
+//! (little-endian): version u8 (2), body, CRC-32 of version and body. Body: sequence u64, note id [16], sheet id [16], stroke
+//! id [16], brush (`ink/brush.rs`), sample length u32, SYNS blob. Version 1 also had a space, a revision and a placement after
+//! the brush, and is still read.
 //!
-//! Nothing is evicted. A file that cannot be read goes to `<dir>/damaged/`; a refused stroke goes to `<dir>/refused/`
-//! with a `<id>.why` note. Neither folder is ever read back by `open`.
+//! Nothing is evicted. An unreadable file goes to `<dir>/damaged/`; a refused stroke to `<dir>/refused/` with a `<id>.why`
+//! note. `open` never reads either back.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -50,7 +50,6 @@ pub enum StrokeVerdict {
 pub struct OutboxCounts {
     pub waiting: u32,
     pub refused: u32,
-    pub bytes_waiting: u64,
 }
 
 /// What `open` found.
@@ -152,7 +151,7 @@ fn decode_file(bytes: &[u8]) -> CoreResult<(StrokeCommit, u64)> {
     let stroke_id = MarkId::from(bytes_id(r.take(16)?));
     let brush = crate::ink::brush::decode(&mut r)?;
     if version == 1 {
-        // Points in the Mac's view units (a build before 2026-12-22) cannot be placed any more: the file is kept in `damaged/`.
+        // Points in the old view units cannot be placed: the file is kept in `damaged/`.
         if r.u8()? != 0 {
             return Err(invalid("Stroke is not in canvas units"));
         }
@@ -453,9 +452,8 @@ impl StrokeOutbox {
         }
     }
 
-    /// Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-    /// whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
-    /// ahead of them: over a slow link they are still waiting their turn.
+    /// Strokes to send now, oldest first, marked as sent: not yet sent on this connection, answered "later" and due, or without
+    /// a verdict 30 s after handed out (counted again from each verdict on a stroke ahead: a slow link).
     pub fn due(&self, now_ms: u64) -> Vec<StrokeCommit> {
         let mut s = lock(&self.state);
         if !s.connected {
@@ -493,8 +491,8 @@ impl StrokeOutbox {
         else {
             return false;
         };
-        // The answer shows the queue is draining, so what was handed out behind this stroke is waiting, not lost. What is ahead of it
-        // keeps its time, so a stroke that was lost still goes again.
+        // The answer shows the queue is draining, so strokes handed out behind this one are waiting, not lost. Those ahead
+        // keep their time, so a lost one still goes again.
         let seq = s.entries[pos].seq;
         for e in s.entries.iter_mut().filter(|e| e.seq > seq) {
             e.handed_ms = e.handed_ms.map(|_| now_ms);
@@ -529,13 +527,8 @@ impl StrokeOutbox {
         let s = lock(&self.state);
         OutboxCounts {
             waiting: shown_u32(s.entries.len()),
-            // Both are only shown, so the sum stops at the top too.
+            // Only shown, so the sum stops at the top too.
             refused: s.refused.saturating_add(shown_u32(s.to_park.len())),
-            bytes_waiting: s
-                .entries
-                .iter()
-                .map(|e| e.stroke.samples.len() as u64)
-                .sum(),
         }
     }
 }

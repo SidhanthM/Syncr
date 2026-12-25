@@ -23,16 +23,12 @@ import dev.syncr.prototype.ui.theme.Syncr
 internal val BubbleRingSize = 54.dp
 
 /**
- * The four ring states (design "Connection, saving and recovery"), each readable without colour or motion:
- * [ACCENT] solid (connected); [ACCENT_DOTTED] dotted and slowly pulsing (work pending); [GREY] with a gap at the
- * top (not connected: saved on this phone only); [ATTENTION] amber with a "!" badge.
+ * The four ring states, readable without colour or motion: solid accent connected; dotted pulsing pending; grey with top gap
+ * not connected (saved on phone only); amber with "!" attention.
  */
 enum class RingKind { ACCENT, ACCENT_DOTTED, GREY, ATTENTION }
 
-/**
- * A note's save state as a ring. It says nothing about the Mac, so "saved" is the design's grey "saved on the phone" ring;
- * solid accent is the Tablet bubble's, for a connected Mac.
- */
+/** A save state as a ring; it says nothing about the Mac, so "saved" is grey. Solid accent is the Tablet bubble's. */
 fun SaveRing.kind() = when (this) {
     SaveRing.SAVED_ON_PHONE -> RingKind.GREY
     SaveRing.SAVING -> RingKind.ACCENT_DOTTED
@@ -40,11 +36,8 @@ fun SaveRing.kind() = when (this) {
 }
 
 /**
- * The bubble's ring. With an [ink] (the note's bubble) the ring is a full circle in the current tool's ink, crossfading when
- * the ink changes; the eraser, lasso and caret pass the neutral line colour. The save state then rides on that ring: a
- * resting note ("saved on this phone") is the plain full ring, work pending turns it dotted and slowly pulsing, and
- * attention swaps it for the amber ring with its "!" badge. With no [ink] (the Tablet bubble) the ring is the link's own:
- * the four states below. The disc itself is the morph shape.
+ * With [ink] (note bubble), a full ring in the tool's ink (neutral for eraser, lasso, caret); pending dots and pulses it,
+ * attention makes it amber with "!". Without (Tablet), the link's four states.
  */
 @Composable
 fun BubbleRing(kind: RingKind, ink: Color? = null) {

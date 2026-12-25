@@ -70,8 +70,7 @@ pub fn doc_file(root: &Path, id: &NoteId) -> std::path::PathBuf {
         .unwrap_or_else(|| root.join(format!("{id}.snote")))
 }
 
-/// Runs `test` of this file in a process of its own, where this says true. The ID generator is the process's: a test that puts it ahead would
-/// change what its neighbours see.
+/// Runs `test` in its own process (true there): the ID generator is per process, and putting it ahead would affect neighbours.
 pub fn alone(test: &str) -> bool {
     const ALONE: &str = "SYNCR_ALONE";
     if std::env::var_os(ALONE).is_some() {

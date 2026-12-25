@@ -20,11 +20,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Every numbered typing example, S1-S20 and T1-T18 (as in `code/shared/typing/examples-v1.json`), driven through the real editing field
- * ([CanvasTextInput] and its `EditText`, with its styling and undo history), on a device. Keys and characters arrive as a
- * keyboard sends them: `commitText` on the field's input connection, and key events for Enter, Backspace and Tab. The
- * toolbar's buttons and the slash menu's rows run the same functions the Compose closures call (`apply`), so they are
- * driven here as `apply` of the same rule. Run with `am instrument` on the emulator.
+ * Numbered typing examples S1-S20 and T1-T18 (`code/shared/typing/examples-v1.json`) through the real editing field
+ * ([CanvasTextInput]) on a device, with keyboard-like input. Toolbar and slash rows run as `apply`. Run with `am instrument`
+ * on the emulator.
  */
 class RealEditorExamplesTest {
     @get:Rule val compose = createComposeRule()

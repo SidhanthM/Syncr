@@ -147,8 +147,8 @@ func viewportAndOffscreenMeshPixels() throws {
         try? FileManager.default.removeItem(at: isolatedSettings)
         exit(status)
     }
-    /// The checks the arguments ask for (`Registry.swift`; none: the full run, `--list`: their names), or one of four tools that
-    /// check nothing: `--pairing-shots <folder>`, `--sheet-shots <folder>`, `--fixed-pages-shots <folder>` and `--dry-bench`.
+    /// Runs the requested checks (`Registry.swift`; none: full, `--list`: names) or a tool: `--pairing-shots`, `--sheet-shots`,
+    /// `--fixed-pages-shots <folder>`, `--dry-bench`.
     @MainActor private static func run(_ arguments: [String]) -> Int32 {
         do {
             if arguments.count == 2, arguments[0] == "--pairing-shots" { try pairingScreenshots(into: URL(fileURLWithPath: arguments[1])); return 0 }

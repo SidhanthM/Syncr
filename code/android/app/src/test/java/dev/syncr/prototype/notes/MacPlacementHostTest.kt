@@ -5,9 +5,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * The pad places the phone's text by where the Mac put it (native pad v1 N.3): lines break where the Mac broke them and sit at the Mac's tops
- * whatever the phone's own pitch is, cards sit in the Mac's rectangles, and text the Mac did not lay out is laid out as before. Host-only (the
- * core's margin layout and text stamp).
+ * The pad places phone text where the Mac put it: its line breaks, tops and card rectangles; text it did not lay out is laid
+ * out as before. Host-only.
  */
 class MacPlacementHostTest {
     private val t = TextSceneTest()

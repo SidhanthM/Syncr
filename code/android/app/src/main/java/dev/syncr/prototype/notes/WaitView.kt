@@ -20,8 +20,8 @@ import dev.syncr.core.waitWords
  * line starts on its baseline: where the answer's first letter or stroke will stand.
  */
 internal data class Wait(val key: String, val asked: List<SketchRect>, val handwriting: Boolean, val x: Float, val y: Float,
-    val width: Float, val decision: String? = null, val byItself: Boolean = false, val afterEquals: Boolean = false) {
-    fun words(): WaitWords = waitWords(WaitInput(handwriting, byItself, afterEquals, false, decision, MAX_CHARS))
+    val width: Float, val decision: String? = null) {
+    fun words(): WaitWords = waitWords(WaitInput(handwriting, false, false, false, decision, MAX_CHARS))
 
     private companion object {
         const val MAX_CHARS = 34u
@@ -29,9 +29,8 @@ internal data class Wait(val key: String, val asked: List<SketchRect>, val handw
 }
 
 /**
- * The waiting line: words, and the core's pen going on in loops beside them. A small view of its own over the page, so a
- * frame redraws this and not the note. The clock stops while the owner's pen is down or nothing is shown; with Reduce
- * Motion there are only the words and a still pencil.
+ * The waiting line: words with the core's pen looping beside them, in its own view so frames don't redraw the note. Clock
+ * stops while the pen is down or hidden; Reduce Motion shows words and a still pencil.
  */
 internal class WaitView(context: Context, private val mapping: () -> SheetMapping?, private val penBusy: () -> Boolean) : View(context) {
     private var wait: Wait? = null

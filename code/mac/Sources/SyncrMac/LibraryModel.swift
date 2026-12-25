@@ -8,9 +8,11 @@ package final class MeshIdentity: Sendable {}
 package struct DrawStroke: Sendable {
     package let mesh: StrokeMesh
     package let meshIdentity = MeshIdentity()
-    /// An offset added to the mesh, besides its page's place. Zero for stored ink; the render checks set it.
+    /// An offset added to the mesh: where ink is shown away from where it is stored (beside its words), and a sketch's place.
     package var originX: Float
     package var originY: Float
+    /// Drawing and every hit test place the stroke by this.
+    package var origin: SIMD2<Float> { SIMD2(originX, originY) }
     let colour: InkColour
     let highlighter: Bool
     /// The writer's own OKLCH ink, when the stroke has one (`colour` is then only a fallback).
@@ -20,8 +22,8 @@ package struct DrawStroke: Sendable {
     package var head: String? = nil
     /// The sheet (page) it is drawn on; the renderer places it by that page's rectangle.
     package var sheetId: String = ""
-    /// What the eraser and the lasso test against, held with the mesh so a pen never waits on the core: the saved samples, the stroke's
-    /// own transform and its brush (tablet-tools E).
+    /// What the eraser and lasso test against, held with the mesh so a pen never waits on the core: saved samples, own
+    /// transform and brush.
     package var samples: InkSamples? = nil
     package var transform: Affine = InkAffine.identity
     package var brush: Brush? = nil
@@ -48,9 +50,9 @@ package struct CachedSketch: Sendable {
     }
 }
 
-/// What the note view shows differently from what is stored, while an edit is in flight: strokes hidden (erased, or deleted and not yet
-/// reloaded) and strokes drawn through a canvas-space transform (a move, scale or turn being dragged or just committed). A reload replaces
-/// the whole `Drawing`, and this with it. `revision` rises on every change so the renderer's dry cache knows.
+/// What the view shows differently from storage while an edit is in flight: hidden strokes, and strokes drawn through a
+/// canvas-space transform. A reload replaces the `Drawing` and this with it. `revision` rises on each change so the renderer's
+/// dry cache knows.
 package struct InkOverlay: Equatable {
     package var hidden: Set<String> = []
     package var moving: Set<String> = []
@@ -104,7 +106,7 @@ package final class Drawing {
     func relayout() {
         var next = NoteGeometry(kind: kind, pages: pages)
         // The old page is as tall as its content really is, which only the editor knows.
-        if let h = legacyHeight, next.isBarePage { next.setLegacyHeight(h) }
+        if let h = legacyHeight, !next.isCanvas { next.setLegacyHeight(h) }
         next.pattern = background.pattern; next.spacing = CGFloat(background.spacing)
         geometry = next
     }
@@ -119,7 +121,7 @@ package final class Drawing {
     package var textBlocks: [TextBlockView] = []
     /// The free text boxes that are shown: those of pages that were not deleted.
     var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
-    /// Which words the ink belongs to (answers-v1 A).
+    /// Which words the ink belongs to.
     package var homes = InkHomes()
     /// Where strokes with a home are shown; one that arrives later takes its own from here.
     private var shifts: [String: SIMD2<Float>] = [:]
@@ -157,8 +159,8 @@ package final class Drawing {
         next.revision = overlay.revision + 1
         overlay = next
     }
-    /// The ink the lasso and the eraser act on: the stored strokes, then every sketch on show, each at its live place. A sketch's
-    /// strokes carry `SketchInk.id`s and are not stored ink.
+    /// The ink that the lasso and eraser act on: the stored strokes, then every shown sketch. Sketch strokes carry
+    /// `SketchInk.id`s and are not stored ink.
     package var inkStrokes: [DrawStroke] {
         if sketches.isEmpty { return strokes }
         return strokes + sketches.keys.sorted().filter { !overlay.hiddenSketches.contains($0) }.flatMap { key -> [DrawStroke] in
@@ -168,16 +170,14 @@ package final class Drawing {
     }
     /// Where each anchored sketch is on show.
     var sketchPlaces: [String: CGPoint] { overlay.sketchOffsets.mapValues { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) } }
-    /// Where a stroke is drawn from: its own offset (the page's corner is the origin). Drawing and every hit test use this.
-    package func origin(of s: DrawStroke) -> SIMD2<Float> { SIMD2(s.originX, s.originY) }
     package init(title: String, strokes: [DrawStroke], lowestInk: Float) {
         self.title = title; self.strokes = strokes; self.lowestInk = lowestInk
         reach(strokes)
     }
 }
 
-/// What storing a live stroke came to. `saved`: the note holds it now; the mesh is nil, with the reason, when it could not be made.
-/// `alreadyInNote`: an earlier write stored it (or it was deleted there on purpose); this one changed nothing.
+/// Result of storing a live stroke. `saved`: the note holds it; mesh nil, with the reason, when it could not be made.
+/// `alreadyInNote`: stored earlier (or deleted on purpose); unchanged.
 package enum LiveWrite {
     case saved(DrawStroke?, renderError: String?)
     case alreadyInNote
@@ -207,8 +207,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// A stroke made here (the mouse's pen, or the phone's on the pad) is in its note. Main thread; never for what sync brought.
     var onStroke: ((StrokeCommit) -> Void)?
     package private(set) var drawing: Drawing?
-    /// The snapshot `openAsync` or `reloadInPlace` just loaded for `shownNote`, so observers do not reopen the same file.
-    package private(set) var shownSnapshot: NoteSnapshot?
     package private(set) var loading = false
     /// A reload in place is reading the shown note: its drawing is not the note's yet and must not be remembered.
     private var reloading = false
@@ -219,7 +217,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package private(set) var shownNote: String?
     /// The shown note when it has fixed pages and so is not opened (`drawing` stays nil); the note view says so.
     package private(set) var refusedNote: String?
-    private struct CachedDrawing { var sequence: UInt64; var snapshot: NoteSnapshot; var drawing: Drawing }
+    private struct CachedDrawing { var sequence: UInt64; var drawing: Drawing }
     private var drawingCache: [String: CachedDrawing] = [:]
     private var cacheOrder: [String] = []
     private static let cacheLimit = 12
@@ -233,8 +231,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// The last pass over many notes asked for; the next starts when it ends (`inTurn`, in `LibraryModel+Sync`).
     var lastPass: Task<Void, Never>?
     private var loadToken: LoadToken?
-    /// The step of a live stroke's write that follows the durable one: read it back and make its mesh. A property so the checks can make it
-    /// fail after the stroke is stored, which the core's own failures cannot be made to do on demand.
+    /// The step after a live stroke's durable write: read it back and mesh it. A property so checks can make it fail after
+    /// storing.
     package var prepareStroke: PrepareStroke = LibraryModel.readBackStroke
 
     package init(folder: URL? = nil) {
@@ -248,7 +246,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         generation += 1
         cancelLoad(); worker.sync {} // drain closed handles before switching roots
         invalidateDrawingCache()
-        library = nil; drawing = nil; shownSnapshot = nil; shownNote = nil; folder = url
+        library = nil; drawing = nil; shownNote = nil; folder = url
         do { try loadLibrary() } catch { self.error = error.localizedDescription }
     }
 
@@ -266,8 +264,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         adopt(try Self.listing(library))
     }
 
-    /// The library's lists. Reading them opens every note file: hundreds of milliseconds on a large library, so sync reads
-    /// them on the worker and hands them to `adopt` (remaining-v1 L.5: an incoming merge must not stall the main thread).
+    /// The library's lists. Reading opens every note file (hundreds of ms on a large library), so sync reads them on the worker
+    /// and hands them to `adopt`: an incoming merge must not stall the main thread.
     struct Listing: Sendable { var notes: [NoteSummary]; var notebooks: [NotebookSummary]; var gone: Set<String> = []; var kept: Set<String> = [] }
     nonisolated static func listing(_ library: SyncrLibrary) throws -> Listing {
         Listing(notes: try library.listNotes(), notebooks: try library.listNotebooks(),
@@ -303,7 +301,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             invalidateDrawingCache(id)
             return
         }
-        drawingCache[id] = CachedDrawing(sequence: snapshot.localSequence, snapshot: snapshot, drawing: drawing)
+        drawingCache[id] = CachedDrawing(sequence: snapshot.localSequence, drawing: drawing)
         cacheOrder.removeAll { $0 == id }
         cacheOrder.append(id)
         while cacheOrder.count > Self.cacheLimit {
@@ -326,8 +324,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         try FileManager.default.createDirectory(at: appFolder, withIntermediateDirectories: true)
         try JSONEncoder().encode(owned.sorted()).write(to: ownedFile, options: .atomic)
     }
-    /// Link v1: the Mac holds the primary copy of every note, so every live note is writable. `owned` stays as the
-    /// record of which notes were created here.
+    /// The Mac holds the primary copy of every note, so every live note is writable. `owned` records which were created here.
     package func isWritable(_ id: String) -> Bool { liveIds.contains(id) }
 
     /// App-owned small state (session) lives beside the owned record.
@@ -483,7 +480,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     /// Stop showing the current note.
-    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownSnapshot = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
+    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
 
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false; reloading = false }
 
@@ -500,7 +497,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     /// The shown note has fixed pages: nothing is drawn and the note view says so. Open, `openAsync` and a reload all end here.
-    private func refuse(_ id: String) { refusedNote = id; drawing = nil; shownSnapshot = nil; error = nil; loading = false }
+    private func refuse(_ id: String) { refusedNote = id; drawing = nil; error = nil; loading = false }
 
     /// Synchronous path for disposable fixture checks only; the GUI uses openAsync.
     package func open(id: String) throws {
@@ -511,7 +508,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         defer { try? note.closeNote() }
         let snapshot = try note.snapshot()
         shownNote = id
-        shownSnapshot = nil
         if snapshot.hasFixedPages { refuse(id); return }
         refusedNote = nil
         let sheets = Dictionary(uniqueKeysWithValues: snapshot.sheets.map { ($0.id, $0) })
@@ -528,7 +524,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     package func openAsync(id: String) {
         generation += 1
         cancelLoad(); shownNote = id; refusedNote = nil; error = nil
-        guard let library else { drawing = nil; shownSnapshot = nil; error = ViewerError.unavailable.localizedDescription; onChange?(); return }
+        guard let library else { drawing = nil; error = ViewerError.unavailable.localizedDescription; onChange?(); return }
         if let cached = drawingCache[id],
            let currentSeq = notes.first(where: { $0.id == id })?.localSequence,
            cached.sequence == currentSeq {
@@ -536,12 +532,11 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             cacheOrder.append(id)
             cached.drawing.relayout()
             drawing = cached.drawing
-            shownSnapshot = cached.snapshot
             loading = false
             onChange?()
             return
         }
-        drawing = nil; shownSnapshot = nil
+        drawing = nil
         let token = LoadToken(); loadToken = token; loading = true
         worker.async { [weak self] in
             do {
@@ -566,7 +561,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                     made.adopt(snapshot)
                     made.textBlocks = snapshot.textBlocks
                     self.drawing = made
-                    self.shownSnapshot = snapshot
                     self.onChange?()
                 }
                 guard let completed = try Self.tessellate(snapshot, of: note, sheets: sheets, token: token, deliver: { batch in
@@ -593,11 +587,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     // MARK: Reload in place
 
-    /// Reads the note again (after a newer copy was installed) on the tessellation queue and swaps the
-    /// new drawing in at once, with no empty frame in between; the old drawing stays visible until then.
-    /// `swapped` runs on the main thread in the same block as the swap, with the IDs of every stroke the
-    /// copy contains, live or deleted, so the caller can drop their previews before the next draw. Nothing happens if the
-    /// shown note changed meanwhile. The caller keeps the viewport: this does not touch it.
+    /// Rereads the note on the tessellation queue and swaps in the new drawing with no empty frame. `swapped` runs on main in
+    /// the same block with every stroke ID, deleted ones too, so previews drop before the next draw.
     package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
         guard let library, shownNote == id, refusedNote != id else { return }
         cancelLoad()
@@ -630,7 +621,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                     let new = Drawing(title: b.title, strokes: b.strokes, lowestInk: b.strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
                     new.sheetId = b.sheet; new.sketches = b.sketches; new.textBlocks = b.text; new.adopt(b.snapshot)
                     self.generation += 1
-                    self.drawing = new; self.shownSnapshot = b.snapshot; self.loading = false; self.error = nil
+                    self.drawing = new; self.loading = false; self.error = nil
                     self.rememberDrawing(id: id, snapshot: b.snapshot, drawing: new)
                     swapped(b.ids)
                     self.onChange?()
@@ -643,9 +634,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     // MARK: Notebook text work
 
-    /// All note handles stay serialized with existing loads and ink commits. TextKit never waits here.
-    /// A save is queued immediately; note changes queue their load behind it. Failures return to the
-    /// retained editor session instead of replacing its buffer with a stale snapshot.
+    /// Note handles stay serialized with loads and ink commits, and TextKit never waits. A failure returns to the editor
+    /// session, which keeps its buffer.
     package func editNote(id: String, work: @escaping @Sendable (Note) throws -> Void,
                   completion: @escaping @MainActor (Result<NoteSnapshot, Error>) -> Void) {
         guard let library, isWritable(id) else { completion(.failure(isWritable(id) ? ViewerError.unavailable : ViewerError.readOnly)); return }
@@ -706,7 +696,6 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             drawing?.textBlocks = snapshot.textBlocks
             drawing?.canvas = CanvasState(snapshot: snapshot)
             drawing?.homes = InkHomes(snapshot)
-            shownSnapshot = snapshot
         }
         if let i = notes.firstIndex(where: { $0.id == snapshot.noteId }) { notes[i].localSequence = snapshot.localSequence }
         if shownNote == snapshot.noteId, let drawing, !loading, !reloading {
@@ -723,13 +712,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     // MARK: Live ink commit
 
-    /// Writes a reassembled live stroke into a writable note on the tessellation queue (serial with
-    /// loads and metadata edits, so the note is never opened twice). `completion` runs on the main thread.
-    /// It fails only when nothing was written: the note is then unchanged, and a retry is judged afresh.
-    /// Once the stroke is stored the result is a success, whatever happens to its mesh: durable and ready to draw
-    /// are separate (`LiveWrite`), so a stroke the note holds is never reported as failed.
-    /// Asked at the lift of whoever measures the page: the work that gives the stroke its home. It runs on the writing thread
-    /// after the stroke is stored and answered, so the pen never waits for it.
+    /// Writes a live stroke into a writable note on the serial tessellation queue, with `completion` on main. It fails only
+    /// when nothing was written, and once stored it succeeds even if the mesh fails (`LiveWrite`).
     var inkHome: ((StrokeCommit) -> (@Sendable (SyncrLibrary, DrawStroke) -> Void)?)?
     /// A home was saved after its stroke.
     func homed(_ note: String) { invalidateDrawingCache(note); onCommit?(note) }
@@ -785,9 +769,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         case needsReload
     }
 
-    /// Puts a stroke the note now holds into the shown drawing, unless it is already there (main thread, in the block that removes its preview).
-    /// `written` is `generation` when the write was queued. If it has not moved no reload has run since and the stroke is added as it always was.
-    /// If it has, a reload that was queued before the write may have read the note without the stroke, so the drawing is asked instead.
+    /// Puts a stored stroke into the shown drawing unless it is there, on the main thread in the block that removes its
+    /// preview. `written` is `generation` at queue time, and a change means a reload may have missed the stroke.
     package func install(noteId: String, markId: String, _ stroke: DrawStroke?, writtenAt written: Int) -> Install {
         guard shownNote == noteId, drawing != nil else { return .notShown }
         if generation == written, let stroke { insert(stroke); return .inserted }

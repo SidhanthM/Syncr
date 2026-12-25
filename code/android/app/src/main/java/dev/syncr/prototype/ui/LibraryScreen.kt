@@ -100,13 +100,10 @@ private sealed interface LibraryDialog {
 }
 
 /**
- * The home page (flow-v1 H): you find, continue or start, in that order of the thumb's travel. The top band is pinned; the find
- * line, the filter words, Continue and the shelves by time scroll under it; New is a bubble at the bottom right. Problems
- * float at the bottom, above the gesture bar, so they never push the page around. Content scrolls behind the navigation
- * bar; the band keeps clear of the status bar and cutout.
- *
- * [ready] is false until the library has loaded once, so the empty state never flashes at launch. [home] keeps the scroll
- * position and what was typed while an editor is open over the page; [onOpenFrom] says where an opening grows from.
+ * Home page: pinned top band; find line, filters, Continue and time shelves scroll; New bubble bottom right; problems float at
+ * the bottom.
+ * [ready] is false until first load, so the empty state never flashes. [home] keeps scroll and text under an editor;
+ * [onOpenFrom]: where opening grows from.
  */
 @Composable
 internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Boolean, actions: LibraryActions,
@@ -118,7 +115,7 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
     val list = app.homeList
     val query by home.query
     val results = remember(state.notes, query) { HomeFind.filter(state.notes, query, { it.title }, { it.modifiedAtMs }) }
-    // Closed at every launch (decision 62): open, the panel would hide the first column of notes, so the choice is not kept.
+    // Closed at every launch: open, it would hide the first column of notes.
     var sidebarOpen by rememberSaveable { mutableStateOf(false) }
     var sidebarPresent by remember { mutableStateOf(sidebarOpen) }
     val sidebar = remember { androidx.compose.animation.core.Animatable(if (sidebarOpen) 1f else 0f) }
@@ -211,7 +208,7 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             onCanvas = { from -> createCanvas(nextUntitled(state.notes.map { it.title }), from) },
             more = { dismiss ->
                 SyncrMenu(true, dismiss) {
-                    GlyphMenuItem("Import a file\u2026", PenArtData.IMPORT, { dismiss(); actions.onImport() }, enabled)
+                    MenuItem("Import a file\u2026", icon = PenArtData.IMPORT, onClick = { dismiss(); actions.onImport() }, enabled = enabled)
                 }
             },
             modifier = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
@@ -224,11 +221,11 @@ internal fun LibraryScreen(state: NotesState, filter: LibraryFilter, ready: Bool
             banner()
         }
     }
-    LibraryDialogs(dialog, state, filter, onClose = { dialog = null }, actions)
+    LibraryDialogs(dialog, state, onClose = { dialog = null }, actions)
 }
 
 @Composable
-private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, filter: LibraryFilter, onClose: () -> Unit, actions: LibraryActions) {
+private fun LibraryDialogs(dialog: LibraryDialog?, state: NotesState, onClose: () -> Unit, actions: LibraryActions) {
     val names = state.notebooks.map { it.name }
     when (dialog) {
         null -> Unit
@@ -259,10 +256,7 @@ private val SidebarWidth = 168.dp
 /** The soft shadow on the panel's right edge, outside its width. */
 private val SidebarShadow = 10.dp
 
-/**
- * A pinch on the page switches between Cards and List (flow-v1 H.11): pinching in goes to List, pinching out to Cards. It only
- * watches the touches and takes none of them, so scrolling and taps go on as they were.
- */
+/** Pinch in for List, out for Cards. Watches touches without taking any. */
 private fun Modifier.pinchToSwitch(onSwitch: (list: Boolean) -> Unit): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

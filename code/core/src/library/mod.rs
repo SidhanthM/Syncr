@@ -1,12 +1,6 @@
-//! The library: a root directory of published `<NOTE_ID>.snote` and `.scanvas` files plus
-//! `library.sqlite3` (installation author, notebook registry, records of what was deleted for good).
-//! Every library operation holds the catalog mutex, so library calls are serialized; each
-//! open note serializes its own writes.
-//!
-//! This module is the exported API. Its methods delegate to the submodule named after the
-//! area they belong to. Every UniFFI export stays here because UniFFI emits metadata in
-//! symbol order per codegen unit (one per module), so moving an export into a submodule
-//! reorders the generated bindings.
+//! The library is a root directory of published `<NOTE_ID>.snote` and `.scanvas` files plus `library.sqlite3`. Every library
+//! operation holds the catalog mutex, and each open note serializes its own writes. Every UniFFI export stays in this module,
+//! because moving one reorders the generated bindings.
 mod catalog;
 #[cfg(test)]
 mod catalog_tests;
@@ -42,11 +36,10 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicU8},
 };
 
-/// v1: installation (and a `notes` cache no longer made or written). v2: `notebooks` registry (names only; note
-/// metadata stays authoritative for membership). v3: `purged` record of permanently
-/// deleted note/creation IDs so a stale creation retry cannot recreate them. `notebook_glyphs` (a notebook's chosen glyph, this
-/// device only) was added without a bump: it only adds a table, so an older build ignores it. v4: the old bin has been emptied,
-/// and `purged` has the `heads` a delete travels with (`kept` is the notes a delete gave back).
+/// The versions are: v1 has the installation (and an unused `notes` cache), v2 adds the `notebooks` registry (names only; note
+/// metadata decides membership), and v3 adds `purged`, so a stale creation retry cannot recreate a deleted note. v4 means the
+/// old bin has been emptied, and `purged` has the `heads` a delete travels with (`kept` marks notes a delete gave back).
+/// `notebook_glyphs` (this device only) needed no new version.
 const LIBRARY_VERSION: u32 = 4;
 /// Every version only adds tables and one column, so this script and the check after it migrate any older library.
 const LIBRARY_SCHEMA: &str = "
@@ -69,9 +62,8 @@ pub struct SyncrLibrary {
 
 impl Drop for SyncrLibrary {
     fn drop(&mut self) {
-        // Release the flock on the open file description explicitly before closing the FD: on Unix,
-        // a concurrent child process between fork() and exec() briefly inherits a duplicate FD and
-        // would keep an implicit close-on-drop flock alive until exec closes it.
+        // Release the flock before closing the FD: a child between fork() and exec() briefly holds a duplicate FD that would
+        // keep a close-on-drop flock alive.
         let _ = self._lock.unlock();
     }
 }
@@ -84,17 +76,14 @@ pub struct Note {
     runtime: Mutex<note::Runtime>,
 }
 
-/// State behind a mutex that a panic may have left half-updated. `recover` runs on the guard of
-/// a poisoned mutex, before anyone else sees it, and puts the state back to what is durable.
+/// State behind a mutex that a panic may have left half-updated. `recover` runs on a poisoned guard before anyone else sees it
+/// and restores what is durable.
 trait Recover {
     fn recover(&mut self) {}
 }
 
-/// Locks `value`. A mutex is poisoned when a thread panicked while holding it. The panic itself
-/// is already reported to its caller; refusing every later call would turn one failed
-/// operation into a dead library, with no way back short of restarting the process. So the
-/// state is made consistent again (`Recover`), the poison is cleared and the call proceeds.
-/// Callers never see `Internal` from this function.
+/// Locks `value`. On poisoning, `Recover` makes the state consistent, the poison is cleared and the call proceeds: one panic
+/// must not leave a dead library. Callers never see `Internal` from this function.
 fn lock<T: Recover>(value: &Mutex<T>) -> CoreResult<MutexGuard<'_, T>> {
     Ok(match value.lock() {
         Ok(guard) => guard,
@@ -242,8 +231,8 @@ impl SyncrLibrary {
     pub fn author_id(&self) -> AuthorId {
         self.author.clone()
     }
-    /// Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
-    /// stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+    /// Starts an editing session: undo and redo no longer offer earlier steps in notes opened from now on. Notes and sync are
+    /// unchanged. Apps call this once, straight after opening their library.
     pub fn begin_session(&self) -> CoreResult<()> {
         lock(&self.catalog)?.begin_session();
         Ok(())
@@ -309,12 +298,8 @@ impl SyncrLibrary {
     pub fn delete_notebook(&self, name: String) -> CoreResult<()> {
         notebooks::delete_notebook(self, name)
     }
-    /// Renames the registry entry, then submits one SetNotebook per member note,
-    /// each a separate durable operation with a fresh ID through that note's
-    /// serialized writer. Not atomic across notes: on error, retrying the same call
-    /// moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-    /// existing name merges the two notebooks. A note nobody else holds open is closed
-    /// again.
+    /// Renames the registry entry, then saves one SetNotebook for each member note, and renaming onto an existing name merges
+    /// the two notebooks. It is not atomic across notes, so after an error, retry the same call to move the rest.
     pub fn rename_notebook(self: &Arc<Self>, old_name: String, new_name: String) -> CoreResult<()> {
         notebooks::rename_notebook(self, old_name, new_name)
     }
@@ -342,8 +327,8 @@ impl SyncrLibrary {
     pub fn note_sync_heads(&self, note_id: NoteId) -> CoreResult<Vec<AuthorHead>> {
         delta::note_heads(self, note_id)
     }
-    /// Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
-    /// note that may be closed.
+    /// Where a peer that takes no copies and holds operations up to `heads` still shows each stroke changed since (Bluetooth
+    /// only). The note may be closed.
     pub fn note_stroke_places(
         &self,
         note_id: NoteId,
@@ -395,10 +380,9 @@ impl Note {
     pub fn sync_heads(&self) -> CoreResult<Vec<AuthorHead>> {
         delta::heads(self)
     }
-    /// Writes to `destination_path` the operations whose author made something newer than
-    /// (or the same millisecond as) that author's entry in `heads`, and every operation of an
-    /// author not listed. `anchored` is false, and nothing is written, when `heads` is empty
-    /// or the delta would not be smaller than the note: send a copy instead.
+    /// Writes to `destination_path` the operations newer than (or in the same millisecond as) their author's entry in `heads`,
+    /// and all of unlisted authors. `anchored` is false, and nothing written, when `heads` is empty or the delta would not be
+    /// smaller than the note: send a copy instead.
     pub fn export_delta(
         &self,
         heads: Vec<AuthorHead>,

@@ -1,11 +1,10 @@
-//! The bytes an ID is part of, pinned (core-rust-v2 step A): each operation's canonical bytes, a delta, the live ink
-//! frames, the commit chunks and a kept stroke's file. The rows a note's file holds are pinned where an old file is read,
-//! in `store_tests.rs`.
+//! Pinned identity bytes: canonical operations, a delta, live ink frames, commit chunks and a kept stroke's file. Note file
+//! rows are pinned in `store_tests.rs`.
 //!
-//! The table is `pinned.txt`. It changes only with an intended change of what is stored or sent:
-//! `SYNCR_BLESS=1 cargo test --locked pinned`, then read its diff.
+//! `pinned.txt` changes only with an intended change of what is stored or sent: `SYNCR_BLESS=1 cargo test --locked pinned`,
+//! then read its diff.
 //!
-//! IDs are built by [`id`], whose type is whatever the place it is put in takes, so this file does not name the ID types.
+//! IDs come from [`id`], typed by use, so this file names no ID types.
 use crate::{
     library::sync::sha256_hex,
     model::canonical,
@@ -116,8 +115,8 @@ fn splice(operation: u32, mark: u32, base: u32, insert: &str) -> Command {
     )
 }
 
-/// Strokes, text, pages, companion items and pictures, one command at a time. The text block `SHEET` is spelled as the
-/// first sheet is, on purpose: both are keys of one map in the author's history.
+/// Strokes, text, pages, companion items and pictures. The text block is spelled `SHEET` like the first sheet on purpose: both
+/// key one history map.
 fn user_commands() -> Vec<Command> {
     use MarkMutation as M;
     let add = |mark, brush| M::AddStroke {
@@ -598,8 +597,7 @@ fn library_bytes(out: &mut String) {
     while note.snapshot().unwrap().undo_target != Some(id(106)) {
         step(false).unwrap();
     }
-    // The page undo wrote the one history key the block and the sheet share, so the block's own head is no longer
-    // what its history expects.
+    // The page undo wrote the history key block and sheet share, so the block's head no longer matches.
     assert!(matches!(step(false), Err(CoreError::StaleBase { .. })));
 
     // A delta is only written when smaller than the note file, so the file is brought up to date first.

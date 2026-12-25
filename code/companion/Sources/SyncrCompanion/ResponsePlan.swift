@@ -7,9 +7,8 @@ public enum PlannedAddition: Sendable, Equatable {
 }
 /// Pure final boundary before core mutations: never turn a failed quote into a guessed offset, and never let a reply create a thread.
 public enum ResponsePlan {
-    /// The additions a finished pass's staged items make. A `sources` item belongs to the margin note or reply before it.
-    /// A region note is placed within `pageRegion`, the part of the canvas the page picture showed. A quote that stands twice hangs from the
-    /// copy in `selection`, the passage asked about, or the one nearest it.
+    /// The additions a finished pass's items make; `sources` belongs to the preceding note or reply. Regions are placed within
+    /// `pageRegion`. A repeated quote hangs from the copy in or nearest `selection`.
     public static func additions(_ items: [StreamItem], markdown: String, threadIDs: Set<String>, readingAlong: Bool = false, unpinnedNotes: Int = 0, pageRegion: CanvasRegion? = nil, selection: ByteSpan? = nil) -> [PlannedAddition] {
         var sources: [Int: [Source]] = [:]; var cited: Int?
         for (index, item) in items.enumerated() {

@@ -12,8 +12,8 @@ data class Passage(val blockId: String?, val start: Int, val text: String)
 data class PillSubject(val passage: Passage?, val ink: kotlinx.coroutines.Deferred<TaggedCrop?>? = null)
 
 /**
- * An ask being answered on the page: none of it is in the note until the answer is whole. [key] becomes the thread's ID,
- * unless it is a [reply], which goes on the end of that thread. [done]: the last letter is here and the cursor has left.
+ * An ask being answered; nothing is in the note until the answer is whole. [key] becomes the thread ID unless [reply]
+ * (appended there). [done]: last letter here and cursor gone.
  */
 data class LiveAsk(val key: String, val noteId: String, val blockId: String, val passage: String, val start: Int,
     val question: String, val answer: String = "", val reply: String? = null, val done: Boolean = false,
@@ -38,13 +38,10 @@ internal fun paragraphAt(blockId: String?, text: String, at: Int): Passage? {
 /** One block's words as the page sets them: where its column starts, how wide it is and the room it leaves under paragraphs. */
 internal class TextArea(val blockId: String, val text: String, val x: Float, val y: Float, val width: Float, val gaps: Map<Int, Float> = emptyMap())
 
-/**
- * The passage inside a loop drawn round the page ([polygon], canvas units): from the first word whose middle is inside to
- * the last, in the first block that has any. Null when the loop holds no words.
- */
+/** Passage inside [polygon] (canvas units): first to last word with middle inside, in the first block with any. Null if none. */
 internal fun lassoPassage(areas: List<TextArea>, polygon: List<Pt>, shaper: Shaper): Passage? {
-    val loop = LassoHit(polygon)
-    val bounds = loop.bounds ?: return null
+    if (polygon.size < 3) return null
+    val bounds = Bounds.of(polygon) ?: return null
     val typeset = Typeset(shaper)
     for (area in areas) {
         val lines = TextMarkdown.lines(area.text)
@@ -54,7 +51,7 @@ internal fun lassoPassage(areas: List<TextArea>, polygon: List<Pt>, shaper: Shap
             val middle = v.top + (v.used - MacMetrics.LINE_SPACING - v.top) / 2
             if (middle < bounds.top || middle > bounds.bottom || v.end <= v.start) continue
             for (word in typeset.words(area.text, lines[v.logical], v, area.width)) {
-                if (!loop.contains(area.x + (word.left + word.right) / 2, middle)) continue
+                if (!pointInPolygon(area.x + (word.left + word.right) / 2, middle, polygon)) continue
                 from = minOf(from, word.start); to = maxOf(to, word.end)
             }
         }

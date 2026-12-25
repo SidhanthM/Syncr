@@ -16,8 +16,7 @@ fn history_snapshot_has_exact_sorted_1024_current_heads_without_truncation() {
     let action: OperationId = new_id().into();
     let marks: Vec<MarkId> = (0..1024).map(|_| new_id().into()).collect();
     let samples = blob(&[(0.0, 0.0, 1.0, 0)]);
-    // Reducer-only read-model boundary: the public API separately enforces the
-    // 64 KiB budget, so a 1024-stroke Add is not an admission-test fixture.
+    // Reducer only: the public API's 64 KiB budget would not admit a 1024-stroke Add.
     state
         .apply(
             &Command {

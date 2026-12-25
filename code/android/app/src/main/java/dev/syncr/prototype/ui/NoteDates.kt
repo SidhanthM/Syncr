@@ -6,10 +6,7 @@ import java.time.format.DateTimeFormatter
 
 private const val CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
-/**
- * Creation time of a ULID-identified note: the first 10 Crockford base32 characters are
- * milliseconds since the Unix epoch (48 bits). Returns null for anything that is not a ULID.
- */
+/** A ULID's creation time (first 10 Crockford base32 chars, epoch ms); null if not a ULID. */
 fun ulidMillis(id: String): Long? {
     if (id.length != 26) return null
     var millis = 0L

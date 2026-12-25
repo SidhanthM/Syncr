@@ -6,7 +6,7 @@ import dev.syncr.prototype.tablet.tabletFrameGestureAllowed
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The pad additions of rework-v1 §V: the pen frame's maths and gesture rule, and a Mac's target message. */
+/** The pen frame's maths and gesture rule, and a Mac's target message. */
 class PadFrameTest {
     private val area = PadRect(100.0, 50.0, 2000.0, 1000.0)
     private val frame = CanvasRect(600.0, 200.0, 1000.0, 500.0)

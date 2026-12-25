@@ -1,10 +1,8 @@
 package dev.syncr.prototype.notes
 
 /**
- * UI-side notebook name checks. The core stores names exactly and compares them case-sensitively,
- * rejecting untrimmed names; the UI trims first and also blocks case-insensitive duplicates so
- * "Physics" and "physics" never coexist by accident. Returns a person-readable reason, or null.
- * [renaming] is the notebook being renamed: changing only its case is allowed.
+ * Notebook name checks. The core stores names exactly, is case-sensitive and rejects untrimmed ones; the UI trims and also
+ * blocks case-insensitive duplicates. Returns a readable reason or null. [renaming] may change only its case.
  */
 fun notebookNameProblem(raw: String, existing: Collection<String>, renaming: String? = null): String? {
     val name = raw.trim()

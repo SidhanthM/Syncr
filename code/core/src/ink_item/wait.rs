@@ -29,7 +29,7 @@ pub struct WaitWords {
     pub spoken: String,
 }
 
-/// The words while Syncr works (answers-v1, "The words are true or absent").
+/// The words while Syncr works: true or absent.
 #[uniffi::export]
 pub fn wait_words(input: WaitInput) -> WaitWords {
     let decided = non_empty(input.decision.as_deref())

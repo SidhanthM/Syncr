@@ -1,7 +1,7 @@
 import AppKit
 
-// How a control looks (answers-v1): words in the system font, and an edge drawn with the pen. Dots: press it. A pen line that
-// passes its own start: the one you probably want. Every button, switch, choice and slider draws with these two lines.
+// How a control looks: system-font words with a pen-drawn edge. Dots: press it. A pen line passing its own start: the one you
+// probably want.
 
 @MainActor enum PenEdge {
     /// What stands round a button's edge, inside its frame: the keyboard's ring goes there, outside the edge.
@@ -79,8 +79,9 @@ import AppKit
     }
 
     /// The keyboard's place: the accent ring outside the edge.
-    static func focusRing(_ rect: NSRect) {
-        let ring = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
+    static func focusRing(_ rect: NSRect, radius: CGFloat? = nil) {
+        let radius = radius ?? rect.height / 2
+        let ring = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         Theme.accent.setStroke(); ring.lineWidth = 2; ring.stroke()
     }
 

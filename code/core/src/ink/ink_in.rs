@@ -1,24 +1,14 @@
-//! Live ink in (deepen-link I.2): the Mac's one object for live ink bytes, from any path.
+//! The Mac's one object for live ink bytes, from any path. No clocks (callers pass `now_ms`), no sockets, no disk.
 //!
-//! Preview frames arrive on the connection (always, in order) and, when they are on, as datagrams of the second path and as
-//! Bluetooth LE payloads of the third (Bluetooth ink v1; the same key, the compact layout of `ink_compact.rs`, each frame
-//! rebuilt as the connection carries it). Those two come sooner when the
-//! connection stalls on a lost packet, but possibly lost, repeated or out of order. Both sides number the preview frames of a
-//! connection from zero at `welcome`; each frame is handed on once, in order, from whichever path brings it first. Nothing is
-//! dropped by this: the connection delivers every frame eventually. Durable stroke chunks come on the connection only.
-//! With Bluetooth only, no frame comes on the connection: the payloads are the one path, in the order they were sent, so a
-//! number they skip is a frame that will not come and nothing waits for it.
+//! Preview frames arrive on the connection (always, in order) and, when they are on, also as datagrams and as Bluetooth LE
+//! payloads (`ink_compact.rs`), which may come sooner but also lost, repeated or out of order. Both sides number the frames
+//! from zero at `welcome`, and each is handed on once, in order, from whichever path brings it first. Durable stroke chunks
+//! come on the connection only. With Bluetooth only, a skipped number is a frame that will not come, so nothing waits for it.
 //!
-//! One call per frame, datagram or payload ([`InkIn::accept_stream`], [`InkIn::accept_datagram`],
-//! [`InkIn::accept_bluetooth`]) returns what happened as
-//! [`InkEvent`]s. Limits are checked inside. No clocks (callers pass `now_ms`), no sockets, no disk.
-//!
-//! Wet ink (deepen-link I.3): the samples of each live stroke stay here, and [`InkIn::wet_take`] turns what changed into mesh
-//! pieces once per drain. The core tessellates a whole stroke from its samples, so a live stroke is cut into windows: the tail
-//! window is tessellated again when samples arrive, and once it reaches 64 samples it is frozen as a finished piece and a new tail
-//! starts up to 32 samples back, far enough to cover the start and end tapers, so each piece's tapered ends lie under its
-//! neighbour's full-width body and the union looks like one stroke. The cost per update is bounded by the window, not the stroke.
-//! The committed stroke is later tessellated whole from disk; the live joins are only a preview.
+//! Wet ink: [`InkIn::wet_take`] turns what changed into mesh pieces. A live stroke is cut into windows, so an update costs one
+//! window and not the whole stroke. At 64 samples the tail is frozen as a piece, and the new tail starts up to 32 samples back,
+//! so that each piece's tapered ends lie under its neighbour's full width and the union looks like one stroke. The committed
+//! stroke is later tessellated whole from disk.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -69,9 +59,9 @@ pub enum InkEvent {
         sheet_id: SheetId,
         brush: Brush,
     },
-    /// `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
-    /// monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
-    /// [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
+    /// `count` samples from `first_index` arrived and are kept for [`InkIn::wet_take`]. `sent_ms` is the sender's monotonic
+    /// time for the earliest merged frame, `frame` is its number in this connection (the phone's [`crate::InkSend::number`]) or
+    /// None for another connection's, and `path` is the one that brought it first.
     SamplesAppended {
         stroke_id: MarkId,
         first_index: u32,
@@ -110,8 +100,9 @@ pub(crate) const WET_TAIL: usize = 64;
 /// How far back, at most, a new tail starts behind a frozen piece.
 pub(crate) const WET_OVERLAP: usize = 32;
 
-/// What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
-/// now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
+/// This is what changed for a drawn stroke since the last [`InkIn::wet_take`]: the newly frozen pieces, in order, and the
+/// current tail. `work` is the number of samples tessellated, and with `error` the stroke could not be tessellated and is no
+/// longer drawn.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WetUpdate {
     pub stroke_id: MarkId,
@@ -129,7 +120,7 @@ pub struct WetTip {
     pub y: f32,
 }
 
-/// Samples drawn ahead of a gap (Bluetooth ink v1 K), in the same units as the stroke's own.
+/// Samples drawn ahead of a gap, in the same units as the stroke's own.
 #[derive(Default)]
 struct Run {
     x: Vec<f32>,
@@ -155,7 +146,7 @@ struct Wet {
     dirty: bool,
     /// The pressure curve's answers for this stroke: the tail is modelled again on every drain.
     memo: CurveMemo,
-    /// Runs of samples past a gap, by their first index (all past `x.len()`), drawn in the tail until the gap fills (K).
+    /// Runs of samples past a gap, by first index (all past `x.len()`), drawn in the tail until the gap fills.
     ahead: BTreeMap<u32, Run>,
     ahead_samples: usize,
 }
@@ -181,8 +172,8 @@ impl Wet {
         }
     }
 
-    /// K: keeps `c`, which starts at sample `first` past a gap, to be drawn now. False (nothing kept) when it would overlap
-    /// samples already kept, go back in time against its neighbours, or pass the bound.
+    /// Keeps `c`, starting at sample `first` past a gap, to be drawn now. False (nothing kept) when it would overlap kept
+    /// samples, go back in time against its neighbours, or pass the bound.
     fn ahead(&mut self, first: u32, c: &SampleChannels) -> bool {
         let n =
             c.x.len()
@@ -221,7 +212,7 @@ impl Wet {
         true
     }
 
-    /// K: runs the stroke's own samples now reach are no longer ahead (they were the same samples).
+    /// Drops runs the stroke's own samples now reach (they were the same samples).
     fn settle(&mut self) {
         let len = self.x.len();
         while let Some((&k, r)) = self.ahead.first_key_value() {
@@ -270,7 +261,7 @@ impl Wet {
         }
     }
 
-    /// The mesh of samples `from..to`, and with `ahead` every run past a gap after them, joined by straight segments (K).
+    /// The mesh of samples `from..to`, and with `ahead` every run past a gap after them, joined by straight segments.
     fn piece(&mut self, from: usize, to: usize, ahead: bool) -> crate::CoreResult<StrokeMesh> {
         let mut channels = SampleChannels {
             x: self.x[from..to].to_vec(),
@@ -302,8 +293,8 @@ impl Wet {
         i
     }
 
-    /// Tessellates whatever is new: pieces frozen on the way, then the tail. Only samples with none missing before them are
-    /// frozen; the tail runs on through any samples ahead of a gap (K).
+    /// Tessellates what is new: frozen pieces, then the tail. Only samples with none missing before them are frozen; the tail
+    /// runs on through samples ahead of a gap.
     fn rebuild(
         &mut self,
         frozen: &mut Vec<StrokeMesh>,
@@ -373,7 +364,6 @@ impl Raced {
     }
 }
 
-/// The ordering of the paths.
 #[derive(Default)]
 struct Race {
     /// The next frame to hand on.
@@ -382,7 +372,7 @@ struct Race {
     streamed: u32,
     /// Frames past a gap, with the path that brought them.
     early: HashMap<u32, (Raced, InkPath)>,
-    /// Frames past a gap whose samples are already drawn and reported (K): handed on later in order, quietly.
+    /// Frames past a gap whose samples are already drawn and reported: handed on later in order, quietly.
     shown: HashSet<u32>,
     from_datagrams: u64,
     from_bluetooth: u64,
@@ -414,9 +404,9 @@ struct InState {
 }
 
 impl InState {
-    /// The receiver's events, handed on; a live stroke's samples are kept for its wet ink instead of going out.
+    /// Hands on the receiver's events; a live stroke's samples are kept for its wet ink instead.
     fn absorb(&mut self, events: Vec<PreviewEvent>, out: &mut Vec<InkEvent>) {
-        // A frame drawn ahead of a gap (K) was reported then: in order now, its samples join the stroke's own and nothing is said.
+        // A frame drawn ahead of a gap was already reported: now in order, its samples join the stroke's own silently.
         let shown = self
             .current
             .is_some_and(|(n, _)| self.race.shown.remove(&n));
@@ -591,8 +581,8 @@ impl InState {
         u64::from_be_bytes(key) == self.key
     }
 
-    /// Frame `seq` from a datagram or a Bluetooth payload (`path`): handed on when it is the next, held when it is past a gap,
-    /// and its samples drawn at once when they may be (K).
+    /// Frame `seq` from a datagram or Bluetooth payload: handed on when next, held when past a gap, its samples drawn at once
+    /// when they may be.
     fn raced(&mut self, seq: u32, f: &[u8], path: InkPath, now_ms: u64, out: &mut Vec<InkEvent>) {
         if before(seq, self.race.next) {
             return;
@@ -620,7 +610,7 @@ impl InState {
         }
     }
 
-    /// K: a Samples frame past a gap whose stroke is drawing and whose samples could follow is drawn now and reported, once.
+    /// A Samples frame past a gap whose stroke is drawing and whose samples could follow is drawn and reported now, once.
     fn ahead(&mut self, seq: u32, frame: &PreviewFrame, path: InkPath, out: &mut Vec<InkEvent>) {
         if !self.recv.may_draw_ahead(frame) {
             return;
@@ -693,9 +683,8 @@ impl InState {
     }
 }
 
-/// The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
-/// queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
-/// paths.
+/// The Mac's live ink input: preview frames from any path and durable chunks from the connection, in arrival order, on one
+/// queue.
 #[derive(uniffi::Object)]
 pub struct InkIn {
     state: Mutex<InState>,
@@ -757,9 +746,9 @@ impl InkIn {
         out
     }
 
-    /// A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-    /// abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-    /// (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
+    /// Call this when a new connection is welcomed or on a disconnect: it drops every preview (`Reset`) and any transfer in
+    /// progress, and restarts the numbering of every path. It adopts `epoch` and the `key` of datagrams and Bluetooth payloads
+    /// (0 means none), and `bluetooth_only` means only Bluetooth payloads carry live frames.
     pub fn reset(&self, epoch: u32, key: u64, bluetooth_only: bool) -> Vec<InkEvent> {
         let mut s = lock(&self.state);
         s.reassembly.reset();
@@ -800,8 +789,8 @@ impl InkIn {
         lock(&self.state).wet.remove(&stroke_id);
     }
 
-    /// The samples kept for this live stroke, None when none are. For development builds' hitch
-    /// recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+    /// The samples kept for this live stroke, None when none are. For development builds' hitch recorder; release builds never
+    /// call it.
     pub fn wet_samples(&self, stroke_id: MarkId) -> Option<SampleChannels> {
         let s = lock(&self.state);
         let w = s.wet.get(&stroke_id)?;
@@ -820,8 +809,8 @@ impl InkIn {
         lock(&self.state).wet.clear();
     }
 
-    /// Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
-    /// and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+    /// Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, newly frozen pieces and
+    /// current tail as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
     pub fn wet_take(&self) -> Vec<WetUpdate> {
         let mut s = lock(&self.state);
         let mut out = vec![];

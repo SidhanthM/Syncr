@@ -163,29 +163,3 @@ fn a_retry_of_a_deleted_notes_creation_never_brings_it_back() {
         Err(CoreError::IdCollision { .. })
     ));
 }
-
-#[test]
-fn an_unreadable_file_left_in_the_old_bin_blocks_only_its_own_id() {
-    let root = tempfile::tempdir().unwrap();
-    let lib = open_library(path(root.path())).unwrap();
-    let corrupt_id: NoteId = new_id().into();
-    std::fs::create_dir_all(root.path().join(".trash")).unwrap();
-    std::fs::write(
-        root.path()
-            .join(".trash")
-            .join(format!("{corrupt_id}.1.snote")),
-        b"not a note",
-    )
-    .unwrap();
-    let r = request(None);
-    lib.create_note(r.clone()).unwrap();
-    assert!(lib.create_note(r).unwrap().duplicate);
-    assert!(matches!(
-        lib.create_note(CreateNoteRequest {
-            note_id: corrupt_id,
-            ..request(None)
-        }),
-        Err(CoreError::IdCollision { .. })
-    ));
-    assert_eq!(lib.list_notes().unwrap().len(), 1);
-}

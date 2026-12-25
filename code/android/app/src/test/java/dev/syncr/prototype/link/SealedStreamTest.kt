@@ -18,7 +18,7 @@ import java.security.spec.ECParameterSpec
 import java.security.spec.ECPrivateKeySpec
 import java.security.spec.X509EncodedKeySpec
 
-/** What goes by Bluetooth against the vectors both apps share (`code/shared/link-v1/sealed-vectors.json`). */
+/** Bluetooth bytes against the shared vectors (`code/shared/link-v1/sealed-vectors.json`). */
 class SealedStreamTest {
     @Suppress("UNCHECKED_CAST")
     private val vectors = plainJson(java.io.File("../../shared/link-v1/sealed-vectors.json").readText()) as Map<String, Any?>

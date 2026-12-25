@@ -89,10 +89,7 @@ fun ToolGlyph(brush: Brush, eraser: Boolean, lasso: Boolean, typing: Boolean = f
     PenHead(head, size = 34.dp)
 }
 
-/**
- * One bar button (design `.tb-btn`): 48dp target, and when selected the soft accent fill with an accent ring
- * (`.tb-btn.on`). Disabled buttons use the faint colour and say why in their label.
- */
+/** Bar button: 48dp target; soft accent fill and ring when selected. Disabled: faint, and the label says why. */
 @Composable
 private fun BarItem(description: String, modifier: Modifier, selected: Boolean = false, width: Dp = TouchTarget,
     enabled: Boolean = true, onLongClick: (() -> Unit)? = null, head: Head? = null, art: PenArt? = null, onClick: () -> Unit) {
@@ -176,7 +173,6 @@ private fun Modifier.trayDisc(selected: Boolean): Modifier {
 
 /** A short sample of a pen's line: width from the pen's own stroke style, tapered like its stroke where it tapers. */
 internal object SampleStroke {
-    /** The sample's length, in dp. */
     const val LENGTH_DP = 28f
     private const val DP_PER_UNIT = 0.35f
     private const val MIN_DP = 1.25f
@@ -229,10 +225,8 @@ private fun SampleLine(brush: Brush, brushSize: BrushSize, colour: Color, modifi
 private class InkChoice(val colour: Color, val description: String, val apply: () -> Unit)
 
 /**
- * The active tool's tray, as wide as the bar and never scrolling. Row 1: the pen heads (and the highlighter while it is the
- * tool), spread evenly, the chosen one in the soft disc. Row 2: three sample strokes in the real pen, size and ink. Row 3:
- * the current ink as a ring (the bubble's ring), up to five swatches that fit (recent OKLCH inks, then the named presets),
- * and the spectrum, which opens the picker for everything else.
+ * Active tool's tray, bar-wide, never scrolling. Rows: pen heads (highlighter while active); three sample strokes in real pen,
+ * size and ink; ink ring, up to five swatches (recent, then presets) and the spectrum picker.
  */
 @Composable
 fun ToolOptions(brush: Brush, onSize: (BrushSize) -> Unit, onColour: (InkColour) -> Unit, modifier: Modifier = Modifier,

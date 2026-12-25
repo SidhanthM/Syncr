@@ -33,9 +33,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * When typed text is stored (latency-v1 T.2). A throttle, not a debounce: the first keystroke after a quiet spell is
- * stored at once, then at most one store per [MIN_GAP_MS] while typing goes on, and no unsaved keystroke waits more than
- * [MAX_WAIT_MS]. A debounce that restarts per keystroke stores nothing at all until the typist pauses.
+ * When typed text is stored. A throttle, not a debounce (which stores nothing until a pause): first key at once, then at most
+ * per [MIN_GAP_MS], none waiting over [MAX_WAIT_MS].
  */
 internal object TypingThrottle {
     private val numbers by lazy { dev.syncr.core.typingThrottle() }
@@ -53,10 +52,7 @@ internal object TypingThrottle {
     }
 }
 
-/**
- * Keeps which text a field is on, not the words: they and the head are read from the note again when the screen comes back, so a
- * turn of the phone neither brings back old words nor makes a false conflict, and a long text stays out of the saved state.
- */
+/** Saves which text the field is on, not the words: re-read from the note, so rotation brings no stale text or false conflict. */
 internal fun draftSaver(repo: NotesRepository) = listSaver<TextDraft, String>(
     save = { listOf(it.noteId, it.blockId.orEmpty()) + (it.place?.let { p -> listOf(p.sheetId, p.x.toString(), p.y.toString(), p.width.toString(), p.blockId) } ?: emptyList()) },
     restore = { v ->
@@ -66,11 +62,8 @@ internal fun draftSaver(repo: NotesRepository) = listSaver<TextDraft, String>(
     })
 
 /**
- * Typing on the page, Obsidian-style (editor-v2 §3 to §5.3): the field lives in [canvas]; this holds what is around
- * it. The text is stored as a splice on a throttle (the first key at once, then every ~150 ms while typing goes on, see
- * [TypingThrottle]) and when editing ends, never over a newer revision that arrived by
- * sync (then the typed text stays and a line offers Copy my text and Reload). The slash menu, `[[` completion, the
- * toolbar above the keyboard and the ask sheet are here.
+ * Typing on the page: the field is in [canvas]; this holds what's around it. Stored on a throttle ([TypingThrottle]) and at
+ * end, never over a newer synced revision (typed text stays; Copy my text / Reload).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -160,8 +153,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             else if (last != null && last != draft.text) keepWords(context, repo, last)
         }
     }
-    // After a turn of the phone the last field's save may still be on its way: read the note again once it has landed, and put onto it what
-    // was typed here meanwhile.
+    // After rotation the last save may be in flight: re-read once it lands and apply what was typed meanwhile.
     LaunchedEffect(canvas) {
         if (canvas == null) return@LaunchedEffect
         saving.withLock {
@@ -238,8 +230,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     }
     fun finish() { scope.launch { if (flush()) dismiss() } }
 
-    // The bar of typing options belongs to the keyboard (flow-v1 I.3): it shows only while the soft keyboard is up (or a
-    // hardware keyboard is attached), rises and leaves with it, and what was typed is stored when the keyboard goes.
+    // The typing bar shows only with the soft or a hardware keyboard and moves with it; text is stored when the keyboard goes.
     val imeVisible = WindowInsets.isImeVisible
     val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
     var imeMax by remember { mutableIntStateOf(0) }
@@ -261,7 +252,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     SideEffect { if (!barShown) canvas?.setTextInset(0) }
     fun hideKeyboard() { canvas?.hideKeyboard(); scope.launch { if (!conflict) flush() } }
 
-    // Back, by the ladder (flow-v1 I.4): the menu, then the keyboard, then the editing session (stored); the note stays open.
+    // Back: menu, then keyboard, then editing session (stored); the note stays open.
     val back = BackLadder.next(BackState(menu = rows.isNotEmpty() && !asking, keyboard = imeVisible, editing = true))
     androidx.activity.compose.BackHandler(enabled = !asking) {
         when (back) {
@@ -337,8 +328,8 @@ private fun keepWords(context: android.content.Context, repo: NotesRepository, t
 private suspend fun NotesRepository.settle() { withTimeoutOrNull(5000) { state.first { !it.unsaved && !it.busy } } }
 
 /**
- * The last words of an editing session, stored once its composition is gone: it writes no Compose state, and says on the banner
- * what it could not store. [draft] is read after any save still running has finished. Never over another device's newer words.
+ * Stores the session's last words after composition is gone: no Compose state, failures on the banner. [draft] is read after
+ * running saves. Never over another device's newer words.
  */
 private suspend fun storeLast(context: android.content.Context, repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean) = saving.withLock {
     try {

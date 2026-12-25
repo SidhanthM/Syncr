@@ -1,8 +1,8 @@
 import Foundation
 import SyncrCore
 
-/// Companion cards on a canvas, placed by the shared `layout_canvas_cards` (vectors in `code/shared/layout/canvas-cards-v1.json`):
-/// each card sits to the right of its anchor's box at `gap`, pushed down until it overlaps no earlier card. The Mac only measures.
+/// Companion cards, placed by shared `layout_canvas_cards` (vectors in `code/shared/layout/canvas-cards-v1.json`): right of the
+/// anchor, pushed down past overlaps. The Mac only measures.
 package enum CanvasCards {
     /// 16 xnotes px, like the page gap.
     static let gap: Float = 20.6

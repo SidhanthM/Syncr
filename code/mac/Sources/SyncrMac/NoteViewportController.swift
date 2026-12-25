@@ -28,8 +28,8 @@ package struct NoteDocumentColumn: Equatable {
     func requestRedraw()
 }
 
-/// Where a Note's view is and every way it moves: scrolling, zoom and pinch, the fit, the glides between them and the centred document view. A Canvas's own camera is the `CanvasSession`'s; what a gesture or a
-/// command does to a canvas is handed to it from here. It draws nothing: it tells its host what changed.
+/// Where a Note's view is and how it moves: scroll, zoom, fit, glides, centred document view. A Canvas's camera is
+/// `CanvasSession`'s; gestures are handed to it here. Draws nothing: tells its host.
 @MainActor package final class NoteViewportController {
     package weak var host: NoteViewportHost?
     private let canvasSession: CanvasSession
@@ -51,10 +51,9 @@ package struct NoteDocumentColumn: Equatable {
 
     private var pinchStart: Viewport?
     private var pinchAnchor = SIMD2<Float>(0.5, 0.5)
-    /// The document view keeps the text column in the middle of the window by showing space left of the canvas (a
-    /// negative `left`): ink and text shift together, so nothing moves relative to anything else. The side notes keep
-    /// their room on the right, so in a narrow view the column sits left of the middle rather than pushing them off.
-    /// The view follows the window, the zoom and the column until the owner pans sideways.
+    /// The document view centres the text column by showing space left of the canvas (negative `left`), so ink and text shift
+    /// together. Side notes keep room on the right, so narrow views sit left of centre. Follows window, zoom and column until a
+    /// sideways pan.
     private var centred = false
     private var slide: Timer?
     /// The view is gliding somewhere.
@@ -189,12 +188,10 @@ package struct NoteDocumentColumn: Equatable {
         if next != viewport { viewport = next }
         requestRedraw()
     }
-    /// How far across a bare page's view may go, as Obsidian's note does: what the window shows at the document view's zoom, centred
-    /// on the column, joined with any ink beyond it (written on the phone or in a wider window, so it stays reachable) and with the
-    /// margin cards, for the same reason. Nil with no
-    /// document, and for notes with fixed pages and canvases, which keep their own bounds.
+    /// How far across a bare page's view may go, as in Obsidian: what the document view's zoom shows, centred on the column,
+    /// plus ink beyond it and margin cards, so both stay reachable. Nil with no document, fixed pages or canvas.
     package var sidewaysSpan: ClosedRange<Float>? {
-        guard column != nil, geometry.isBarePage, viewSize.width > 0, viewSize.height > 0 else { return nil }
+        guard column != nil, !geometry.isCanvas, viewSize.width > 0, viewSize.height > 0 else { return nil }
         let zoom = documentZoom
         let lo = centredLeft(zoom: zoom), hi = lo + Viewport(zoom: zoom).visibleSize(viewSize).x
         return [host?.inkAcross, host?.cardsAcross].compactMap { $0 }.reduce(lo...hi) { min($0.lowerBound, $1.lowerBound)...max($0.upperBound, $1.upperBound) }

@@ -1,6 +1,5 @@
-//! The handle of a dragged answer: a shelf under it, a line slanting up from the shelf's corner, and a loop, which
-//! the hand holds. Drawn from the answer's own box; nothing about it is stored. `answer_handle` says where the loop
-//! stands, `handle_shape` what is then drawn.
+//! The handle of a dragged answer: a shelf under it, a line slanting up from the shelf's corner, and a loop the hand holds.
+//! Nothing is stored. `answer_handle` says where the loop stands, `handle_shape` what is drawn.
 use super::PT;
 use crate::SketchRect;
 
@@ -47,8 +46,7 @@ pub struct HandlePlace {
     /// The loop's middle.
     pub x: f32,
     pub y: f32,
-    /// The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
-    /// screen's edge, before it goes to the shelf.
+    /// The answer is out of view and the loop ends a short line: it runs level to here, the screen's edge, then to the shelf.
     pub level: Option<f32>,
 }
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -184,9 +182,9 @@ fn free(input: &HandleInput, right: bool, x: f32, y: f32, level: Option<f32>) ->
     })
 }
 
-/// Where the loop stands: its own place, another height along the answer, the other side, and last under the shelf.
-/// For an answer out of the phone's view it reaches back into the page: shorter and shorter, then the free end of the
-/// nearest short line, and last the margin beside the text.
+/// Where the loop stands: its own place, another height along the answer, the other side, then under the shelf. For an answer
+/// out of the phone's view it reaches back into the page: ever shorter, then the nearest short line's free end, then the margin
+/// beside the text.
 #[uniffi::export]
 pub fn answer_handle(input: HandleInput) -> HandlePlace {
     let a = &input.answer;

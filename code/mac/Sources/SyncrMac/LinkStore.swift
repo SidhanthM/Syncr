@@ -92,8 +92,8 @@ package struct LinkSettings: Codable, Equatable, Sendable {
     }
 }
 
-/// Clock offset between the phone's monotonic clock and ours, as the core's `LinkWatch` last worked it out from ping and pong round
-/// trips (the sample with the lowest round trip wins; the newest 32 count). A snapshot: the watch keeps the samples.
+/// Phone-minus-Mac monotonic clock offset from the core's `LinkWatch` ping/pong (lowest round trip wins, newest 32 count). A
+/// snapshot: the watch keeps the samples.
 package struct ClockSync: Equatable, Sendable {
     /// Phone minus Mac, ms.
     package private(set) var offsetMs: Double?

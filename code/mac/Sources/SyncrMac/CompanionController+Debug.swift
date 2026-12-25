@@ -40,14 +40,6 @@ extension CompanionController {
         updateUI()
         if askNow { ask(all: all) }
     }
-    func debugStrip(web: Bool? = nil, preset: Int? = nil, reader: Int? = nil) {
-        guard let s = snapshot else { return }
-        var settings = CompanionStore.settings(s)
-        if let web { settings.web = web }
-        if let preset, Reader.tellPresets.indices.contains(preset) { settings.tell = Reader.tellPresets[preset] }
-        if let reader, readers.indices.contains(reader) { settings.activeReader = readers[reader].id }
-        saveNoteSettings(settings)
-    }
     package func debugRecord(at url: URL) async {
         guard let id = noteID, let engine = engines[id], let wire = await engine.lastRequest else { return }
         try? Data(wire.utf8).write(to: url)
@@ -67,7 +59,7 @@ extension CompanionController {
     }
     /// Strokes and letters kept for the next read, in every note (debug control).
     package var debugKept: Int { written.values.reduce(0) { $0 + $1.strokes.count + $1.letters } }
-    /// Acceptance 3: a scripted hour of typing, with the host's own pause rule and the engine's, at simulated times.
+    /// A scripted hour of typing with the host's and engine's pause rules, at simulated times.
     func debugHour(script: String) async -> String {
         guard snapshot != nil else { return "no note" }
         debugScript(script, chunk: 400, delayMs: 0, askNow: false)

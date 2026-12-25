@@ -26,8 +26,6 @@ class SketchStopHostTest {
         L 468 72 330 160
         L 532 72 670 160
     """.trimIndent()
-    /** The bytes of [tree] up to its second stage: a stage and one element of it, drawn. */
-    private val begun = tree.substringBefore("O 500")
     private val passage = "The call tree of f(3)."
 
     private fun target(noteId: String = "n", sheet: String = "s", block: String = "b") =

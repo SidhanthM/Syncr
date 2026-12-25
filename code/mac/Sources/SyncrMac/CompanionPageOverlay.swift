@@ -7,10 +7,8 @@ package struct CompanionInkChoice: Equatable {
     package let text: NSRange?
 }
 
-/// What summons the companion on the page: Ask Syncr in the note's corner, the ring in the gutter beside the paragraph under the
-/// pointer, and the AI Lasso's loop. Typed text ends as a selection of the note's text, handwriting as a choice outlined on the page;
-/// Ask Syncr asks about either, else the paragraph of the caret. It lies over the note in view points and takes a mouse only on the
-/// button, the ring, or while the lasso is out.
+/// Summons the companion: Ask Syncr (corner; selection, choice or caret paragraph), gutter ring, AI Lasso (text becomes
+/// selection, handwriting an outline). Takes the mouse only on button, ring or while lasso is out.
 @MainActor package final class CompanionPageOverlay: NSView {
     private let editor: DocumentEditor
     /// Whether the companion may be asked about the shown note now.
@@ -75,7 +73,6 @@ package struct CompanionInkChoice: Equatable {
             return event
         }
     }
-    /// Another note is shown.
     func reset() { ink = nil; block = nil; blocks = nil; hovered = nil; lassoArmed = false; ring.isHidden = true }
 
     private var usable: Bool { window != nil && !editor.isHidden && available() }
@@ -115,8 +112,8 @@ package struct CompanionInkChoice: Equatable {
         } else { ring.isHidden = true }
     }
 
-    /// By the selection and never over it. In order: above it, where the room between a card and the paragraph will do; below the
-    /// last line of its paragraph, so the paragraph's own words stay readable; beside it; and only then over text, below the
+    /// Placed by the selection, never over it: above, else below its paragraph's last line, else beside, and only then over
+    /// text.
     // MARK: The gutter ring
 
     /// The paragraph with words at `point` (here), reaching into the gutter on its left; nil between and beyond paragraphs.

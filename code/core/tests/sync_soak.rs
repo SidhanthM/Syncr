@@ -1,11 +1,7 @@
-//! Randomised sync through the exported surface: random exchanges that must converge, and random delta sync against
-//! concurrent editor calls from several threads, as the phone does it (link part K.6).
+//! Randomised sync through the exported surface: exchanges that must converge, and delta sync against concurrent editor calls.
 //!
-//! On 2026-11-16 a physical phone panicked under delta sync and poisoned the library lock; the panic was never seen again.
-//! This runs two libraries (the phone's and the Mac's) with the threads the phone has: two editors on the phone (a pen
-//! and a text editor), one on the Mac, a sync thread exporting and merging deltas and whole copies both ways, and a
-//! reader taking digests, snapshots and note lists. Any panic in any thread, any `Internal` error, or any call that takes
-//! more than a minute (a deadlock) fails it.
+//! Two libraries (phone and Mac) with the phone's threads: pen and text editors, a Mac editor, sync and a reader. Any panic,
+//! `Internal` error or call over a minute (deadlock) fails.
 //!
 //!   cargo test --release --test sync_soak -- --nocapture                         about 6 seconds
 //!   SYNCR_SOAK_SECONDS=600 cargo test --release --test sync_soak -- --ignored --nocapture   the ten-minute soak
@@ -181,8 +177,7 @@ fn editor(
             }
             Err(e) => panic!("editor call failed: {e:?}"),
         }
-        // A pen draws a few strokes a second and the editor types a few letters: far less than a tight loop, and the note stays a size
-        // the phone could hold.
+        // Paced like a real pen and typist, so the note stays phone-sized.
         thread::sleep(Duration::from_millis(40 + rng.below(120)));
     }
 }

@@ -3,12 +3,6 @@ import AppKit
 /// The controls of the Settings panel: the pen's two lines (`PenEdge`), and the accent only for what has the keys. Every one is
 /// reached by Tab (`SettingsWindow.moveFocus`) and draws its own ring.
 extension NSView {
-    /// The rose ring of a focused control. `SettingsWindow` redraws a control when the focus comes or goes.
-    func drawFocusRing(_ rect: NSRect, radius: CGFloat) {
-        guard window?.firstResponder === self else { return }
-        let ring = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-        Theme.accent.setStroke(); ring.lineWidth = 2; ring.stroke()
-    }
     func trackHover() {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
@@ -262,7 +256,7 @@ private final class SettingsSegment: HandView {
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
         Theme.well.setFill(); shape.fill()
         Theme.hairlineStrong.setStroke(); shape.stroke()
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: SheetKit.radius - 0.5)
+        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1), radius: SheetKit.radius - 0.5) }
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
         let title = selectedTitle
         let text = NSAttributedString(string: title ?? placeholder, attributes: [.font: Theme.font, .paragraphStyle: paragraph,

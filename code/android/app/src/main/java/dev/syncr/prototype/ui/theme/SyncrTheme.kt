@@ -26,9 +26,8 @@ object Syncr {
 }
 
 /**
- * The chrome in [theme] and the page dark or light ([paperDark]), as the caller chose them. Material's primary is the ink
- * colour so stock controls stay monochrome, and Material's type roles map onto [SyncrType] so dialogs, menus and
- * text fields share the one scale.
+ * Chrome in [theme], page per [paperDark]. Material's primary is ink so stock controls stay monochrome; its type roles map to
+ * [SyncrType].
  */
 @Composable
 fun SyncrTheme(theme: Theme, paperDark: Boolean, content: @Composable () -> Unit) {

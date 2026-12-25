@@ -1,17 +1,13 @@
-//! Live ink out (deepen-link I.1): the phone's one object between its pen ring and the socket.
+//! Live ink out: the phone's one object between its pen ring and the socket.
 //!
-//! The link thread hands each pen batch over once, packed in the Samples body's own layout (`preview.rs`): first index u32,
-//! count u16, channel mask u8, then x, y, pressure (f32), elapsed ms (u32), tilt, orientation, little-endian, `count` values
-//! each. A stroke's IDs, brush and epoch are given once, when its [`InkStroke`] is made.
+//! Pen batches arrive packed in the Samples body's layout (`preview.rs`): first index u32, count u16, channel mask u8, then x,
+//! y, pressure (f32), elapsed ms (u32), tilt, orientation, little-endian, `count` values each. IDs, brush and epoch are given
+//! once per [`InkStroke`].
 //!
-//! [`InkOut`] encodes a frame once, when it is queued, with the stream's 4-byte length already in front; those bytes are what
-//! [`InkOut::pop`] hands back. While the second path is on, the same call appends the datagram (key, frame number, the
-//! previous frame and this one), and while the third path is on, the Bluetooth LE payload (Bluetooth ink v1: this frame alone in
-//! the compact layout of `ink_compact.rs`; the phone's carrier packs consecutive waiting frames into one write). Frames are numbered from
-//! [`InkOut::welcomed`], the same point the Mac counts from.
+//! [`InkOut`] encodes a frame once, when queued, with the stream's 4-byte length in front, plus the datagram and Bluetooth LE
+//! payload while those paths are on. Frames are numbered from [`InkOut::welcomed`], as the Mac counts them.
 //!
-//! [`InkStroke`] collects the samples of a stroke that will be committed, whatever happens to its preview, and builds the
-//! `StrokeCommit` at pen-up, repairing values the sample format refuses (deepen-link S.2.4).
+//! [`InkStroke`] collects the samples to commit, whatever happens to the preview, and repairs values the sample format refuses.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -309,8 +305,7 @@ impl InkStroke {
         if !c.oversize
             && samples::encoded_length(c.seen, self.mask & 1 != 0, self.mask & 2 != 0).is_err()
         {
-            // `finish` refuses such a stroke whole, repaired or not: keep nothing for it. A batch past the limit still counts as taken
-            // (true), so the pump's own bookkeeping is the same as before.
+            // `finish` refuses such a stroke whole: keep nothing for it. A batch past the limit still counts as taken (true).
             *c = Collected {
                 seen: c.seen,
                 oversize: true,
@@ -339,7 +334,7 @@ impl InkStroke {
     }
 }
 
-/// S.2.4: drops samples with a value that is not finite, clamps the rest into the valid ranges and makes time nondecreasing.
+/// Drops samples with a non-finite value, clamps the rest into range and makes time nondecreasing.
 fn repaired(c: SampleChannels) -> SampleChannels {
     let keep: Vec<usize> = (0..c.x.len())
         .filter(|&i| {
@@ -379,9 +374,9 @@ fn repaired(c: SampleChannels) -> SampleChannels {
 
 // ---------------------------------------------------------------- datagrams
 
-/// Appends one datagram of the second path to `out`: `key` (u64 BE), the number of the first frame (u32 BE), then each frame
-/// with its length (u16 BE). False, with nothing written, when there is no frame, a frame is empty or longer than 65,535
-/// bytes, or the whole would exceed the datagram limit.
+/// Appends one datagram to `out`: `key` (u64 BE), the first frame's number (u32 BE), then each frame after its length (u16 BE).
+/// It returns false and writes nothing when there is no frame, a frame is empty or longer than 65,535 bytes, or the whole would
+/// exceed the datagram limit.
 pub(crate) fn write_datagram(out: &mut Vec<u8>, key: u64, first: u32, frames: &[&[u8]]) -> bool {
     let size = DATAGRAM_HEADER + frames.iter().map(|f| 2 + f.len()).sum::<usize>();
     if frames.is_empty()
@@ -497,14 +492,11 @@ impl Run {
 }
 
 /// What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
-/// bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
-/// Bluetooth LE payload for the third: this frame alone in the compact layout (81 bytes that say whose frame it is and where
-/// the one before it left off, then the frame's own part, 27 bytes for one pen sample with tilt and orientation). The phone's
-/// carrier packs the consecutive frames waiting for the radio into one write (the first payload whole, then the part after
-/// the first 81 bytes of each one after it, while bytes 12 to 63 are the same), so nothing is sent twice and the Mac gets
-/// every frame in order. `body` is the preview frame's body kind
-/// (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
-/// `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
+/// bytes), then the second path's datagram (if `datagram_len` is not zero), then the Bluetooth LE payload (if `bluetooth_len`
+/// is not zero): this frame alone, compact. The phone's carrier packs consecutive waiting frames into one write: the first
+/// payload whole, then each later one after its first 81 bytes, while bytes 12 to 63 match. `body` is the preview body kind (1
+/// Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting. `number`
+/// counts from welcome (as the Mac does), None before welcome and for a chunk.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct InkSend {
     pub bytes: Vec<u8>,
@@ -639,9 +631,9 @@ fn header(out: &mut Vec<u8>, body: u8, epoch: u32, ids: &[u8; 48], sent_ms: u64,
     out.extend_from_slice(&ids[32..]);
 }
 
-/// The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
-/// frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
-/// preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+/// The phone's live ink queue: perishable preview frames go first, then durable chunks, which are never dropped or merged. When
+/// more than 256 KiB of preview is queued, frames are merged and then the oldest samples are dropped. Call it on the link
+/// thread only.
 #[derive(uniffi::Object)]
 pub struct InkOut {
     state: Mutex<OutState>,
@@ -676,9 +668,9 @@ impl InkOut {
         true
     }
 
-    /// One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
-    /// the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
-    /// the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+    /// Takes one packed batch of the stroke: with `collect` it is first added to what will be committed, and with `preview` its
+    /// Samples frame is queued. It returns true when queued, and false when not asked for or refused (value out of range or
+    /// invalid ID).
     #[allow(clippy::too_many_arguments)]
     pub fn samples(
         &self,
@@ -994,8 +986,7 @@ mod run_tests {
         }
     }
 
-    /// A merged frame counts its samples in a u16 and stays within the frame limit; the merged frame's two narrow
-    /// fields rest on this.
+    /// A merged frame counts its samples in a u16 and stays within the frame limit; its two narrow fields rest on this.
     #[test]
     fn a_run_stops_at_a_u16_of_samples_and_at_the_frame_limit() {
         let most = usize::from(u16::MAX);

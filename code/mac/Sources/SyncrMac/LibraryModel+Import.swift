@@ -2,8 +2,8 @@ import Foundation
 import SyncrCore
 import Darwin
 
-// Standalone documents in and out. Originals are never opened by core: a copy is staged in a hidden folder, validated there and
-// published by one atomic rename, with the copy it replaces kept for recovery and put back if the library cannot be read afterwards.
+// These functions move standalone documents in and out, and the core never opens the originals. The replaced copy is kept, and
+// it is put back if the library cannot be read afterwards.
 
 extension LibraryModel {
     /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
@@ -34,8 +34,8 @@ extension LibraryModel {
         let summary: NoteSummary
     }
 
-    /// The heavy part of an import (copy, open in an isolated library, decode every stroke). Touches no
-    /// model state, so it can run on any thread, and it never opens the library the user is looking at.
+    /// The heavy part of an import (copy, open in an isolated library, decode every stroke). Touches no model state, so any
+    /// thread is fine, and never opens the user's library.
     nonisolated private static func prepareImport(from source: URL, in folder: URL) throws -> PreparedImport {
         let fm = FileManager.default
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])

@@ -3,10 +3,8 @@ package dev.syncr.prototype.notes
 import dev.syncr.core.*
 
 /**
- * Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3), read from its `layout` message, to place the phone's
- * own text and cards by. The pad uses it and the notes screen never does. A block's lines apply only to a text block whose words are the ones
- * the Mac laid out ([block] compares their stamps), so a copy that is behind or ahead of the Mac falls back to the phone's own layout for that
- * block until the two agree again.
+ * Where the Mac put text lines and cards (from its `layout` message), used by the pad only. A block's lines apply only when
+ * its words match ([block] compares stamps); otherwise the phone's layout is used.
  */
 internal class MacLayout(val message: LinkMessage.Layout) {
     /** A text block's place: where its first glyphs sit, the column's width and its lines. */
@@ -47,8 +45,8 @@ internal class MacLayout(val message: LinkMessage.Layout) {
     }
 
     /**
-     * The page to show for the phone's [copy] of the note (null: it has none). A message with a title came by Bluetooth only, where no sync brings
-     * the copy up to date: the title and the words are then the Mac's, and text and cards the Mac does not name are gone. Else it is [copy].
+     * Returns the page for the phone's [copy], which may be null. A message with a title came over Bluetooth only, with no
+     * sync, so the Mac's title and words win, and text and cards it does not name are removed.
      */
     fun page(copy: NoteCopy?): NoteCopy? {
         val title = message.title ?: return copy

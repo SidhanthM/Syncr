@@ -9,10 +9,8 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * The strokes a selection gesture is moving, recorded once into a display list ([RenderNode]) and drawn through the gesture's transform
- * each frame, so a frame of a drag replays one list instead of re-issuing every selected stroke (the platform's way to move recorded
- * content without recording it again). Recorded in canvas units over the strokes' own bounds: a recording canvas drops what falls
- * outside its size. Hardware-drawn canvases on API 29+ only; elsewhere the strokes are drawn one by one as before.
+ * Records the strokes moved by a selection gesture once in a [RenderNode] and draws it transformed each frame. It needs API
+ * 29+ and a hardware canvas, and otherwise the strokes are drawn one by one.
  */
 @RequiresApi(29)
 internal class MovingInkLayer {

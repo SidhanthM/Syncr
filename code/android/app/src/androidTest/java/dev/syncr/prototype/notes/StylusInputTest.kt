@@ -78,7 +78,7 @@ class StylusInputTest {
         assertEquals(listOf(110f, 120f, 130f, 140f).map { pageX(view, it) }, completed.single().x)
         assertEquals(listOf(0u, 10u, 20u, 30u), completed.single().elapsedMs)
         send(view, MotionEvent.ACTION_DOWN, 200, pen()); send(view, MotionEvent.ACTION_CANCEL, 210, pen())
-        send(view, MotionEvent.ACTION_DOWN, 300, pen()); view.cancelGesture() // lifecycle pause
+        send(view, MotionEvent.ACTION_DOWN, 300, pen()); view.cancelGesture()
         send(view, MotionEvent.ACTION_UP, 310, pen())
         send(view, MotionEvent.ACTION_DOWN, 400, pen()); send(view, MotionEvent.ACTION_MOVE, 410, finger())
         send(view, MotionEvent.ACTION_UP, 420, finger())
@@ -134,7 +134,7 @@ class StylusInputTest {
         assertEquals(1000f / 1600f, differentNote.viewport.mapping!!.scale)
     }
 
-    /** Reading view closes the field before the editor is disposed: the second close must not read as empty text, which would be stored. */
+    /** A field already closed by reading view must give nothing on a second close: empty text would be stored. */
     @Test fun aFieldAlreadyClosedHandsBackNothingRatherThanEmptyText() = onMain {
         val view = paper()
         view.beginTextEditing(TextDraft("note", null, null, "Typed words"), "Typed words", null) { _, _, _ -> }

@@ -11,8 +11,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * What the pad's Eraser hides while the pen moves (native pad v1 fixes): hit with the notes screen's own eraser rule (the Mac's),
- * hidden until the copy no longer holds the stroke, shown again a bound after pen-up if it still does.
+ * What the pad's Eraser hides while the pen moves: hit by the notes screen's eraser rule, hidden until the copy drops the
+ * stroke, shown again a bound after pen-up if it still holds it.
  */
 class PadEraseHideTest {
     /** The shown copy holds strokes "a" (x = 50), "b" (x = 50, drawn over a) and "far"; [live] is what its snapshot says is not erased. */

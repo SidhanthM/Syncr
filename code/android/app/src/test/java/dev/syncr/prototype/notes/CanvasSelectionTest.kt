@@ -211,8 +211,8 @@ class CanvasSelectionTest {
 
     @Test fun longPressSelectsOneStrokeIntoTheSameBox() {
         val harness = Harness(state(strokes, samples))
-        assertTrue(harness.selection.selectStroke("a", mapping))
-        assertFalse(harness.selection.selectStroke("missing", mapping))
+        assertTrue(harness.selection.selectStroke("a"))
+        assertFalse(harness.selection.selectStroke("missing"))
         val box = harness.selection.box(mapping)!!
         assertEquals(14f, box.left, 1e-3f); assertEquals(86f, box.right, 1e-3f)
         assertEquals(listOf(1), harness.counts)

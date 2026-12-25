@@ -11,14 +11,9 @@ import java.util.concurrent.Executors
 internal data class LineSpan(val start: Int, val end: Int, val token: CodeToken)
 
 /**
- * Syntax colours for fenced code, from the core's tree-sitter highlighter (the Mac's `CodeHighlight`). Colour is a
- * display attribute only: the note text never changes. Results are cached by (language, code), so restyling a note
- * re-reads every block it did not touch and re-highlights only the block being edited.
- *
- * A block under [INLINE_LIMIT] bytes is highlighted on the calling thread (well under a millisecond). A larger one is
- * highlighted on a worker when the caller passes `onReady` (the editor, on the main thread): until the result lands the
- * block draws plain, and `onReady` runs on the main thread only if the latest styling pass still asks for that exact code.
- * Callers that are already off the main thread (the reading layer's renderer) pass no `onReady` and get the result at once.
+ * Colours fenced code for display only and never changes the note's text. A block of at least [INLINE_LIMIT] bytes is
+ * highlighted on a worker if `onReady` is given (on the main thread), and it draws plain until then. `onReady` then runs on
+ * the main thread only if the latest styling pass still wants that code.
  */
 internal object CodeHighlight {
     const val INLINE_LIMIT = 4096
@@ -68,10 +63,7 @@ internal object CodeHighlight {
     /** Forgets which large blocks the previous styling pass asked for. */
     fun beginPass() { synchronized(cache) { wanted.clear() } }
 
-    /**
-     * The coloured runs of every code line of [text], by line index. A line outside a fenced block, or in one with no
-     * language, has none. [lines] is `TextMarkdown.lines(text)`.
-     */
+    /** Coloured runs per code line index; none outside fences or without a language. [lines] is `TextMarkdown.lines(text)`. */
     fun perLine(text: String, lines: List<MdLine>, onReady: (() -> Unit)? = null): Map<Int, List<LineSpan>> {
         if (onReady != null) beginPass()
         var out: HashMap<Int, List<LineSpan>>? = null

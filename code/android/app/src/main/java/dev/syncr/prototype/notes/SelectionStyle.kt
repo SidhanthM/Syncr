@@ -7,7 +7,7 @@ import dev.syncr.core.InkColour
 import dev.syncr.core.PenLook
 import dev.syncr.core.TextStyle
 
-/** One change from the Style panel (flow-v1 S.3). Each touches only its own attribute of each mark. */
+/** One Style panel change; each touches only its own attribute. */
 sealed interface StyleChange {
     /** A named ink or an exact OKLCH one. Text takes the five named inks only. */
     data class Ink(val ink: dev.syncr.prototype.notes.Ink) : StyleChange
@@ -48,8 +48,8 @@ object StyleRules {
 }
 
 /**
- * The Style panel's thickness slider (flow-v1 R1.7): its position 0..1 is a factor from 0.25 to 4 in even steps by ratio, 1 in the
- * middle. A brush has three sizes (2, 4 and 8 units), so the stored result is the size nearest the scaled width, by ratio.
+ * Thickness slider: 0..1 maps to factor 0.25..4 evenly by ratio, 1 in the middle. Stored as the nearest of the three brush
+ * sizes (2, 4, 8 units) by ratio.
  */
 object Thickness {
     const val MIN = 0.25f

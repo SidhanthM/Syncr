@@ -1,16 +1,10 @@
-//! The old bin and the records of deletes. Earlier builds moved a deleted note to
-//! `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.<ext>`; `gone.rs` empties that once, and a file that
-//! could not be removed stays and still counts as deleted.
+//! The old bin and delete records. Earlier builds moved a deleted note to `<root>/.trash/<NOTE_ID>.<deleted_at_ms>.<ext>`;
+//! `gone.rs` empties it once, and a file that could not be removed stays and counts as deleted.
 //!
-//! Removing a file for good and records the note and creation IDs in `library.sqlite3`'s
-//! `purged` table, so a stale creation retry gets `IdCollision` instead of recreating it.
-use super::{
-    SyncrLibrary,
-    catalog::{Catalog, creation_retry},
-    delta, lock,
-};
+//! Removing a file for good records its note and creation IDs in `purged`, so a stale creation retry gets `IdCollision`.
+use super::{SyncrLibrary, catalog::Catalog, delta, lock};
 use crate::{
-    error::{collision, internal, io, storage},
+    error::{io, storage},
     fault::crash_point,
     files,
     model::reducer::State,
@@ -159,8 +153,8 @@ impl SyncrLibrary {
         Ok(entries)
     }
 
-    /// Permanently removes one deleted file. The delete is recorded first, so a crash leaves at worst a recorded one whose
-    /// file is still there (removing it again finishes it). `travel`: record what the copy held, for the other device.
+    /// Permanently removes one deleted file. The delete is recorded first, so a crash leaves at worst a recorded file still
+    /// there (removing it again finishes it). `travel`: record what the copy held, for the other device.
     pub(super) fn remove_deleted(
         &self,
         catalog: &Catalog,
@@ -189,52 +183,6 @@ impl SyncrLibrary {
         crash_point("gone_after_backups");
         files::remove_with_sidecars(&entry.path)?;
         files::sync(files::parent(&entry.path))
-    }
-
-    /// A creation retry of a deleted note, or `IdCollision` if its note ID is taken. An
-    /// unreadable deleted file can't be matched by creation ID, but its file-name ID still
-    /// blocks reuse; it never blocks unrelated creations.
-    pub(super) fn trashed_creation_retry(
-        &self,
-        request: &CreateNoteRequest,
-    ) -> CoreResult<Option<Receipt>> {
-        for entry in self.scan_trash()? {
-            let read = entry.read(|db, state| Ok((store::lookup(db, &state.creation)?, state)));
-            let Ok((stored, state)) = read else {
-                if entry.note_id == request.note_id {
-                    return Err(collision());
-                }
-                continue;
-            };
-            if state.creation == request.operation_id {
-                return creation_retry(stored, request, &self.author).map(Some);
-            }
-            if state.note_id == request.note_id || entry.note_id == request.note_id {
-                return Err(collision());
-            }
-        }
-        Ok(None)
-    }
-
-    /// The original receipt of a deleted note's creation. Unreadable files are skipped.
-    pub(super) fn trashed_creation_receipt(
-        &self,
-        operation_id: &OperationId,
-    ) -> CoreResult<Option<Receipt>> {
-        for entry in self.scan_trash()? {
-            let found = entry.read(|db, state| {
-                if state.creation != *operation_id {
-                    return Ok(None);
-                }
-                Ok(Some(
-                    store::lookup(db, operation_id)?.ok_or_else(internal)?.1,
-                ))
-            });
-            if let Ok(Some(receipt)) = found {
-                return Ok(Some(receipt));
-            }
-        }
-        Ok(None)
     }
 }
 

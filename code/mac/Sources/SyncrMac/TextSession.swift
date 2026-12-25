@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-/// When typed text is committed (latency-v1 T.2). A throttle, not a debounce: the first keystroke after a quiet spell is
+/// When typed text is committed. A throttle, not a debounce: the first keystroke after a quiet spell is
 /// committed at once, then at most one commit per `minGap` while typing goes on, and no unsaved keystroke waits longer
 /// than `maxWait`. All times in seconds on one clock; `lastCommit` 0 means never.
 package enum TypingThrottle {
@@ -12,8 +12,7 @@ package enum TypingThrottle {
     }
 }
 
-/// A main-queue timer the system does not coalesce or stretch (a typing deadline is 150 ms, so a late timer is felt). Runs
-/// `work` on the main queue after `seconds` unless it was cancelled; at zero it just hops to the next turn.
+/// An uncoalesced main-queue timer (typing's 150 ms deadline is felt). Zero hops to the next turn.
 enum StrictTimer {
     static func run(after seconds: Double, _ work: DispatchWorkItem) {
         guard seconds > 0 else { DispatchQueue.main.async(execute: work); return }
@@ -24,8 +23,7 @@ enum StrictTimer {
     }
 }
 
-/// Retained across notes: a failed write cannot discard what the user typed. Saving is asynchronous;
-/// the callback is main-thread only. A pause coalesces to one changed-middle splice in the adapter.
+/// Kept across notes so a failed write loses nothing typed. Saves asynchronously; callback on main only.
 @MainActor package final class TextSession: TextDocument {
     package private(set) var text: String
     package let writable: Bool
@@ -33,8 +31,7 @@ enum StrictTimer {
     package private(set) var saving = false
     private(set) var failure: String?
     package var save: ((String, @escaping @MainActor (Result<Void, Error>) -> Void) -> Void)?
-    /// Undoes (or redoes) one step; `group` holds the operation IDs of the typing run being taken back, so the step covers all of
-    /// them. The completion says whether the first target was in the group (it is not when something else came after the typing).
+    /// Undo or redo one step; `group` is the typing run's operation IDs. Completion says whether the first target was in it.
     var undo: ((Bool, Set<String>, @escaping @MainActor (Bool) -> Void) -> Void)?
     var onState: (() -> Void)?
     package var onAdopt: ((String) -> Void)?

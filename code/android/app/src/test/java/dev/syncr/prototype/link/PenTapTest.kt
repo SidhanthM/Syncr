@@ -15,7 +15,7 @@ import org.junit.Test
 class PenTapTest {
     private val clock = FakeClock()
     private val out = FakeOut()
-    private val feed = PenFeed(clock).also { it.enabled = true }
+    private val feed = PenFeed().also { it.enabled = true }
     private val ids = ArrayDeque(listOf("stroke-1", "stroke-2", "stroke-3"))
     private val pool = IdPool({ "gen-${ids.size}" }, capacity = 3).also { pool -> pool.topUp() }
     private val pump = FeedPump(feed, out, clock).also { it.epoch = 7; it.goOnline() }
@@ -188,8 +188,8 @@ class PenTapTest {
         listOf(.3f, .5f, .7f).zip(whole.pressure).forEach { (want, got) -> assertEquals(want, got, 1e-4f) }
     }
 
-    // Deepen-link S.2.2: a stroke that overflows the ring is no longer cancelled; the overflow is spilled and the whole stroke
-    // is committed, every sample in the order drawn. Its live preview may have a gap (the Mac drops it), never the commit.
+    // A stroke that overflows the ring is spilled and committed whole, in order. Its live preview may have a gap (the Mac
+    // drops it), never the commit.
     @Test fun aStreamStrokeThatOverflowedTheRingIsCommittedWhole() {
         val pen = pen(writable)
         pen.down(1f, 1f, .5f, 0f, 0f, 1, false, false); pen.flush()

@@ -5,7 +5,7 @@ import dev.syncr.prototype.ui.PenStrand
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Flow-v1 A.5: feathered strands are deterministic, stay near their line, and come longest first. */
+/** Feathered strands are deterministic, stay near their line, and come longest first. */
 class StrandsTest {
     private fun same(a: List<PenStrand>, b: List<PenStrand>) {
         assertEquals(a.size, b.size)

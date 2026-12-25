@@ -12,9 +12,8 @@ import dev.syncr.prototype.notes.SheetMapping
 internal data class MinimapColours(val back: Int, val line: Int, val item: Int, val accent: Int)
 
 /**
- * Everything the note view needs to be an infinite canvas, kept out of the view itself: the ruling and paper from the
- * note's stored background, the content bounds, the spatial index that culls strokes, the minimap, the fits and jumps, and
- * the per-device last view. The view asks and draws; this holds the state.
+ * Holds the state that makes the note view an infinite canvas, such as the background, content bounds, stroke culling index,
+ * minimap and last view. The view only asks and draws.
  */
 internal class CanvasMode(context: Context) {
     val store = CanvasViewStore(context)
@@ -61,9 +60,8 @@ internal class CanvasMode(context: Context) {
     fun contentBounds(): UnitRect? = bounds
 
     /**
-     * Indices into the scene's previews that touch [view], ascending (drawing order), or null when the view takes in so much
-     * of the content that the caller's own per-stroke bounds test is cheaper than the grid (measured: the grid wins for a view
-     * a fraction of the content, and loses when the view covers most of it).
+     * Indices into the scene's previews that touch [view], ascending (drawing order), or null when the view covers so much of
+     * the content that the caller's per-stroke bounds test is cheaper than the grid.
      */
     fun visible(view: UnitRect): IntArrayList? {
         val all = bounds ?: return null
@@ -72,7 +70,7 @@ internal class CanvasMode(context: Context) {
         return query
     }
 
-    // ---- views ----
+    // Views
 
     private fun viewport(m: SheetMapping, w: Int, h: Int) = InfiniteViewport().also { it.from(m, w, h) }
 
@@ -96,9 +94,9 @@ internal class CanvasMode(context: Context) {
         store.saveView(noteId, SavedView(v.zoom, v.centerX, v.centerY))
     }
 
-    // ---- drawing ----
+    // Drawing
 
-    /** A canvas is plain paper in the theme's colour: no ruling (owner decision), whatever the core stores. */
+    /** A canvas is plain paper in the theme's colour: no ruling, whatever the core stores. */
     fun drawBackground(canvas: Canvas, paper: Int) = canvas.drawColor(paper)
 
     /** The panel sits above the tool bubble's resting corner, as xnotes' panel clears its floating bar. */

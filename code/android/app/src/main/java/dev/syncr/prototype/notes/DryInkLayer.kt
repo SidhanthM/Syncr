@@ -18,10 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Dry ink: AndroidX Ink strokes built from canonical samples, a disposable rendering cache. The full
- * set is rebuilt off the UI thread while the previous strokes keep drawing. A stroke the cache lacks
- * comes from the wet layer's handoff, or is built in-frame within a small per-frame budget, or is
- * drawn as a plain measured path until the background build catches up.
+ * Dry ink is a cache of AndroidX Ink strokes that is rebuilt off the UI thread while the old ones keep drawing. Until a
+ * missing stroke is built, it comes from the wet handoff, a small per-frame build budget or a plain path.
  */
 internal class DryInkLayer(
     private val scope: () -> CoroutineScope,

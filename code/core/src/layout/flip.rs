@@ -1,5 +1,5 @@
-//! The numbers a person meets in the page views, decided once for both apps (deepen link v2, part G):
-//! `page_rules`, read once per app like `wire_limits()`.
+//! The numbers a person meets in the page views, decided once for both apps: `page_rules`, read once per app like
+//! `wire_limits()`.
 use crate::{CANVAS_PHONE_COLUMN, CANVAS_VIEW_HEIGHT, CANVAS_WIDTH};
 
 const SIDE_MARGIN: f32 = 20.6;

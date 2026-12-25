@@ -13,7 +13,6 @@ import SyncrCore
 ///   text-size <85|100|115|130>  the Text size setting (native pad N.3)
 ///   reflow                   the companion's cards placed again from the text as it is now (native pad N.0)
 ///   open <note id>           open the note (as clicking it in the sidebar does)
-///   reading <on|off>         Reading view for the open note (Cmd-E)
 ///   view <left> <top> <zoom> set the viewport exactly (no clamping), as scrolling and zooming would
 ///   newnote                  Cmd-N
 ///   settings <page>          open Settings at that page (general, connection, appearance, ...)
@@ -104,7 +103,7 @@ import SyncrCore
         switch words.first {
         case .some(let name) where DebugSync.commands.contains(name): sync.handle(words)
         case "padtool":
-            // The pad's tool state as the Mac holds it (joined test, tablet-tools-v1 W.4).
+            // The pad's tool state as the Mac holds it (joined test).
             let s = link.tools.state
             say("pad-tool tool=\(s.tool.rawValue) pen=\(s.pen.rawValue) lassobox=\(s.lassoBox)")
         case "padtool-set":
@@ -130,11 +129,11 @@ import SyncrCore
                 companion.debugScript(script, chunk: words.count > 2 ? Int(words[2]) ?? 24 : 24, delayMs: words.count > 3 ? Int(words[3]) ?? 12 : 12, askNow: words[0] != "ai-record", all: words[0] == "ai-all"); say("ack \(words[0])")
             }
         case "stamp":
-            // `stamp <command...>`: the command, with the time it started logged first (native pad N.0 times a Mac edit from here)
+            // `stamp <command...>`: the command, with its start time logged first
             say("stamp epoch=\(Self.epochMs())"); run(words.dropFirst().joined(separator: " "))
         case "reflow": companion.refreshPresentation(); say("ack reflow")
         case "layout-dump":
-            // `layout-dump <path>`: the shown note's text layout and cards as this Mac draws them, JSON (native pad N.0)
+            // `layout-dump <path>`: the shown note's text layout and cards as this Mac draws them, JSON
             if words.count == 2 {
                 do { try detail.debug.layoutJSON().write(toFile: words[1], atomically: true, encoding: .utf8); say("ack layout-dump") } catch { say("layout-dump failed=\(error.localizedDescription)") }
             }
@@ -222,9 +221,6 @@ import SyncrCore
             }
             say("ack \(words[0])")
         case "ai-hour": if words.count == 2, let script = try? String(contentsOfFile: words[1], encoding: .utf8) { Task { self.say("ai-hour " + (await self.companion.debugHour(script: script))) } }
-        case "ai-web": companion.debugStrip(web:words.last == "on"); say("ack ai-web")
-        case "ai-preset": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(preset:index); say("ack ai-preset") }
-        case "ai-reader": if words.count == 2, let index = Int(words[1]) { companion.debugStrip(reader:index); say("ack ai-reader") }
         case "ai-reply": if words.count >= 3 { companion.reply(words[1],text:words.dropFirst(2).joined(separator:" ")); say("ack ai-reply") }
         case "ai-request-file": if words.count == 2 { Task { await companion.debugRecord(at:URL(fileURLWithPath:words[1])); self.say("ack ai-request-file") } }
         case "ai-report": Task { self.say("ai-report " + (await companion.debugReport())) }
@@ -240,7 +236,7 @@ import SyncrCore
                 if headings.indices.contains(index) { detail.revealText(headings[index].offset); say("ack outline") }
             }
         case "ink-fixture":
-            // ink-fixture: a few strokes in three inks and two free text blocks on the first page of the shown note (tablet-tools-v1 E)
+            // ink-fixture: a few strokes in three inks and two free text blocks on the first page of the shown note
             guard let id = workspace.active else { break }
             model.editNote(id: id, work: { handle in
                 let sheet = try handle.snapshot().sheets[0]
@@ -306,7 +302,7 @@ import SyncrCore
             // appearance <light|dark|system>: the Colour mode setting, for screenshots in both themes
             if words.count == 2, let mode = AppPreferenceValues.Appearance(rawValue: words[1]) { try? AppPreferences.shared.update { $0.appearance = mode }; AppPreferences.shared.applyAppearance(); say("ack appearance") }
         case "text-size":
-            // text-size <85|100|115|130>: the Text size setting (the pad's layout message carries it; native pad N.3's proof at a non-default size)
+            // text-size <85|100|115|130>: the Text size setting (the pad's layout message carries it)
             if words.count == 2, let n = Int(words[1]), let size = AppPreferenceValues.TextSize(rawValue: n) { try? AppPreferences.shared.update { $0.textSize = size }; say("ack text-size") }
         case "ink-state":
             let s = detail.inkEdit
@@ -390,7 +386,7 @@ import SyncrCore
         case "tag": say("tag results=" + model.notebookIndex.tagged(String(line.dropFirst(4))).map(\.title).joined(separator: "|"))
         case "text-report":
             if let id = workspace.active {
-                say("text-report editor-bytes=\(detail.documentEditor.textView.string.utf8.count) status=\(notebook.status(note: id)) outline=\(NotebookIndex.outline(detail.documentEditor.textView.string).count) tags=\(model.notebookIndex.tags.map { $0.0 + ":" + String($0.1) }.joined(separator: ",")) backlinks=\(model.notebookIndex.backlinks(to: workspace.title(of: id)).count)")
+                say("text-report editor-bytes=\(detail.documentEditor.textView.string.utf8.count) status=\(notebook.status(note: id)) outline=\(NotebookIndex.outline(detail.documentEditor.textView.string).count) tags=\(model.notebookIndex.tags.map { $0.0 + ":" + String($0.1) }.joined(separator: ","))")
                 model.readSnapshot(id: id) { result in
                     if case .success(let snapshot) = result { self.say("text-disk seq=\(snapshot.localSequence) blocks=\(snapshot.textBlocks.filter { !$0.tombstone }.count) document-bytes=\(snapshot.textBlocks.first { !$0.tombstone && $0.role == .document }?.text.utf8.count ?? 0) width=\(snapshot.textBlocks.first { !$0.tombstone && $0.role == .document }?.width ?? 0)") }
                 }
@@ -411,9 +407,9 @@ import SyncrCore
             let s = live.engine.phoneLatency.summary()
             // Frames whose drawable never reported a presented time (display asleep, screen locked, window hidden): timed at the handler.
             let fallback = live.engine.stages["presented (handler time)"]?.summary().count ?? 0
-            // Then the Mac's own stages, timed from its receive time (no clock offset in them), and the offset in use: the parts the
-            // figure splits into. A shift in the figure that the stages do not show is the offset's.
-            // With `SYNCR_PEN_TRACE=1` every stage the drain and the renderer stamp (deepen-link-v2 L.1).
+            // Then the Mac's own stages, timed from its receive time (no clock offset), and the offset in use: a shift in the
+            // figure that the stages do not show is the offset's. `SYNCR_PEN_TRACE=1` lists every stage the drain and the
+            // renderer stamp.
             let names = LiveInk.traceStages ? LiveInk.stageOrder.filter { !$0.hasPrefix("first") }
                 : ["ingest start", "published", "gpu done", "presented", "presented (handler time)"]
             let stages = names.compactMap { name -> String? in
@@ -424,8 +420,9 @@ import SyncrCore
             say(String(format: "latency-report phone-pump-to-mac-presented p50=%.1f p95=%.1f max=%.1f ms n=%d handler-time-frames=%d", s.p50, s.p95, s.max, s.count, fallback)
                 + " | from-receive (p50/p95 ms) \(stages.joined(separator: ", ")) | clock-offset=\(offset) ms")
         case "pointer-arm":
-            // Trackpad through the real Mac without moving it (deepen-link-v2 H.1): the connected phone's pointer session starts with no consent
-            // sheet and every event is built as in production and counted, none is posted. Arm first, then switch Trackpad on on the phone.
+            // Trackpad through the real Mac without moving it: the connected phone's pointer session starts with no consent
+            // sheet; every event is built as in production and counted, none is posted. Arm first, then switch Trackpad on on
+            // the phone.
             say(link.debugArmPointer() ? "ack pointer-arm" : "pointer-arm refused (no connected phone, or a phone already has control)")
         case "pointer-reset": PointerTrace.recorder.reset(); say("ack pointer-reset")
         case "pointer-report": say(PointerTrace.recorder.report())
@@ -469,7 +466,7 @@ import SyncrCore
         var last = "none"
         if let drawing, let s = drawing.strokes.last {
             // Where it is drawn: a sketch's stroke with its shift.
-            let o = drawing.origin(of: s)
+            let o = s.origin
             last = String(format: "%.1f,%.1f,%.1f,%.1f", o.x + s.mesh.minX, o.y + s.mesh.minY, o.x + s.mesh.maxX, o.y + s.mesh.maxY)
         }
         let pixels = detail.debug.inkPixels().map(String.init) ?? "-"

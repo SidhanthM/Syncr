@@ -50,11 +50,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/**
- * The ChatGPT account the companion on this phone uses. Sign-in happens in the browser and comes back here; tokens stay
- * in the phone's keystore-encrypted store and are never shown. Syncr picks a model at sign-in (Settings > Model changes
- * it). Shown in Settings.
- */
+/** The phone companion's ChatGPT account, in Settings. Browser sign-in; tokens stay keystore-encrypted, never shown. */
 @Composable
 internal fun CompanionAccount() {
     val c = Syncr.colors
@@ -131,10 +127,7 @@ internal fun CompanionAccount() {
     }
 }
 
-/**
- * The ask sheet: the passage, a line to write on, and Return. Nothing is sent until then; the sheet closes and the answer
- * comes on the page. A [reply] is the same sheet on an answer.
- */
+/** The ask sheet: passage, a line, Return. Nothing is sent until then. [reply]: the same sheet on an answer. */
 @Composable
 internal fun AskSheet(passage: String?, reply: Boolean, companionOn: Boolean, dismiss: () -> Unit, send: (String) -> Unit) {
     val c = Syncr.colors
@@ -166,9 +159,8 @@ internal fun AskSheet(passage: String?, reply: Boolean, companionOn: Boolean, di
 internal class ReplyThread(val id: String, val said: List<Pair<String, String>>)
 
 /**
- * Asks about [passage] of [draft] on the phone's own sign-in (or plays a recorded answer in a debug build): the answer comes
- * on the page, in words, a drawing or both, as Syncr decides. With no passage the question becomes the note's next line
- * first. A [reply] and a challenge are answered in words.
+ * Asks about [passage] on the phone's sign-in (debug: a recording); Syncr picks words, drawing or both. No passage: the
+ * question becomes the next line. [reply]: words.
  */
 internal suspend fun askOnPage(repo: NotesRepository, context: Context, view: NoteCanvasView, title: String, draft: TextDraft,
     passage: PhoneCompanion.Span?, typed: String, reply: ReplyThread? = null) {
@@ -190,7 +182,7 @@ internal suspend fun askOnPage(repo: NotesRepository, context: Context, view: No
         span = PhoneCompanion.Span(text.length - asked.length, text.length)
     }
     val at = span ?: PhoneCompanion.Span(0, 0)
-    val draws = model != null && !recorded && reply == null && question != PhoneCompanion.CHALLENGE_QUESTION
+    val draws = model != null && !recorded && reply == null
     client.allow()
     repo.askInPlace(on, at, question, reply = reply?.id, draw = if (!draws) null else { about ->
         val passageText = on.text.substring(at.start, at.end)
@@ -258,10 +250,7 @@ internal suspend fun sketchOnPage(repo: NotesRepository, context: Context, view:
         ?: repo.message("The page is not ready for a sketch. Try again.")
 }
 
-/**
- * One sketch on the phone's own sign-in: the model draws it; if the core refuses the drawing, the passage is answered in
- * words by the answering model, saved under it like any ask. Run in a scope that outlives the sheet.
- */
+/** The model draws; if the core refuses it, the passage is answered in words. Run in a scope outliving the sheet. */
 internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionClient, target: SketchTarget, title: String, draft: TextDraft,
     passage: PhoneCompanion.Span, question: String, answering: SubscriptionClient.Model) {
     client.allow()
@@ -278,8 +267,8 @@ internal suspend fun askForSketch(repo: NotesRepository, client: SubscriptionCli
 }
 
 /**
- * Marks on handwriting on the phone's own sign-in: the tagged crop and its clusters go to the model, and what it names
- * is marked on the owner's strokes. If the core refuses the drawing, typed words caught with the writing are answered in words.
+ * Sends the tagged crop and clusters; named things are marked on the owner's strokes. Refused: typed words are answered in
+ * words.
  */
 internal suspend fun markHandwriting(repo: NotesRepository, client: SubscriptionClient, crop: TaggedCrop, title: String, draft: TextDraft?,
     passage: PhoneCompanion.Span?, instruction: String, answering: SubscriptionClient.Model) {
@@ -293,10 +282,7 @@ internal suspend fun markHandwriting(repo: NotesRepository, client: Subscription
     })
 }
 
-/**
- * Marks the core refused: typed words caught with the writing are answered in words and saved as an ask of them
- * (Sketch asks nothing of its own, so it asks what Ask would); handwriting alone only says so.
- */
+/** Refused marks: typed words caught with the writing are answered and saved as an ask; handwriting alone only says so. */
 internal suspend fun answerRefusedMarks(repo: NotesRepository, title: String, draft: TextDraft?, passage: PhoneCompanion.Span?,
     instruction: String, ask: suspend (String) -> String) {
     if (draft == null || passage == null) { repo.message("Syncr could not mark that."); return }
@@ -306,10 +292,7 @@ internal suspend fun answerRefusedMarks(repo: NotesRepository, title: String, dr
     repo.saveAskFound(draft, passage, question, words)
 }
 
-/**
- * Saves an answer under [passage] of [draft] as the note holds that passage now: words typed or synced meanwhile move it, and the
- * old draft's head would make the save refuse an answer nobody has seen.
- */
+/** Saves under the passage as the note holds it now; the old draft's head would refuse an unseen answer. */
 internal suspend fun NotesRepository.saveAskFound(draft: TextDraft, passage: PhoneCompanion.Span, question: String, words: String) {
     val fresh = textDraft(draft.blockId, draft.place)
     val quoted = draft.text.substring(passage.start, passage.end)

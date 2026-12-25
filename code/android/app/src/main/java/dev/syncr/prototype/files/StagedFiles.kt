@@ -7,9 +7,8 @@ import java.util.UUID
 class StagedDocument(val file: File, val name: String, val mime: String)
 
 /**
- * Short-lived copies in the cache folder: documents on their way out to the share sheet or a picked folder, and
- * picked files on their way in. Every copy sits in its own folder so its file name can be exactly the document's
- * name. Nothing here is ever the library: the library only ever receives a copy through the core.
+ * These are short-lived copies in the cache folder of files going out or coming in, each in its own folder so it can keep the
+ * document's exact name. Nothing here is the library, which only receives copies through the core.
  */
 class StagedFiles(private val root: File) {
     /** A new, empty slot for a file called [name]. Its parent folder is created. */

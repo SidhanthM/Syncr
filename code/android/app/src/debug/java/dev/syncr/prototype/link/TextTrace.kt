@@ -1,11 +1,9 @@
 package dev.syncr.prototype.link
 
 /**
- * Debug builds only (remaining-v1 L.2): where typed text spends its time on the phone, per stage, from the real editor and
- * link. Sending: key (the editor's text changed) to commit (stored durably) to sent (its transfer's last message written).
- * Receiving: received (a Mac file offer for the note) to applied (merged into the library) to published (the note's text
- * layer swapped in a scene built after the merge). Bounded: at most [PENDING] keys and [STAGES] samples per stage, no text.
- * [report] gives one line; the app logs it under `SyncrText` when the debug driver asks.
+ * Debug builds only: where typed text spends its time, per stage. Send: key to commit (durable) to sent. Receive: received to
+ * applied to published. Bounded ([PENDING] keys, [STAGES] samples), no text. [report] gives one line, logged under
+ * `SyncrText`.
  */
 object TextTrace {
     @Volatile var enabled = false
@@ -35,7 +33,7 @@ object TextTrace {
     /** The editor's text changed by a keystroke (main thread). */
     fun key() { if (!enabled) return; synchronized(lock) { keys.addLast(now()); while (keys.size > PENDING) keys.removeFirst() } }
 
-    /** Stores of typed text since the last reset (remaining-v1 L.3's commits per second). */
+    /** Stores of typed text since the last reset (commits per second). */
     @Volatile var commits = 0
         private set
 
@@ -91,8 +89,8 @@ object TextTrace {
     }
 
     /**
-     * The text layer swapped in a scene of [noteId] (main thread); [requested] is when that scene was asked for. A scene asked
-     * for before the file was offered is laid out from older text and does not count.
+     * The text layer swapped in [noteId]'s scene (main thread), asked for at [requested]. One asked before the file was
+     * offered has older text and does not count.
      */
     fun published(noteId: String?, requested: Long) {
         if (!enabled || noteId == null) return

@@ -8,10 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * The tool choice, shared by the note editor and the Tablet pad (tablet-tools-v1 P.2): one process-wide value, so a tool chosen on
- * the pad is the tool in the notes afterwards and the other way round. The brush's ink and size live in `InkPreferences`.
- */
+/** Process-wide tool choice shared by note editor and Tablet pad. Brush ink and size live in `InkPreferences`. */
 object SharedTools {
     private val flow = MutableStateFlow(ToolState())
     val state: StateFlow<ToolState> = flow.asStateFlow()

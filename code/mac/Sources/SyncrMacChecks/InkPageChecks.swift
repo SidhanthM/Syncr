@@ -3,7 +3,7 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Ink that keeps its words (answers-v1 A): the Mac's page, through its real text layout.
+// Ink that keeps its words: the Mac's page through its real text layout.
 
 /// A note open in the note view as the window has it: its real text session, the pen's commits coming through the engine.
 @MainActor private final class PageRig {
@@ -261,8 +261,7 @@ private func homed(_ s: NoteSnapshot) -> Set<String> {
     for id in drawn { try check(!rig.words.contains { try rig.shown(id).intersects($0) }, "and no words run through it") }
 }
 
-/// What one lift costs on a note of 100 paragraphs and 2,000 strokes: from the pen's commit reaching the engine until the
-/// stroke is in the drawing, the note view following as the window has it follow.
+/// One lift's cost (100 paragraphs, 2,000 strokes): commit reaching the engine to stroke in the drawing.
 @MainActor func inkLiftCost() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let id = try rig.workspace.newNote()

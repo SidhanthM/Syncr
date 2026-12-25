@@ -1,8 +1,8 @@
 package dev.syncr.prototype.notes
 
 /**
- * Which answers show their row of buttons (SPEC B): a new one until the owner writes on, and after that the one last
- * tapped. [see] is told what the note holds now; an answer that was there when the note opened is not new.
+ * Which answers show their button row: new ones until the owner writes on, then the last tapped. Answers already there when
+ * the note opened are not new.
  */
 internal class AnswerRows {
     private var note: String? = null

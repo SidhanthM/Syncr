@@ -79,9 +79,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Tablet mode (design §8.2, §8.7): the pad writes into the note open in the Syncr Mac app over the Wi-Fi link
- * (wifi-link-v0 §3.5); the stroke is saved there, never on the phone.
- * The class keeps its old name so existing entry points and the manifest entry keep working.
+ * Tablet mode: the pad writes into the note open in the Syncr Mac app over the Wi-Fi link; the stroke is saved there, never on
+ * the phone. The class keeps its old name so existing entry points and the manifest still work.
  */
 class PointerActivity : ComponentActivity() {
     private lateinit var settings: TabletSettings
@@ -152,7 +151,7 @@ class PointerActivity : ComponentActivity() {
             settings.askedNearby = true
             askNearby.launch(BleInkCarriers.permissions)
         }
-        // The note under the pen is the phone's own copy of the Mac's note, drawn natively (native pad v1 N.2).
+        // The note under the pen is the phone's own copy of the Mac's note, drawn natively.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 PadNoteFeed(link.notes).follow(link.state.map { it.target.noteId }).collect { pad.setCopy(it, noteNight()) }
@@ -164,7 +163,8 @@ class PointerActivity : ComponentActivity() {
                 combine(ThemeStore.state(this@PointerActivity), link.state) { _, _ -> noteNight() }.distinctUntilChanged().collect(pad::setNight)
             }
         }
-        // Where the Mac put its text lines and cards: the pad sets the note's text by it (native pad v1 N.3). The pad only; the notes screen never hears.
+        // Where the Mac put its text lines and cards: the pad sets the note's text by it. Pad only; the notes screen never
+        // hears.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { link.macLayout.collect { pad.setMacLayout(it?.let(::MacLayout)) } }
         }

@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Mobile polish B.2: the holster logic over fake broadcasts. Never verified on hardware. */
+/** The holster logic over fake broadcasts. Never verified on hardware. */
 class PenHolsterTest {
     @Test fun insertAndRemoveBroadcastsAreRead() {
         assertEquals(true, PenHolster.inserted("com.samsung.pen.INSERT", true))

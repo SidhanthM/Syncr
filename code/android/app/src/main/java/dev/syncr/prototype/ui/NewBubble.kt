@@ -40,12 +40,7 @@ import kotlin.math.roundToInt
 internal val NewDisc = 52.dp
 private val ItemWidth = 72.dp
 
-/**
- * New (flow-v1 H.6): a bubble at the bottom right, built like the editor's tool bubble (a raised disc with a strong edge that
- * stretches into a pill on the shape curve). Tap: it opens into Note, Canvas and More, the disc's own place showing Close.
- * Note and Canvas make one at once and open it; More holds the page-setup screen and Import. The nib's lines fade
- * as it opens and Close is written in; nothing moves at rest.
- */
+/** New bubble: opens into Note, Canvas and More (page setup, Import). Note and Canvas create and open at once. */
 @Composable
 internal fun NewBubble(open: Boolean, onOpen: (Boolean) -> Unit, enabled: Boolean, onNote: (Offset) -> Unit, onCanvas: (Offset) -> Unit,
     more: @Composable (dismiss: () -> Unit) -> Unit, modifier: Modifier = Modifier) {

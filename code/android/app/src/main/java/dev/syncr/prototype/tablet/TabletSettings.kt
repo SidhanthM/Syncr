@@ -12,7 +12,7 @@ enum class LinkRadio { BOTH, WIFI, BLUETOOTH }
 class TabletSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("tablet_mode", Context.MODE_PRIVATE)
 
-    /** Set it through `LinkController.setRadio`. Until chosen, the switch it replaced ("Bluetooth for live ink") says. */
+    /** Set it through `LinkController.setRadio`. Until chosen, the old "Bluetooth for live ink" switch decides. */
     var radio: LinkRadio
         get() = runCatching { LinkRadio.valueOf(prefs.getString("radio", null).orEmpty()) }
             .getOrElse { if (prefs.getBoolean("bluetooth_ink", true)) LinkRadio.BOTH else LinkRadio.WIFI }

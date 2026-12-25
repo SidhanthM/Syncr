@@ -75,10 +75,7 @@ import dev.syncr.prototype.ui.theme.withHex
 private const val NOT_SAVED = "The theme could not be saved. Free some space and try again."
 private const val FULL = "You have ${ThemeFiles.MAX_THEMES} themes. Delete one first."
 
-/**
- * Settings > Light theme and Dark theme: a grid of that kind with one chosen, and the editor for a theme of the person's own.
- * Choosing changes only how this phone looks, never a note.
- */
+/** Grid of one kind's themes, one chosen, and the own-theme editor. Changes only this phone's look, never a note. */
 @Composable
 internal fun ThemeSettings(dark: Boolean, appearance: Appearance, onAppearance: (Appearance) -> Unit) {
     val c = Syncr.colors
@@ -113,26 +110,26 @@ internal fun ThemeSettings(dark: Boolean, appearance: Appearance, onAppearance: 
     val chosen = choices.theme(dark)
     ThemeGrid(choices.ofKind(dark), chosen.id, ::choose)
     FlowRow(Modifier.fillMaxWidth().padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        OutlinedAction("Edit ${chosen.name}") {
+        TextAction("Edit ${chosen.name}", onClick = {
             if (choices.custom.any { it.id == chosen.id }) { choose(chosen); editing = chosen.id }
             else {
                 // A preset is never changed: Edit opens a copy of it.
                 val copy = chosen.copy(id = ThemeFiles.freshId(), name = cleanThemeName("${chosen.name} copy"))
                 add(copy) { editing = copy.id }
             }
-        }
-        OutlinedAction("Add custom ${if (dark) "dark" else "light"} theme") {
+        })
+        TextAction("Add custom ${if (dark) "dark" else "light"} theme", onClick = {
             val new = choices.newCustom(dark)
             add(new) { editing = new.id }
-        }
+        })
     }
-    OutlinedAction("Paste a theme", Modifier.padding(top = Space.l)) {
+    TextAction("Paste a theme", modifier = Modifier.padding(top = Space.l), onClick = {
         val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)?.text?.toString().orEmpty()
         runCatching { themeFromText(text, ThemeFiles.freshId()) }
             .onSuccess { add(it) }
             .onFailure { problem = diagnostic(it) }
-    }
+    })
     problem?.let { Text(it, style = Syncr.type.caption, color = c.destructive) }
     if (dark) Text("Tablet mode keeps its black pen pad; its buttons use your dark theme.", style = Syncr.type.caption,
         color = c.muted, modifier = Modifier.padding(top = Space.s))
@@ -211,12 +208,12 @@ internal fun ThemeEditor(theme: Theme, problem: String?, onChange: (Theme) -> Un
     problem?.let { Text(it, style = Syncr.type.caption, color = c.destructive, modifier = Modifier.padding(top = Space.s)) }
     FlowRow(Modifier.fillMaxWidth().padding(top = Space.l), horizontalArrangement = Arrangement.spacedBy(Space.s, Alignment.End),
         verticalArrangement = Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) {
-        OutlinedAction("Copy theme") {
+        TextAction("Copy theme", onClick = {
             runCatching { themeToText(theme) }.onSuccess {
                 context.getSystemService(Context.CLIPBOARD_SERVICE).let { service -> (service as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Syncr theme", it)) }
             }
-        }
-        OutlinedAction("Delete", tone = ActionTone.DESTRUCTIVE) { asking = true }
+        })
+        TextAction("Delete", tone = ActionTone.DESTRUCTIVE, onClick = { asking = true })
         PrimaryAction("Done", onClick = onDone)
     }
     if (asking) SyncrDialog({ asking = false }, "Delete ${theme.name}?",
@@ -225,9 +222,8 @@ internal fun ThemeEditor(theme: Theme, problem: String?, onChange: (Theme) -> Un
 }
 
 /**
- * One of the ten colours. A valid code applies at once; anything else marks the field and changes nothing. Focusing the field
- * or tapping the row shows the colour in the preview; [reveal] changing above 0 brings the row into view below the [covered]
- * pixels the preview takes.
+ * One of ten colours. A valid code applies at once, else the field is marked. Focus or tap shows it in the preview; [reveal]
+ * above 0 scrolls the row into view below the [covered] preview pixels.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

@@ -3,10 +3,10 @@ import AppKit
 import Metal
 import SyncrCore
 
-// Development builds only (hitch-hunt-v1 H.4, H.5): the red pass, trials, the Hitch hunt menu and the joined test's commands.
+// Development builds only: the red pass, trials, the Hitch hunt menu and the joined test's commands.
 
-/// H.4: after pen-up, the parts of a stroke whose samples arrived during a hitch, drawn in red over the view. Kept in memory per
-/// note: never written into the note, never synced. Gone on relaunch.
+/// After pen-up, parts of a stroke whose samples arrived during a hitch are drawn in red. Kept in memory per note: never
+/// written into the note or synced; gone on relaunch.
 final class HitchMarks: @unchecked Sendable {
     static let shared = HitchMarks()
     static let red = Oklch(l: 0.62, c: 0.22, h: 27)
@@ -58,7 +58,7 @@ final class HitchMarks: @unchecked Sendable {
     }
 }
 
-/// H.5: a named trial. Strokes of at least 5 s count; the summary is shown and appended to `trials.md`.
+/// A named trial. Strokes of at least 5 s count; the summary is shown and appended to `trials.md`.
 @MainActor final class HitchTrials {
     static let shared = HitchTrials()
     static let minStrokeMs = 5_000.0

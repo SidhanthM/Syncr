@@ -39,8 +39,8 @@ private func expect(_ got: String, _ want: String, _ name: String) throws {
 private let noon = Date(timeIntervalSince1970: 1_763_298_300)   // 2025-11-16 in UTC-ish; formatted in the local zone below
 private func local(_ format: String) -> String { SlashEngine.stamp(format, noon) }
 
-/// The shared typing examples (`code/shared/typing/examples-v1.json`): every row of editor-v2 §3.6 and §4, and each place the two
-/// editors differed. The phone runs the same file in `EditorRulesTest`.
+/// Shared typing examples (`code/shared/typing/examples-v1.json`), including every past difference between editors. The phone
+/// runs it in `EditorRulesTest`.
 private struct StepStop: Error {}
 
 @MainActor private func typingExampleChecks() throws {
@@ -199,7 +199,7 @@ private struct StepStop: Error {}
     try check(DocumentEditor.carry("a b c", "a X b c", NSRange(location: 5, length: 0)) == NSRange(location: 7, length: 0) && DocumentEditor.carry("a b c", "a X b c", NSRange(location: 1, length: 0)).location == 1, "carry: before and after a change")
 }
 
-/// Deepen link v2 Y.2 and Y.3: the Mac reads the core's slash table, typing throttle and ink numbers.
+/// The Mac reads the core's slash table, typing throttle and ink numbers.
 private func sharedNumberChecks() throws {
     let names = slashCommands().map(\.name)
     try check(Set(names) == Set(SlashCatalog.actions.keys) && names == SlashCatalog.builtIn.map(\.name) && names.count == 23, "slash table: every command in the core's table has an action here, and no action is left over")
@@ -362,8 +362,8 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
     try check(NoteImages.pasted(board) == png, "paste: an image file is the picture even with its name beside it")
 }
 
-/// Every letter on the page is the one its own font has: words that turn into code change font, and a letter kept from the old one is drawn as
-/// another. In the app's own window, where AppKit tells of the caret from inside each edit.
+/// Every letter is its own font's: a letter kept from the old font draws wrong. Uses the app window, where caret changes arrive
+/// inside edits.
 @MainActor private func letterChecks() throws {
     let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-letters-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: library) }
@@ -390,7 +390,7 @@ private final class PenPage: NSView, PenHost { var penBusy = false }
             return manager.cgGlyph(at: manager.glyphIndexForCharacter(at: i)) != glyph
         }.map { text.substring(with: NSRange(location: $0, length: 1)) }.joined()
     }
-    // The text replacements a person has in macOS stay out of code, and one made elsewhere is not a typed `~`, which would wrap what is there.
+    // macOS text replacements stay out of code; one made elsewhere is not a typed `~`, which would wrap.
     let written = "Plain words here.\nSome `code` too.\n```\nlet x\n```\n"
     view.insertText(written, replacementRange: NSRange(location: 0, length: 0))
     settle(0.8)  // macOS checks what came in a moment later

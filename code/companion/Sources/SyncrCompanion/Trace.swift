@@ -1,6 +1,6 @@
 import Foundation
 
-/// A stage a pass goes through, ask to first thing shown. Names are fixed, so a trace line is bounded and can never carry text.
+/// A stage of a pass. Names are fixed, so a trace line is bounded and never carries text.
 public enum TraceStage: String, Sendable, CaseIterable {
     /// The host called `events(for:)`.
     case ask
@@ -73,8 +73,7 @@ public struct TraceSink: Sendable {
     public init(_ write: @escaping @Sendable (String) -> Void) { self.write = write }
     /// One lock for every file sink: a host's lines and the engine's go to the same file.
     private static let fileLock = NSLock()
-    /// A line of the host's own, after a pass: what the engine cannot know, such as when the pen finished.
-    /// The trace's rule holds: fixed names and numbers only, never note, prompt or answer text.
+    /// A host's own trace line after a pass. Fixed names and numbers only, never note, prompt or answer text.
     public func note(purpose: String, ms: [String: Double], facts: [String: String] = [:]) {
         write(PassTrace.line(purpose: purpose, ms: ms.filter { $0.value.isFinite }, facts: facts.mapValues { String($0.prefix(32)) }))
     }

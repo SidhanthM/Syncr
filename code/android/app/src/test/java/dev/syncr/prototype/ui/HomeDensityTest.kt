@@ -3,7 +3,7 @@ package dev.syncr.prototype.ui
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Flow-v1 H.11: the Home density choice is kept with the other local preferences and defaults to Cards. */
+/** The Home density choice is kept with the other local preferences and defaults to Cards. */
 class HomeDensityTest {
     @Test fun cardsAreTheDefault() = assertFalse(AppPreferencesStore.read(MapValues()).homeList)
 

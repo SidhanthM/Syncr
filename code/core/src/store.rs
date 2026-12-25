@@ -103,8 +103,7 @@ pub(crate) fn open(path: &Path, writable: bool) -> CoreResult<Connection> {
     }
     Ok(db)
 }
-/// Refuses a file that is not a note of [NOTE_VERSION], or that holds anything a note does not: a trigger of the file's
-/// own would run inside the next edit. Reads only.
+/// Refuses a non-[NOTE_VERSION] file or one holding anything extra: its own trigger would run inside the next edit. Reads only.
 pub(crate) fn check_version(db: &Connection) -> CoreResult<()> {
     let version = user_version(db)?;
     if version > NOTE_VERSION {
@@ -149,9 +148,8 @@ pub(crate) fn replay(db: &Connection) -> CoreResult<State> {
     }
     Ok(state)
 }
-/// How each text that `command` anchors something to changed after the operation the anchor was made on, when it did: read from the log's
-/// own record of every text edit, undo and redo included, in order. The reducer moves the anchor with it. A text whose edit the command does not
-/// name is left out, and the reducer refuses the anchor as it always has.
+/// How each text `command` anchors to changed since the anchor's base operation, from the logged edits, undo and redo included,
+/// so the anchor moves. A text whose edit is not named is omitted and the anchor refused.
 pub(crate) fn missed_text(
     db: &Connection,
     state: &State,
@@ -213,10 +211,8 @@ pub(crate) fn times(db: &Connection, state: &State) -> CoreResult<(i64, i64)> {
         .map_err(storage)?;
     Ok((created, modified.max(created)))
 }
-/// The note's projection: the stored one, caught up with every operation committed after it was
-/// written. A writer stores the projection only when it is due (see `note::SAVE_EVERY`), and a close
-/// leaves it behind by fewer commits than that: the log is the record, and this is how a reader, or a
-/// writer reopening after a close or a kill, sees all of it.
+/// The stored projection caught up with later operations. It is stored only when due (`note::SAVE_EVERY`); the log is the
+/// record.
 pub(crate) fn load(db: &Connection) -> CoreResult<State> {
     Ok(load_behind(db)?.0)
 }
@@ -383,9 +379,7 @@ pub(crate) fn checkpoint(db: &Connection) -> CoreResult<()> {
     }
     Ok(())
 }
-/// Folds any WAL or hot rollback journal into the main file and closes it, so the main file
-/// alone holds every committed transaction before it is moved. Refuses rather than move a
-/// file whose journal could not be folded.
+/// Folds any WAL or hot journal into the main file before it is moved; refuses if it cannot.
 pub(crate) fn fold_journal(path: &Path) -> CoreResult<()> {
     let pending = || {
         files::sidecar(path, "-journal").exists()
@@ -404,9 +398,8 @@ pub(crate) fn fold_journal(path: &Path) -> CoreResult<()> {
     }
     Ok(())
 }
-/// Publishes a verified standalone copy of `source` at `destination`, never overwriting.
-/// The copy is staged in `staging_dir` (which must be on the destination's filesystem) and
-/// the staging file is always removed.
+/// Publishes a verified copy of `source`, never overwriting. Staged in `staging_dir` (destination's filesystem), always
+/// removed.
 pub(crate) fn export(
     source: &Connection,
     staging_dir: &Path,
@@ -418,8 +411,7 @@ pub(crate) fn export(
     files::discard_temporary(&temp);
     result
 }
-/// Copies `source` into `destination` with SQLite's online backup, verifies the copy and
-/// leaves it as a closed, fsynced DELETE-journal database. Returns the copy's note, as loading it to verify it read it.
+/// Online-backup copy of `source`, verified, left closed, fsynced, DELETE-journal. Returns the note read while verifying.
 pub(crate) fn backup(source: &Connection, destination: &Path) -> CoreResult<State> {
     let mut output = Connection::open(destination).map_err(storage)?;
     rusqlite::backup::Backup::new(source, &mut output)

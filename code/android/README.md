@@ -19,7 +19,7 @@ pasted as text; `ui/ThemePreview.kt` draws the theme being edited, and a tap on 
 paired Mac's, else the theme's), Light or Dark, and Home shows: Cards or List.
 
 A worded button is known by its edge (`ui/PenEdge.kt`): dots, or the pen's line for the one you probably want, red when it
-takes something away. `TextAction`, `PrimaryAction`, `OutlinedAction` and `Chip` draw it.
+takes something away. `TextAction`, `PrimaryAction` and `Chip` draw it.
 
 ## Commands
 
@@ -90,7 +90,7 @@ What to look for in the Perfetto UI:
 | `notes/CoreSession.kt` | Published state, core handles, the one serialized IO worker. |
 | `notes/OpenNoteEditor.kt` | Stages strokes, Marks commands, metadata and history; snapshot refresh. |
 | `notes/DraftQueue.kt` | Submit/lookup/retry of retained commands; recovery export. |
-| `notes/LibraryOperations.kt` | Library tasks on closed notes, 30-day purge, card thumbnails. |
+| `notes/LibraryOperations.kt` | Library tasks on closed notes, card thumbnails. |
 | `notes/NotesState.kt` | `NotesState`, `PendingEdit`, `MarkEdit`, `LibraryTask`, `RecoveryData`. |
 | `notes/CoreAdapter.kt` | Blocking adapter interfaces over the generated bindings; error diagnostics. |
 | `notes/NoteCanvasView.kt`, `CanvasBindings.kt` | The canvas View: routes input, draws the pen's wet ink, lasso and selection. Public API used by `ui/`, which sets it with `CanvasProps` and hears it through `CanvasCallbacks`. |

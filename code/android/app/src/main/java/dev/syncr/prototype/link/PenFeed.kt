@@ -5,9 +5,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Samples of a stroke that will be committed and found the ring full (deepen-link S.2.2). Written by the pen thread only on the
- * overflow path, then handed to the link thread once, with the End slot or through [PenFeed.takeOrphans]. Only this path allocates.
- * Real samples only, in order: once a stroke spills it keeps spilling to its end.
+ * Samples of a to-be-committed stroke that found the ring full. Written by the pen thread only on overflow, then handed to the
+ * link thread once (End slot or [PenFeed.takeOrphans]). Only this path allocates. Once a stroke spills it keeps spilling.
  */
 class Spill internal constructor(
     val noteId: String, val sheetId: String, val strokeId: String, val brush: Brush,
@@ -46,15 +45,11 @@ class Spill internal constructor(
 }
 
 /**
- * The pen thread's only contact with the link (wifi-link-v0 §4). A fixed ring of preallocated slots: the pen thread
- * writes a slot, publishes it with one volatile store and wakes the link thread; it never waits, never takes a lock and
- * allocates nothing. When the ring is full, sample batches are dropped and counted, so the receiver sees a sample-index
- * gap and drops that preview cleanly; Begin, End and Cancel have a few reserved slots so a stroke can always finish.
- *
- * One producer (the UI thread, in the note canvas or on the pad) and one consumer (the link thread, via [drain]).
- * Samples are real measured points only, never predicted ones.
+ * The pen thread's only contact with the link: a ring with one producer (UI thread) and one consumer (link thread), so the pen
+ * never waits, locks or allocates. When it is full, sample batches are dropped and counted, but Begin, End and Cancel have
+ * reserved slots. It takes real samples only, never predicted ones.
  */
-class PenFeed(private val clock: Clock = Clock.SYSTEM) {
+class PenFeed {
     enum class Kind { BEGIN, SAMPLES, END, CANCEL, HOVER }
 
     /** One queued event. Fields are only valid inside [drain]'s callback. */
@@ -289,8 +284,8 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
     }
 
     /**
-     * Link thread: the strokes that ended with no ring slot for End. Call it before [drain]: everything such a stroke put in the ring
-     * was published before it was queued here, so that drain sees all of it.
+     * The link thread calls this for the strokes that ended with no ring slot for End. It must be called before [drain], so
+     * that the drain sees all of their samples.
      */
     fun takeOrphans(): List<Spill> {
         if (orphans.isEmpty()) return emptyList()
@@ -304,7 +299,7 @@ class PenFeed(private val clock: Clock = Clock.SYSTEM) {
         const val MAX_BATCH = 64
         const val CAPACITY = 128
         const val RESERVED = 8
-        /** The most samples one stroke may spill (S.2.2); past it the stroke is cancelled and logged. */
+        /** The most samples one stroke may spill; past it the stroke is cancelled and logged. */
         const val MAX_SPILL = 500_000
     }
 }

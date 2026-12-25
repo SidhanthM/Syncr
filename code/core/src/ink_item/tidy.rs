@@ -1,17 +1,16 @@
-//! The one placing rule, the same for every drawing: writing that something crosses moves to the nearest clear spot, or
-//! is written a little smaller. The companion places everything itself; only the pen knows how wide its letters are.
+//! The one placing rule: writing that something crosses moves to the nearest clear spot, or is written a little smaller. Only
+//! the pen knows how wide its letters are.
 use super::{
     geometry::{P, Rect, distance, on_ellipse},
     glyphs,
     lines::Element,
 };
 
-/// Half the height writing takes, in capitals, with what reaches above and below them, and the air at its ends. A tail
-/// may touch a line, as it does when people write.
+/// Half the height writing takes, in capitals, ascenders and descenders included, and the air at its ends. A tail may touch a
+/// line.
 const HALF_HEIGHT: f64 = 0.62;
 const AIR: f64 = 0.08;
-/// How much of a line may run into writing before it moves, and how much of a line's own end does not count, in
-/// capitals: a bond that ends a little inside its letter leaves the letter where it is.
+/// How much of a line may run into writing before it moves, and how much of a line's own end does not count, in capitals.
 const TOUCH: f64 = 0.2;
 const POKE: f64 = 0.12;
 /// How much more it counts to run into other writing than into a line: letters that touch read as one word.
@@ -20,8 +19,7 @@ const LETTERS: f64 = 3.0;
 const STEP: f64 = 0.22;
 const RINGS: u32 = 24;
 const SIZES: [f64; 4] = [1.0, 0.9, 0.8, 0.7];
-/// What a ring further out costs, and what writing at no size at all would, beside the length of line crossed. In
-/// capitals: a label belongs near where it was put.
+/// The cost of a ring further out, and of writing at no size at all, beside the length of line crossed. In capitals.
 const AWAY: f64 = 0.02;
 const SMALLER: f64 = 0.6;
 
@@ -112,8 +110,8 @@ fn surrounds(line: &[P], p: P) -> bool {
     !crossings.count().is_multiple_of(2)
 }
 
-/// Where `text` goes, and its size: where it was put unless something there crosses it. A closed shape round it is its
-/// box or ring, so it stays inside.
+/// Where `text` goes, and its size: where it was put unless something crosses it. A closed shape round it is its box or ring,
+/// so it stays inside.
 pub(crate) fn clear(at: P, size: f64, text: &str, around: &Around) -> (P, f64) {
     let letters = letters(text);
     let reach = scaled(letters, at, size).grown(f64::from(RINGS) * STEP * size + 2.0);

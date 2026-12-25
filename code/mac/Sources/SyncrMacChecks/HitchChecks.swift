@@ -2,8 +2,8 @@
 import Foundation
 import SyncrMacKit
 
-// hitch-hunt-v1 H.1 and H.3 on made-up timelines: a stroke of one sample per frame, every stage a fixed step after the one before,
-// a 60 Hz draw loop; one stall at one stage moves every frame that reaches that stage during it to the stall's end.
+// Made-up timelines: one-sample frames, fixed stage steps, 60 Hz draws; a stall moves every frame reaching its stage to its
+// end.
 
 private enum Stage: Int { case queued = 0, writeStart, writeEnd, read, ingest, published }
 
@@ -67,12 +67,12 @@ private func one(_ input: HitchInput, _ name: String) throws -> Hitch {
 }
 
 func hitchChecks() throws {
-    // H.1: a steady stroke has none, and a pen that rests is no hitch.
+    // A steady stroke has no hitch, nor does a resting pen.
     try check(HitchAnalysis.analyse(simulate()).hitches.isEmpty, "a steady stroke has no hitch")
     try check(HitchAnalysis.analyse(simulate(pause: (150, 120))).hitches.isEmpty, "a resting pen is no hitch")
     try check(HitchAnalysis.analyse(simulate(stall: Stall(stage: .read, at: 600, ms: 20))).hitches.isEmpty, "a 20 ms stall is under the threshold")
 
-    // H.3: each stage named, the stall measured to within one frame's spacing (4.2 ms here).
+    // Each stage named; stall measured within one frame's spacing (4.2 ms).
     let cases: [(Stall, HitchCause, String)] = [
         (Stall(stage: .queued, at: 600, ms: 60), .phone, "link thread late"),
         (Stall(stage: .writeEnd, at: 600, ms: 60), .phone, "long write"),

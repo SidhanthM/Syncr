@@ -1,5 +1,4 @@
-//! The note file's one schema: what a new document holds, and that a file of any other version is refused and left byte
-//! for byte, wherever the library meets it.
+//! The note file's one schema: what a new document holds; other versions are refused and left byte for byte.
 use crate::{
     test_support::{new_note, path},
     *,

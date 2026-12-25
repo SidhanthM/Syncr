@@ -49,7 +49,7 @@ public struct GateDecision: Codable, Equatable, Sendable {
         guard ["quiet", "speak"].contains(value.decision), ["question", "explanation", "picture"].contains(value.kind), !value.reason.isEmpty, value.reason.count <= 240, !value.reason.contains("\n"), !value.reason.contains("\0") else { throw CompanionError.invalid("gate decision") }; return value
     }
 }
-public enum FeedbackAction: String, Codable, Sendable { case dismiss, pin, addToNote }
+public enum FeedbackAction: String, Codable, Sendable { case dismiss }
 public struct LocalLogEntry: Codable, Sendable {
     public var time: String = ISO8601DateFormatter().string(from: Date())
     public var event: String; public var passage: String

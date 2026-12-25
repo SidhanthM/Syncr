@@ -13,8 +13,8 @@ import dev.syncr.prototype.notes.isPenTool
 import dev.syncr.prototype.ui.theme.PaperColours
 
 /**
- * Local contact feedback never waits for Wi-Fi and is never saved as note ink. Fingers are a relative trackpad ([TrackpadGesture]); the
- * S Pen is a drawing tablet over the whole of one Mac screen ([TrackpadPen]) and a palm never acts while it is near.
+ * Local contact feedback never waits for Wi-Fi and is never note ink. Fingers: relative trackpad ([TrackpadGesture]). S Pen:
+ * drawing tablet over one Mac screen ([TrackpadPen]); no palm acts while it is near.
  */
 class TrackpadView(context: Context) : View(context) {
 
@@ -71,7 +71,7 @@ class TrackpadView(context: Context) : View(context) {
         val byPen = isPenTool(event.getToolType(index))
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                // Moves at the touch rate, not batched once per display frame (deepen-link-v2 T.4; TrackpadRateTest checks travel and clicks).
+                // Moves at the touch rate, not batched per frame.
                 if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(event)
                 if (byPen) penDown(event, index, id, now) else fingerDown(event, id, now)
             }

@@ -135,7 +135,7 @@ class CanvasSceneTest {
     }
 
     @Test fun eraserSweepErasesADotSizedStrokeOfManySamples() {
-        // erase-gaps-v1 E2: the 18-sample, 5-unit speck (x 738..743, y 817..829) from the owner's note.
+        // The 18-sample, 5-unit speck (x 738..743, y 817..829) from the owner's note.
         val dot = line(*Array(18) { i -> (738f + (i % 6)) to (817f + i * 12f / 17f) })
         val scene = scene(state(listOf(stroke("dot")), mapOf("dot" to dot)))
         val none = emptySet<String>()

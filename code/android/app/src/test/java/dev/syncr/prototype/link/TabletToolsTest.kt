@@ -13,7 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** tablet-tools-v1 W on the phone: `tool`, `path`, `history` and what gates them. */
+/** The pad's `tool`, `path`, `history` and what gates them. */
 class TabletToolsTest {
     private val sizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
     private val inks = mapOf(InkTool.FOUNTAIN to "named:INK", InkTool.BALLPOINT to "named:BLUE", InkTool.FINELINER to "oklch:0.62,0.15,25.5", InkTool.HIGHLIGHTER to "named:ORANGE")

@@ -63,7 +63,7 @@ import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/* The documents on the home page (flow-v1 H.5): a note is a sheet, a canvas has no edge. */
+/* The documents on the home page: a note is a sheet, a canvas has no edge. */
 
 /** What a document's menu can do; Share and Save a copy are offered only where they are given. */
 internal class TileActions(
@@ -107,11 +107,7 @@ internal fun tileEntrance(): TileEntrance {
 
 private val SheetRadius = 8.dp
 
-/**
- * The picture of a document: a sheet (a note: its own paper inside one even hairline) or a plane with no edge (a canvas: ink on
- * the page, breaking into grain over its outer 14 %), 4:5. It stands still: at launch the pictures of a first entrance fade in
- * together, and that is all.
- */
+/** A note: a sheet with a hairline; a canvas: borderless, outer 14 % grain. 4:5, still after its first fade-in. */
 @Composable
 internal fun DocPicture(note: NoteSummary, thumbnail: Thumbnail?, modifier: Modifier = Modifier, aspect: Float = CARD_ASPECT,
     pressable: Boolean = false) {
@@ -172,7 +168,6 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
     val is24 = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val stamp = HomeTime.stamp(note.modifiedAtMs, now, is24Hour = is24)
     val notebook = note.notebook ?: "Inbox"
-    val archiveLabel = if (note.archived) "Unarchive" else "Archive"
     val kind = if (note.kind == NoteKind.CANVAS) "canvas" else "note"
     val press = remember { MutableInteractionSource() }
     Box(modifier) {
@@ -184,14 +179,7 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
                 onLongClick = { if (!fan.open) centres.centre(note.id)?.let(fan::show) }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "$shown, $kind. Edited ${relativeDate(note.modifiedAtMs, now).lowercase()}, in $notebook${if (note.archived) ", archived" else ""}"
-                if (enabled) customActions = buildList {
-                    add(CustomAccessibilityAction("Move to notebook") { actions.onMove(note); true })
-                    add(CustomAccessibilityAction("Rename") { actions.onRename(note); true })
-                    actions.onShare?.let { f -> add(CustomAccessibilityAction("Share") { f(note); true }) }
-                    actions.onSaveCopy?.let { f -> add(CustomAccessibilityAction("Save a copy") { f(note); true }) }
-                    add(CustomAccessibilityAction(archiveLabel) { actions.onArchive(note); true })
-                    add(CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
-                }
+                if (enabled) customActions = spokenActions(note, actions)
             }) {
             DocPicture(note, thumbnail, pressable = enabled)
             // Three to a row: the title and when, nothing else. The notebook is in the spoken description and the list rows.
@@ -207,8 +195,8 @@ internal fun DocTile(note: NoteSummary, thumbnail: Thumbnail?, now: Long, enable
 }
 
 /**
- * What a document's fan offers, in order: Rename, Move, Share, Copy, Archive (or Unarchive), Delete. Share and Copy only where
- * they are given. While the library is not [enabled] (busy, unsaved) an option does nothing, as the list menu's rows were greyed.
+ * Fan order: Rename, Move, Share, Copy, Archive/Unarchive, Delete. Share and Copy only if given; nothing acts while not
+ * [enabled].
  */
 private fun docFan(note: NoteSummary, actions: TileActions, enabled: Boolean): List<Pair<FanItem, () -> Unit>> = buildList {
     fun add(label: String, art: PenArt, tone: ActionTone = ActionTone.DEFAULT, run: () -> Unit) =
@@ -219,6 +207,17 @@ private fun docFan(note: NoteSummary, actions: TileActions, enabled: Boolean): L
     actions.onSaveCopy?.let { f -> add("Copy", PenArtData.IMPORT) { f(note) } }
     add(if (note.archived) "Unarchive" else "Archive", PenArtData.ARCHIVE) { actions.onArchive(note) }
     add("Delete", PenArtData.BIN, ActionTone.DESTRUCTIVE) { actions.onDelete(note) }
+}
+
+/** The same choices for a screen reader, on a grid tile and a list row. */
+private fun spokenActions(note: NoteSummary, actions: TileActions): List<CustomAccessibilityAction> = buildList {
+    fun add(label: String, run: (NoteSummary) -> Unit) = add(CustomAccessibilityAction(label) { run(note); true })
+    add("Move to notebook", actions.onMove)
+    add("Rename", actions.onRename)
+    actions.onShare?.let { add("Share", it) }
+    actions.onSaveCopy?.let { add("Save a copy", it) }
+    add(if (note.archived) "Unarchive" else "Archive", actions.onArchive)
+    add("Delete", actions.onDelete)
 }
 
 /** The Continue row at the top of the page: the most recently changed document, small, with its title and "Continue · edited 2 h ago". */
@@ -282,10 +281,7 @@ internal fun DocRow(note: NoteSummary, thumbnail: Thumbnail?, showNotebook: Bool
                 onLongClick = { if (!fan.open) centres.centre(note.id)?.let(fan::show) }, onClick = { actions.onOpen(note.id, centres.centre(note.id) ?: Offset.Zero) })
             .semantics(mergeDescendants = true) {
                 contentDescription = "$shown, $kind. Edited ${relativeDate(note.modifiedAtMs, now).lowercase()}, in $notebook${if (note.archived) ", archived" else ""}"
-                if (enabled) customActions = listOf(CustomAccessibilityAction("Move to notebook") { actions.onMove(note); true },
-                    CustomAccessibilityAction("Rename") { actions.onRename(note); true },
-                    CustomAccessibilityAction(if (note.archived) "Unarchive" else "Archive") { actions.onArchive(note); true },
-                    CustomAccessibilityAction("Delete") { actions.onDelete(note); true })
+                if (enabled) customActions = spokenActions(note, actions)
             }.padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
             DocPicture(note, thumbnail, Modifier.width(38.dp), pressable = enabled)
             Column(Modifier.weight(1f).padding(start = Space.m)) {
@@ -317,10 +313,7 @@ private const val THUMB_H = 500
 
 private val pictures = dev.syncr.prototype.stipple.BoundedCache<String, ImageBitmap>(16L shl 20) { it.width.toLong() * it.height * 4 }
 
-/**
- * The card picture of [thumbnail] for document [id], rendered off the main thread (no FFI here) and kept, so coming back to the
- * page shows it at once instead of blanking and grain-ing in again. A canvas's ink breaks into grain at its outer 14 %.
- */
+/** [thumbnail] rendered off the main thread and kept, so returning shows it at once. Canvas ink grains at its outer 14 %. */
 @Composable
 internal fun rememberThumbnail(id: String, thumbnail: Thumbnail?, dark: Boolean, canvas: Boolean): ImageBitmap? {
     val key = thumbnail?.takeIf { it.strokes.isNotEmpty() }?.let { "$id|${it.localSequence}|${it.strokes.size}|$dark|$canvas" }

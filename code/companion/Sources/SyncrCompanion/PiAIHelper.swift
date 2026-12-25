@@ -1,8 +1,8 @@
 import Foundation
 import Darwin
 
-/// The one Node helper (`code/companion-helper`): started at the first use, ended after five idle minutes or with the app (its input
-/// closes). One JSON object per line each way; every exchange has an ID, and the helper's questions about credentials have a `req`.
+/// The one Node helper (`code/companion-helper`): starts on first use, ends after five idle minutes or with the app. One JSON
+/// line per message with an ID; its credential questions have a `req`.
 package actor PiAIHelper {
     package typealias Record = [String: Any]
     /// How long a cancelled ask may go unanswered before the helper's process group is killed.
@@ -152,8 +152,8 @@ package actor PiAIHelper {
         }
     }
 
-    /// Sends one message with a new ID and waits for its last record. `onRecord` gets the ones before it. Cancelling the calling
-    /// task sends `cancel` and throws `CancellationError`.
+    /// Sends a message and waits for its last record; `onRecord` gets earlier ones. Cancellation sends `cancel` and throws
+    /// `CancellationError`.
     package func exchange(_ message: Record, timeout: TimeInterval? = nil, onRecord: @escaping (Record) -> Void = { _ in }, started: (Int) -> Void = { _ in }) async throws -> Record {
         let child = try await connect()
         try Task.checkCancellation()

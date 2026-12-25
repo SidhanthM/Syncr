@@ -1,8 +1,5 @@
-//! The owner's handwriting in numbered clusters, about one written token each (companion ink v1 K8). A pure function
-//! of what the app passes: no note is read and nothing is locked.
-//!
-//! The yardstick is the writing's own height, the third quartile of the strokes' heights. Strokes join across a word's
-//! letter gap but not its word space; strokes written far apart in time must nearly touch.
+//! Groups the owner's handwriting into numbered clusters of about one written token each. It is a pure function of what the app
+//! passes, so it reads no note and locks nothing.
 use super::{SketchRect, geometry::Rect, rect, sketch_rect};
 use crate::{AuthorId, MarkId};
 

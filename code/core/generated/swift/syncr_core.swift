@@ -682,9 +682,8 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 /**
- * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
- * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
- * paths.
+ * The Mac's live ink input: preview frames from any path and durable chunks from the connection, in arrival order, on one
+ * queue.
  */
 public protocol InkInProtocol: AnyObject, Sendable {
     
@@ -722,9 +721,9 @@ public protocol InkInProtocol: AnyObject, Sendable {
     func epoch()  -> UInt32
     
     /**
-     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-     * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
+     * Call this when a new connection is welcomed or on a disconnect: it drops every preview (`Reset`) and any transfer in
+     * progress, and restarts the numbering of every path. It adopts `epoch` and the `key` of datagrams and Bluetooth payloads
+     * (0 means none), and `bluetooth_only` means only Bluetooth payloads carry live frames.
      */
     func reset(epoch: UInt32, key: UInt64, bluetoothOnly: Bool)  -> [InkEvent]
     
@@ -749,22 +748,21 @@ public protocol InkInProtocol: AnyObject, Sendable {
     func wetDrop(strokeId: MarkId) 
     
     /**
-     * The samples kept for this live stroke, None when none are. For development builds' hitch
-     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     * The samples kept for this live stroke, None when none are. For development builds' hitch recorder; release builds never
+     * call it.
      */
     func wetSamples(strokeId: MarkId)  -> SampleChannels?
     
     /**
-     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
-     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, newly frozen pieces and
+     * current tail as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
      */
     func wetTake()  -> [WetUpdate]
     
 }
 /**
- * The Mac's live ink input: preview frames from either path, durable chunks from the connection, in arrival order, on one
- * queue. Owns the receiver (`PreviewReceiver`'s rules), the reassembler (`StrokeReassembler`'s) and the ordering of the
- * paths.
+ * The Mac's live ink input: preview frames from any path and durable chunks from the connection, in arrival order, on one
+ * queue.
  */
 open class InkIn: InkInProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -918,9 +916,9 @@ open func epoch() -> UInt32  {
 }
     
     /**
-     * A new connection was welcomed (or a disconnect): every preview is dropped (`Reset`), a transfer in progress is
-     * abandoned, the numbering of every path starts again, and `epoch` and the `key` of datagrams and Bluetooth payloads
-     * (0: none) are adopted. `bluetooth_only`: the connection itself carries no live frames, only Bluetooth payloads do.
+     * Call this when a new connection is welcomed or on a disconnect: it drops every preview (`Reset`) and any transfer in
+     * progress, and restarts the numbering of every path. It adopts `epoch` and the `key` of datagrams and Bluetooth payloads
+     * (0 means none), and `bluetooth_only` means only Bluetooth payloads carry live frames.
      */
 open func reset(epoch: UInt32, key: UInt64, bluetoothOnly: Bool) -> [InkEvent]  {
     return try!  FfiConverterSequenceTypeInkEvent.lift(try! rustCall() {
@@ -983,8 +981,8 @@ open func wetDrop(strokeId: MarkId)  {try! rustCall() {
 }
     
     /**
-     * The samples kept for this live stroke, None when none are. For development builds' hitch
-     * recorder, which marks the part of a stroke that arrived during a pause; release builds never call it.
+     * The samples kept for this live stroke, None when none are. For development builds' hitch recorder; release builds never
+     * call it.
      */
 open func wetSamples(strokeId: MarkId) -> SampleChannels?  {
     return try!  FfiConverterOptionTypeSampleChannels.lift(try! rustCall() {
@@ -997,8 +995,8 @@ open func wetSamples(strokeId: MarkId) -> SampleChannels?  {
 }
     
     /**
-     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, its newly frozen pieces
-     * and its current tail, as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
+     * Once per drain, after every pending frame is accepted: for each drawn stroke with new samples, newly frozen pieces and
+     * current tail as meshes. A stroke that cannot be tessellated is no longer drawn (`error`).
      */
 open func wetTake() -> [WetUpdate]  {
     return try!  FfiConverterSequenceTypeWetUpdate.lift(try! rustCall() {
@@ -1060,9 +1058,9 @@ public func FfiConverterTypeInkIn_lower(_ value: InkIn) -> UInt64 {
 
 
 /**
- * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
- * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
- * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ * The phone's live ink queue: perishable preview frames go first, then durable chunks, which are never dropped or merged. When
+ * more than 256 KiB of preview is queued, frames are merged and then the oldest samples are dropped. Call it on the link
+ * thread only.
  */
 public protocol InkOutProtocol: AnyObject, Sendable {
     
@@ -1112,9 +1110,9 @@ public protocol InkOutProtocol: AnyObject, Sendable {
     func reset() 
     
     /**
-     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
-     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
-     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     * Takes one packed batch of the stroke: with `collect` it is first added to what will be committed, and with `preview` its
+     * Samples frame is queued. It returns true when queued, and false when not asked for or refused (value out of range or
+     * invalid ID).
      */
     func samples(stroke: InkStroke, batch: Data, sequence: UInt32, sentMs: UInt64, preview: Bool, collect: Bool)  -> Bool
     
@@ -1130,9 +1128,9 @@ public protocol InkOutProtocol: AnyObject, Sendable {
     
 }
 /**
- * The phone's live ink queue: frames of the pen's strokes in, bytes for the socket (and the second path) out. Preview
- * frames go first (they are perishable), then durable chunks, which are never dropped or merged. At most 256 KiB of
- * preview is queued: over that, frames are merged, then the oldest samples dropped. Called on the link thread only.
+ * The phone's live ink queue: perishable preview frames go first, then durable chunks, which are never dropped or merged. When
+ * more than 256 KiB of preview is queued, frames are merged and then the oldest samples are dropped. Call it on the link
+ * thread only.
  */
 open class InkOut: InkOutProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1321,9 +1319,9 @@ open func reset()  {try! rustCall() {
 }
     
     /**
-     * One packed batch of the stroke. With `collect` it is added to what will be committed, first and whatever happens to
-     * the preview. With `preview` its Samples frame is queued: the batch bytes are the frame's body as they are. True when
-     * the frame was queued; false when it was not asked for or was refused (a value out of range, an ID that is not one).
+     * Takes one packed batch of the stroke: with `collect` it is first added to what will be committed, and with `preview` its
+     * Samples frame is queued. It returns true when queued, and false when not asked for or refused (value out of range or
+     * invalid ID).
      */
 open func samples(stroke: InkStroke, batch: Data, sequence: UInt32, sentMs: UInt64, preview: Bool, collect: Bool) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -1821,8 +1819,8 @@ public protocol LinkWatchProtocol: AnyObject, Sendable {
     func clockOffsetMs()  -> Double?
     
     /**
-     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
-     * What follows (a code to type) is not the watch's business until `welcome`.
+     * The peer's first word arrived: `hello` on the Mac; `welcome`, a pairing request or a refusal on the phone. Typing a code
+     * is not the watch's business until `welcome`.
      */
     func helloDone() 
     
@@ -1842,23 +1840,21 @@ public protocol LinkWatchProtocol: AnyObject, Sendable {
     func pass(input: WatchPass)  -> WatchAction
     
     /**
-     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
-     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
-     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
+     * Ping `id` left at `at_ms` by a sub-millisecond clock. Optional. With it, and the same clock given to `pong`, round trip
+     * and offset keep sub-ms precision; on loopback whole ms would bias the offset by up to one.
      */
     func pingSent(id: UInt64, atMs: Double) 
     
     /**
-     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
-     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     * A pong for ping `id` arrived at `now_ms`, carrying the peer's clock. Returns the round trip in ms, None for an unknown
+     * ping. The lowest round trip of the last 32 samples gives the offset.
      */
     func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double)  -> Double?
     
     /**
-     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
-     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
-     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
-     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     * As `pong`, for a peer that said when it read the ping (`remote_got_ms`) and wrote the pong (`remote_sent_ms`), on its
+     * clock (the pong's optional `got_us` and `now_us`). The held time is excluded from the round trip and the offset is the
+     * mean of the two legs, so a delayed answer does not skew it. None for an unknown ping.
      */
     func pongHeld(id: UInt64, remoteGotMs: Double, remoteSentMs: Double, nowMs: Double)  -> Double?
     
@@ -1979,8 +1975,8 @@ open func clockOffsetMs() -> Double?  {
 }
     
     /**
-     * The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
-     * What follows (a code to type) is not the watch's business until `welcome`.
+     * The peer's first word arrived: `hello` on the Mac; `welcome`, a pairing request or a refusal on the phone. Typing a code
+     * is not the watch's business until `welcome`.
      */
 open func helloDone()  {try! rustCall() {
         uniffiCallStatus in
@@ -2028,9 +2024,8 @@ open func pass(input: WatchPass) -> WatchAction  {
 }
     
     /**
-     * Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
-     * the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
-     * precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
+     * Ping `id` left at `at_ms` by a sub-millisecond clock. Optional. With it, and the same clock given to `pong`, round trip
+     * and offset keep sub-ms precision; on loopback whole ms would bias the offset by up to one.
      */
 open func pingSent(id: UInt64, atMs: Double)  {try! rustCall() {
         uniffiCallStatus in
@@ -2043,8 +2038,8 @@ open func pingSent(id: UInt64, atMs: Double)  {try! rustCall() {
 }
     
     /**
-     * A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
-     * ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+     * A pong for ping `id` arrived at `now_ms`, carrying the peer's clock. Returns the round trip in ms, None for an unknown
+     * ping. The lowest round trip of the last 32 samples gives the offset.
      */
 open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double) -> Double?  {
     return try!  FfiConverterOptionDouble.lift(try! rustCall() {
@@ -2059,10 +2054,9 @@ open func pong(id: UInt64, remoteNowMs: UInt64, nowMs: Double) -> Double?  {
 }
     
     /**
-     * The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
-     * on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
-     * of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
-     * (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+     * As `pong`, for a peer that said when it read the ping (`remote_got_ms`) and wrote the pong (`remote_sent_ms`), on its
+     * clock (the pong's optional `got_us` and `now_us`). The held time is excluded from the round trip and the offset is the
+     * mean of the two legs, so a delayed answer does not skew it. None for an unknown ping.
      */
 open func pongHeld(id: UInt64, remoteGotMs: Double, remoteSentMs: Double, nowMs: Double) -> Double?  {
     return try!  FfiConverterOptionDouble.lift(try! rustCall() {
@@ -2156,10 +2150,9 @@ public protocol NoteProtocol: AnyObject, Sendable {
     func exportCopy(destinationPath: String) throws  -> ExportReceipt
     
     /**
-     * Writes to `destination_path` the operations whose author made something newer than
-     * (or the same millisecond as) that author's entry in `heads`, and every operation of an
-     * author not listed. `anchored` is false, and nothing is written, when `heads` is empty
-     * or the delta would not be smaller than the note: send a copy instead.
+     * Writes to `destination_path` the operations newer than (or in the same millisecond as) their author's entry in `heads`,
+     * and all of unlisted authors. `anchored` is false, and nothing written, when `heads` is empty or the delta would not be
+     * smaller than the note: send a copy instead.
      */
     func exportDelta(heads: [AuthorHead], destinationPath: String) throws  -> DeltaReceipt
     
@@ -2315,10 +2308,9 @@ open func exportCopy(destinationPath: String)throws  -> ExportReceipt  {
 }
     
     /**
-     * Writes to `destination_path` the operations whose author made something newer than
-     * (or the same millisecond as) that author's entry in `heads`, and every operation of an
-     * author not listed. `anchored` is false, and nothing is written, when `heads` is empty
-     * or the delta would not be smaller than the note: send a copy instead.
+     * Writes to `destination_path` the operations newer than (or in the same millisecond as) their author's entry in `heads`,
+     * and all of unlisted authors. `anchored` is false, and nothing written, when `heads` is empty or the delta would not be
+     * smaller than the note: send a copy instead.
      */
 open func exportDelta(heads: [AuthorHead], destinationPath: String)throws  -> DeltaReceipt  {
     return try  FfiConverterTypeDeltaReceipt_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -2528,9 +2520,8 @@ public protocol StrokeOutboxProtocol: AnyObject, Sendable {
     func disconnected() 
     
     /**
-     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
-     * ahead of them: over a slow link they are still waiting their turn.
+     * Strokes to send now, oldest first, marked as sent: not yet sent on this connection, answered "later" and due, or without
+     * a verdict 30 s after handed out (counted again from each verdict on a stroke ahead: a slow link).
      */
     func due(nowMs: UInt64)  -> [StrokeCommit]
     
@@ -2658,9 +2649,8 @@ open func disconnected()  {try! rustCall() {
 }
     
     /**
-     * Strokes to send now, oldest first, marked as sent: those not yet sent on this connection, those the Mac answered "later"
-     * whose time has come, and those with no verdict 30 s after they were handed out, counted again from each verdict on a stroke
-     * ahead of them: over a slow link they are still waiting their turn.
+     * Strokes to send now, oldest first, marked as sent: not yet sent on this connection, answered "later" and due, or without
+     * a verdict 30 s after handed out (counted again from each verdict on a stroke ahead: a slow link).
      */
 open func due(nowMs: UInt64) -> [StrokeCommit]  {
     return try!  FfiConverterSequenceTypeStrokeCommit.lift(try! rustCall() {
@@ -2788,15 +2778,15 @@ public func FfiConverterTypeStrokeOutbox_lower(_ value: StrokeOutbox) -> UInt64 
 
 
 /**
- * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
- * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new, so it is not asked for again.
+ * Plans of successive connections share one.
  */
 public protocol SyncMemoryProtocol: AnyObject, Sendable {
     
 }
 /**
- * What outlives a connection: per note, the peer's operation set whose copy merged nothing new (the "nothing to gain" set). Plans
- * made for successive connections share one, so a copy that gained nothing is not asked for again on the next connection.
+ * What outlives a connection: per note, the peer's operation set whose copy merged nothing new, so it is not asked for again.
+ * Plans of successive connections share one.
  */
 open class SyncMemory: SyncMemoryProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -2972,9 +2962,8 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func incomingFailed(xfer: Int64, reason: String)  -> [SyncAction]
     
     /**
-     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
-     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
+     * The SHA-256 (hex) of what the platform wrote for incoming file `xfer`. Matching the offer: merge (`Apply`); else refused
+     * ("hash"). An error, changing nothing, while chunks are still arriving; stale and repeated calls get nothing.
      */
     func incomingHashed(xfer: Int64, sha256: String) throws  -> IncomingStep
     
@@ -2985,12 +2974,9 @@ public protocol SyncPlanProtocol: AnyObject, Sendable {
     func localDeletes(notes: [GoneNote])  -> [SyncAction]
     
     /**
-     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
-     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it is known to hold everything older, else as an announcement.
-     *
-     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
-     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     * Call this when this side's notes change: with `replace`, `notes` is the whole list (phone), otherwise only the changes
+     * (Mac). With `first` (right after `connected`) the whole list goes to the peer; otherwise untold notes are pushed if the
+     * peer is known to hold everything older, else announced. A sequence that has gone backwards says nothing.
      */
     func localNotes(notes: [NoteEntry], replace: Bool, first: Bool)  -> [SyncAction]
     
@@ -3292,9 +3278,8 @@ open func incomingFailed(xfer: Int64, reason: String) -> [SyncAction]  {
 }
     
     /**
-     * The SHA-256 (hex) of the bytes the platform wrote for incoming file `xfer`. Taken when it is the offered one: merge the
-     * file (`Apply`). Refused ("hash") when it is not. An error, changing nothing, while the file's chunks are still arriving
-     * (`incoming_end` has not found it whole); stale and repeated calls are expected, and answered with nothing.
+     * The SHA-256 (hex) of what the platform wrote for incoming file `xfer`. Matching the offer: merge (`Apply`); else refused
+     * ("hash"). An error, changing nothing, while chunks are still arriving; stale and repeated calls get nothing.
      */
 open func incomingHashed(xfer: Int64, sha256: String)throws  -> IncomingStep  {
     return try  FfiConverterTypeIncomingStep_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3322,12 +3307,9 @@ open func localDeletes(notes: [GoneNote]) -> [SyncAction]  {
 }
     
     /**
-     * This side's notes changed. `replace`: `notes` is the whole list (the phone's), not just what changed (the Mac's). `first`:
-     * the whole list goes to the peer (right after `connected`). Otherwise the notes the peer has not been told about go out, as a
-     * push when it is known to hold everything older, else as an announcement.
-     *
-     * A note is told when its digest differs from the last one announced to, or confirmed by, this peer on this connection, and its
-     * sequence has not gone backwards (a listing that lags a save says nothing new). A note with no digest is told by sequence.
+     * Call this when this side's notes change: with `replace`, `notes` is the whole list (phone), otherwise only the changes
+     * (Mac). With `first` (right after `connected`) the whole list goes to the peer; otherwise untold notes are pushed if the
+     * peer is known to hold everything older, else announced. A sequence that has gone backwards says nothing.
      */
 open func localNotes(notes: [NoteEntry], replace: Bool, first: Bool) -> [SyncAction]  {
     return try!  FfiConverterSequenceTypeSyncAction.lift(try! rustCall() {
@@ -3563,8 +3545,8 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func authorId()  -> AuthorId
     
     /**
-     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
-     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     * Starts an editing session: undo and redo no longer offer earlier steps in notes opened from now on. Notes and sync are
+     * unchanged. Apps call this once, straight after opening their library.
      */
     func beginSession() throws 
     
@@ -3628,8 +3610,8 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func lookupCreation(operationId: OperationId) throws  -> OperationLookup
     
     /**
-     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
-     * note that may be closed.
+     * Where a peer that takes no copies and holds operations up to `heads` still shows each stroke changed since (Bluetooth
+     * only). The note may be closed.
      */
     func noteStrokePlaces(noteId: NoteId, heads: [AuthorHead]) throws  -> [StrokePlace]
     
@@ -3653,12 +3635,8 @@ public protocol SyncrLibraryProtocol: AnyObject, Sendable {
     func rebaseOntoCopy(noteId: NoteId, copyPath: String) throws  -> MergeReport
     
     /**
-     * Renames the registry entry, then submits one SetNotebook per member note,
-     * each a separate durable operation with a fresh ID through that note's
-     * serialized writer. Not atomic across notes: on error, retrying the same call
-     * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks. A note nobody else holds open is closed
-     * again.
+     * Renames the registry entry, then saves one SetNotebook for each member note, and renaming onto an existing name merges
+     * the two notebooks. It is not atomic across notes, so after an error, retry the same call to move the rest.
      */
     func renameNotebook(oldName: String, newName: String) throws 
     
@@ -3750,8 +3728,8 @@ open func authorId() -> AuthorId  {
 }
     
     /**
-     * Starts an editing session: undo and redo no longer offer what was done before it, in any note opened from now on. The record of it
-     * stays, so the note and its sync are as before. The apps call this once, straight after opening their library.
+     * Starts an editing session: undo and redo no longer offer earlier steps in notes opened from now on. Notes and sync are
+     * unchanged. Apps call this once, straight after opening their library.
      */
 open func beginSession()throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -3909,8 +3887,8 @@ open func lookupCreation(operationId: OperationId)throws  -> OperationLookup  {
 }
     
     /**
-     * Where a peer that takes no copies, and holds the operations up to `heads`, still shows each stroke changed since (Bluetooth only). For a
-     * note that may be closed.
+     * Where a peer that takes no copies and holds operations up to `heads` still shows each stroke changed since (Bluetooth
+     * only). The note may be closed.
      */
 open func noteStrokePlaces(noteId: NoteId, heads: [AuthorHead])throws  -> [StrokePlace]  {
     return try  FfiConverterSequenceTypeStrokePlace.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -3976,12 +3954,8 @@ open func rebaseOntoCopy(noteId: NoteId, copyPath: String)throws  -> MergeReport
 }
     
     /**
-     * Renames the registry entry, then submits one SetNotebook per member note,
-     * each a separate durable operation with a fresh ID through that note's
-     * serialized writer. Not atomic across notes: on error, retrying the same call
-     * moves the remainder (moved notes no longer match `old_name`). Renaming onto an
-     * existing name merges the two notebooks. A note nobody else holds open is closed
-     * again.
+     * Renames the registry entry, then saves one SetNotebook for each member note, and renaming onto an existing name merges
+     * the two notebooks. It is not atomic across notes, so after an error, retry the same call to move the rest.
      */
 open func renameNotebook(oldName: String, newName: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -4490,8 +4464,7 @@ public func FfiConverterTypeAsideDropped_lower(_ value: AsideDropped) -> RustBuf
 
 
 /**
- * A direct ask to store: the passage (`start`..`end`, UTF-8 bytes of the block's text), the owner's words and, when the
- * answer is already in hand, the answer.
+ * A direct ask to store: passage (`start`..`end`, UTF-8 bytes in the block), question and optional answer.
  */
 public struct AskThreadInput: Equatable, Hashable {
     public var blockId: MarkId
@@ -4799,8 +4772,7 @@ public struct Brush: Equatable, Hashable {
     public var family: BrushFamily
     public var size: BrushSize
     /**
-     * The named ink. When `custom_ink` is set this is only a fallback: it is not part of the
-     * canonical bytes or the wire, which carry the custom ink alone (set it to Ink).
+     * Named ink. With `custom_ink` set it is only a fallback, absent from canonical bytes and wire (set it to Ink).
      */
     public var colour: InkColour
     /**
@@ -4817,8 +4789,7 @@ public struct Brush: Equatable, Hashable {
     // declare one manually.
     public init(family: BrushFamily, size: BrushSize, 
         /**
-         * The named ink. When `custom_ink` is set this is only a fallback: it is not part of the
-         * canonical bytes or the wire, which carry the custom ink alone (set it to Ink).
+         * Named ink. With `custom_ink` set it is only a fallback, absent from canonical bytes and wire (set it to Ink).
          */colour: InkColour, 
         /**
          * None = Fountain. Only Pen strokes may carry another look.
@@ -6274,8 +6245,8 @@ public func FfiConverterTypeExportReceipt_lower(_ value: ExportReceipt) -> RustB
 
 
 /**
- * A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
- * the sender held when it made the file, absent when it could not read them.
+ * A file transfer's offer. `delta`: operations only. `heads`: the sender's newest operation per author, absent when
+ * unreadable.
  */
 public struct FileOffer: Equatable, Hashable {
     public var xfer: Int64
@@ -6568,8 +6539,7 @@ public struct HandlePlace: Equatable, Hashable {
     public var x: Float
     public var y: Float
     /**
-     * The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
-     * screen's edge, before it goes to the shelf.
+     * The answer is out of view and the loop ends a short line: it runs level to here, the screen's edge, then to the shelf.
      */
     public var level: Float?
 
@@ -6583,8 +6553,7 @@ public struct HandlePlace: Equatable, Hashable {
          * The loop's middle.
          */x: Float, y: Float, 
         /**
-         * The answer is out of view and the loop stands at the end of a short line: the line runs level to here, the
-         * screen's edge, before it goes to the shelf.
+         * The answer is out of view and the loop ends a short line: it runs level to here, the screen's edge, then to the shelf.
          */level: Float?) {
         self.right = right
         self.x = x
@@ -7274,7 +7243,7 @@ public func FfiConverterTypeInkLayoutInput_lower(_ value: InkLayoutInput) -> Rus
 
 
 /**
- * The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
+ * The numbers ink is drawn and hit-tested by, read once per app: the pressure response
  * (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
  * units, the highlighter's multiple, and the eraser's reach.
  */
@@ -7505,13 +7474,13 @@ public func FfiConverterTypeInkPlaced_lower(_ value: InkPlaced) -> RustBuffer {
 
 public struct InkRoom: Equatable, Hashable {
     /**
-     * How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
-     * lifting the pen moves nothing.
+     * How far the drawing already reached into the paragraph after its own when made: that may stay, so lifting the pen moves
+     * nothing.
      */
     public var into: Float
     /**
-     * The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
-     * space kept there, so no words are under it.
+     * The same for the first paragraph wholly below it (maybe a later one): never past the clear space, so no words are under
+     * it.
      */
     public var under: Float
     /**
@@ -7523,12 +7492,12 @@ public struct InkRoom: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
-         * lifting the pen moves nothing.
+         * How far the drawing already reached into the paragraph after its own when made: that may stay, so lifting the pen moves
+         * nothing.
          */into: Float, 
         /**
-         * The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
-         * space kept there, so no words are under it.
+         * The same for the first paragraph wholly below it (maybe a later one): never past the clear space, so no words are under
+         * it.
          */under: Float, 
         /**
          * Drawn across words on purpose: words touching it push nothing.
@@ -7585,14 +7554,11 @@ public func FfiConverterTypeInkRoom_lower(_ value: InkRoom) -> RustBuffer {
 
 /**
  * What [`InkOut::pop`] hands the socket. `bytes` holds the stream message with its 4-byte length in front (`stream_len`
- * bytes), then, when `datagram_len` is not zero, the datagram for the second path, then, when `bluetooth_len` is not zero, the
- * Bluetooth LE payload for the third: this frame alone in the compact layout (81 bytes that say whose frame it is and where
- * the one before it left off, then the frame's own part, 27 bytes for one pen sample with tilt and orientation). The phone's
- * carrier packs the consecutive frames waiting for the radio into one write (the first payload whole, then the part after
- * the first 81 bytes of each one after it, while bytes 12 to 63 are the same), so nothing is sent twice and the Mac gets
- * every frame in order. `body` is the preview frame's body kind
- * (1 Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting.
- * `number` is a preview frame's number from welcome (the one the Mac counts it by), None before welcome and for a chunk.
+ * bytes), then the second path's datagram (if `datagram_len` is not zero), then the Bluetooth LE payload (if `bluetooth_len`
+ * is not zero): this frame alone, compact. The phone's carrier packs consecutive waiting frames into one write: the first
+ * payload whole, then each later one after its first 81 bytes, while bytes 12 to 63 match. `body` is the preview body kind (1
+ * Begin, 2 Samples, 3 End, 4 Cancel, 5 Hover), 0 for a durable chunk. `queued_preview` is the preview still waiting. `number`
+ * counts from welcome (as the Mac does), None before welcome and for a chunk.
  */
 public struct InkSend: Equatable, Hashable {
     public var bytes: Data
@@ -7733,8 +7699,8 @@ public func FfiConverterTypeInkShift_lower(_ value: InkShift) -> RustBuffer {
 
 
 /**
- * What the newest record says about one stroke. A drawing's room is what the newest record of its anchor says: that
- * one was measured on the whole drawing as it then stood.
+ * What the newest record says about one stroke. A drawing's room comes from its anchor's newest record, measured on the whole
+ * drawing then.
  */
 public struct InkTie: Equatable, Hashable {
     public var stroke: MarkId
@@ -8177,8 +8143,8 @@ public func FfiConverterTypeLayoutCard_lower(_ value: LayoutCard) -> RustBuffer 
 
 
 /**
- * Ink shown away from where it is stored, because the words it belongs to have moved: every stroke of the layout's sheet whose
- * id is from `first` to `last`, by (`dx`, `dy`) canvas units. A stroke in no run is shown where it is stored.
+ * Ink shown displaced because its words moved: the sheet's strokes with ids `first` to `last`, by (`dx`, `dy`) canvas units.
+ * Others show as stored.
  */
 public struct LayoutShift: Equatable, Hashable {
     public var first: String
@@ -8302,14 +8268,14 @@ public struct LinkTimings: Equatable, Hashable {
     public var phoneOpenStrokeHoldMs: UInt64
     public var phoneSmallTransferBytes: UInt32
     /**
-     * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
-     * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+     * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway.
+     * Differs from the phone's hold on purpose: the phone sees its pen, the Mac infers it from frames.
      */
     public var macHoldMs: UInt64
     public var macSmallTransferBytes: UInt64
     /**
-     * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-     * read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+     * A trackpad packet older than this is late: on the phone, since the app handed it over; on the Mac, since the socket read
+     * or, with a clock offset, the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
      */
     public var pointerMaxAgeMs: UInt64
     /**
@@ -8317,8 +8283,8 @@ public struct LinkTimings: Equatable, Hashable {
      */
     public var pointerQueueMax: UInt32
     /**
-     * Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
-     * than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+     * Development builds' hitch recorder: pen down, samples made, but no new ink presented on the Mac for longer than this
+     * (two 60 Hz frames) is a hitch. Microseconds.
      */
     public var hitchGapUs: UInt64
 
@@ -8363,19 +8329,19 @@ public struct LinkTimings: Equatable, Hashable {
          * `phone_small_transfer_bytes` (one chunk) goes anyway.
          */phoneHoldMs: UInt64, phoneOpenStrokeHoldMs: UInt64, phoneSmallTransferBytes: UInt32, 
         /**
-         * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
-         * holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+         * The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway.
+         * Differs from the phone's hold on purpose: the phone sees its pen, the Mac infers it from frames.
          */macHoldMs: UInt64, macSmallTransferBytes: UInt64, 
         /**
-         * A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-         * read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+         * A trackpad packet older than this is late: on the phone, since the app handed it over; on the Mac, since the socket read
+         * or, with a clock offset, the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
          */pointerMaxAgeMs: UInt64, 
         /**
          * More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
          */pointerQueueMax: UInt32, 
         /**
-         * Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
-         * than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+         * Development builds' hitch recorder: pen down, samples made, but no new ink presented on the Mac for longer than this
+         * (two 60 Hz frames) is a hitch. Microseconds.
          */hitchGapUs: UInt64) {
         self.deadIdleMs = deadIdleMs
         self.deadActiveMs = deadActiveMs
@@ -9199,8 +9165,7 @@ public struct NoteSummary: Equatable, Hashable {
     public var createdAtMs: Int64
     public var modifiedAtMs: Int64
     /**
-     * Archived notes stay in the library but are hidden from normal views. Note metadata,
-     * like `notebook`. Trailing with a default so existing positional constructors compile.
+     * Archived notes are hidden from normal views. Trailing with a default so positional constructors compile.
      */
     public var archived: Bool
     /**
@@ -9218,8 +9183,7 @@ public struct NoteSummary: Equatable, Hashable {
          * Wall-clock display times (Unix ms). Not part of identity or idempotency.
          */createdAtMs: Int64, modifiedAtMs: Int64, 
         /**
-         * Archived notes stay in the library but are hidden from normal views. Note metadata,
-         * like `notebook`. Trailing with a default so existing positional constructors compile.
+         * Archived notes are hidden from normal views. Trailing with a default so positional constructors compile.
          */archived: Bool = false, 
         /**
          * Fixed at creation.
@@ -9418,14 +9382,12 @@ public func FfiConverterTypeOklch_lower(_ value: Oklch) -> RustBuffer {
 public struct OutboxCounts: Equatable, Hashable {
     public var waiting: UInt32
     public var refused: UInt32
-    public var bytesWaiting: UInt64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(waiting: UInt32, refused: UInt32, bytesWaiting: UInt64) {
+    public init(waiting: UInt32, refused: UInt32) {
         self.waiting = waiting
         self.refused = refused
-        self.bytesWaiting = bytesWaiting
     }
 
     
@@ -9445,15 +9407,13 @@ public struct FfiConverterTypeOutboxCounts: FfiConverterRustBuffer {
         return
             try OutboxCounts(
                 waiting: FfiConverterUInt32.read(from: &buf), 
-                refused: FfiConverterUInt32.read(from: &buf), 
-                bytesWaiting: FfiConverterUInt64.read(from: &buf)
+                refused: FfiConverterUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: OutboxCounts, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.waiting, into: &buf)
         FfiConverterUInt32.write(value.refused, into: &buf)
-        FfiConverterUInt64.write(value.bytesWaiting, into: &buf)
     }
 }
 
@@ -9598,7 +9558,7 @@ public func FfiConverterTypeOwnDigest_lower(_ value: OwnDigest) -> RustBuffer {
 
 
 /**
- * Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `pts` is x0, y0, x1, y1, ... in canvas units.
+ * Phone to Mac: the pen's path on the pad under Eraser, Lasso or Typing. `pts`: x0, y0, x1, y1, ... in canvas units.
  */
 public struct PadPath: Equatable, Hashable {
     public var kind: PadPathKind
@@ -9671,9 +9631,8 @@ public func FfiConverterTypePadPath_lower(_ value: PadPath) -> RustBuffer {
 
 
 /**
- * Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
- * `named:INK` or `oklch:l,c,h`), `n` rises per change on the sender and `ack` is the newest `n` it had taken from the other
- * side.
+ * Either direction: the whole tool state. `sizes` and `inks` per drawing tool (ink: `named:INK` or `oklch:l,c,h`); `n` rises
+ * per sender change, `ack` is the newest `n` taken from the peer.
  */
 public struct PadToolMessage: Equatable, Hashable {
     public var tool: PadTool
@@ -10213,9 +10172,8 @@ public func FfiConverterTypePairingCode_lower(_ value: PairingCode) -> RustBuffe
 
 
 /**
- * The device feel a stroke was drawn with, resolved at draw time and stored so changing a
- * setting later cannot change an existing stroke. Pressure response and smoothing are whole
- * percents of the 0..1 setting (50 is the tuned default); taper switches both tapers.
+ * The feel a stroke was drawn with, stored so later settings never change it. Pressure and smoothing are percents (50 =
+ * default); taper switches both.
  */
 public struct PenFeel: Equatable, Hashable {
     public var pressure: UInt8
@@ -10357,9 +10315,8 @@ public func FfiConverterTypePersistReport_lower(_ value: PersistReport) -> RustB
 
 
 /**
- * `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover keeps its
- * own counter); gaps are allowed because the sender queue merges frames, and sample indexes, not
- * sequence numbers, detect lost samples.
+ * `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover has its own counter); gaps are
+ * allowed (frames merge), so sample indexes detect lost samples.
  */
 public struct PreviewFrame: Equatable, Hashable {
     public var epoch: UInt32
@@ -11030,8 +10987,8 @@ public func FfiConverterTypeSketchEdit_lower(_ value: SketchEdit) -> RustBuffer 
 
 public struct SketchPart: Equatable, Hashable {
     /**
-     * A piece the eraser left, as SYNS bytes in the sketch's own coordinates (what `synthesize_sketch(body, 0, 0)`
-     * draws in). None: the whole stroke as drawn, allowed only as the one part.
+     * A piece the eraser left: SYNS bytes in sketch coordinates (as `synthesize_sketch(body, 0, 0)`). None: the whole stroke,
+     * only as the sole part.
      */
     public var samples: Data?
     /**
@@ -11047,8 +11004,8 @@ public struct SketchPart: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * A piece the eraser left, as SYNS bytes in the sketch's own coordinates (what `synthesize_sketch(body, 0, 0)`
-         * draws in). None: the whole stroke as drawn, allowed only as the one part.
+         * A piece the eraser left: SYNS bytes in sketch coordinates (as `synthesize_sketch(body, 0, 0)`). None: the whole stroke,
+         * only as the sole part.
          */samples: Data? = nil, 
         /**
          * Moves, resizes and turns the points, in the sketch's own coordinates. Line width stays the brush's.
@@ -11358,8 +11315,8 @@ public struct SketchRequest: Equatable, Hashable {
      */
     public var obstacles: [SketchRect]
     /**
-     * The handwriting it marks: the clusters tagged in the picture the request carries, as `stroke_clusters` gave them.
-     * With none it is a drawing under the text.
+     * The handwriting it marks: the clusters tagged in the request's picture, as `stroke_clusters` gave them. With none it is
+     * a drawing under the text.
      */
     public var clusters: [StrokeCluster]
 
@@ -11382,8 +11339,8 @@ public struct SketchRequest: Equatable, Hashable {
          * What writing keeps off, such as the user's strokes.
          */obstacles: [SketchRect], 
         /**
-         * The handwriting it marks: the clusters tagged in the picture the request carries, as `stroke_clusters` gave them.
-         * With none it is a drawing under the text.
+         * The handwriting it marks: the clusters tagged in the request's picture, as `stroke_clusters` gave them. With none it is
+         * a drawing under the text.
          */clusters: [StrokeCluster] = []) {
         self.seed = seed
         self.anchorId = anchorId
@@ -12453,8 +12410,8 @@ public func FfiConverterTypeSynthesizedSketch_lower(_ value: SynthesizedSketch) 
 
 
 /**
- * The Mac's active note. The rest are the pad additions, in canvas units: `view` is what the Mac's window shows, `frame` the pen
- * frame in Local mode, and `paper` the note's pages' bounds, which the pen frame stays inside (none for a canvas).
+ * The Mac's active note, in canvas units: `view` is the Mac's window, `frame` the Local-mode pen frame, kept inside `paper`,
+ * the pages' bounds (none for a canvas).
  */
 public struct TargetInfo: Equatable, Hashable {
     public var note: String
@@ -13231,12 +13188,10 @@ public struct ThreadView: Equatable, Hashable {
      */
     public var isChallenge: Bool
     /**
-     * In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
-     * other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
-     * it is a Challenge.
+     * In the margin, else under its passage. Asks sit under unless pinned or a Challenge; other notes in the margin;
+     * bare-anchor threads under unless a Challenge.
      */
     public var inMargin: Bool
-    public var pinned: Bool
     /**
      * Live messages in order.
      */
@@ -13258,10 +13213,9 @@ public struct ThreadView: Equatable, Hashable {
          * Its first message is exactly the Challenge question, by the owner.
          */isChallenge: Bool, 
         /**
-         * In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
-         * other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
-         * it is a Challenge.
-         */inMargin: Bool, pinned: Bool, 
+         * In the margin, else under its passage. Asks sit under unless pinned or a Challenge; other notes in the margin;
+         * bare-anchor threads under unless a Challenge.
+         */inMargin: Bool, 
         /**
          * Live messages in order.
          */messages: [ThreadMessageRow]) {
@@ -13270,7 +13224,6 @@ public struct ThreadView: Equatable, Hashable {
         self.isAsk = isAsk
         self.isChallenge = isChallenge
         self.inMargin = inMargin
-        self.pinned = pinned
         self.messages = messages
     }
 
@@ -13295,7 +13248,6 @@ public struct FfiConverterTypeThreadView: FfiConverterRustBuffer {
                 isAsk: FfiConverterBool.read(from: &buf), 
                 isChallenge: FfiConverterBool.read(from: &buf), 
                 inMargin: FfiConverterBool.read(from: &buf), 
-                pinned: FfiConverterBool.read(from: &buf), 
                 messages: FfiConverterSequenceTypeThreadMessageRow.read(from: &buf)
         )
     }
@@ -13306,7 +13258,6 @@ public struct FfiConverterTypeThreadView: FfiConverterRustBuffer {
         FfiConverterBool.write(value.isAsk, into: &buf)
         FfiConverterBool.write(value.isChallenge, into: &buf)
         FfiConverterBool.write(value.inMargin, into: &buf)
-        FfiConverterBool.write(value.pinned, into: &buf)
         FfiConverterSequenceTypeThreadMessageRow.write(value.messages, into: &buf)
     }
 }
@@ -13328,8 +13279,7 @@ public func FfiConverterTypeThreadView_lower(_ value: ThreadView) -> RustBuffer 
 
 
 /**
- * When typed text is stored: the first keystroke after a quiet spell at once, then at most one store per `min_gap_ms` while typing
- * goes on, and no unsaved keystroke waits more than `max_wait_ms`.
+ * When typing is stored: first keystroke at once, then at most every `min_gap_ms`; none waits over `max_wait_ms`.
  */
 public struct TypingThrottleNumbers: Equatable, Hashable {
     public var minGapMs: UInt32
@@ -13563,8 +13513,8 @@ public func FfiConverterTypeWaitInput_lower(_ value: WaitInput) -> RustBuffer {
 
 
 /**
- * One moment to draw. `t`, `words_since`, `before_since`, `answer_at` and `done_at` are seconds on one clock that
- * starts when the request goes out, and that the host stops while the owner's pen is down or nothing is shown.
+ * One moment to draw. `t`, `words_since`, `before_since` and `answer_at` are seconds on one clock that starts when the request
+ * goes out; the host stops it while the owner's pen is down or nothing is shown.
  */
 public struct WaitPenInput: Equatable, Hashable {
     public var t: Float
@@ -13601,10 +13551,6 @@ public struct WaitPenInput: Equatable, Hashable {
      */
     public var firstStroke: WaitPoint?
     /**
-     * When the last letter or stroke was down.
-     */
-    public var doneAt: Float?
-    /**
      * Reduce Motion: the words and a still pencil.
      */
     public var still: Bool
@@ -13634,9 +13580,6 @@ public struct WaitPenInput: Equatable, Hashable {
          * Where the first stroke begins, when the answer is a drawing or marks. None: typed words come first.
          */firstStroke: WaitPoint? = nil, 
         /**
-         * When the last letter or stroke was down.
-         */doneAt: Float? = nil, 
-        /**
          * Reduce Motion: the words and a still pencil.
          */still: Bool = false) {
         self.t = t
@@ -13651,7 +13594,6 @@ public struct WaitPenInput: Equatable, Hashable {
         self.beforeSince = beforeSince
         self.answerAt = answerAt
         self.firstStroke = firstStroke
-        self.doneAt = doneAt
         self.still = still
     }
 
@@ -13683,7 +13625,6 @@ public struct FfiConverterTypeWaitPenInput: FfiConverterRustBuffer {
                 beforeSince: FfiConverterFloat.read(from: &buf), 
                 answerAt: FfiConverterOptionFloat.read(from: &buf), 
                 firstStroke: FfiConverterOptionTypeWaitPoint.read(from: &buf), 
-                doneAt: FfiConverterOptionFloat.read(from: &buf), 
                 still: FfiConverterBool.read(from: &buf)
         )
     }
@@ -13701,7 +13642,6 @@ public struct FfiConverterTypeWaitPenInput: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.beforeSince, into: &buf)
         FfiConverterOptionFloat.write(value.answerAt, into: &buf)
         FfiConverterOptionTypeWaitPoint.write(value.firstStroke, into: &buf)
-        FfiConverterOptionFloat.write(value.doneAt, into: &buf)
         FfiConverterBool.write(value.still, into: &buf)
     }
 }
@@ -14247,8 +14187,9 @@ public func FfiConverterTypeWetTip_lower(_ value: WetTip) -> RustBuffer {
 
 
 /**
- * What changed for one drawn stroke since the last [`InkIn::wet_take`]: pieces frozen since (in order), and the tail as it is
- * now. `work` is the samples tessellated. With `error` the stroke could not be tessellated and is no longer drawn.
+ * This is what changed for a drawn stroke since the last [`InkIn::wet_take`]: the newly frozen pieces, in order, and the
+ * current tail. `work` is the number of samples tessellated, and with `error` the stroke could not be tessellated and is no
+ * longer drawn.
  */
 public struct WetUpdate: Equatable, Hashable {
     public var strokeId: MarkId
@@ -14351,41 +14292,7 @@ public struct WireLimits: Equatable, Hashable {
      * Largest datagram of the second path: below the usual Wi-Fi MTU.
      */
     public var maxDatagram: UInt32
-    /**
-     * Entries the Mac puts in one `notes` message.
-     */
-    public var notesPerMessage: UInt32
-    /**
-     * Bytes of entries the phone puts in one `notes` message.
-     */
-    public var notesBatchBytes: UInt32
-    /**
-     * Characters of a title the phone announces.
-     */
-    public var maxNoteTitle: UInt32
-    /**
-     * Trash IDs the phone announces.
-     */
-    public var maxTrash: UInt32
-    /**
-     * Entries in any list a message carries.
-     */
-    public var maxListEntries: UInt32
-    /**
-     * Authors in one heads map.
-     */
-    public var maxAuthors: UInt32
-    /**
-     * Numbers in a `path` message.
-     */
-    public var maxPathNumbers: UInt32
-    public var maxJsonDepth: UInt32
-    public var maxJsonNodes: UInt32
-    public var maxString: UInt32
     public var maxDevice: UInt32
-    public var maxCode: UInt32
-    public var maxToken: UInt32
-    public var maxId: UInt32
     /**
      * What one `layout` message holds: text blocks, lines over all blocks, cards.
      */
@@ -14419,28 +14326,7 @@ public struct WireLimits: Equatable, Hashable {
          */fileHeader: UInt32, maxFileBytes: UInt64, 
         /**
          * Largest datagram of the second path: below the usual Wi-Fi MTU.
-         */maxDatagram: UInt32, 
-        /**
-         * Entries the Mac puts in one `notes` message.
-         */notesPerMessage: UInt32, 
-        /**
-         * Bytes of entries the phone puts in one `notes` message.
-         */notesBatchBytes: UInt32, 
-        /**
-         * Characters of a title the phone announces.
-         */maxNoteTitle: UInt32, 
-        /**
-         * Trash IDs the phone announces.
-         */maxTrash: UInt32, 
-        /**
-         * Entries in any list a message carries.
-         */maxListEntries: UInt32, 
-        /**
-         * Authors in one heads map.
-         */maxAuthors: UInt32, 
-        /**
-         * Numbers in a `path` message.
-         */maxPathNumbers: UInt32, maxJsonDepth: UInt32, maxJsonNodes: UInt32, maxString: UInt32, maxDevice: UInt32, maxCode: UInt32, maxToken: UInt32, maxId: UInt32, 
+         */maxDatagram: UInt32, maxDevice: UInt32, 
         /**
          * What one `layout` message holds: text blocks, lines over all blocks, cards.
          */maxLayoutBlocks: UInt32, maxLayoutLines: UInt32, maxLayoutCards: UInt32, maxLayoutShifts: UInt32, 
@@ -14456,20 +14342,7 @@ public struct WireLimits: Equatable, Hashable {
         self.fileHeader = fileHeader
         self.maxFileBytes = maxFileBytes
         self.maxDatagram = maxDatagram
-        self.notesPerMessage = notesPerMessage
-        self.notesBatchBytes = notesBatchBytes
-        self.maxNoteTitle = maxNoteTitle
-        self.maxTrash = maxTrash
-        self.maxListEntries = maxListEntries
-        self.maxAuthors = maxAuthors
-        self.maxPathNumbers = maxPathNumbers
-        self.maxJsonDepth = maxJsonDepth
-        self.maxJsonNodes = maxJsonNodes
-        self.maxString = maxString
         self.maxDevice = maxDevice
-        self.maxCode = maxCode
-        self.maxToken = maxToken
-        self.maxId = maxId
         self.maxLayoutBlocks = maxLayoutBlocks
         self.maxLayoutLines = maxLayoutLines
         self.maxLayoutCards = maxLayoutCards
@@ -14500,20 +14373,7 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
                 fileHeader: FfiConverterUInt32.read(from: &buf), 
                 maxFileBytes: FfiConverterUInt64.read(from: &buf), 
                 maxDatagram: FfiConverterUInt32.read(from: &buf), 
-                notesPerMessage: FfiConverterUInt32.read(from: &buf), 
-                notesBatchBytes: FfiConverterUInt32.read(from: &buf), 
-                maxNoteTitle: FfiConverterUInt32.read(from: &buf), 
-                maxTrash: FfiConverterUInt32.read(from: &buf), 
-                maxListEntries: FfiConverterUInt32.read(from: &buf), 
-                maxAuthors: FfiConverterUInt32.read(from: &buf), 
-                maxPathNumbers: FfiConverterUInt32.read(from: &buf), 
-                maxJsonDepth: FfiConverterUInt32.read(from: &buf), 
-                maxJsonNodes: FfiConverterUInt32.read(from: &buf), 
-                maxString: FfiConverterUInt32.read(from: &buf), 
                 maxDevice: FfiConverterUInt32.read(from: &buf), 
-                maxCode: FfiConverterUInt32.read(from: &buf), 
-                maxToken: FfiConverterUInt32.read(from: &buf), 
-                maxId: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutBlocks: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutLines: FfiConverterUInt32.read(from: &buf), 
                 maxLayoutCards: FfiConverterUInt32.read(from: &buf), 
@@ -14530,20 +14390,7 @@ public struct FfiConverterTypeWireLimits: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.fileHeader, into: &buf)
         FfiConverterUInt64.write(value.maxFileBytes, into: &buf)
         FfiConverterUInt32.write(value.maxDatagram, into: &buf)
-        FfiConverterUInt32.write(value.notesPerMessage, into: &buf)
-        FfiConverterUInt32.write(value.notesBatchBytes, into: &buf)
-        FfiConverterUInt32.write(value.maxNoteTitle, into: &buf)
-        FfiConverterUInt32.write(value.maxTrash, into: &buf)
-        FfiConverterUInt32.write(value.maxListEntries, into: &buf)
-        FfiConverterUInt32.write(value.maxAuthors, into: &buf)
-        FfiConverterUInt32.write(value.maxPathNumbers, into: &buf)
-        FfiConverterUInt32.write(value.maxJsonDepth, into: &buf)
-        FfiConverterUInt32.write(value.maxJsonNodes, into: &buf)
-        FfiConverterUInt32.write(value.maxString, into: &buf)
         FfiConverterUInt32.write(value.maxDevice, into: &buf)
-        FfiConverterUInt32.write(value.maxCode, into: &buf)
-        FfiConverterUInt32.write(value.maxToken, into: &buf)
-        FfiConverterUInt32.write(value.maxId, into: &buf)
         FfiConverterUInt32.write(value.maxLayoutBlocks, into: &buf)
         FfiConverterUInt32.write(value.maxLayoutLines, into: &buf)
         FfiConverterUInt32.write(value.maxLayoutCards, into: &buf)
@@ -14720,8 +14567,8 @@ public func FfiConverterTypeAnchorTarget_lower(_ value: AnchorTarget) -> RustBuf
 public enum ApplyResult: Equatable, Hashable {
     
     /**
-     * Installed or merged. `rejected`: operations of the peer's that did not apply. `nothing_new`: nothing applied and something
-     * was rejected, so asking for this operation set again would change nothing.
+     * Installed or merged. `rejected`: the peer's operations that did not apply. `nothing_new`: nothing applied and something
+     * was rejected, so asking again would change nothing.
      */
     case applied(seq: UInt64, digest: String?, ops: UInt64?, rejected: UInt32, nothingNew: Bool
     )
@@ -15682,8 +15529,7 @@ public enum CompanionBody: Equatable, Hashable {
     
     case anchor(target: AnchorTarget, 
         /**
-         * Why Syncr began the answer that hangs here by itself. None: the owner asked, or it is no answer's. Set when
-         * the anchor is first stored and kept from then on.
+         * Why Syncr began this answer itself; None: asked, or not an answer. Set at first store and kept.
          */began: Began? = nil
     )
     case marginNote(anchorId: MarkId, kind: MarginKind, text: String, reader: String, state: MarginState, sources: [CompanionSource]
@@ -15696,14 +15542,13 @@ public enum CompanionBody: Equatable, Hashable {
     case picture(anchorId: MarkId, title: String, svg: String
     )
     /**
-     * A sketch as builds before the drawing language stored it, by the kind of drawing it was. Read, merged and synced;
-     * never shown, and the companion cannot add one. Its JSON is part of stored identities: nothing here may change.
+     * A pre-drawing-language sketch. Read, merged, synced; never shown or added. Its JSON is part of stored identities:
+     * nothing here may change.
      */
     case oldSketch(anchorId: MarkId, itemJson: String, seed: UInt32, columnWidth: Float, offsetX: Float, offsetY: Float, clusters: [StrokeCluster], captions: [String], edits: [SketchEdit], synthVersion: UInt32, obstacles: [SketchRect], style: String?
     )
     /**
-     * A drawing the companion made, kept as its lines in the drawing language and penned anew whenever it is shown,
-     * in place of the 50 to 500 strokes it comes to.
+     * A companion drawing, kept as drawing-language lines and penned on each show instead of storing 50 to 500 strokes.
      */
     case sketch(anchorId: MarkId, 
         /**
@@ -15729,9 +15574,8 @@ public enum CompanionBody: Equatable, Hashable {
     case stand(anchorId: MarkId, how: Standing
     )
     /**
-     * Ties handwriting to the words it was written by. `x`, `y` is where the anchor's reference point was when these
-     * strokes were made: the shift shown is where it is now minus that, so no stored stroke is ever moved. The newest
-     * live record for a stroke wins.
+     * Ties handwriting to words. `x`, `y`: the anchor's reference point when drawn; shift is current minus that, so strokes
+     * never move. Newest live record per stroke wins.
      */
     case ink(anchorId: MarkId, strokes: [MarkId], x: Float, y: Float, 
         /**
@@ -16769,9 +16613,9 @@ public enum InkEvent: Equatable, Hashable {
     case strokeStarted(strokeId: MarkId, noteId: NoteId, sheetId: SheetId, brush: Brush
     )
     /**
-     * `count` samples from `first_index` arrived; they are kept here for [`InkIn::wet_take`]. `sent_ms` is the sender's
-     * monotonic time of the frame (earliest merged frame). `frame` is the frame's number in this connection (the phone's
-     * [`crate::InkSend::number`]), None for a frame of another connection; `path` is the path that brought it first.
+     * `count` samples from `first_index` arrived and are kept for [`InkIn::wet_take`]. `sent_ms` is the sender's monotonic
+     * time for the earliest merged frame, `frame` is its number in this connection (the phone's [`crate::InkSend::number`]) or
+     * None for another connection's, and `path` is the one that brought it first.
      */
     case samplesAppended(strokeId: MarkId, firstIndex: UInt32, count: UInt32, sentMs: UInt64, frame: UInt32?, path: InkPath
     )
@@ -17117,8 +16961,7 @@ public enum LinkMessage: Equatable, Hashable {
     case ping(id: Int64, at: Int64
     )
     /**
-     * `got_us`/`now_us` (optional): the answerer's clock in microseconds when the ping was read and when this pong was
-     * written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`.
+     * `got_us`/`now_us` (optional): answerer's clock in µs at ping read and pong write, to remove hold time and ms rounding.
      */
     case pong(id: Int64, at: Int64, now: Int64, gotUs: Int64? = nil, nowUs: Int64? = nil
     )
@@ -17160,10 +17003,9 @@ public enum LinkMessage: Equatable, Hashable {
     case target(info: TargetInfo?
     )
     /**
-     * Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
-     * phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
-     * `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
-     * with its words, for the pad to show in place of its own copy's.
+     * Mac: text lines and cards of the shown sheet, in canvas units, for the pad to place its own by. `scale`: 1.0 is 100 %.
+     * An unreadable message is ignored. `title` is Bluetooth only (no note copy on the phone): `blocks` then hold all typed
+     * text with words.
      */
     case layout(note: String, sheet: String, scale: Double, blocks: [LayoutBlock], cards: [LayoutCard], title: String?, shifts: [LayoutShift] = []
     )
@@ -17183,15 +17025,13 @@ public enum LinkMessage: Equatable, Hashable {
     case udp(port: Int32, key: String
     )
     /**
-     * Mac (Bluetooth ink v1): preview frames may also go by Bluetooth LE. The Mac advertises `service`, a UUID made for this
-     * connection (lowercase, never the pairing token), and takes payloads in the datagram layout starting with `key`
-     * (16 hex characters).
+     * Mac: preview frames may also go by Bluetooth LE: `service` is a per-connection UUID (lowercase, never the pairing
+     * token); payloads are datagram-layout, starting with `key` (16 hex).
      */
     case bluetooth(service: String, key: String
     )
     /**
-     * Mac (themes-v1): whether its page is dark, after welcome and when it changes. The phone's page follows unless its owner
-     * chose otherwise.
+     * Mac: whether its page is dark, after welcome and on change. The phone follows unless its owner chose otherwise.
      */
     case paper(dark: Bool
     )
@@ -17203,8 +17043,8 @@ public enum LinkMessage: Equatable, Hashable {
     case pointerState(v: Int32, ready: Bool, message: String, aspect: Double? = nil
     )
     /**
-     * `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made. `ax`, `ay` (both or neither): the
-     * pen, at that part of the Mac's screen across and down (0 to 1); `dx` and `dy` are then 0.
+     * `scroll_end` closes a two-finger scroll; `ts` is phone clock. `ax`, `ay` (both or neither): pen position as a fraction
+     * (0 to 1) of the Mac's screen; `dx`, `dy` are then 0.
      */
     case pointer(seq: Int64, dx: Double, dy: Double, sx: Double, sy: Double, buttons: Int32, click: Int32, scrollEnd: Bool = false, ts: Int64? = nil, ax: Double? = nil, ay: Double? = nil
     )
@@ -17214,8 +17054,8 @@ public enum LinkMessage: Equatable, Hashable {
     case strokeAck(id: String, ok: Bool, why: String? = nil
     )
     /**
-     * Mac, Bluetooth only (no note sync there): the strokes of the shown note that are not where this phone last saw them (undone, erased or
-     * moved), all of them each time, so the pad can leave them out.
+     * Mac, Bluetooth only: all strokes of the shown note undone, erased or moved since this phone saw them, so the pad omits
+     * them.
      */
     case strokesGone(ids: [String]
     )
@@ -17226,8 +17066,8 @@ public enum LinkMessage: Equatable, Hashable {
     case history(redo: Bool
     )
     /**
-     * Mac: the strokes and text blocks selected on note `note`, all of them each time; empty: nothing is. The pad draws
-     * the box round them from the phone's own copy. A message that does not read is ignored.
+     * Mac: all strokes and text blocks selected on `note` (empty: none). The pad boxes them from its copy. Unreadable messages
+     * are ignored.
      */
     case selection(note: String, ids: [String]
     )
@@ -17897,9 +17737,8 @@ public func FfiConverterTypeMarginLane_lower(_ value: MarginLane) -> RustBuffer 
 
 
 /**
- * How wide a view the layout is for. `Desktop` keeps a lane on each side of the column.
- * `Phone` keeps the right lane only: by policy, since the phone's window cannot show the
- * left one, not because of a missing code path.
+ * How wide a view the layout is for. `Desktop` keeps a lane on each side; `Phone` the right only, since its window cannot show
+ * the left.
  */
 
 public enum MarginPolicy: Equatable, Hashable {
@@ -18948,8 +18787,7 @@ public func FfiConverterTypePeerDelete_lower(_ value: PeerDelete) -> RustBuffer 
 
 
 /**
- * How a Pen stroke is drawn, stored with the stroke so a later choice of pen never restyles it.
- * A stroke without a look is a Fountain stroke. The highlighter has no look.
+ * A Pen stroke's look, stored so later choices never restyle it. No look means Fountain; the highlighter has none.
  */
 
 public enum PenLook: Equatable, Hashable {
@@ -19566,9 +19404,8 @@ public enum Standing: Equatable, Hashable {
     case inText
     case folded
     /**
-     * Dragged: it folds no more. `x` counts outward from that edge of the column (`Inside`: from the left one), `y`
-     * from the top of the line that holds the end of `by`'s words; without `by` (a note with no words), from the top
-     * of the page.
+     * Dragged: no longer folds. `x` is outward from that column edge (`Inside`: left), `y` from the top of the line ending
+     * `by`'s words, or page top without `by`.
      */
     case aside(by: MarkId?, side: AsideSide, x: Float, y: Float
     )
@@ -23612,9 +23449,8 @@ public func documentFileName(title: String, kind: NoteKind) -> String  {
 })
 }
 /**
- * A new ID, for whatever kind the caller is making. Each is greater than every one this process made before: delta sync
- * takes an author's newest operation ID as "has everything up to here", and the phone makes IDs ahead in bursts that fall
- * within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
+ * A new ID. Each is greater than every one this process made before: delta sync takes an author's newest operation ID as "has
+ * everything up to here", and plain ULIDs made within one millisecond sort at random.
  */
 public func newId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -23649,8 +23485,7 @@ public func standCommand(items: [CompanionItemView], anchorId: MarkId, to: Stand
 })
 }
 /**
- * The command that stores an ask: an anchor on the passage, the parent note ("Question", read by "You"), the question
- * as message 0 and the answer, if there is one, as message 1. Everything else is minted here.
+ * Stores an ask: anchor, parent note ("Question", read by "You"), question as message 0, answer as 1 if any.
  */
 public func askThreadCommand(input: AskThreadInput)throws  -> Command  {
     return try  FfiConverterTypeCommand_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -23661,8 +23496,7 @@ public func askThreadCommand(input: AskThreadInput)throws  -> Command  {
 })
 }
 /**
- * An ask or reply as it is stored: at most 4,000 characters, and no more bytes than a thread message may hold, cut on a
- * character boundary.
+ * A stored ask or reply: at most 4,000 characters and the thread message byte limit, cut on a char boundary.
  */
 public func clipAskText(text: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -23673,8 +23507,7 @@ public func clipAskText(text: String) -> String  {
 })
 }
 /**
- * The note's threads: every live margin note that is not dismissed (with no messages when it has none), and every live
- * anchor with messages hanging straight from it, in the order the items come.
+ * Every live, undismissed margin note (messages may be empty) and every live anchor with direct messages, in item order.
  */
 public func companionThreads(items: [CompanionItemView]) -> [ThreadView]  {
     return try!  FfiConverterSequenceTypeThreadView.lift(try! rustCall() {
@@ -23692,8 +23525,8 @@ public func companionWords() -> CompanionWords  {
 })
 }
 /**
- * The command that pins, dismisses or reopens the margin note `item_id`. `expected_head`, when given, is the head the
- * caller saw; a different head means the note changed under it. It depends on the note's head and its anchor's, sorted.
+ * Pins, dismisses or reopens margin note `item_id`; a different `expected_head` means it changed. Depends on note and anchor
+ * heads, sorted.
  */
 public func marginStateCommand(items: [CompanionItemView], itemId: MarkId, expectedHead: OperationId?, state: MarginState)throws  -> Command  {
     return try  FfiConverterTypeCommand_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -23707,7 +23540,7 @@ public func marginStateCommand(items: [CompanionItemView], itemId: MarkId, expec
 })
 }
 /**
- * The built-in commands of editor-v2 §3.5 in menu order.
+ * The built-in commands in menu order.
  */
 public func slashCommands() -> [SlashCommandRow]  {
     return try!  FfiConverterSequenceTypeSlashCommandRow.lift(try! rustCall() {
@@ -23768,10 +23601,9 @@ public func decodeBluetoothInk(payload: Data) -> BluetoothInkFrames?  {
 })
 }
 /**
- * One Bluetooth LE payload holding these preview frames (each as [`crate::encode_preview_frame`] makes it), numbered on from
- * `first`: what the frames share once, then each frame's own part. None when there is no frame, more than 64, or they do not
- * share their epoch, note, sheet and stroke. The phone's [`crate::InkOut`] makes the payloads it sends; this is for tools and
- * tests.
+ * One Bluetooth LE payload of these preview frames (as [`crate::encode_preview_frame`] makes them), numbered on from `first`.
+ * None when there is no frame, more than 64, or they do not share their epoch, note, sheet and stroke. For tools and tests;
+ * the phone uses [`crate::InkOut`].
  */
 public func encodeBluetoothInk(key: UInt64, first: UInt32, frames: [Data]) -> Data?  {
     return try!  FfiConverterOptionData.lift(try! rustCall() {
@@ -23796,9 +23628,8 @@ public func lassoTakes(polygon: [Float], strokes: [LassoStroke]) -> [Bool]  {
 })
 }
 /**
- * How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
- * stroke looks the same every time and on every device. Strokes without a look are Fountain and
- * without a feel use the historical Mac feel.
+ * How a stored brush is drawn, from its look and feel only, never a current setting, so it looks the same everywhere. No look
+ * means Fountain; no feel means the legacy feel.
  */
 public func defaultStrokeStyle(brush: Brush) -> StrokeStyle  {
     return try!  FfiConverterTypeStrokeStyle_lift(try! rustCall() {
@@ -23885,8 +23716,8 @@ public func oklchToSrgb(ink: Oklch) -> UInt32  {
 })
 }
 /**
- * True for a near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), the
- * inks that map to the theme's own ink so writing stays readable. Same rule in both themes.
+ * True for near-black (L < 0.3) or near-white (L > 0.92) ink of low chroma (C < 0.04), which draws in the theme's own ink.
+ * Same in both themes.
  */
 public func oklchUsesThemeInk(ink: Oklch) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -23940,13 +23771,9 @@ public func encodeSamples(channels: SampleChannels)throws  -> Data  {
 })
 }
 /**
- * Deterministically pens a stored `CompanionBody::Sketch` at `(column_x + offset_x, anchor_y + offset_y)`, or at its
- * offset on the canvas when it is pinned.
- *
- * Hosts can call this once with `(0.0, 0.0)` to cache anchor-relative GPU meshes and draw them translated
- * by the live paragraph position, or pass the live `(column_x, anchor_y)` directly for replay or copying
- * into ink. A pinned sketch ignores both. The owner's edits are applied, and `bounds` also holds every edited
- * stroke, so a part dragged lower makes the room under the paragraph taller; erasing never makes it smaller.
+ * Pens a stored `CompanionBody::Sketch`, deterministically, at `(column_x + offset_x, anchor_y + offset_y)`, or at its canvas
+ * offset when it is pinned. Pass `(0.0, 0.0)` to cache anchor-relative meshes, or the live position for replay or copying into
+ * ink. The owner's edits are applied, `bounds` holds every edited stroke, and erasing never shrinks it.
  */
 public func synthesizeSketch(body: CompanionBody, columnX: Float, anchorY: Float)throws  -> SynthesizedSketch  {
     return try  FfiConverterTypeSynthesizedSketch_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -23973,10 +23800,9 @@ public func strokeClusters(strokes: [ClusterStroke], companion: AuthorId, region
 })
 }
 /**
- * The record with a gesture's changes written into it, for one `SetCompanionItem` with the item's head as base.
- * `column_x` and `anchor_y` are those of the synthesis the changes were made on, and every `index` and `piece` is as
- * that synthesis gave it, however many changes name one stroke. A record left drawing nothing is for the caller to
- * remove.
+ * Returns the record with a gesture's changes written into it, for one `SetCompanionItem` with the item's head as base.
+ * `column_x`, `anchor_y` and every `index` and `piece` must be those of the synthesis the changes were made on. The caller
+ * removes a record that is left drawing nothing.
  */
 public func editSketch(body: CompanionBody, columnX: Float, anchorY: Float, changes: [SketchChange])throws  -> CompanionBody  {
     return try  FfiConverterTypeCompanionBody_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -23986,23 +23812,6 @@ public func editSketch(body: CompanionBody, columnX: Float, anchorY: Float, chan
         FfiConverterFloat.lower(columnX),
         FfiConverterFloat.lower(anchorY),
         FfiConverterSequenceTypeSketchChange.lower(changes),uniffiCallStatus
-    )
-})
-}
-/**
- * The pen's time off the paper before a stroke: a base gap plus the hop from where the same hand last ended,
- * longer at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
- */
-public func inkPauseMs(fromX: Float, fromY: Float, toX: Float, toY: Float, sameLabel: Bool, newStep: Bool) -> UInt32  {
-    return try!  FfiConverterUInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_syncr_core_fn_func_ink_pause_ms(
-        FfiConverterFloat.lower(fromX),
-        FfiConverterFloat.lower(fromY),
-        FfiConverterFloat.lower(toX),
-        FfiConverterFloat.lower(toY),
-        FfiConverterBool.lower(sameLabel),
-        FfiConverterBool.lower(newStep),uniffiCallStatus
     )
 })
 }
@@ -24017,9 +23826,9 @@ public func sketchPens() -> UInt32  {
 })
 }
 /**
- * When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
- * (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands for
- * its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+ * Returns when each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand (`lane %
+ * pens`) follow each other, and a step's first stroke waits for every earlier stroke, as do the other hands for their pause.
+ * Appending a beat never moves an earlier one.
  */
 public func sketchStarts(beats: [SketchBeat], pens: UInt32) -> [UInt32]  {
     return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
@@ -24055,8 +23864,8 @@ public func buildSketchQuery(input: SketchQueryInput, request: SketchRequest)thr
 })
 }
 /**
- * The lines of the sketch a request hung from byte `at` of a text may be a change of: the nearest one hung from there
- * or above it, the newest where there are more, without what the owner has erased whole. Empty when there is none.
+ * The lines of the sketch a request at byte `at` of a block may be a change of: the nearest hung there or above, newest on a
+ * tie, without what the owner erased whole. Empty when none.
  */
 public func earlierSketch(items: [CompanionItemView], blockId: MarkId, at: UInt32) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -24079,7 +23888,7 @@ public func inkPrompt() -> String  {
 })
 }
 /**
- * The words while Syncr works (answers-v1, "The words are true or absent").
+ * The words while Syncr works: true or absent.
  */
 public func waitWords(input: WaitInput) -> WaitWords  {
     return try!  FfiConverterTypeWaitWords_lift(try! rustCall() {
@@ -24111,9 +23920,8 @@ public func waitPen(input: WaitPenInput) -> WaitFrame  {
 })
 }
 /**
- * The sign the newest strokes end in, if they end in one. `strokes` are those just written, oldest first, as SYNS
- * bytes where they lie on the page: the last two are read as the sign, and the ones before them tell a `=` from the
- * bars of a letter or of a hatch.
+ * The sign the newest strokes end in, if any. `strokes` are those just written, oldest first, as SYNS bytes in page position:
+ * the last two are read as the sign; earlier ones tell a `=` from the bars of a letter or hatch.
  */
 public func writtenSign(strokes: [Data]) -> WrittenSign?  {
     return try!  FfiConverterOptionTypeWrittenSign.lift(try! rustCall() {
@@ -24154,9 +23962,9 @@ public func pageRules() -> PageRules  {
 })
 }
 /**
- * Where the loop stands: its own place, another height along the answer, the other side, and last under the shelf.
- * For an answer out of the phone's view it reaches back into the page: shorter and shorter, then the free end of the
- * nearest short line, and last the margin beside the text.
+ * Where the loop stands: its own place, another height along the answer, the other side, then under the shelf. For an answer
+ * out of the phone's view it reaches back into the page: ever shorter, then the nearest short line's free end, then the margin
+ * beside the text.
  */
 public func answerHandle(input: HandleInput) -> HandlePlace  {
     return try!  FfiConverterTypeHandlePlace_lift(try! rustCall() {
@@ -24182,10 +23990,9 @@ public func handleShape(answer: SketchRect, right: Bool, x: Float, y: Float, lev
 })
 }
 /**
- * What the strokes belong to, asked when the pen lifts: a mark on words, part of a drawing near by, or a drawing
- * that hangs from the paragraph above it. The answer is new anchors and records, to be saved in the same command as
- * the strokes (`MarkMutation::SetCompanionItem`, anchors first), with the document block's head among its
- * dependencies. The same call gives an old note's ink its homes, just before its first text edit, as its own command.
+ * Call this when the pen lifts to learn what the strokes belong to. Save the returned anchors and records in the same command
+ * as the strokes (`SetCompanionItem`, anchors first), with the document block's head among its dependencies. For an old note's
+ * ink, save them as their own command before its first text edit.
  */
 public func inkHome(input: InkHomeInput) -> [CompanionMutation]  {
     return try!  FfiConverterSequenceTypeCompanionMutation.lift(try! rustCall() {
@@ -24218,10 +24025,8 @@ public func layoutInk(input: InkLayoutInput) -> InkPlaced  {
 })
 }
 /**
- * Places every item in one pass. Each card goes at its passage's top or `spacing` under
- * the lane's last card and under whatever is `taken` there, in the lane where that is higher;
- * where both give the same place, in the lane whose last card ends higher (ties go left).
- * Same input, same output on every platform.
+ * Places every item in one pass: each card at its passage's top or `spacing` under the lane's last card and anything `taken`,
+ * in the lane where that is higher; on a tie, where the last card ends higher (then left). Same output on every platform.
  */
 public func layoutMargins(input: MarginInput) -> MarginLayout  {
     return try!  FfiConverterTypeMarginLayout_lift(try! rustCall() {
@@ -24232,9 +24037,8 @@ public func layoutMargins(input: MarginInput) -> MarginLayout  {
 })
 }
 /**
- * Each card goes right of its anchor's box, `gap` away and level with its top, then is pushed
- * down below any earlier card it would overlap (with `gap` between them). Cards are placed in
- * the order given, so the result is deterministic.
+ * Each card goes `gap` right of its anchor's box, level with its top, then is pushed down below earlier cards it would
+ * overlap. Placed in the order given.
  */
 public func layoutCanvasCards(anchors: [CardAnchor], cards: [CanvasCard], gap: Float) -> [CardPlacement]  {
     return try!  FfiConverterSequenceTypeCardPlacement.lift(try! rustCall() {
@@ -24262,9 +24066,8 @@ public func linkTimings() -> LinkTimings  {
 })
 }
 /**
- * Whether a pairing link may point a phone at `host`: only an address on the local network, a private or link-local IPv4
- * literal or a `.local` name. A link that points anywhere else is refused, so a code stuck on a lamp post cannot send a
- * phone's link to a stranger's server.
+ * Whether a pairing link may point a phone at `host`: only a private or link-local IPv4 literal or a `.local` name, so a code
+ * stuck on a lamp post cannot send the phone to a stranger's server.
  */
 public func pairHostAllowed(host: String) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -24434,7 +24237,7 @@ public func themePalette(theme: Theme) -> ThemePalette  {
 })
 }
 /**
- * `theme` as text, for its file or to paste into Syncr on another device. The ID stays behind: it is this device's.
+ * `theme` as text for a file or paste. The ID stays behind: it is this device's.
  */
 public func themeToText(theme: Theme)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
@@ -24493,7 +24296,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_document_file_name() != 44626) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_new_id() != 45355) {
+    if (uniffi_syncr_core_checksum_func_new_id() != 17415) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_companion_answers() != 56934) {
@@ -24502,22 +24305,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_stand_command() != 40136) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ask_thread_command() != 22458) {
+    if (uniffi_syncr_core_checksum_func_ask_thread_command() != 28240) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_clip_ask_text() != 2917) {
+    if (uniffi_syncr_core_checksum_func_clip_ask_text() != 44325) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_companion_threads() != 42852) {
+    if (uniffi_syncr_core_checksum_func_companion_threads() != 55714) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_companion_words() != 33416) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_margin_state_command() != 3777) {
+    if (uniffi_syncr_core_checksum_func_margin_state_command() != 53392) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_slash_commands() != 14425) {
+    if (uniffi_syncr_core_checksum_func_slash_commands() != 59337) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_typing_throttle() != 24201) {
@@ -24535,13 +24338,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_decode_bluetooth_ink() != 52485) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 22989) {
+    if (uniffi_syncr_core_checksum_func_encode_bluetooth_ink() != 63132) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_lasso_takes() != 3973) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_default_stroke_style() != 11879) {
+    if (uniffi_syncr_core_checksum_func_default_stroke_style() != 24628) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_numbers() != 34843) {
@@ -24565,7 +24368,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_oklch_to_srgb() != 13881) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() != 55982) {
+    if (uniffi_syncr_core_checksum_func_oklch_uses_theme_ink() != 61479) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_resolve_custom_ink() != 18073) {
@@ -24583,22 +24386,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_encode_samples() != 52417) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_synthesize_sketch() != 33851) {
+    if (uniffi_syncr_core_checksum_func_synthesize_sketch() != 61173) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_stroke_clusters() != 53535) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_edit_sketch() != 29143) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_syncr_core_checksum_func_ink_pause_ms() != 18594) {
+    if (uniffi_syncr_core_checksum_func_edit_sketch() != 9287) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_sketch_pens() != 64639) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_sketch_starts() != 4749) {
+    if (uniffi_syncr_core_checksum_func_sketch_starts() != 6633) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_build_sketch_prompt_text() != 2321) {
@@ -24607,13 +24407,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_build_sketch_query() != 16464) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_earlier_sketch() != 18595) {
+    if (uniffi_syncr_core_checksum_func_earlier_sketch() != 17119) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_prompt() != 8781) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_wait_words() != 38361) {
+    if (uniffi_syncr_core_checksum_func_wait_words() != 15146) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wait_hop_ms() != 12696) {
@@ -24622,7 +24422,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_wait_pen() != 11524) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_written_sign() != 52643) {
+    if (uniffi_syncr_core_checksum_func_written_sign() != 30517) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_aside_box() != 34089) {
@@ -24634,13 +24434,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_page_rules() != 21469) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_answer_handle() != 19623) {
+    if (uniffi_syncr_core_checksum_func_answer_handle() != 25328) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_handle_shape() != 24161) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_ink_home() != 18657) {
+    if (uniffi_syncr_core_checksum_func_ink_home() != 28584) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_ties() != 4959) {
@@ -24649,10 +24449,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_layout_ink() != 43007) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_layout_margins() != 8974) {
+    if (uniffi_syncr_core_checksum_func_layout_margins() != 61852) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_layout_canvas_cards() != 45372) {
+    if (uniffi_syncr_core_checksum_func_layout_canvas_cards() != 53617) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_open_library() != 18191) {
@@ -24661,7 +24461,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_link_timings() != 19222) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_pair_host_allowed() != 50317) {
+    if (uniffi_syncr_core_checksum_func_pair_host_allowed() != 1876) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_pair_link_url() != 31240) {
@@ -24709,7 +24509,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_theme_palette() != 36123) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_theme_to_text() != 29717) {
+    if (uniffi_syncr_core_checksum_func_theme_to_text() != 46537) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_theme_warnings() != 60517) {
@@ -24739,7 +24539,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_epoch() != 53296) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_reset() != 42661) {
+    if (uniffi_syncr_core_checksum_method_inkin_reset() != 6201) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkin_tick() != 19507) {
@@ -24754,10 +24554,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkin_wet_drop() != 38787) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 16751) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_samples() != 15533) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 6009) {
+    if (uniffi_syncr_core_checksum_method_inkin_wet_take() != 49890) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_begin() != 55481) {
@@ -24787,7 +24587,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_inkout_reset() != 4978) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_inkout_samples() != 31523) {
+    if (uniffi_syncr_core_checksum_method_inkout_samples() != 10936) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_inkout_second_path() != 4799) {
@@ -24841,7 +24641,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_note_export_copy() != 16489) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_note_export_delta() != 22541) {
+    if (uniffi_syncr_core_checksum_method_note_export_delta() != 51176) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_note_get_image_bytes() != 46948) {
@@ -24883,7 +24683,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_author_id() != 54743) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_begin_session() != 64600) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_begin_session() != 19063) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_create_note() != 32454) {
@@ -24922,7 +24722,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_lookup_creation() != 2619) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() != 7660) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_note_stroke_places() != 46362) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_note_sync_digest() != 58223) {
@@ -24937,7 +24737,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncrlibrary_rebase_onto_copy() != 45888) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 23457) {
+    if (uniffi_syncr_core_checksum_method_syncrlibrary_rename_notebook() != 16245) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncrlibrary_set_notebook_glyph() != 43338) {
@@ -24955,7 +24755,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_linkwatch_clock_offset_ms() != 40435) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_hello_done() != 38130) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_hello_done() != 48701) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_hello_sent() != 1766) {
@@ -24967,13 +24767,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_linkwatch_pass() != 8893) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_ping_sent() != 3513) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_ping_sent() != 12988) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 54014) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong() != 11698) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_linkwatch_pong_held() != 27398) {
+    if (uniffi_syncr_core_checksum_method_linkwatch_pong_held() != 7449) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_linkwatch_welcome() != 33590) {
@@ -24988,7 +24788,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_strokeoutbox_disconnected() != 14284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 20782) {
+    if (uniffi_syncr_core_checksum_method_strokeoutbox_due() != 9077) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_strokeoutbox_keep() != 28580) {
@@ -25039,13 +24839,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_method_syncplan_incoming_failed() != 55638) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 125) {
+    if (uniffi_syncr_core_checksum_method_syncplan_incoming_hashed() != 55810) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_local_deletes() != 13811) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 17940) {
+    if (uniffi_syncr_core_checksum_method_syncplan_local_notes() != 46224) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_method_syncplan_outgoing_failed() != 50882) {

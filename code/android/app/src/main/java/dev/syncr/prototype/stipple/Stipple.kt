@@ -3,9 +3,8 @@ package dev.syncr.prototype.stipple
 import dev.syncr.prototype.ui.theme.Motion
 
 /**
- * Where a soft front starts and which way it travels (flow-v1 A.1; see [SoftFront]). [Down] is the companion's, from the top
- * edge (the default); [From] spreads outward from a point the user touched; [Writing] travels along (1, 0.35), left to right
- * and slightly down, for things that arrive with no touch behind them.
+ * Where a soft front starts and travels (see [SoftFront]). [Down] is from the top edge (default); [From] spreads from a
+ * touched point; [Writing] travels along (1, 0.35), for arrivals with no touch.
  */
 sealed interface Front {
     data object Down : Front
@@ -15,9 +14,8 @@ sealed interface Front {
 }
 
 /**
- * What is left of the companion's ordered-dither stipple (editor-v2 §8), the same pattern as the Mac's `Dither.swift`: a 4 by 4
- * Bayer matrix, cells of about 3 dp. Reveals no longer use it ([SoftFront]); it draws what is parked: the loading paper and a
- * canvas card's grain edge. [frame] steps the page's companion covers.
+ * Ordered-dither stipple, the Mac's `Dither.swift` pattern (4x4 Bayer, cells about 3 dp). Reveals use [SoftFront] instead;
+ * this draws the loading paper and a canvas card's grain edge. [frame] steps the companion covers.
  */
 internal object Stipple {
     private val bayer = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
@@ -39,8 +37,8 @@ internal object Stipple {
         (dp * density / maxOf(0.01f, pixelsPerUnit)).coerceIn(1f, 64f)
 
     /**
-     * The edge of something with no edge (a canvas card, flow-v1 H.5): whether the cell shows when the outer [edge] share of the
-     * shorter side breaks up into grain, thinning to nothing at the border and whole from the inner line on.
+     * The edge of something with no edge: whether the cell shows when the outer [edge] share of the shorter side breaks into
+     * grain, thinning to nothing at the border.
      */
     fun edgeShown(x: Int, y: Int, columns: Int, rows: Int, edge: Double = 0.14): Boolean {
         val width = maxOf(1.0, edge * minOf(columns, rows))

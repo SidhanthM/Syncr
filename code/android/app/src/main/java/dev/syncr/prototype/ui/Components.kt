@@ -109,11 +109,6 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 fun PrimaryAction(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT,
     description: String? = null, onClick: () -> Unit) = EdgeButton(text, Edge.LINE, onClick, modifier, enabled, tone, description)
 
-/** The same button as [TextAction], with its action last. */
-@Composable
-fun OutlinedAction(text: String, modifier: Modifier = Modifier, tone: ActionTone = ActionTone.DEFAULT, onClick: () -> Unit) =
-    EdgeButton(text, Edge.DOTS, onClick, modifier, tone = tone)
-
 /** A 48dp icon-only button; [label] is spoken. */
 @Composable
 fun IconAction(icon: PenArt, label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
@@ -149,10 +144,7 @@ fun MenuRow(title: String, subtitle: String? = null, enabled: Boolean = true, ic
     }
 }
 
-/**
- * A choice that stays chosen: the pen's line when it is. Unchosen, a lone one is a dotted button and one of a [grouped]
- * row is plain words, because the group has the dots.
- */
+/** A choice that stays chosen (pen's line). Unchosen: a dotted button, or plain words in a [grouped] row. */
 @Composable
 fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, description: String? = null, enabled: Boolean = true,
     grouped: Boolean = false, onClick: () -> Unit) {

@@ -1,5 +1,4 @@
-//! The judging of an incoming file, driven through [`SyncPlan`] by `code/shared/link-v1/incoming-v1.json`, and its one
-//! call out of order. The apps' own tests prove what they do with each verdict.
+//! Incoming file judging, driven through [`SyncPlan`] by `code/shared/link-v1/incoming-v1.json`, and its one call out of order.
 use crate::{
     CoreError, CoreResult, IncomingStep, LinkMessage, LinkRole, SyncAction, SyncMemory, SyncPlan,
     link::wire::FileOffer,

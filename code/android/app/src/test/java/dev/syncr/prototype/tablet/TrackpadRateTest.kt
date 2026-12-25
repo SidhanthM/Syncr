@@ -11,10 +11,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Deepen link v2 T.4: the trackpad's touch moves arrive at the touch rate once dispatch is unbuffered, not once per display frame.
- * One recorded path (a slow-fast-slow swipe, a tap, a double-tap drag, a two-finger scroll, a two-finger tap) is fed to
- * [TrackpadGesture] and [TrackpadResponse] at 60, 120 and 240 events a second, with whole-millisecond event times as Android gives;
- * cursor travel, scroll travel and the click sequence must agree within 2%.
+ * Unbuffered trackpad moves arrive at touch rate. One recorded path fed to [TrackpadGesture] and [TrackpadResponse] at 60, 120
+ * and 240 Hz with whole-ms times: cursor travel, scroll travel and clicks agree within 2%.
  */
 class TrackpadRateTest {
     private data class Out(val travel: Double, val net: Pair<Double, Double>, val scroll: Double, val clicks: List<Int>, val buttons: List<Int>, val packets: Int)
@@ -74,8 +72,8 @@ class TrackpadRateTest {
             assertEquals("button changes at $hz Hz", ref.buttons, o.buttons)
         }
         assertEquals(listOf(1, 1, 3, 2), ref.clicks) // click, click (too late for a double), drag start, right click
-        // Where the cursor ends: the acceleration curve is sampled more finely at a higher rate (it converges: 1490 at 500 Hz), so
-        // 60 against 240 is about 2.1% apart in x. The phone's real change is display rate (120 Hz) to touch rate (240 Hz).
+        // Cursor end: the acceleration curve is sampled finer at a higher rate (converges: 1490 at 500 Hz), so 60 against 240
+        // differs about 2.1% in x. The phone's real change is 120 to 240 Hz.
         val (a, b) = runs.getValue(120) to runs.getValue(240)
         within(a.net.first, b.net.first, "net x, 120 against 240 Hz"); within(a.net.second, b.net.second, "net y, 120 against 240 Hz")
     }

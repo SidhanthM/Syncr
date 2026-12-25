@@ -2,8 +2,8 @@ import Foundation
 import SyncrCompanion
 import SyncrCheckKit
 
-/// A reader that stands in for the core's: a drawing is lines, `SAY` begins a stage, a line that starts with an element's
-/// letter is drawn when it ends, and a drawing with none is refused at its end. The payload is the number of the event.
+/// Stand-in reader: a drawing is lines, `SAY` begins a stage, element lines draw at their end, none drawn means refused.
+/// Payload: event number.
 final class FakeReader: InkReader, @unchecked Sendable {
     private var line = "", drew = false, sent = 0
     let log: ReaderLog
@@ -230,8 +230,7 @@ private func gatePictureChecks() async throws {
     }
 }
 
-/// Writing goes on beside what was asked for. It drops only what Syncr began by itself and has not started to write,
-/// and a drawing nobody asked for is one request.
+/// Writing drops only a self-begun pass that has not started writing; a drawing nobody asked for is one request.
 private func byItselfChecks() async throws {
     let speak = RecordedStreamPass(text: "{\"decision\":\"speak\",\"reason\":\"r\",\"kind\":\"explanation\"}\n")
     let read = RequestInput(markdown: note, changed: sketchInput.selection, instruction: "Read along quietly.")
@@ -431,8 +430,8 @@ private func askThenSketchChecks() async throws {
     try check(long.query?.instruction.count == 512 && long.query?.instruction.hasPrefix("Draw: aaa") == true, "capped at 512")
 }
 
-/// A side-by-side route whose `cancelStream` does nothing, as the key routes': the answer opens with a brief, the ink stream is
-/// silent, and every stream still running is counted.
+/// A side-by-side route whose `cancelStream` does nothing: the answer opens with a brief, ink is silent, running streams are
+/// counted.
 private final class Silent: CompanionProvider, @unchecked Sendable {
     enum Answer { case goesOn, ends, throwsLater }
     let answer: Answer
@@ -605,8 +604,7 @@ private func sketchBriefChecks() async throws {
     try check(order(out) == ["brief:Cache lookup flow", "ink", "ink", "ink", "ink"], "brief once beside the words: \(order(out))")
 }
 
-/// An Ask with a brief and two lines of words, and a drawing that starts (`head`) and then says nothing; counts the drawings
-/// asked for and the ones ended by their reader.
+/// An Ask with a brief and two lines, and a drawing that sends `head` then nothing; counts drawings asked and ended.
 private final class Dropped: CompanionProvider, @unchecked Sendable {
     let supportsConcurrentStreams: Bool, head: String
     private let lock = NSLock(); private var asked = 0, ended = 0

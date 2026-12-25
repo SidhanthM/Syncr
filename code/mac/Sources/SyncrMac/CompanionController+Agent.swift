@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCompanion
 
-/// Your own agent as the companion: the socket is open only while that provider is chosen, and the agent's tools reach the open note
-/// through here. Everything it answers goes through the engine and `submit_agent`, as for any provider.
+/// The socket is open only while your own agent is the provider. Its answers go through the engine and `submit_agent`, like any
+/// provider.
 extension CompanionController {
     /// Opens or closes the socket to match the chosen provider; choosing another closes every connection.
     func updateAgentEndpoint() {

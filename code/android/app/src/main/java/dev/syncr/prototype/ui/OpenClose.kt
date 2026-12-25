@@ -36,11 +36,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Opening and closing a document (flow-v1 H.8): the editor is revealed behind a soft front from the card that was tapped, in
- * [Motion.OPEN_MS], with the home page beneath until it finishes. Closing sends a picture of the editor away the same way,
- * toward its card, over the home page. The picture is taken before the document is left ([capture]), so it already covers
- * the home page on the first frame that page is back: the page never shows through and then hides again. A new document
- * grows from the New bubble. With reduced motion the editor is simply there, and simply gone.
+ * The editor is revealed from the tapped card ([Motion.OPEN_MS]) over the home page; closing sends its picture back. [capture]
+ * before leaving, so the page never flashes. New documents grow from the bubble; reduced motion: none.
  */
 internal class OpenClose(private val window: () -> android.view.Window?) {
     var size by mutableStateOf(IntSize.Zero)
@@ -62,10 +59,7 @@ internal class OpenClose(private val window: () -> android.view.Window?) {
     fun frontFor(point: Offset?): Front =
         if (point == null || point == Offset.Zero || size.width < 1) Front.From(0.5f, 0.5f) else Front.From(point.x / size.width, point.y / size.height)
 
-    /**
-     * Takes a picture of the window for the way out, toward [toward]. Returns when it is ready, or after [CAPTURE_WAIT_MS]
-     * without one: the close that follows then simply happens.
-     */
+    /** Screenshots the window toward [toward]; returns when ready or after [CAPTURE_WAIT_MS], then closing just happens. */
     suspend fun capture(toward: Offset?) {
         shot = null
         val w = window() ?: return
@@ -106,8 +100,7 @@ internal fun rememberOpenClose(noteId: String?): OpenClose {
     LaunchedEffect(noteId == null, oc.shot) {
         if (noteId == null && oc.shot != null) {
             if (!reduced) {
-                // The page beneath is composed and drawn first (its first frame is the long one), under the picture;
-                // only then does the picture start to go, so none of its way out is spent on a frame that never showed.
+                // The page draws first (slow frame) under the picture, so no exit frame is lost.
                 repeat(2) { withFrameNanos { } }
                 oc.leave.animateTo(0f, Motion.open())
             }

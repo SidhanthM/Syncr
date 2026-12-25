@@ -51,9 +51,8 @@ class PadRailActions(
 )
 
 /**
- * The pad's two buttons floating at its right edge: Pen or Trackpad, and More (the Tablet mode sheet), in the app's
- * hand-drawn glyphs. The tool the pen is on sits apart, in the top right corner ([PadCurrentTool]). Taps are finger input on Compose,
- * never pad input.
+ * Two floating buttons at the pad's right edge: Pen/Trackpad and More. The current tool is apart ([PadCurrentTool]). Finger
+ * input only, never pad input.
  */
 @Composable
 fun PadRail(state: TabletUiState, actions: PadRailActions, modifier: Modifier = Modifier) {
@@ -66,10 +65,7 @@ fun PadRail(state: TabletUiState, actions: PadRailActions, modifier: Modifier = 
     }
 }
 
-/**
- * The tool the pen writes with now, large in the pad's top right corner, apart from the buttons: its head, with a short stroke of its
- * ink under a pen or highlighter. Shown only (tools are chosen on the Mac's tool bar): it takes no touch, so the pen writes under it.
- */
+/** The current tool, large in the top right (head plus ink stroke). Display only: takes no touch, so the pen writes under it. */
 @Composable
 fun PadCurrentTool(dimmed: Boolean, modifier: Modifier = Modifier) {
     val tools by SharedTools.state.collectAsState()

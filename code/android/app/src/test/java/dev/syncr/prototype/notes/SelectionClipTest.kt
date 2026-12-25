@@ -20,7 +20,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Flow S.3: each restyle rule, and the clipboard's round trip into commands with fresh ids. */
+/** Each restyle rule, and the clipboard's round trip into commands with fresh ids. */
 class SelectionClipTest {
     // ---- restyle rules ----
     @Test fun colourChangesOnlyTheInk() {

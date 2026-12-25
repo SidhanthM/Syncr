@@ -10,8 +10,8 @@ package final class WorkerBox<Value: Sendable>: @unchecked Sendable {
     package func get() -> Value { lock.lock(); defer { lock.unlock() }; return value }
 }
 
-/// Images stored in notes: placing a pasted or dropped image under the caret line through the core, reading the
-/// immutable stored bytes on the note worker (never the main thread), and handing decoded images to the view.
+/// Note images: place under the caret line via the core, read stored bytes on the note worker (never main thread), hand decoded
+/// images to view.
 @MainActor package final class NoteImageStore {
     /// Canvas units an image is drawn at: at most this wide, in proportion.
     nonisolated static let displayWidth: CGFloat = 720
@@ -56,8 +56,8 @@ package final class WorkerBox<Value: Sendable>: @unchecked Sendable {
         }.value
     }
 
-    /// Stores `data` (already prepared by NoteImages) under the paragraph holding byte offset `at`. The text anchor is
-    /// created first with the ordinary companion API, then the image is added with a text placement on that anchor.
+    /// Stores `data` (prepared by NoteImages) under the paragraph at byte offset `at`: text anchor first, then the image placed
+    /// on it.
     package nonisolated static func place(_ image: PreparedNoteImage, atUTF8 at: Int, in note: Note) throws {
         let snapshot = try note.snapshot()
         guard let block = snapshot.textBlocks.first(where: { $0.role == .document && !$0.tombstone }) else { throw NoteImages.ImageError.invalid }
@@ -103,8 +103,7 @@ enum NoteImagesNear {
     }
 }
 
-/// An image stored in the note, drawn under its passage at the size the core holds, with the small "seen" mark
-/// once the companion has looked at it. The note's own bytes are never altered.
+/// A stored image under its passage at the core's size, marked "seen" once the companion looked. Note bytes are never altered.
 @MainActor final class StoredImageView: NSView {
     private let image: NSImage?
     private let seen: Bool

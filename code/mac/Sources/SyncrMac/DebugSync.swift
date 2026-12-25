@@ -3,20 +3,20 @@ import Foundation
 import os
 import SyncrCore
 
-/// Mac-side edits and inspection for the joined sync test (`code/shared/link-v0/join-test.sh`), behind the same debug flag
-/// as `DebugControl`. Every edit is one ordinary core command through `LibraryModel.editNote`, so it is committed (and
-/// announced to a v1 phone) exactly like a typed or drawn change.
+/// Mac-side edits and inspection for the joined sync test (`code/shared/link-v0/join-test.sh`), behind the same debug flag as
+/// `DebugControl`. Every edit is one ordinary core command through `LibraryModel.editNote`, committed and announced like a
+/// typed or drawn change.
 ///
-///   sync-close-tabs                 close the shown note (no note open)
-///   sync-stroke <note> <x> [row]    one stroke at x (a short curve, `row` units lower), first sheet
-///   sync-move <note> first|last <tx>  move the first or last live stroke right by tx
-///   sync-text <note> <word>         a text block holding the word
-///   sync-margin <note>              a margin note on the note's first text block (adds the anchor)
-///   sync-bulk <note> <count>        count long strokes (8,000 samples each): a big note, for cutting a transfer
-///   sync-count <note>               operations in the note: `link: sync-count note=<id> ops=<n>`
-///   sync-strokes <note>             the live strokes: `link: sync-strokes note=<id> ids=<id>:<x>:<y>,...`, first sample as stored (the fault scenarios)
-///   sync-fixture <note> <count>     count short strokes (60 samples) spread over 8,000 by 6,000 units, 500 to a command:
-///                                   the latency harness's canvas fixture (`code/shared/latency/run.sh pan`)
+/// - sync-close-tabs: close the shown note
+/// - sync-stroke <note> <x> [row]: one short curved stroke at x, `row` units lower, first sheet
+/// - sync-move <note> first|last <tx>: move the first or last live stroke right by tx
+/// - sync-text <note> <word>: a text block holding the word
+/// - sync-margin <note>: a margin note on the first text block (adds the anchor)
+/// - sync-bulk <note> <count>: count long strokes (8,000 samples each), a big note for cutting a transfer
+/// - sync-count <note>: `link: sync-count note=<id> ops=<n>`
+/// - sync-strokes <note>: `link: sync-strokes note=<id> ids=<id>:<x>:<y>,...`, live strokes, first sample as stored
+/// - sync-fixture <note> <count>: count 60-sample strokes over 8,000 by 6,000 units, 500 to a command, the latency harness's
+///   canvas fixture (`code/shared/latency/run.sh pan`)
 @MainActor final class DebugSync {
     private let model: LibraryModel
     private let say: (String) -> Void
@@ -120,7 +120,7 @@ import SyncrCore
         model.editNote(id: note, work: run) { [say, weak model] result in
             switch result {
             case .success(let snapshot):
-                // A stroke the Mac made is shown at once, as a stroke the owner draws there is (native pad N.0 erases it from the Mac next).
+                // A stroke the Mac made is shown at once, as one the owner draws there is.
                 if name == "sync-stroke", let model { model.publishText(snapshot); model.reloadInPlace(id: note) }
                 say("ack \(name) \(note)")
             case .failure(let error): say("\(name) failed=\(error.localizedDescription)")

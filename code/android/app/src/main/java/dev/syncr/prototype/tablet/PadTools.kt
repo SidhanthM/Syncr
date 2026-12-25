@@ -8,10 +8,7 @@ import dev.syncr.prototype.notes.InkTool
 import dev.syncr.core.InkTool as WireInkTool
 import dev.syncr.prototype.ui.ToolState
 
-/**
- * The tool state as the link carries it (tablet-tools-v1 W.1), and back. Pure: the preferences and the tool choice go in, the
- * message (with `n` left at 0; the session numbers what it sends) or the new preferences and tool choice come out.
- */
+/** Tool state to and from the link message. Pure; `n` is left 0 for the session to number. */
 object PadTools {
     private val tools = InkTool.entries
 

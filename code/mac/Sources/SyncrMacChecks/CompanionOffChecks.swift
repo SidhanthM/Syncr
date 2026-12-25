@@ -4,8 +4,7 @@ import SyncrMacKit
 import SyncrCompanion
 import SyncrCheckKit
 
-/// Structure and latency C3: with the shown note's companion off there is no engine and no half-second timer, and a pen stroke reads
-/// no snapshot; turning it on makes both, and off again drops them.
+/// Companion off: no engine, no half-second timer, and a pen stroke reads no snapshot; on makes both, off drops them.
 @MainActor func companionOffChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)
@@ -66,8 +65,7 @@ import SyncrCheckKit
     rig.model.onChange = nil
 }
 
-/// Structure and latency C3: a pass that is still gathering what it sends when the mode goes off (a phone's merge turns it off)
-/// sends nothing.
+/// A pass still gathering when the mode goes off (a phone merge can) sends nothing.
 @MainActor func companionOffInFlightChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)
@@ -97,8 +95,7 @@ import SyncrCheckKit
     try spinMainLoop("the companion is on", timeout: 10) { companion.engineCount == 1 }
     settle()
 
-    /// Asks, holds the note worker so the pass waits for its picture, does `meanwhile`, lets it go, and returns how many
-    /// requests the provider got.
+    /// Asks with the note worker held, runs `meanwhile`, releases, returns the provider's request count.
     func ask(meanwhile: () throws -> Void) throws -> Int {
         let before = provider.attempts
         let gate = DispatchSemaphore(value: 0)

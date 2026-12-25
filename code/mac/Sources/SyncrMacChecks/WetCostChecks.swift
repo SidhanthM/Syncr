@@ -3,7 +3,7 @@ import Metal
 import SyncrCore
 import SyncrMacKit
 
-// improve-v1 S3: what the live-ink drain does again between two screen frames, on a long replayed stroke. A published frame is one
+// What the live-ink drain does again between two screen frames, on a long replayed stroke. A published frame is one
 // `frame.version`; its pieces are what `publish` copies (`WetEntry.stroke` joins the frozen pieces and the tail into a new array); a
 // piece not in the frame before is one whose two GPU buffers were built for it. The numbers are printed; what is asserted is only
 // what has to hold whatever the machine.
@@ -68,8 +68,7 @@ func removedStrokesChecks() throws {
 
 /// `swift run SyncrMacChecks --wet-cost`: a 60 s stroke at 240 samples a second.
 @MainActor func wetCostReport(samples: Int = 14_400) throws {
-    // 4 samples a frame is the replay's batch (60 frames a second): the pen's own pace against a 60 Hz display, one take a frame. The
-    // phone sends as often as its link thread wakes, up to one frame a sample (240 a second): four publishes to a 60 Hz take.
+    // 4 samples a frame is the replay batch (60 fps). The phone may send 240 frames a second: four publishes per 60 Hz take.
     let (run, pieces) = try replayLong(samples: samples, framesPerTake: 4)
     try check(run.frames == (samples + 3) / 4, "wet cost: every sample frame was fed (\(run.frames))")
     try check(run.published == run.frames, "wet cost: a sample frame that arrives alone is published once (\(run.published) of \(run.frames))")
@@ -82,7 +81,7 @@ func removedStrokesChecks() throws {
     let step = max(1, run.mostPieces / 4)
     let buckets = (0..<4).map { i in (i * step)..<(i == 3 ? run.mostPieces + 1 : (i + 1) * step) }
     print("  one frame, handed in to published (debug build, waited on), median µs by pieces held: " + buckets.map { "\($0.lowerBound)-\($0.upperBound - 1): \(median(run, $0))" }.joined(separator: ", "))
-    // The two copies a publish makes that grow with what came before, on their own: the stroke's pieces, and the set of removed IDs.
+    // The publish copies that grow with history: stroke pieces and removed IDs.
     func each(_ n: Int, _ work: () -> Int) -> Double {
         var sink = 0
         let start = monotonicNs()

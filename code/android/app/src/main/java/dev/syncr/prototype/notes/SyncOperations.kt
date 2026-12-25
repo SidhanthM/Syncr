@@ -8,9 +8,8 @@ import dev.syncr.core.SyncDigest
 data class AppliedCopy(val seq: Long, val operationCount: Long, val digest: String, val how: String, val rejected: Int)
 
 /**
- * Two-way sync on the phone (sync-v1.md). Worker only, like every core call: runs inside [CoreSession.background].
- * Merging only ever appends operations. A rebase, which replaces the note's file, always writes a backup first (the
- * core refuses if it cannot) and runs only when a merge reported operations it could not apply.
+ * Two-way sync on the phone. Worker only ([CoreSession.background]). Merges only append operations. A rebase replaces the
+ * file, always writes a backup first (core refuses otherwise) and runs only when a merge couldn't apply operations.
  */
 internal class SyncOperations(private val session: CoreSession, private val editor: OpenNoteEditor) {
     /** The digest of [noteId]: through the open handle when it is the one on screen, else read-only. Null when the note is gone. */
@@ -30,9 +29,8 @@ internal class SyncOperations(private val session: CoreSession, private val edit
     }
 
     /**
-     * Merges a delta the Mac sent. Only appends operations, never rebases: when it applied cleanly and left the note with
-     * everything the Mac's side holds, [AppliedCopy.how] is `delta`; otherwise `delta-short` and the link asks for a whole copy
-     * (which merges again and, on a conflict, rebases). A note the phone lacks cannot take a delta.
+     * Merges the Mac's delta, only appending. [AppliedCopy.how] is `delta` if it applied cleanly and covers the Mac's side,
+     * else `delta-short` and the link asks for a whole copy (which may rebase). A note the phone lacks takes no delta.
      */
     fun applyDelta(noteId: String, path: String): AppliedCopy {
         val library = session.library()
@@ -66,8 +64,8 @@ internal class SyncOperations(private val session: CoreSession, private val edit
                 editor.refresh()
                 return applied(noteId, "merged", 0)
             }
-            // The Mac wins: close the editor's handle, rebuild the note as the Mac's copy plus what still applies,
-            // and reopen it. The viewport belongs to the screen and is not touched.
+            // The Mac wins: close the handle, rebuild as the Mac's copy plus what still applies, reopen. The viewport is
+            // untouched.
             session.closeNote()
             val rebased = try { library.rebaseOntoCopy(noteId, path) } finally { session.openNote(noteId) }
             editor.refresh()

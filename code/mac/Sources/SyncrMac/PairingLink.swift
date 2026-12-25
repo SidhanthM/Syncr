@@ -2,9 +2,8 @@ import Foundation
 import Darwin
 import SyncrCore
 
-/// What the Mac's QR code holds (remaining-v1 P.1): `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix seconds>`.
-/// Where this Mac listens and who it is, never a secret: the four digits shown once a phone has connected are what pairs.
-/// `e` is when the Mac stops offering the code; the phone refuses a link past it. Pure, so the checks decode what the screen shows.
+/// The Mac's QR code: `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix seconds>`. Never a secret: the four digits
+/// shown after a phone connects are what pairs. `e` is when the Mac stops offering it; the phone refuses a link past it. Pure.
 package struct PairingLink: Equatable, Sendable {
     package var host: String
     package var port: UInt16

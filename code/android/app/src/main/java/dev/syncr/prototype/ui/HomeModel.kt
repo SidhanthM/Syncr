@@ -9,10 +9,7 @@ import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
 
-/*
- * The home page's pure logic (flow-v1 H): shelves by time, the find line, and the small time phrases. No Android types, so
- * the boundaries (midnight, week start, month start) and the find rules are tested with an injected clock.
- */
+/* Home page logic: time shelves, find line, time phrases. No Android types; tested with an injected clock. */
 
 /** One shelf of the library: a label ("Today", "October 2026") and the documents on it, newest first. */
 class Shelf(val key: String, val label: String, val items: List<Any>) {
@@ -27,10 +24,7 @@ object Shelves {
 
     fun firstDayOfWeek(locale: Locale = Locale.getDefault()): DayOfWeek = WeekFields.of(locale).firstDayOfWeek
 
-    /**
-     * The shelf for [day] seen from [today]: Today, Yesterday, then Earlier this week (since [weekStart], and not today or
-     * yesterday), Earlier this month, and every older month on its own. A day in the future (a clock change) is Today.
-     */
+    /** Today, Yesterday, Earlier this week (since [weekStart]), Earlier this month, then each month. Future days are Today. */
     fun bucket(day: LocalDate, today: LocalDate, weekStart: DayOfWeek): Bucket {
         if (!day.isBefore(today)) return Bucket.TODAY
         if (day == today.minusDays(1)) return Bucket.YESTERDAY
@@ -63,7 +57,7 @@ object Shelves {
     }
 }
 
-/** The kind filter under the find line, and how the page orders what it shows (flow-v1 R1.3). Both are remembered. */
+/** The kind filter under the find line, and how the page orders what it shows. Both are remembered. */
 enum class HomeKind(val label: String) { ALL("All"), NOTES("Notes"), CANVASES("Canvases") }
 enum class HomeSort(val label: String) { RECENT("Recent"), TITLE("Title"), CREATED("Created") }
 

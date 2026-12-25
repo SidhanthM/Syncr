@@ -13,9 +13,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Emulator-only broadcast hooks for the canvas (the same gate as the other debug hooks, see [debugHooksAllowed]):
- * `DEBUG_NEW_CANVAS` creates and opens a canvas, and `DEBUG_FILL_CANVAS --ei strokes N` writes N small strokes over a wide
- * area into the open canvas through the normal save path, to measure drawing with thousands of strokes.
+ * These broadcast hooks for the canvas work only on the emulator (see [debugHooksAllowed]). `DEBUG_NEW_CANVAS` creates and
+ * opens a canvas, and `DEBUG_FILL_CANVAS --ei strokes N` writes N small strokes into the open canvas through the normal save
+ * path, to measure drawing speed.
  */
 @Composable
 internal fun CanvasDebugHooks(vm: NotesViewModel) {

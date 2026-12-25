@@ -70,8 +70,8 @@ internal object TextCommands {
     }
 
     /**
-     * [typed], an edit of [base], made on [stored] instead, which this phone's last save made of it; the caret stays behind what was typed. An edit
-     * clear of that change moves with it, one at its end goes on from there, and one that overlaps it only adds its words after it: none are lost.
+     * [typed], an edit of [base], rebased onto [stored] (from this phone's last save); caret stays after typing. Clear edits
+     * move, adjacent ones continue, overlapping ones only add their words after: none are lost.
      */
     fun rebased(base: String, typed: TextSel, stored: String): TextSel {
         if (typed.text == stored) return typed
@@ -92,9 +92,8 @@ internal object TextCommands {
     class AskCommand(val command: Command, val threadId: String)
 
     /**
-     * A direct ask, stored as the Mac stores one (`CompanionStore.addAsk` and `apply`): an anchor on the passage, the
-     * thread's parent note (a question read by "You"), the question as message 0 and the answer as message 1. So it shows
-     * under its passage on both devices. [start] and [end] are UTF-16 offsets into [draft]'s text.
+     * A direct ask, stored as the Mac's `CompanionStore.addAsk`/`apply`: anchor on the passage, parent note (a question by
+     * "You"), question as message 0, answer 1, so it shows on both devices. [start]/[end] are UTF-16 offsets into [draft].
      */
     fun ask(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, question: String, answer: String, id: () -> String,
         threadId: String? = null, drawing: CompanionBody.Sketch? = null): AskCommand {
@@ -127,8 +126,8 @@ internal object TextCommands {
         readable { marginStateCommand(note.companionItems, itemId, expectedHead, state) }
 
     /**
-     * What x takes away: the answer [itemId] (its words, and the drawing on the same anchor) or the drawing alone, in one
-     * step that depends on those items only, so that the owner's Undo brings it back whoever wrote it.
+     * What x removes: the answer's words and drawing, or the drawing alone, in one step depending only on those items, so Undo
+     * restores it whoever wrote it.
      */
     fun remove(note: NoteSnapshot, itemId: String, id: () -> String): Command? {
         val item = note.companionItems.firstOrNull { it.id == itemId && !it.tombstone } ?: return null
@@ -199,8 +198,8 @@ internal object TextCommands {
     }
 
     /**
-     * [answer] in pieces a thread message can hold (the core stores [MAX_ANSWER_BYTES] at most), cut at a line end where there is
-     * one in the second half of a piece, and never inside a character. An answer that fits is one piece.
+     * [answer] in pieces under [MAX_ANSWER_BYTES], cut at a line end in a piece's second half where possible, never inside a
+     * character.
      */
     fun pieces(answer: String): List<String> {
         val out = mutableListOf<String>()
@@ -221,15 +220,6 @@ internal object TextCommands {
 
     /** The most bytes a thread message holds, the core's limit. */
     private const val MAX_ANSWER_BYTES = 8_192
-
-    fun explanation(note: NoteSnapshot, draft: TextDraft, start: Int, end: Int, answer: String, id: () -> String, began: Began? = null): Command {
-        require(note.noteId == draft.noteId && start >= 0 && end > start && end <= draft.text.length)
-        val block = note.textBlocks.firstOrNull { it.id == draft.blockId && !it.tombstone }
-        require(block != null && block.head.operationId == draft.head && block.text == draft.text) { "The passage changed while generating. Copy the response or request it again." }
-        require(answer.isNotBlank() && answer.toByteArray().size <= 64_000)
-        return response(block.head.operationId, AnchorTarget.Text(block.id, draft.text.substring(0, start).toByteArray().size.toUInt(),
-            draft.text.substring(0, end).toByteArray().size.toUInt(), false), answer, began, id)
-    }
 
     /**
      * A margin note on [target], which stands on the entity whose head is [after], with why Syncr began it (null: asked).

@@ -5,10 +5,8 @@ import dev.syncr.prototype.ui.theme.Motion
 import kotlin.math.abs
 
 /**
- * What changed on the page when a new scene replaces the one on screen (editor-v2 §8, the phone's part R): which companion
- * items left, which arrived, and how far the text below them moves. Pure; [TextLayer] animates it. Items leaving dissolve
- * out (the stipple run backwards) while the old page still shows, then the text glides to its new place, then items
- * arriving dissolve in: room opens before content arrives, and nothing jumps.
+ * What changed when a new scene replaces the one on screen: items that left or arrived, and how far the text below moves.
+ * Pure; [TextLayer] animates it: leaving items dissolve, then text glides, then arriving items dissolve in.
  */
 internal object PageChange {
     /** [fromY] is where, in the new scene, the text that moves starts; [delta] is how far it moved (negative: up). */
@@ -17,9 +15,8 @@ internal object PageChange {
     }
 
     /**
-     * The plan from the scene on screen to the new one, or null when no item came or went. The text only glides when it is
-     * the same text (an edit on the page moves lines for its own reasons) and every line after the first that moved moved
-     * by the same amount (so a single shift describes it).
+     * The plan between scenes, or null when no item came or went. Text glides only when it is the same text and every line
+     * after the first that moved moved by the same amount.
      */
     fun plan(beforeItems: Set<String>, afterItems: Set<String>, beforeText: String, afterText: String,
         beforeLines: List<TextLine>, afterLines: List<TextLine>): Plan? {

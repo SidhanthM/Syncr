@@ -4,7 +4,7 @@ import dev.syncr.core.*
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Needs the host core (`-PsyncrNativeHost=true`), like every test that calls it. The stored brush alone decides how a stroke looks; the core owns the mapping, these tests pin what the phone relies on. */
+/** Needs the host core (`-PsyncrNativeHost=true`). The stored brush alone decides a stroke's look; the core owns the mapping. */
 class InkStylesHostTest {
     private fun pen(size: BrushSize = BrushSize.MEDIUM) = Brush(BrushFamily.PEN, size, InkColour.INK)
 
@@ -19,7 +19,7 @@ class InkStylesHostTest {
         assertEquals(20L, s.smoothingWindowMs)
         assertEquals(0.018f, s.pressureDampingSeconds, 1e-6f)
         assertTrue(s.taperStart < 0.5f && s.taperEnd < 0.5f)
-        assertEquals(InkStyles.EPSILON, s.epsilon, 0f)
+        assertEquals(0.05f, s.epsilon, 0f)
         assertEquals(brushWidth(pen()), s.nominalWidth(), 0.02f * brushWidth(pen()))
     }
 

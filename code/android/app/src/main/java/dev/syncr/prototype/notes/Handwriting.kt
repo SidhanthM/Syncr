@@ -26,9 +26,8 @@ internal fun inkBlocks(boxes: List<Bounds>): List<Bounds> {
 internal fun union(a: Bounds, b: Bounds) = Bounds(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
 
 /**
- * One of the sheet's strokes as it is drawn, in the sheet's units: [box] round it there, the [head] and [author] the note
- * holds for it, whether it is the owner's [own] and not a sketch's, and whether it is [shown] in the picture. One that is
- * not is only something for labels to keep off.
+ * A sheet stroke as drawn, in sheet units: its [box], [head] and [author], whether it's the owner's [own] (not a sketch's),
+ * and whether it's [shown] in the picture. Unshown ones only keep labels off.
  */
 class InkCopy(val preview: InkPreview, val affine: Affine, val box: Bounds, val head: String, val author: String, val own: Boolean,
     val shown: Boolean = true)
@@ -59,8 +58,8 @@ class TaggedCrop(val noteId: String, val sheetId: String, val chosen: Bounds, va
 internal fun Bounds.sketchRect() = SketchRect(left, top, width, height)
 
 /**
- * The core's numbered clusters of the owner's writing inside what was chosen, and the tagged [picture] of it; null when
- * there is none there. Pure but for [picture]: no note is read and nothing is locked.
+ * The core's numbered clusters of the owner's writing in the chosen area with the tagged [picture], or null if none. Pure
+ * except [picture].
  */
 internal fun taggedCrop(hand: HandInk, companion: String, picture: (HandInk, Bounds, List<StrokeCluster>) -> ByteArray?,
     cluster: (List<ClusterStroke>, String, SketchRect) -> List<StrokeCluster> = ::strokeClusters): TaggedCrop? {

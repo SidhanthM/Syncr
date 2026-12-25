@@ -9,10 +9,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/*
- * Pure selection geometry (design §8.5). Affine convention matches the core and transformedPoint():
- * x' = a·x + c·y + tx, y' = b·x + d·y + ty.
- */
+/* Pure selection geometry. Affine matches the core and transformedPoint(): x' = a·x + c·y + tx, y' = b·x + d·y + ty. */
 
 val IDENTITY = Affine(1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 
@@ -58,56 +55,6 @@ fun pointInPolygon(x: Float, y: Float, polygon: List<Pt>): Boolean {
 fun lassoTakes(polygon: List<Pt>, strokes: List<Pair<SampleChannels, Affine>>): List<Boolean> =
     coreLassoTakes(polygon.flatMap { listOf(it.first, it.second) }, strokes.map { (samples, transform) -> LassoStroke(samples.x, samples.y, transform) })
 
-/**
- * A polygon made ready for many point tests (strokes are the core's, [lassoTakes]): its bounds for a cheap reject, and its edges in flat arrays
- * bucketed by horizontal band (a scanline grid), so a point is ray-cast against only the edges that cross its band, not all of them.
- * The answer is [pointInPolygon]'s (even-odd).
- */
-class LassoHit(polygon: List<Pt>) {
-    /** The polygon's bounds, or null when it encloses nothing. */
-    val bounds: Bounds? = if (polygon.size >= 3) Bounds.of(polygon) else null
-    val isEmpty get() = bounds == null
-    private val n = if (bounds == null) 0 else polygon.size
-    private val ex = FloatArray(n * 2)
-    private val ey = FloatArray(n * 2)
-    private val bands = (n / 2).coerceIn(1, 512)
-    private val top = bounds?.top ?: 0f
-    private val bandHeight = ((bounds?.height ?: 1f) / bands).coerceAtLeast(1e-6f)
-    private val bandStart = IntArray(bands + 1)
-    private val bandEdges: IntArray
-
-    init {
-        for (i in 0 until n) {
-            val (x0, y0) = polygon[i]; val (x1, y1) = polygon[(i + 1) % n]
-            ex[2 * i] = x0; ey[2 * i] = y0; ex[2 * i + 1] = x1; ey[2 * i + 1] = y1
-        }
-        // Two passes: count each band's edges, then fill them in (compressed rows).
-        for (i in 0 until n) { val (lo, hi) = span(i); for (k in lo..hi) bandStart[k + 1]++ }
-        for (k in 0 until bands) bandStart[k + 1] += bandStart[k]
-        bandEdges = IntArray(bandStart[bands])
-        val fill = bandStart.copyOf()
-        for (i in 0 until n) { val (lo, hi) = span(i); for (k in lo..hi) bandEdges[fill[k]++] = i }
-    }
-
-    private fun band(y: Float) = ((y - top) / bandHeight).toInt().coerceIn(0, bands - 1)
-    private fun span(i: Int): Pair<Int, Int> {
-        val y0 = ey[2 * i]; val y1 = ey[2 * i + 1]
-        return band(min(y0, y1)) to band(max(y0, y1))
-    }
-
-    fun contains(x: Float, y: Float): Boolean {
-        val b = bounds ?: return false
-        if (x < b.left || x > b.right || y < b.top || y > b.bottom) return false
-        val k = band(y)
-        var inside = false
-        for (j in bandStart[k] until bandStart[k + 1]) {
-            val e = bandEdges[j]
-            val xi = ex[2 * e]; val yi = ey[2 * e]; val xj = ex[2 * e + 1]; val yj = ey[2 * e + 1]
-            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-        }
-        return inside
-    }
-}
 
 data class Bounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     val width get() = right - left

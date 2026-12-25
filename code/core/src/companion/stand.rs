@@ -1,6 +1,5 @@
-//! Where an answer stands: in the text, folded, or dragged to the side. One small record for each answer, keyed by
-//! the answer's anchor, so it depends on the answer alone and never on the text. A change writes a new record and the
-//! newest wins, so two devices offline are never refused and one Undo takes back one change.
+//! Where an answer stands (in text, folded, aside): one record per answer keyed by its anchor. Changes write new records,
+//! newest wins, so offline devices are never refused and Undo takes back one.
 use crate::{error::missing, *};
 use std::collections::HashMap;
 
@@ -15,9 +14,8 @@ pub enum AsideSide {
 pub enum Standing {
     InText,
     Folded,
-    /// Dragged: it folds no more. `x` counts outward from that edge of the column (`Inside`: from the left one), `y`
-    /// from the top of the line that holds the end of `by`'s words; without `by` (a note with no words), from the top
-    /// of the page.
+    /// Dragged: no longer folds. `x` is outward from that column edge (`Inside`: left), `y` from the top of the line ending
+    /// `by`'s words, or page top without `by`.
     Aside {
         by: Option<MarkId>,
         side: AsideSide,

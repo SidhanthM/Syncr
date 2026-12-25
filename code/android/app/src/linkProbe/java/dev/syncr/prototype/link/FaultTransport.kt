@@ -10,13 +10,13 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.LockSupport
 
 /**
- * The phone's end of a bad path: a [Transport] of real sockets that a test or a runner can switch off ([down]), and cut or hold
- * one at a time ([FaultSocket]). With a [Throttle] every socket is also a slow link with a bounded send queue.
+ * The phone's end of a bad network path, made of real sockets that can be switched off ([down]), cut or held. With a
+ * [Throttle], each socket is also slow and has a limited send queue.
  */
 class FaultTransport(private val throttle: Throttle? = null) : Transport {
     /**
-     * A link of [rate] bytes a second that holds at most [limit] bytes the other end has not read: a full queue blocks the writer,
-     * as a full kernel send queue does. Nothing moves while [stalledUntil] (`System.nanoTime`) is ahead.
+     * A link of [rate] bytes a second that holds at most [limit] unread bytes, and a full queue blocks the writer. Nothing
+     * moves while [stalledUntil] (`System.nanoTime`) is in the future.
      */
     class Throttle(val rate: Long, val limit: Int) { val stalledUntil = AtomicLong() }
 

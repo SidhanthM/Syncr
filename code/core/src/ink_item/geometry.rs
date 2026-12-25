@@ -1,5 +1,5 @@
-//! Points and boxes. Only `+ - * / sqrt` and the mesh's fixed series for sine and
-//! cosine, so the same item lands in the same place on every device.
+//! Points and boxes. Only `+ - * / sqrt` and the mesh's fixed series for sine and cosine, so an item lands in the same place on
+//! every device.
 
 pub(crate) type P = [f64; 2];
 

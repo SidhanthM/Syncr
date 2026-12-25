@@ -45,10 +45,8 @@ package struct ThicknessPreview {
     var highlighter: Bool
 }
 
-/// Erasing, selecting, moving and restyling ink on the Mac, from the pad's pen (`path`) and the mouse (part E of tablet-tools-v1).
-/// The pure rules are in `InkSelection.swift`; this holds the state (view state only: it is never sent to the phone), reads what it
-/// tests from the strokes already in memory, shows each change at once through the drawing's overlay, and makes every finished
-/// gesture one command (one undo step) through `LibraryModel.editNote`, the path page actions already use.
+/// This erases, selects, moves and restyles ink from the pad's pen and the mouse. Selection is never sent to the phone, and
+/// each finished gesture is one undo step.
 @MainActor package final class InkEditSession {
     weak var model: LibraryModel?
 
@@ -140,7 +138,7 @@ package struct ThicknessPreview {
 
     private var drawing: Drawing? { model?.drawing }
 
-    // MARK: Input from the link (tablet-tools W.2 and W.3)
+    // MARK: Input from the link
 
     /// One `path` message.
     package func pad(_ path: PadPath) {
@@ -154,7 +152,7 @@ package struct ThicknessPreview {
         }
     }
 
-    // MARK: Erase (E.1)
+    // MARK: Erase
 
     private func padErase(_ path: PadPath, _ points: [Pt]) {
         switch path.phase {
@@ -183,7 +181,7 @@ package struct ThicknessPreview {
         for s in ink {
             guard let id = s.markId, let samples = s.samples, let local = samples.bounds, !drawing.overlay.hidden.contains(id),
                   !geometry.hidden.contains(s.sheetId) else { continue }
-            let o = drawing.origin(of: s)
+            let o = s.origin
             let affine = InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y)))
             let reach = InkGeometry.eraserRadius + (s.brush.map(InkGeometry.brushWidth) ?? 4) / 2
             out.append(EraseTarget(id: id, samples: samples, affine: affine, reach: reach, box: Self.placed(local, affine)))
@@ -250,7 +248,7 @@ package struct ThicknessPreview {
         redraw()
     }
 
-    // MARK: Select (E.2)
+    // MARK: Select
 
     private func padSelect(_ path: PadPath, _ points: [Pt]) {
         switch path.phase {
@@ -341,7 +339,7 @@ package struct ThicknessPreview {
     }
 
     private func canvasAffine(_ s: DrawStroke, _ drawing: Drawing) -> Affine {
-        let o = drawing.origin(of: s)
+        let o = s.origin
         return InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y)))
     }
 
@@ -406,7 +404,7 @@ package struct ThicknessPreview {
         clearSelection()
     }
 
-    // MARK: The box, for the pad's pen and the mouse (E.2)
+    // MARK: The box, for the pad's pen and the mouse
 
     /// The resting box (content padded), in canvas units.
     package func box() -> InkBounds? { selection.map { SelectionBox.around($0.content, pad: Self.pad * unitsPerPoint()) } }
@@ -544,9 +542,8 @@ package struct ThicknessPreview {
 
     // MARK: Commands (each one a single command, so one undo step)
 
-    /// Runs `work` on the library's worker against the note's fresh snapshot and submits the commands it makes (one gesture: more than
-    /// one is grouped as one undo step), then publishes the snapshot (text) and, with `reload`, reads the note again so the view shows
-    /// the saved state. A new gesture waits for that read.
+    /// Runs `work` on the library's worker against a fresh snapshot and submits its commands (more than one is one undo step),
+    /// publishes the snapshot and, with `reload`, rereads the note. A new gesture waits for that read.
     private func submit(note: String, reload: Bool, work: @escaping @Sendable (Note, NoteSnapshot) throws -> [Command],
                         failed: @escaping @MainActor () -> Void = {}, done: @escaping @MainActor () -> Void = {}) {
         guard let model else { failed(); return }
@@ -666,8 +663,8 @@ package struct ThicknessPreview {
         }, failed: { [weak self] in self?.previewThickness(nil) })
     }
 
-    /// The thickness slider held at `factor` (nil: let go without a change): each selected stroke whose stored size would change is
-    /// drawn as it would be, in place of itself. Nothing is written; `style(.scale(_))` commits, and the preview stays until the note is read again.
+    /// Thickness slider held at `factor` (nil: let go unchanged): each stroke whose stored size would change is previewed in
+    /// place. Nothing is written; `style(.scale(_))` commits, and the preview stays until the note is reread.
     package func previewThickness(_ factor: Float?) {
         guard let drawing else { thicknessPreview = [:]; return }
         let before = Set(thicknessPreview.keys)
@@ -700,8 +697,8 @@ package struct ThicknessPreview {
         commitDelete(note: note, ids: ids, alreadyHidden: false)
     }
 
-    /// Deletes `ids` in one command and reads the note again, so the view shows the saved state rather than hiding strokes. With `copy`
-    /// (Cut: the selection's text boxes), the same snapshot is first put on Syncr's clipboard, so a cut is one hop and one undo step.
+    /// Deletes `ids` in one command and rereads the note. With `copy` (Cut: the selection's text boxes), the same snapshot goes
+    /// on Syncr's clipboard first, so a cut is one hop and one undo step.
     private func commitDelete(note: String, ids: Set<String>, alreadyHidden: Bool, copy textRects: [String: InkBounds]? = nil) {
         let strokeIds = ids.intersection(drawing?.inkStrokes.compactMap(\.markId) ?? [])
         if !alreadyHidden && !strokeIds.isEmpty { drawing?.setOverlay { $0.hidden.formUnion(strokeIds) }; redraw() }
@@ -733,7 +730,7 @@ package struct ThicknessPreview {
         })
     }
 
-    // MARK: Clipboard (E.2)
+    // MARK: Clipboard
 
     /// The selection's marks as a clip: samples, brush, transform and text, in canvas units. Reads the samples on the worker.
     private func makeClip(_ s: InkSelectionState, note: String, done: @escaping @MainActor (Clip?) -> Void) {
@@ -870,8 +867,8 @@ package struct ThicknessPreview {
 }
 
 extension SelectionCommands {
-    /// The selection as a clip (copy, cut, duplicate): each stroke's samples as stored with its brush and its transform to canvas
-    /// space, each free text block with its words, style, corner and the box it fills. `samples` reads a stroke's saved samples.
+    /// The selection as a clip: each stroke's stored samples with brush and transform to canvas space, each free text block
+    /// with words, style, corner and box. `samples` reads a stroke's saved samples.
     static func clip(snapshot: NoteSnapshot, ids: Set<String>, shifts: [String: SIMD2<Float>] = [:], textRects: [String: InkBounds],
                      samples: (String) throws -> SampleChannels) throws -> Clip {
         var items: [ClipItem] = []

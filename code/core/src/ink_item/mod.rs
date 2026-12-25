@@ -1,6 +1,6 @@
-//! The companion's drawings. A drawing is lines of the drawing language (`lines.rs`): each is read as it arrives,
-//! placed (`tidy.rs`), lettered (`glyphs.rs`) and penned (`pen.rs`). A sketch keeps the lines
-//! ([`CompanionBody::Sketch`]) and is penned anew, the same way every time, by [`synthesize_sketch`].
+//! The companion's drawings, as lines of the drawing language (`lines.rs`): each is read as it arrives, placed (`tidy.rs`),
+//! lettered (`glyphs.rs`) and penned (`pen.rs`). A sketch keeps the lines ([`CompanionBody::Sketch`]) and is penned anew,
+//! identically, by [`synthesize_sketch`].
 mod clusters;
 mod edit;
 pub(crate) mod geometry;
@@ -89,8 +89,8 @@ pub struct SketchRequest {
     pub anchor_y: f32,
     /// What writing keeps off, such as the user's strokes.
     pub obstacles: Vec<SketchRect>,
-    /// The handwriting it marks: the clusters tagged in the picture the request carries, as `stroke_clusters` gave them.
-    /// With none it is a drawing under the text.
+    /// The handwriting it marks: the clusters tagged in the request's picture, as `stroke_clusters` gave them. With none it is
+    /// a drawing under the text.
     #[uniffi(default = [])]
     pub clusters: Vec<StrokeCluster>,
 }
@@ -161,8 +161,8 @@ fn sketch_rect(r: Rect) -> SketchRect {
     }
 }
 
-/// The page a drawing is made on, in canvas units: under the text and in the middle of its column, or, for marks, from
-/// the top left corner of the handwriting.
+/// The page a drawing is made on, in canvas units: under the text, centred in its column, or, for marks, from the handwriting's
+/// top left corner.
 struct Page {
     /// Where its corner is: from the column's left edge and the text's bottom, or on the canvas.
     offset: (f32, f32),
@@ -362,8 +362,8 @@ impl Hands {
             self.marks.then_some(ACCENT)
         };
         brush.look = (self.fine_pen && element.straight()).then_some(PenLook::Fineliner);
-        // The pen has already shaped each path, so the mesh adds no smoothing (its 20 ms default spans a whole letter
-        // at the quick hand), and letters get no mesh taper, which is as long as they are.
+        // The pen has already shaped each path, so the mesh adds no smoothing (its 20 ms default spans a whole letter) and
+        // letters get no mesh taper (it is as long as they are).
         brush.feel = Some(PenFeel {
             pressure: 50,
             smoothing: 0,
@@ -550,8 +550,8 @@ impl Draft {
         if self.drawing.elements.is_empty() {
             return Err("Nothing to draw: answer in words".into());
         }
-        // A line that came after some writing may cross it: what is kept has that put right. Each is placed again from what was
-        // asked, so writing is never made smaller twice.
+        // A later line may cross earlier writing: what is kept has that put right. Each is placed again from what was asked,
+        // so writing is never shrunk twice.
         for i in 0..self.drawing.elements.len() {
             let mut element = self.asked[i].clone();
             let (before, after) = self.drawing.elements.split_at(i);
@@ -629,13 +629,9 @@ impl InkSketcher {
     }
 }
 
-/// Deterministically pens a stored `CompanionBody::Sketch` at `(column_x + offset_x, anchor_y + offset_y)`, or at its
-/// offset on the canvas when it is pinned.
-///
-/// Hosts can call this once with `(0.0, 0.0)` to cache anchor-relative GPU meshes and draw them translated
-/// by the live paragraph position, or pass the live `(column_x, anchor_y)` directly for replay or copying
-/// into ink. A pinned sketch ignores both. The owner's edits are applied, and `bounds` also holds every edited
-/// stroke, so a part dragged lower makes the room under the paragraph taller; erasing never makes it smaller.
+/// Pens a stored `CompanionBody::Sketch`, deterministically, at `(column_x + offset_x, anchor_y + offset_y)`, or at its canvas
+/// offset when it is pinned. Pass `(0.0, 0.0)` to cache anchor-relative meshes, or the live position for replay or copying into
+/// ink. The owner's edits are applied, `bounds` holds every edited stroke, and erasing never shrinks it.
 #[uniffi::export]
 pub fn synthesize_sketch(
     body: CompanionBody,

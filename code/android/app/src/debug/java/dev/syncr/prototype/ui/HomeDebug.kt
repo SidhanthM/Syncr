@@ -12,10 +12,10 @@ import dev.syncr.prototype.notes.InkPreview
 import kotlin.math.sin
 
 /**
- * Emulator-only hook for the home page (same gate as the other debug hooks, see [debugHooksAllowed]):
- * `adb -s emulator-5554 shell am broadcast -a dev.syncr.prototype.DEBUG_SEED_HOME --ei count 12 --ei strokes 14 --es prefix Seed`
- * makes [count] documents (every third a canvas) each with [strokes] handwriting-like lines, one after the other, and goes
- * back to the library. Titles are "<prefix> 1" and so on. To measure scrolling and to look at the page with real pictures.
+ * This emulator-only hook ([debugHooksAllowed]) makes `count` documents (every third one is a canvas), each with `strokes`
+ * lines and titled "<prefix> 1" and so on:
+ * `adb -s emulator-5554 shell am broadcast -a dev.syncr.prototype.DEBUG_SEED_HOME --ei count 12 --ei strokes 14 --es prefix
+ * Seed`
  */
 @Composable
 internal fun HomeDebugHooks(vm: NotesViewModel) {

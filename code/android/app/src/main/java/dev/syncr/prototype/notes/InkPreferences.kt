@@ -45,15 +45,9 @@ sealed interface Ink {
 }
 
 /**
- * Local ink preferences.
- *
- * A stroke stores the look, ink and feel it was drawn with ([drawn]), so nothing here ever restyles a
- * stroke that exists: these values apply to the *next* stroke only. [pressure] and [smoothing] are
- * 0..1, where 0.5 is the tuned default.
- *
- * Each tool ([InkTool]) remembers its own ink and size: [inkFor], [sizeFor]; change them with
- * [withInk] and [withSize]. [recentInks] lists the last custom inks used, newest first, at most
- * [MAX_RECENT_INKS].
+ * Local ink preferences. They apply to the next stroke only; a stroke stores its own look, ink and feel ([drawn]). [pressure]
+ * and [smoothing] are 0..1, 0.5 the default. Each [InkTool] keeps its own ink and size ([withInk], [withSize]). [recentInks]
+ * is newest first, max [MAX_RECENT_INKS].
  */
 data class InkPreferences(
     val penLook: PenLook = PenLook.FOUNTAIN,

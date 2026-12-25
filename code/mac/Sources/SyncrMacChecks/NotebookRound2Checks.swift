@@ -11,7 +11,7 @@ import SyncrMacKit
     }
 }
 
-/// Notebook round 2: the text column, formatted companion text, ask threads.
+/// The text column, formatted companion text, ask threads.
 @MainActor func notebookRound2Checks() throws {
     // Formatted text: paragraphs, lists, inline code, fenced blocks (also unterminated while streaming).
     let sample = "Use a hash map.\n\n1. Walk the list.\n2. Look up `target - n`.\n\n- fast\n- simple\n\n```python\ndef two_sum(nums, target):\n    seen = {}\n    return []\n```\nDone."

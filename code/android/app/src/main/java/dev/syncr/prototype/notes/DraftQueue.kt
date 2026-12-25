@@ -8,9 +8,8 @@ import dev.syncr.core.OperationLookup
 import java.io.File
 
 /**
- * Delivers retained work to the core and exports it for recovery. Every command is prepared once
- * and then retried or exported unchanged, with the same IDs. A lost reply is resolved by lookup,
- * never by a second submit. Worker only.
+ * Delivers waiting work to the core and exports it for recovery, and it runs only on the worker. Each command is prepared once
+ * and keeps the same ID, and a lost reply is looked up, never submitted again.
  */
 internal class DraftQueue(
     private val session: CoreSession,
@@ -32,8 +31,8 @@ internal class DraftQueue(
     }
 
     /**
-     * Submits pending edits in order. A retryable failure stops the queue, so later edits wait behind it. An edit the core
-     * refuses for good is taken out with what depends on it ([setAside]), so the rest still saves.
+     * Submits pending edits in order. A retryable failure stops the queue; an edit refused for good is removed with its
+     * dependents ([setAside]).
      */
     fun submitPending() {
         val handle = session.note ?: return
@@ -58,7 +57,7 @@ internal class DraftQueue(
                     if (draft.receipt != null || !e.refusesEdit()) throw e
                     notice = setAside(draft)
                 }
-                // The overlay goes only once the receipt is represented in a snapshot. Ink gets its home in between, so the view hears once.
+                // The overlay goes only once a snapshot shows the receipt. Ink is homed first, so the view hears once.
                 val gesture = editor.gestureOf(draft.id)
                 val more = gesture != null && session.current.pending.getOrNull(1)?.let { editor.gestureOf(it.id) } == gesture
                 editor.refresh { note, samples -> homing.after(handle, note, samples, command, more) }

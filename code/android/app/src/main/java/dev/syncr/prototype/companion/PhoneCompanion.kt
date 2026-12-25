@@ -16,9 +16,6 @@ object PhoneCompanion {
     const val MAX_NOTE_CHARS = 24_000
     const val DEFAULT_QUESTION = "Explain this."
     private val words = companionWords()
-    /** Challenge's whole question, from the core: a thread that begins with exactly these sits in the margin on both apps. */
-    val CHALLENGE_QUESTION: String = words.challengeQuestion
-
     /** Ask on handwriting alone: it is answered by marking it, in the Mac's words. */
     val MARK_INSTRUCTION: String = words.markInstruction
 
@@ -53,9 +50,9 @@ Answer the question directly, about the passage when one is given. At most about
     data class Span(val start: Int, val end: Int)
 
     /**
-     * The user message of a drawing, built by the core so the phone and the Mac send the same words, for the [request]
-     * that places it: under [passage] with the title, the headings over it and its paragraph, or on handwriting beside its
-     * picture, where [passage] is any typed text caught with it. [earlier] is the lines of a drawing the words may change.
+     * Builds the user message for a drawing with the core, so that the phone and the Mac send the same words. The [request]
+     * places it under [passage] or beside handwriting (where [passage] is any typed text caught with it), and [earlier] is the
+     * lines of a drawing that the words may change.
      */
     fun sketchInput(title: String, text: String, passage: Span?, instruction: String, request: SketchRequest, earlier: String = ""): String = try {
         buildSketchPromptText(SketchQueryInput(title, text,

@@ -1,8 +1,8 @@
 #if SYNCR_HITCH
 import Foundation
 
-// Development builds only (hitch-hunt-v1 H.1, H.3): finding the pauses in one stroke's live ink and naming where each began.
-// Pure: every time comes in as a number (ms), nothing here reads a clock, so the checks drive it with made-up timelines.
+// Development builds only: finds the pauses in one stroke's live ink and names where each began. Pure: every time comes in as
+// a number (ms), so checks drive it with made-up timelines.
 
 package enum HitchCause: String, CaseIterable, Sendable {
     case phone, link, macIngest = "mac-ingest", macMain = "mac-main", display
@@ -17,13 +17,13 @@ package enum HitchCause: String, CaseIterable, Sendable {
     }
 }
 
-/// One live samples frame of a stroke, with every stage time known for it. Mac times are ms on the Mac's monotonic clock, phone
-/// times ms on the phone's; the two are never compared directly.
+/// One live samples frame of a stroke with every stage time. Mac times are ms on the Mac's monotonic clock, phone times ms on
+/// the phone's; never compare the two directly.
 package struct HitchFrame: Sendable {
     var number: UInt32
     /// The second path brought it first.
     var datagram: Bool
-    /// Bluetooth (the third path) brought it first (Bluetooth ink v1).
+    /// Bluetooth (the third path) brought it first.
     var bluetooth: Bool = false
     /// When a Bluetooth payload with this frame reached the Mac, first or not (ms, Mac clock); nil when none did.
     var bluetoothRead: Double? = nil
@@ -54,9 +54,9 @@ package struct HitchFrame: Sendable {
     }
 }
 
-/// One drawn frame of the Mac's view: when the main thread took the wet frame, got a drawable, encoded, the GPU finished, and the
-/// frame was presented (`real`: a true presented time, else the handler's time). `transaction`: it was presented with the window's
-/// Core Animation transaction (the adaptive mode's choice for a moving view); `rebuilt`: it redrew the committed ink into the cache.
+/// One drawn frame of the Mac's view, stage by stage. `real`: a true presented time, else the handler's. `transaction`:
+/// presented with the window's Core Animation transaction (adaptive mode, moving view). `rebuilt`: redrew the committed ink
+/// into the cache.
 package struct HitchTake: Sendable {
     var id: Int
     var draw: Double
@@ -100,7 +100,7 @@ package struct HitchInput: Sendable {
     var radio: [HitchRadio] = []
     /// Whether the phone's ring came (its write times are then in `frames`).
     var phoneRing = false
-    /// H.1's threshold (`link_timings().hitch_gap_us`), ms.
+    /// Hitch threshold (`link_timings().hitch_gap_us`), ms.
     var gapMs: Double
     /// One refresh of the Mac's panel: a gap the pen's own pause explains to within this is no hitch.
     var frameMs: Double = 1000.0 / 60
@@ -159,7 +159,7 @@ package struct HitchStroke: Sendable {
     var durationMs: Double
     package var hitches: [Hitch]
     var phoneRing: Bool
-    /// Frames of the stroke each path brought first: stream, datagram, Bluetooth (Bluetooth ink v1).
+    /// Frames of the stroke each path brought first: stream, datagram, Bluetooth.
     package var paths: [Int] = [0, 0, 0]
     /// For each frame Bluetooth also brought: how long after the first arrival its Bluetooth copy came, ms (0 when it was first).
     var bluetoothBehind: [Double] = []
@@ -168,7 +168,7 @@ package struct HitchStroke: Sendable {
 }
 
 package enum HitchAnalysis {
-    /// H.5's gap histogram: 33 to 50, 50 to 100, 100 to 250, over 250 ms.
+    /// Gap histogram: 33 to 50, 50 to 100, 100 to 250, over 250 ms.
     package static func histogram(_ gaps: [Double]) -> [Int] {
         [gaps.filter { $0 <= 50 }.count, gaps.filter { $0 > 50 && $0 <= 100 }.count, gaps.filter { $0 > 100 && $0 <= 250 }.count, gaps.filter { $0 > 250 }.count]
     }
@@ -180,7 +180,7 @@ package enum HitchAnalysis {
          ("drawable", t?.drawable), ("encoded", t?.encoded), ("presented", t?.presented)]
     }
 
-    private static func hopCause(_ from: String, _ to: String) -> (HitchCause, String) {
+    private static func hopCause(_ to: String) -> (HitchCause, String) {
         switch to {
         case "phone queued": (.phone, "link thread late")
         case "phone write start": (.phone, "queued behind other sends")
@@ -221,8 +221,8 @@ package enum HitchAnalysis {
         }
         presents = presents.map { ($0.0, $0.1.sorted { $0.number < $1.number }) }
 
-        // Each frame's pen-to-present time on two clocks: only its distance from the stroke's usual one means anything. A frame later
-        // than usual by more than a refresh after a gap waited for the same stall, even when it came in a later present.
+        // This is each frame's pen-to-present time across two clocks, so only its difference from the stroke's usual time
+        // means anything. A frame that is more than one refresh late after a gap waited for the same stall.
         var lateness: [UInt32: Double] = [:]
         for (t, fs) in presents { for f in fs { lateness[f.number] = t.presented! - pen(f.first) } }
         let usual = lateness.values.sorted().dropFirst(lateness.count / 2).first ?? 0
@@ -253,7 +253,7 @@ package enum HitchAnalysis {
             for (i, (name, vm)) in sm.enumerated() {
                 guard let vm, let vn = sn[i].1 else { continue }
                 if let from = lastName {
-                    let (cause, detail) = hopCause(from, name)
+                    let (cause, detail) = hopCause(name)
                     hops.append(HitchHop(name: "\(from) -> \(name)", cause: cause, detail: detail, growth: (vm - vn) - (lastM - lastN)))
                 }
                 lastName = name; lastN = vn; lastM = vm
@@ -286,8 +286,8 @@ package enum HitchAnalysis {
             let nearPing = input.pings.min { abs($0.at - window.0) < abs($1.at - window.0) }
             let pings = input.pings.filter { abs($0.at - window.0) < 2000 }
             let pause = input.pauses.filter { $0.at + $0.length > m.queued - gap && $0.at < m.queued + gap }.map(\.length).max()
-            // Main thread: the named work's own length is the stall, measured directly (a frame's growth only bounds it to the frames'
-            // spacing); without labelled work, the run-loop pass. `held` is the whole pass, which may hold more than the named work.
+            // Main thread: the named work's own length is the stall (frame growth only bounds it to frame spacing); without
+            // labelled work, the run-loop pass. `held` is the whole pass.
             let held = pass.map { $0.end - $0.start }
             let stall = top.cause == .macMain ? (work.map { $0.end - $0.start } ?? held ?? top.growth) : top.growth
             hitches.append(Hitch(
@@ -309,7 +309,7 @@ package enum HitchAnalysis {
                            bluetoothMissing: input.frames.filter { $0.bluetoothRead == nil }.count)
     }
 
-    /// H.3's record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
+    /// The record: the cause, the gap, the context, and the stage times of every frame from one second before the gap to one
     /// second after (Mac stages from the last present before it, phone stages from the frame before it).
     package static func record(_ h: Hitch, _ input: HitchInput, date: Date = Date()) -> [String: Any] {
         func r(_ v: Double?) -> Any { v.map { ($0 * 100).rounded() / 100 } ?? NSNull() }

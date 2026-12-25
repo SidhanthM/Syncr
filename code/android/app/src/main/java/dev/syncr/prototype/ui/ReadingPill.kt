@@ -21,10 +21,7 @@ import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 import dev.syncr.prototype.ui.theme.floatingSurface
 
-/**
- * Read mode's only chrome: where the tool bubble would be, a small pill that says the note cannot be changed here and
- * goes back to editing on a tap. No tools, no save ring: nothing is being written.
- */
+/** Read mode's only chrome: a pill in the bubble's place; tap to edit. */
 @Composable
 fun ReadingPill(onEdit: () -> Unit, modifier: Modifier = Modifier) {
     val c = Syncr.colors

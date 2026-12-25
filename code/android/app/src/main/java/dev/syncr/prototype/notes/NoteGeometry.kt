@@ -27,8 +27,8 @@ object LegacyPage {
 }
 
 /**
- * Where the paper is, in canvas units, and the rules the viewport, the wet ink and the cards take from it. A note's open page
- * and the unbounded canvas each answer the same questions, so no caller needs to know the paper's shape. Pure (no Android types).
+ * Where the paper is, in canvas units, and the rules viewport, wet ink and cards take from it, for open page and unbounded
+ * canvas alike. No Android types.
  */
 interface NoteGeometry {
     /** The scale at which the phone column fills the short side of the view, or the whole text column its width when that is wider. */
@@ -61,15 +61,13 @@ interface NoteGeometry {
 }
 
 /**
- * An open page: one column with no bottom, panned down to the lowest ink plus one screen; nothing is above its top. Sideways it is
- * as wide as the phone column ([LegacyPage.PHONE_COLUMN]), the text and the cards beside it ([textRight]) or the
- * ink beyond them ([inkLeft], [inkRight]), whichever reaches further, as Obsidian's note never scrolls sideways (quiet chrome
- * L15, the Mac's L14): at the fit the view does not move sideways, zoomed in it pans within that width, zoomed out (or a landscape
- * screen wider than it) it stays centred. With [inkInMargins] off new ink is held to the old 4,800 page.
+ * An open page is one column with no bottom, which can be panned to the lowest ink plus one screen. It is as wide as the
+ * furthest of the phone column, the text and cards, or the ink, and with [inkInMargins] off, new ink is held to the 4,800
+ * page.
  */
 data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, val inkRight: Float = 0f, val inkInMargins: Boolean = true,
     val textRight: Float = 0f, /** The text column with its margins. */ val textWidth: Float = 0f) : NoteGeometry {
-    /** A column set wide on the Mac is shown whole, so that no line and no card's button is off the screen, unless its letters would be too small to read. */
+    /** A column set wide on the Mac is shown whole (no line or card button off screen) unless letters would be too small. */
     override fun fitScale(viewWidth: Int, viewHeight: Int): Float {
         val phone = (min(viewWidth, viewHeight) / LegacyPage.PHONE_COLUMN).coerceAtLeast(0.001f)
         val whole = viewWidth / textWidth
@@ -116,7 +114,10 @@ data class OpenPageGeometry(val lowestInk: Float = 0f, val inkLeft: Float = 0f, 
 
     private val column get() = CanvasRect(Float.NEGATIVE_INFINITY, 0f, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
 
-    /** Of the phone column's scale. The Mac's column at its largest text size (2,930 units) is still shown whole; its letters are then about 7 dp high. */
+    /**
+     * Fraction of the phone column's scale: the Mac's column at its largest text size (2,930 units) still fits, letters about
+     * 7 dp high.
+     */
     private companion object { const val SMALLEST_FIT = 0.54f }
 }
 

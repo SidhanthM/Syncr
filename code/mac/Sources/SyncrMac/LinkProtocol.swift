@@ -1,10 +1,8 @@
 import Foundation
 import SyncrCore
 
-// Wi-Fi link wire format (see "Phone link" in code/mac/README.md). The control messages are the core's
-// `LinkMessage`: one definition, one writer and one reader for both ends (deepen-link C). What stays here is the stream
-// framing, the file chunk header and the pointer packet's lateness policy. No sockets, no clocks, no UI. Everything here treats
-// its input as hostile.
+// Wi-Fi link wire format (see "Phone link" in code/mac/README.md). Control messages are the core's `LinkMessage`; here are
+// only the stream framing, file chunk header and pointer lateness policy. No sockets, clocks or UI. All input is hostile.
 
 /// The control messages ARE the core's `LinkMessage`; this name is kept for the many places that handle one.
 package typealias LinkControl = LinkMessage
@@ -20,13 +18,12 @@ package enum LinkLimits {
     package static let maxFileBytes = UInt64(wireLimits().maxFileBytes)
     /// The canvas width of a page.
     static let referenceWidth = CGFloat(wireLimits().referenceWidth)
-    /// What one `layout` message holds (native pad v1 N.3): lines over all its text blocks, and cards.
+    /// What one `layout` message holds: lines over all its text blocks, and cards.
     static let layoutLines = Int(wireLimits().maxLayoutLines)
     static let layoutCards = Int(wireLimits().maxLayoutCards)
     static let codeLifetimeNs: UInt64 = 120_000_000_000
     static let codeTries = 5
-    /// Every link timing (dead-link limits, ping cadence, hellos, the transfer answer, the bounce guard, the holds) comes from the
-    /// core's `link_timings()`: read once, never typed in here (deepen-link P.1).
+    /// Every link timing comes from the core's `link_timings()`: read once, never typed in here.
     static let timings = linkTimings()
     /// A trackpad packet older than this, by the Mac's clock from the socket read or by the phone's `ts`, is neutered (the core's `link_timings()`).
     package static let pointerMaxAgeMs = Double(timings.pointerMaxAgeMs)
@@ -146,17 +143,16 @@ package struct PointerPacket: Equatable, Sendable {
         self.readNs = readNs; self.sentOnMacMs = sentOnMacMs; self.stale = stale
     }
 
-    /// The one lateness rule on the Mac (deepen-link-v2 T.1.5): older than `LinkLimits.pointerMaxAgeMs` at [now] by the Mac's own clock
-    /// since the socket read, or by the phone's `ts` when it can be placed on the Mac's clock. Without either, never late.
+    /// The one lateness rule on the Mac: older than `LinkLimits.pointerMaxAgeMs` at [now], by the Mac's clock since socket read
+    /// or the phone's `ts` placed on the Mac's clock. Without either, never late.
     package func late(atNs now: UInt64) -> Bool {
         if readNs != 0, now > readNs, Double(now - readNs) / 1e6 > LinkLimits.pointerMaxAgeMs { return true }
         if let sent = sentOnMacMs, Double(now) / 1e6 - sent > LinkLimits.pointerMaxAgeMs { return true }
         return false
     }
 
-    /// What a late packet may still do: nothing that moves, scrolls, presses or clicks, since those would land after the finger
-    /// moved on. A release and the end of a scroll always go through (fail-closed: a button is never left down). A late packet
-    /// that still holds the button keeps it as it is.
+    /// A late packet may not move, scroll, press or click. Releases and scroll ends always go through, so a button is never
+    /// left down, and a held button stays held.
     package func droppingLateMotion(buttonDown: Bool) -> PointerPacket {
         guard stale else { return self }
         var kept = self
@@ -208,10 +204,8 @@ package enum LinkFrame: Equatable {
     case fileChunk(xfer: UInt32, index: UInt32, data: Data)
 }
 
-/// Incremental reader of the length-prefixed stream. Feed it whatever arrives; ask for frames until
-/// it returns nil. A throw is fatal for the connection (bad length, unknown kind, malformed control).
-/// Each message is copied out once: what arrives is kept as it is and read from an offset, and only the
-/// unread part of a message cut across two arrivals is moved before more is added.
+/// Incremental reader of the length-prefixed stream: feed it what arrives, ask for frames until nil. A throw is fatal for the
+/// connection (bad length, unknown kind, malformed control). Each message is copied out once.
 package struct LinkFrameDecoder {
     private var buffer = Data()
     /// Where the next message starts, counted from `buffer.startIndex`; what is before it has been read.

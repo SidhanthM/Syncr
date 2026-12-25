@@ -7,9 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Merge of remaining-v1 parts K (resume after a drop) and L (typed text): a connection that is made again while the phone is typing
- * into a note. The new session knows nothing of what the Mac confirmed on the old one, so what follows must not turn into fetching
- * the whole note, refusing it mid-typing and asking again; the text converges both ways with deltas.
+ * A reconnect while the phone is typing. The new session knows nothing the Mac confirmed before, so it must not fetch the
+ * whole note, refuse it mid-typing and ask again; text converges both ways by deltas.
  */
 class ResumeTypingTest {
     private val macHeld = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")

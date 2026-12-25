@@ -1,8 +1,7 @@
-//! Syntax colouring for fenced code blocks: one tree-sitter highlighter shared by the Mac and the phone.
+//! Syntax colouring for fenced code blocks, shared by the Mac and the phone.
 //!
-//! `highlight_code` returns sorted, non-overlapping spans with **UTF-16** offsets (what NSString and
-//! Kotlin String index by); uncovered text is plain. Each thread keeps one `Highlighter` and builds a
-//! language's configuration on first use, so a keystroke never pays for compiling a query twice.
+//! `highlight_code` returns sorted, non-overlapping spans with **UTF-16** offsets (what NSString and Kotlin String index by);
+//! uncovered text is plain. Each thread builds a language's configuration once, on first use.
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -335,7 +334,6 @@ pub fn highlight_code(language: String, code: String) -> Vec<CodeSpan> {
     })
 }
 
-/// What this build compiled in.
 #[cfg(test)]
 pub(crate) fn highlight_languages() -> Vec<String> {
     LANGUAGES.iter().map(|s| s.to_string()).collect()

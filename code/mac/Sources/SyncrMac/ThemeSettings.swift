@@ -1,10 +1,9 @@
 import AppKit
 import SyncrCore
 
-// Settings > Appearance: the grids of themes, and the editor for one of a person's own (themes-v1).
+// Settings > Appearance: theme grids and the editor for a person's own.
 
-/// A small picture of a theme with its name under it: the sidebar's ground, a line in the text colour, and dots for the accent,
-/// the button and the three states. The chosen one is ringed in the current theme's accent.
+/// Theme thumbnail with name: sidebar ground, text line, dots for accent, button and states. Chosen one is ringed.
 @MainActor package final class ThemeTile: HandButton {
     static let size = NSSize(width: 148, height: 96)
     package let theme: CoreTheme
@@ -180,8 +179,8 @@ private final class ThemeSwatch: NSView {
     }
 }
 
-/// One of a person's own themes: its name, dark or light, and the ten colours by hex code beside a preview of what each one colours.
-/// A valid code applies and saves at once; an invalid one marks its field and changes nothing.
+/// Edits a custom theme: name, dark or light, ten hex codes with preview. Valid codes apply and save at once; invalid ones
+/// change nothing.
 @MainActor package final class ThemeEditor: NSStackView, NSTextFieldDelegate {
     private let store: ThemeStore
     package private(set) var theme: CoreTheme

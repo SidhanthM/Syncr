@@ -16,15 +16,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Improve v1 P3: the scheduler takes a message from where it waits only when the stream writer has room in its lane, so the link
- * thread never waits on the stream and a frame the core numbered is always written. With no room nothing is taken, nothing behind a
- * waiting control overtakes it, and what is judged when it goes (a trackpad packet's age, a large file's wait for a quiet pen) is
- * judged when it is taken.
+ * The scheduler takes a message only when the stream writer has room in its lane, so the link thread never waits and a
+ * numbered frame is always written. Nothing overtakes a waiting control message, and a packet's age or a file's wait is judged
+ * when it is taken.
  */
 class AdmissionTest {
     private val clock = FakeClock(10_000)
     private val out = FakeOut()
-    private val feed = PenFeed(clock)
+    private val feed = PenFeed()
     private val pump = FeedPump(feed, out, clock).also { it.goOnline() }
     private val scheduler = SendScheduler(out, pump, clock)
     private val full = HashSet<StreamWriter.Lane>()

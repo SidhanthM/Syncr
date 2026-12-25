@@ -3,7 +3,7 @@ package dev.syncr.prototype.notes
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Mobile polish §3.1: every row of the tap table and precedence rules 1 to 5. */
+/** Every row of the tap table and precedence rules 1 to 5. */
 class TapRouterTest {
     // Two lines: "hello" (0..5) at y 100..180 and "world" (6..11) at y 180..260; the last line claims only its own height.
     private val lines = listOf(TextLine(0, 5, 100f, 180f), TextLine(6, 11, 180f, 260f))
@@ -82,7 +82,7 @@ class TapRouterTest {
         assertEquals(400L, typingWaitMs(true, false, 400L)) // never more than the system's own timeout
     }
 
-    // ---- flow I.1: pen out means fingers don't type ----
+    // ---- pen out means fingers don't type ----
     @Test fun penOutAFingerTapOnEmptyPaperDoesNotType() {
         assertEquals(TapAction.Selection, TapRouter.route(130f, ctx(penOut = true)))
         assertEquals(TapAction.Selection, TapRouter.route(900f, ctx(penOut = true)))
@@ -107,7 +107,7 @@ class TapRouterTest {
         assertEquals(TapAction.Type(CaretWish.At(5)), TapRouter.route(130f, ctx(penOut = false)))
     }
 
-    // ---- flow S.3: a tap on empty paper with the Lasso tool offers Paste ----
+    // ---- a tap on empty paper with the Lasso tool offers Paste ----
     @Test fun lassoToolWithSomethingCopiedOffersPasteOnEmptyPaper() {
         assertEquals(TapAction.Paste, TapRouter.route(130f, ctx(typing = false, lassoTool = true, clipboard = true)))
     }

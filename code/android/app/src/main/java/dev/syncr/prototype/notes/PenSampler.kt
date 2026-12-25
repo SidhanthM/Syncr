@@ -32,13 +32,8 @@ internal class MotionPenInput : PenInput {
 }
 
 /**
- * Reads the pen's samples out of a touch event for both the note ([NoteCanvasView]) and the Tablet pad
- * ([dev.syncr.prototype.tablet.TabletPadView]): each axis once per sample, and the device's channels once per gesture, into plain
- * fields both of a view's consumers read. It knows nothing of coordinates: the values are the view's pixels, and each consumer maps
- * them as it always has (the note through its frozen sheet mapping, the pad through its pen frame). Nor does it decide what else
- * ends a stroke; [cancels] is only what the event itself says.
- *
- * A view reads a batch oldest first: `for (h in 0 until input.historySize) read(input, i, h)`, then `read(input, i, CURRENT)`.
+ * Reads pen samples from touch events in view pixels, and [cancels] reports only what the event says.
+ * Read a batch oldest first: `for (h in 0 until input.historySize) read(input, i, h)`, then `read(input, i, CURRENT)`.
  */
 internal class PenSampler {
     /** The device reports tilt / orientation: set at pen-down by [begin], for the whole gesture. */
@@ -87,8 +82,8 @@ internal class PenSampler {
         const val CURRENT = -1
 
         /**
-         * The event says the gesture is cancelled: cancel, outside, or an up the system flags as cancelled (e.g. an accidental palm
-         * touch). `FLAG_CANCELED` is public from API 33; the constant is inlined and older platforms never set the bit.
+         * Cancel, outside, or an up flagged cancelled (e.g. palm). `FLAG_CANCELED` is public from API 33; the inlined
+         * constant's bit is never set on older platforms.
          */
         @SuppressLint("InlinedApi")
         fun cancels(actionMasked: Int, flags: Int): Boolean =

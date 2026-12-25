@@ -24,10 +24,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.unit.IntSize
 
 /**
- * One motion vocabulary (the Mac's `Motion` in Dither.swift has the same names). Calm: nothing moves at rest, motion only
- * answers the user, every change runs 150 to 280 ms on [EASE_OUT] (no springs, no bounce), appearing and leaving is the
- * soft front, line art is revealed once by drawing it on, and nothing here loops except the waiting pen while the
- * companion works. With reduced motion ([Syncr.reducedMotion]) changes are instant or a short crossfade.
+ * Motion vocabulary, named as the Mac's `Motion`. Nothing moves at rest; changes take 150 to 280 ms on [EASE_OUT], no springs;
+ * only the companion's waiting pen loops. Reduced motion ([Syncr.reducedMotion]): instant or short crossfade.
  */
 object Motion {
     // ---- The table: three durations and one easing. ----
@@ -45,8 +43,8 @@ object Motion {
     const val FADE_MS = QUICK_MS
     /** The soft front of anything the owner's own actions bring in or send away (sticky title, menus). */
     const val DISSOLVE_MS = STANDARD_MS
-    // The companion's motion (editor-v2 §8), the Mac's `Motion` values. Only what the companion makes uses it; the owner's own
-    // menus, toolbar and typing use [MENU_MS] or nothing.
+    // Companion motion (the Mac's values), only for what the companion makes; the owner's menus, toolbar and typing use
+    // [MENU_MS] or nothing.
     /** A companion card, picture or answer dissolving in from its top edge down. */
     const val REVEAL_MS = 420
     /** The same dissolve run backwards when something is dismissed, replaced or undone: two thirds of the time. */
@@ -112,7 +110,7 @@ object Motion {
     fun <T> pickerIn(): FiniteAnimationSpec<T> = linear(PICKER_IN_MS)
     fun <T> pickerOut(): FiniteAnimationSpec<T> = linear(PICKER_OUT_MS)
 
-    // ---- Ink and fronts (flow-v1 A, brand-handwritten M1): lines are written, surfaces arrive behind a soft front. ----
+    // ---- Ink and fronts: lines are written, surfaces arrive behind a soft front. ----
     /** A line being written, strand by strand: the pen draw. */
     const val WRITE_MS = PEN_DRAW_MS
     /** A surface arriving or leaving behind a soft front. */
@@ -137,7 +135,7 @@ object Motion {
     /** The folders panel sliding in over the notes from the left edge, and back out. */
     fun <T> sidebar(): FiniteAnimationSpec<T> = tween(STANDARD_MS, easing = EASE_OUT)
 
-    /** The fan: held this long on a note it opens (shorter than Android's long-press), all its discs in [FAN_MS] at once, and a disc swelling under aim. */
+    /** The fan: opens after a hold (shorter than long-press); discs appear together in [FAN_MS] and swell under aim. */
     // 150, not lower: a slow tap (which opens the note) can last well past Android's 100 ms tap timeout.
     const val FAN_HOLD_MS = 150L
     /** The last part of the hold, in which the fan's window is made ahead so its discs start growing the moment the hold completes. */

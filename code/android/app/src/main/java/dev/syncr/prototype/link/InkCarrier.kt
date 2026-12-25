@@ -3,9 +3,8 @@ package dev.syncr.prototype.link
 import dev.syncr.core.bluetoothInkLayout
 
 /**
- * Bluetooth ink v1 B.2: a third carrier of live preview frames beside the connection and the datagrams. The connection still
- * carries every frame; this only races it, so a carrier that is off, out of range or refused only means one carrier fewer.
- * The link thread calls [offer] right after the datagram send and never waits on it.
+ * A third carrier of live preview frames beside the connection and datagrams. The connection still carries every frame, so a
+ * missing carrier costs nothing else. The link thread calls [offer] after the datagram send and never waits.
  */
 interface InkCarrier {
     /** The largest payload the carrier takes now; 0 until it is ready (or after it dropped). Read on the link thread each pass. */
@@ -42,10 +41,8 @@ private val LAYOUT = bluetoothInkLayout()
 val BLUETOOTH_INK_CHARACTERISTIC = LAYOUT.characteristic
 
 /**
- * Packs the frames waiting for the radio into one write: the first payload whole, then each payload after it without its head
- * (the part past [INK_PAYLOAD_HEAD]: that frame's own bytes), while the numbers run on, the frames share their epoch and IDs, and
- * the write stays within [limit]. Takes what it packs off [queue]; returns the write and how many frames it holds, or null when
- * nothing waits. Each payload is one frame (the core's `InkOut.pop`); the Mac's core rebuilds every frame from the write.
+ * Packs waiting frames into one write and removes them from [queue], sending later frames without their head when the numbers,
+ * epoch and IDs allow it and the write fits [limit]. It returns the write and the frame count, or null if nothing is waiting.
  */
 fun packInkPayloads(queue: ArrayDeque<ByteArray>, limit: Int): Pair<ByteArray, Int>? {
     val first = queue.removeFirstOrNull() ?: return null
@@ -84,13 +81,8 @@ private fun sameInk(a: ByteArray, b: ByteArray): Boolean {
 }
 
 /**
- * The Bluetooth carrier's queue (Bluetooth ink v1): one-frame payloads waiting for the radio, with the limits that keep them
- * fresh. A frame that waited longer than [staleNs] is dropped (a late Bluetooth copy is no use: the other paths have it by then).
- * Writes are paced to a rate in bytes a second, because the phone's stack takes writes faster than the air carries them and holds
- * the excess in a queue of its own, where frames would grow late unseen. And a write starts no sooner than a gather time after the
- * one before it, so the frames of that time share one write and its 81-byte head: the radio sends once a connection interval
- * anyway, and a write for each frame would spend three quarters of the air on heads. The carrier gathers for half an interval, so
- * every radio slot has a write waiting. Not thread-safe: the carrier holds its lock around it.
+ * Queues one-frame payloads for the radio and drops any frame older than [staleNs]. Writes are limited in bytes per second and
+ * wait a short gather time so that frames share one 81-byte head. It is not thread-safe, so the carrier must hold its lock.
  */
 class InkSendQueue(
     private val capacity: Int = 64,
@@ -141,9 +133,8 @@ class InkSendQueue(
 }
 
 /**
- * Guards a Bluetooth GATT write against a lost `onCharacteristicWrite` callback (ble-ink-v1): each accepted write arms a
- * tokened timeout for a few connection intervals; a normal arrival cancels it, while a lost callback fires [onTimeout] once
- * so the carrier resumes draining instead of stalling until disconnect. Single-threaded (the carrier's handler thread).
+ * Guards a GATT write against a lost `onCharacteristicWrite`: each accepted write arms a tokened timeout; arrival cancels it,
+ * else [onTimeout] fires once so draining resumes. Single-threaded (the carrier's handler thread).
  */
 class BleWriteWatchdog(
     private val schedule: (delayMs: Long, action: () -> Unit) -> Unit,

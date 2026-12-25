@@ -1,8 +1,8 @@
-//! Ink belongs to the words it was written by. A drawing keeps its own room under its paragraph, so typed text never
-//! runs through it; a mark on words goes where those words go and pushes nothing. Stored strokes are never moved:
-//! `ink_home` says, when the pen lifts, what a stroke belongs to, and `layout_ink` says where it is shown now.
+//! Ink belongs to the words it was written by: a drawing keeps its own room under its paragraph, and a mark on words moves with
+//! them. Stored strokes are never moved; `ink_home` says at pen lift what a stroke belongs to, and `layout_ink` says where it
+//! is shown.
 //!
-//! Offsets are UTF-8 bytes in the document. A note with no `Ink` record needs neither call to be laid out.
+//! Offsets are UTF-8 bytes, and a note with no `Ink` record needs neither call.
 use super::PT;
 use crate::{
     AnchorTarget, Base, CompanionBody, CompanionItemView, CompanionMutation, MarkId, SketchRect,
@@ -21,17 +21,17 @@ const MAX_ITEMS: usize = 10_000;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct InkRoom {
-    /// How far the drawing already reached into the paragraph after its own when it was made: that may stay, so that
-    /// lifting the pen moves nothing.
+    /// How far the drawing already reached into the paragraph after its own when made: that may stay, so lifting the pen moves
+    /// nothing.
     pub into: f32,
-    /// The same for the first paragraph that stands wholly below it, which may be a later one: never past the clear
-    /// space kept there, so no words are under it.
+    /// The same for the first paragraph wholly below it (maybe a later one): never past the clear space, so no words are under
+    /// it.
     pub under: f32,
     /// Drawn across words on purpose: words touching it push nothing.
     pub over: bool,
 }
-/// What the newest record says about one stroke. A drawing's room is what the newest record of its anchor says: that
-/// one was measured on the whole drawing as it then stood.
+/// What the newest record says about one stroke. A drawing's room comes from its anchor's newest record, measured on the whole
+/// drawing then.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct InkTie {
     pub stroke: MarkId,
@@ -235,8 +235,8 @@ fn paragraph_of(paragraphs: &[InkParagraph], at: u32) -> usize {
         .partition_point(|p| p.start <= at)
         .saturating_sub(1)
 }
-/// Whether a stroke, moved by (dx, dy), lies on the paragraph's words. Stroke by stroke: the box round a whole
-/// drawing has empty corners, which words may reach.
+/// Whether a stroke, moved by (dx, dy), lies on the paragraph's words. Per stroke: a drawing's box has empty corners that words
+/// may reach.
 fn touches(paragraph: &InkParagraph, pushed: f32, strokes: &[Edges], dx: f32, dy: f32) -> bool {
     paragraph.words.iter().any(|w| {
         let word = Edges::of(&w.rect).moved(0.0, pushed);
@@ -321,8 +321,8 @@ pub fn layout_ink(input: InkLayoutInput) -> InkPlaced {
         let dy = h.rel.top;
         let height = h.rel.bottom - h.rel.top;
         let mut top = paragraphs[p].bottom + pushed[p] + dy;
-        // Where it was made or let go. Only words that start above this push it down: once it has slipped under its own
-        // paragraph, the next line, closer than `PAD`, would else count as above it, and so on to the end of the note.
+        // Only words that start above where it was made or let go push it down: else, once slipped under its own paragraph,
+        // each next line (closer than `PAD`) would count as above it, to the note's end.
         let wanted = top;
         let at_top = |top: f32| h.rel.moved(input.column_left, top - dy);
         let on = |q: usize, pushed: f32, top: f32| {
@@ -455,10 +455,9 @@ struct Drawing {
     members: Vec<Member>,
 }
 
-/// What the strokes belong to, asked when the pen lifts: a mark on words, part of a drawing near by, or a drawing
-/// that hangs from the paragraph above it. The answer is new anchors and records, to be saved in the same command as
-/// the strokes (`MarkMutation::SetCompanionItem`, anchors first), with the document block's head among its
-/// dependencies. The same call gives an old note's ink its homes, just before its first text edit, as its own command.
+/// Call this when the pen lifts to learn what the strokes belong to. Save the returned anchors and records in the same command
+/// as the strokes (`SetCompanionItem`, anchors first), with the document block's head among its dependencies. For an old note's
+/// ink, save them as their own command before its first text edit.
 #[uniffi::export]
 pub fn ink_home(input: InkHomeInput) -> Vec<CompanionMutation> {
     let paragraphs = &input.paragraphs;
@@ -549,8 +548,8 @@ pub fn ink_home(input: InkHomeInput) -> Vec<CompanionMutation> {
         // Last first, so that the earlier places still hold.
         for &i in close.iter().rev() {
             let mut drawing = drawings.remove(i);
-            // A drawing is written again, each stroke where it is shown, only when it gets another anchor, or when
-            // the layout had pushed it from where its records say: the new stroke would move it.
+            // A drawing is written again only when it gets another anchor, or the layout had pushed it from where its records
+            // say (the new stroke would move it).
             for m in &mut drawing.members {
                 if drawing.anchor != anchor || (m.foot - foot).abs() > 0.5 {
                     m.write = Some((input.column_left - m.dx, foot - m.dy));
@@ -685,8 +684,8 @@ fn lines_of(paragraphs: &[InkParagraph]) -> Vec<Line<'_>> {
         })
         .collect()
 }
-/// The words a stroke marks, and the top left of the first: it touches words, and those lines cover at least half its
-/// height. They are the words of the line it covers most.
+/// The words a stroke marks and the first one's top left: it touches words whose lines cover at least half its height; taken
+/// from the line it covers most.
 fn mark_on(lines: &[Line], b: Edges) -> Option<(u32, u32, f32, f32)> {
     let touched: Vec<(&Line, f32)> = lines
         .iter()

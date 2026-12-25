@@ -117,10 +117,9 @@ pub(super) fn apply(
     out
 }
 
-/// The record with a gesture's changes written into it, for one `SetCompanionItem` with the item's head as base.
-/// `column_x` and `anchor_y` are those of the synthesis the changes were made on, and every `index` and `piece` is as
-/// that synthesis gave it, however many changes name one stroke. A record left drawing nothing is for the caller to
-/// remove.
+/// Returns the record with a gesture's changes written into it, for one `SetCompanionItem` with the item's head as base.
+/// `column_x`, `anchor_y` and every `index` and `piece` must be those of the synthesis the changes were made on. The caller
+/// removes a record that is left drawing nothing.
 #[uniffi::export]
 pub fn edit_sketch(
     body: CompanionBody,

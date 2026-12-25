@@ -12,9 +12,8 @@ import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.ui.theme.Space
 
 /**
- * The closure guard. Every path that leaves a note goes through [close]; only the repository decides whether
- * leaving is allowed (everything saved, a copy exported, or a confirmed discard). This class only holds which
- * dialog is showing and what to do once leaving succeeds.
+ * Every path leaving a note goes through [close]; only the repository decides if leaving is allowed. This holds the dialog and
+ * what runs after.
  */
 @Stable
 class ClosureGuard(private val vm: NotesViewModel) {

@@ -7,7 +7,7 @@ import dev.syncr.prototype.notes.TextMarkdown
 internal enum class SlashKind { LINE, BLOCK, INLINE, ACTION }
 internal enum class SlashAction { ASK, SKETCH, NOTE_COMPLETER }
 
-/** One row of the slash menu (editor-v2 contract §3.5). [icon] is a short glyph the panel draws. */
+/** One row of the slash menu. [icon] is a short glyph the panel draws. */
 internal data class SlashCommand(val name: String, val aliases: List<String>, val title: String, val group: String, val kind: SlashKind, val icon: String)
 
 /** The `/` and what follows it up to the caret: [start] is the slash's offset, [end] the caret, [query] the typed word. */
@@ -29,7 +29,7 @@ internal object Slash {
         "sketch" to (SlashKind.ACTION to "✎"),
     )
 
-    /** The core's table of editor-v2 §3.5 in menu order, read once; a command with no action here is a bug a test catches. */
+    /** The core's command table in menu order, read once; a command with no action here is a bug a test catches. */
     val commands: List<SlashCommand> by lazy {
         dev.syncr.core.slashCommands().sortedBy { it.order }.map { row ->
             val (kind, icon) = actions[row.name] ?: error("/${row.name} has no action on the phone")
@@ -41,8 +41,8 @@ internal object Slash {
     private fun isTokenChar(c: Char) = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-'
 
     /**
-     * The token the caret is in, or null: `/` must follow the start of the line or whitespace, and sit outside fenced code,
-     * inline code, a link target and a bare URL (§3.1).
+     * The token the caret is in, or null: `/` must follow line start or whitespace, outside fenced code, inline code, a link
+     * target and a bare URL.
      */
     fun token(text: String, caret: Int): SlashToken? {
         if (caret < 1 || caret > text.length) return null

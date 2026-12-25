@@ -4,7 +4,7 @@ import SyncrMacKit
 import SyncrCompanion
 import SyncrCheckKit
 
-/// Companion ink v1, slice 7: the pill, the ring, the AI Lasso, the threads, Challenge, and a pause that draws.
+/// The pill, ring, AI Lasso, threads, Challenge and pause-drawing.
 @MainActor let companionPageSuite: [Check] = [
     Check("page.threads", "page") { try threadChecks() },
     Check("page.passage", "page") { try passageChecks() },
@@ -426,7 +426,7 @@ import SyncrCheckKit
     page.rig.model.onChange = nil
 }
 
-/// Typed words are never dropped silently: a read-along pass is cancelled for them; an ask or a sketch is left to finish, and it is said.
+/// Typed words are never dropped silently: they cancel a read-along; an ask or sketch finishes, and it is said.
 @MainActor private func busyInstructionChecks() throws {
     let page = try Page("The calls form a tree.")
     func stored() -> Int { (try? page.items())?.filter { if case .sketch = $0.body { return true }; return false }.count ?? 0 }
@@ -493,7 +493,7 @@ import SyncrCheckKit
     page.rig.model.onChange = nil
 }
 
-/// Only the strokes a loop took are tagged and sent; a mouse move only looks the blocks up; the crop waits for no note read.
+/// Only looped strokes are tagged and sent; mouse moves only look up blocks; the crop waits for no note read.
 @MainActor private func chosenStrokeChecks() throws {
     let page = try Page("Solve it.")
     try write(page)
@@ -791,8 +791,7 @@ private let briefed = [#"{"type":"sketch","about":"How the calls branch."}"#,
     }
 }
 
-/// A side-by-side or serial route written per request: what each one says and after how long. An ink stream that is left silent
-/// counts when its reader ends it.
+/// A scripted route: per request, what each says and after how long. A silent ink stream counts when its reader ends it.
 private final class Scripted: CompanionProvider, @unchecked Sendable {
     typealias Say = [(after: Double, text: String)]
     let supportsConcurrentStreams: Bool

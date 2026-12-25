@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Brand-handwritten F1: what the held finger leaving a note's open fan does. */
+/** What the held finger leaving a note's open fan does. */
 class FanHoldTest {
     private fun held() = FanHold { at, n -> Fan(1f).open(at.x, at.y, n, 400f, 800f) }.apply { count = 6; show(Offset(200f, 400f)) }
     private fun FanHold.aimAt(i: Int) { val s = layout!!.slots[i]; aim(Offset(s.x, s.y)) }

@@ -2,10 +2,9 @@ import CryptoKit
 import Foundation
 import SyncrCore
 
-// Two-way sync on the Mac. The Mac library is the primary copy: a phone copy of a note the
-// Mac already has is merged into it by operations, never replaced, and an operation the reducer rejects is saved under
-// `<library>/.mac/sync-conflicts/<note>/<operation>.json`. Every note handle opened here is opened, used and closed on
-// the model's serial `worker` queue, like every other note edit, so a merge never races an ink commit.
+// In two-way sync the Mac library is primary: a phone copy is merged by operations, never replacing a note. Rejected
+// operations go to `<library>/.mac/sync-conflicts/<note>/<operation>.json`, and the serial `worker` queue keeps merges from
+// racing ink commits.
 
 /// What a merge or an install left behind, for the `have` reply and the log.
 package struct SyncResult: Sendable, Equatable {
@@ -57,9 +56,8 @@ extension LibraryModel {
 
     // MARK: Passes over many notes
     //
-    // They run on the worker in jobs of a few milliseconds, each queued from the main thread: what the main thread drains the
-    // worker for waits behind one job, never a pass over the library, and then has the notes to itself. Passes run one at a time
-    // in the order asked, so their answers do too.
+    // These run on the worker in small jobs queued from the main thread, so draining the worker waits for only one job. Passes
+    // run one at a time, in the order asked.
 
     private func inTurn(_ pass: @escaping @MainActor () async -> Void) {
         let before = lastPass
@@ -182,8 +180,8 @@ extension LibraryModel {
         }
     }
 
-    /// What ends a sync merge, to be called on the queue that ran it: the lists are read there, never on the main thread (a typed
-    /// delta arrives several times a second), and the main thread then adopts them, tells the listener if anything came in, and answers.
+    /// Ends a sync merge; call on the queue that ran it. Lists are read there, never on the main thread; the main thread then
+    /// adopts them, tells the listener if anything came in, and answers.
     private func syncFinish(_ library: SyncrLibrary, noteId: String,
                             completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) -> @Sendable (Result<SyncResult, Error>) -> Void {
         { [weak self] result in
@@ -199,7 +197,7 @@ extension LibraryModel {
         }
     }
 
-    /// After a merge into the open `note`: saves what was rejected and reads what the note now holds.
+    /// After a merge into the open `note`: saves rejections and reads what the note now holds.
     nonisolated private static func merged(_ report: MergeReport, in note: Note, noteId: String, phone: String, conflicts: URL) throws -> SyncResult {
         saveConflicts(report.rejected, noteId: noteId, phone: phone, into: conflicts)
         let d = try note.syncDigest()
@@ -240,9 +238,8 @@ extension LibraryModel {
         }
     }
 
-    /// A staged copy of a note for the phone: exported on the worker queue, hashed on the import queue.
-    /// With `base` (the newest operation the phone holds per author) only the operations newer than it are exported, when the
-    /// core finds that smaller than the note; otherwise, and without `base`, the whole note.
+    /// A staged copy of a note for the phone, exported on the worker queue, hashed on the import queue. With `base` (newest
+    /// operation the phone holds per author), only newer operations are exported when that is smaller; else the whole note.
     package func syncExport(noteId: String, base: [String: String]? = nil, completion: @escaping @MainActor (Result<SyncExport, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
         let outgoing = outgoingFolder

@@ -3,8 +3,7 @@ import Metal
 import SyncrCore
 import SyncrMacKit
 
-// A reload swaps in a new drawing. Whatever the renderer keeps from the one before, the frame after the swap must be the frame a
-// renderer that has seen nothing draws, with the dry-ink cache on or off.
+// After a reload, the frame must match a fresh renderer's, dry cache on or off.
 
 @MainActor private final class ReloadRig: InkRig {
     private(set) var noteId = ""
@@ -125,8 +124,7 @@ import SyncrMacKit
     try check(model.drawing?.strokes.count == 5, "a stroke taken back is not on screen when the note is opened again (\(model.drawing?.strokes.count ?? -1))")
 }
 
-/// A reload uploads only the meshes it made: one for one changed stroke, none for text or a deletion, and none again for a stroke that
-/// was added live.
+/// A reload uploads only new meshes: one per changed stroke, none for text, deletion or live-added strokes.
 @MainActor func renderReloadUploadChecks() throws {
     let rig = try ReloadRig()
     let ids = (0..<8).map { _ in newId() }
@@ -165,8 +163,7 @@ import SyncrMacKit
     try rig.reload()
     try check(try uploads() == 1, "uploads: one added stroke is one upload")
 
-    // A stroke the pad wrote while the note was open: drawn from the mesh its save made, which the next reload keeps. The stroke that
-    // mesh and its samples describe is the one a fresh open reads.
+    // A pad stroke written while open uses its save's mesh, kept by reload, matching what a fresh open reads.
     let channels = try ReplayGenerator.channels(kind: .pen, origin: (500, 2300), scale: 0.3, samples: 80)
     let brush = Brush(family: .pen, size: .medium, colour: .ink, customInk: Oklch(l: 0.6123, c: 0.14237, h: 211.37))
     let commit = StrokeCommit(noteId: rig.noteId, sheetId: rig.model.drawing!.sheetId!, strokeId: newId(), brush: brush,
@@ -194,7 +191,7 @@ import SyncrMacKit
     _ = try rig.shown("a fresh open")
 }
 
-/// What a reload costs the first frame after it on a large note, with the meshes shared and with none shared (as every reload was).
+/// A reload's first-frame cost on a large note, meshes shared or not.
 @MainActor func renderReloadCost() throws {
     let rig = try ReloadRig()
     let channels = try ReplayGenerator.channels(kind: .pen, origin: (300, 300), scale: 0.2, samples: 60)

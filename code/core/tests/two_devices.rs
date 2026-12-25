@@ -1,5 +1,5 @@
-//! What one device does reaches the other, and neither gets stuck on it: a phone and a Mac, each a library of its own, joined by copies and
-//! deltas as the link joins them (improve v2, the core's bug hunt).
+//! What one device does reaches the other, and neither gets stuck: phone and Mac libraries joined by copies and deltas as the
+//! link joins them.
 mod common;
 use common::*;
 use std::{collections::BTreeSet, sync::Arc};
@@ -675,8 +675,8 @@ fn as_an_older_build_left_it(device: &mut Device) {
     });
 }
 
-/// A build of 22 December 2026 kept `since` as operation IDs. One note in a shape this build does not read would keep the whole library from
-/// opening, so its projection is made again from the log.
+/// A build kept `since` as operation IDs. An unreadable projection must not keep the whole library from opening, so it is
+/// rebuilt from the log.
 #[test]
 fn a_projection_in_an_unknown_shape_is_made_again_from_the_log() {
     let (mac, mut phone, request) = pair();
@@ -740,7 +740,7 @@ fn a_note_from_an_older_build_offers_no_undo_that_takes_the_others_words() {
     phone.note().submit(gone).unwrap();
     type_at(&phone, &text, written.len() as u32, 0, "!");
     as_an_older_build_left_it(&mut phone);
-    // The last typing goes, and both steps on the stroke, which only the phone touched; the older typing stays, as the Mac's words stand on it.
+    // The last typing and both stroke steps (phone only) go; older typing stays, as the Mac's words stand on it.
     phone.undo().unwrap();
     assert_eq!(text_of(&phone), written);
     assert_eq!(phone.live_strokes(), 1);
@@ -831,7 +831,7 @@ fn a_change_after_a_pad_stroke_from_a_faster_clock_counts_as_known() {
     let (mac, mut phone, request) = pair();
     let (a, add) = stroke(&request);
     mac.note().submit(add.clone()).unwrap();
-    // The Mac stores a pad stroke under the phone's ID, a few seconds ahead; then a stroke is erased here, and the phone gets it all by Wi-Fi.
+    // The Mac stores a pad stroke under the phone's ID, seconds ahead; a stroke is erased here; the phone syncs by Wi-Fi.
     let (_, mut pad) = stroke(&request);
     let ahead = ulid::Ulid::from_parts(
         ulid::Ulid::generate().timestamp_ms() + 5_000,

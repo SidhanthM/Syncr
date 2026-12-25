@@ -37,9 +37,8 @@ import SyncrCompanion
 // MARK: Sketches and marks on handwriting
 
 extension CompanionController {
-    /// "Sketch This Selection" and `/sketch`: the companion draws under the passage with its pen, and the sketch is kept, as the
-    /// companion's strokes, only once it is whole. It goes to the engine's ink pass (a refused drawing is answered in words);
-    /// `source` feeds a canned drawing instead (the debug control).
+    /// "Sketch This Selection" and `/sketch`: draws under the passage, kept as companion strokes only once whole. Uses the ink
+    /// pass (refusal is answered in words); `source` feeds a canned drawing.
     package func sketch(source: (any SketchSource)? = nil) { sketch("", typed: false, over: detail.companionPage.ink, source: source) }
     /// "Sketch with Instruction…": the same, told in the owner's words what to draw.
     package func sketchWithInstruction() {
@@ -61,8 +60,8 @@ extension CompanionController {
         if !words.isEmpty { sketch(words, typed: true, over: choice, under: under, source: source) }
     }
     private static let stillAnswering = "The companion is still answering", anotherNote = "Another note is shown: nothing was sketched"
-    /// Whether a sketch of note `id` may start now. A one-tap Sketch that may not does nothing. Words the owner typed are never dropped
-    /// without saying why, and a read-along pass gives way to them; an ask or another sketch does not.
+    /// Whether a sketch of note `id` may start. A refused one-tap Sketch does nothing. Typed words are never dropped silently,
+    /// and a read-along gives way to them; asks and sketches do not.
     private func mayStart(_ id: String, typed: Bool) -> Bool {
         if typed, noteID == id {
             if let state = pass, state.reading { end(state, commit: false, cancelEngine: true) }
@@ -105,8 +104,8 @@ extension CompanionController {
             run.finished = true; self.storeSketchIfWhole(run)
         }
     }
-    /// The request stalled and is being made again: every stroke given so far goes, from the staging and from the screen. The run and
-    /// the room kept under its paragraph stay, so the text below does not move until the next layout is known.
+    /// Stalled request remade: all strokes leave staging and screen. The run and paragraph room stay, so text below does not
+    /// move yet.
     func restartSketch(_ run: SketchRun) {
         guard sketchRun === run, !run.storing else { return }
         do { try run.stage.restart() } catch { endSketch(run); return }
@@ -116,8 +115,7 @@ extension CompanionController {
         beginSketchPen(run)
     }
 
-    /// The run goes. A pass that only draws is cancelled with it; an ask's words are not the drawing's to lose, so its pass runs to
-    /// its own end with the engine told to draw nothing.
+    /// The run goes. A draw-only pass is cancelled; an ask's pass runs on, drawing nothing, so its words are not lost.
     func drop(_ run: SketchRun) {
         let state = pass.flatMap { $0.sketch === run ? $0 : nil }
         endSketch(run)
@@ -127,10 +125,9 @@ extension CompanionController {
         if let engine = engines[state.noteID] { inOrder { await engine.dropSketch() } }
     }
 
-    // MARK: Marks on handwriting (slice 5, on the page)
+    // MARK: Marks on handwriting
 
-    /// The pill opened over handwriting: the crop and the core's clusters are made now, off the main thread, and thrown away if the
-    /// pill closes.
+    /// Pill opened over handwriting: crop and clusters are made off the main thread, discarded if the pill closes.
     func inkChosen(_ choice: CompanionInkChoice?) {
         if preparedInk?.choice == choice { return }
         preparedInk?.task.cancel(); preparedInk = nil
@@ -183,8 +180,7 @@ extension CompanionController {
             }
         }
     }
-    /// A Sketch looks likely (a passage was selected, or the command is opening): the engine starts the ink model's process now, at most
-    /// once every ten seconds, so the sketch does not pay a cold start.
+    /// A likely Sketch starts the ink model's process early, at most once per ten seconds, avoiding a cold start.
     package func prepareSketch() {
         guard let id = noteID, let s = snapshot, CompanionStore.settings(s).mode != .off, let engine = engines[id],
               ProcessInfo.processInfo.systemUptime - lastSketchPrepare > 10 else { return }
@@ -249,13 +245,13 @@ extension CompanionController {
         endSketch(run)
         if !wordsFollow { setStatus("Syncr could not sketch that") }
     }
-    /// One trace line when a live sketch's last stroke is down, in ms since the ask, beside when its drawing was whole. Only with tracing on.
+    /// Traces ms since ask at the last stroke, beside when the drawing was whole. Only with tracing on.
     private func notePenDone(_ run: SketchRun) {
         guard let asked = run.asked, let inkDone = run.inkDone, detail.sketchPen.caughtUp, !AppPreferences.shared.reducedMotion else { return }
         run.asked = nil
         penTrace?.note(purpose: "pen", ms: ["pen_done": (ProcessInfo.processInfo.systemUptime - asked) * 1000, "ink_done": (inkDone - asked) * 1000])
     }
-    /// Stores the sketch once the drawing is whole and the pen has drawn it all; its played strokes stay until the stored ones are read back.
+    /// Stores once the drawing is whole and fully penned; played strokes stay until stored ones are read back.
     func storeSketchIfWhole(_ run: SketchRun) {
         guard sketchRun === run, run.finished, !run.storing, let sketch = run.stage.staged, detail.sketchPen.caughtUp else { return }
         run.storing = true

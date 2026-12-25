@@ -1,11 +1,11 @@
-//! The Mac's `InkIn`: the ordering of the three paths (against the shared race vectors), commits and bad input, and the
-//! wet ink of live strokes. Datagrams are made with `write_datagram`, as there is no exported codec for them.
+//! The Mac's `InkIn`: path ordering (against the shared race vectors), commits, bad input and wet ink. Datagrams are made with
+//! `write_datagram`: there is no exported codec.
 use crate::{ink::ink_out::write_datagram, test_support::ink::*, *};
 
 // ------------------------------------------------------------------ the paths
 
-/// hitch-hunt H.2: the phone's frame numbers reach the Mac's samples events, with the path that brought each frame first, so
-/// the two sides' records join by number.
+/// The phone's frame numbers reach the Mac's samples events, with the path that brought each first, so both sides' records join
+/// by number.
 #[test]
 fn a_samples_event_names_its_frame_number_and_the_path_that_brought_it() {
     let q = InkOut::new();
@@ -341,10 +341,10 @@ fn hostile_input_is_malformed_and_never_panics() {
     r.tick(1_000_000);
 }
 
-// ------------------------------------------------------------------ wet ink (I.3)
+// Wet ink.
 
-/// The Mac's wet builder as it was before I.3 (Swift `WetBuilder`), over the public calls it made: each window encoded with
-/// `encode_samples` and tessellated with `tessellate_stroke`. The core's pieces must be these bytes.
+/// A reference wet builder over the public calls: each window goes through `encode_samples` and `tessellate_stroke`. The core's
+/// pieces must be these bytes.
 struct OldBuilder {
     style: StrokeStyle,
     overlap: f32,
@@ -701,7 +701,7 @@ fn a_stroke_the_mac_does_not_draw_or_that_drops_gives_no_pieces() {
     assert!(r.wet_take().is_empty());
 }
 
-// ------------------------------------------------------------------ Bluetooth ink v1 K: the live preview skips past a missing frame
+// Bluetooth: the live preview skips past a missing frame.
 
 const K_KEY: u64 = 5;
 
@@ -1023,8 +1023,8 @@ fn frame_numbers_are_ordered_across_the_wrap() {
     assert!(!before(1, 1) && !before(1, 0) && !before(0, u32::MAX) && !before(5, u32::MAX - 3));
 }
 
-/// Bluetooth only: the connection carries no live frames, so a number the payloads skip is a frame the phone never sent. The strokes
-/// after it are drawn at once, and the stroke it was missing from is dropped until its commit brings it whole.
+/// Bluetooth only: a skipped number is a frame the phone never sent. Later strokes draw at once; the one missing it is dropped
+/// until its commit brings it whole.
 #[test]
 fn with_bluetooth_only_nothing_waits_for_a_frame_that_was_skipped() {
     let (a, b): (MarkId, MarkId) = (S1.into(), crate::new_id().into());

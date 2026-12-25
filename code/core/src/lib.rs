@@ -64,9 +64,9 @@ pub use ink_item::{
     ClusterStroke, InkSketcher, SketchBeat, SketchChange, SketchEvent, SketchQuery,
     SketchQueryInput, SketchRect, SketchRequest, SketchStroke, StrokeCluster, SynthesizedSketch,
     WaitFrame, WaitInput, WaitPenInput, WaitPencil, WaitPoint, WaitStroke, WaitWords,
-    build_sketch_prompt_text, build_sketch_query, earlier_sketch, edit_sketch, ink_pause_ms,
-    ink_prompt, sketch_pens, sketch_starts, stroke_clusters, synthesize_sketch, wait_hop_ms,
-    wait_pen, wait_words,
+    build_sketch_prompt_text, build_sketch_query, earlier_sketch, edit_sketch, ink_prompt,
+    sketch_pens, sketch_starts, stroke_clusters, synthesize_sketch, wait_hop_ms, wait_pen,
+    wait_words,
 };
 pub use ink_sign::{WrittenSign, written_sign};
 pub use layout::*;
@@ -118,9 +118,8 @@ pub(crate) fn shown_u32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// A new ID, for whatever kind the caller is making. Each is greater than every one this process made before: delta sync
-/// takes an author's newest operation ID as "has everything up to here", and the phone makes IDs ahead in bursts that fall
-/// within one millisecond, where plain ULIDs sort at random (erase-gaps-v1 E1).
+/// A new ID. Each is greater than every one this process made before: delta sync takes an author's newest operation ID as "has
+/// everything up to here", and plain ULIDs made within one millisecond sort at random.
 #[uniffi::export]
 pub fn new_id() -> String {
     let mut generator = generator();
@@ -138,8 +137,8 @@ fn generator() -> std::sync::MutexGuard<'static, ulid::Generator> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
-/// IDs made from now on are greater than `id`, which this author has just stored: the Mac stores a pad stroke under the ID the phone made for
-/// it, and the phone's clock may run ahead. By more than an hour it is wrong, and must not date what is made here.
+/// IDs made from now on are greater than `id`, just stored by this author (the Mac stores a pad stroke under the phone's ID,
+/// and the phone's clock may run ahead). More than an hour ahead is wrong and must not date what is made here.
 pub(crate) fn ids_follow(id: &OperationId) {
     const HOUR_MS: u64 = 3_600_000;
     let Ok(id) = id.as_str().parse::<ulid::Ulid>() else {

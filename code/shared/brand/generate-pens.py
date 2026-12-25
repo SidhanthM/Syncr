@@ -391,7 +391,7 @@ DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", 
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
 PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
-MAC_ONLY = {"forward", "folderplus", "mode_draw", "mode_type"} | set(SLASH) | set(DRAWINGS)
+MAC_ONLY = {"forward", "folderplus", "mode_draw", "mode_type", "page_pin", "page_more"} | set(SLASH) | set(DRAWINGS)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
 CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | set(CHROME) | {"ailasso"}

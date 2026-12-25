@@ -1,11 +1,9 @@
-//! Margin annotation layout: which lane a note takes, where it sits beside its passage, and
-//! the rectangle that is both its drawing frame and its hit target. Canvas units throughout;
-//! the left lane has negative x whenever the column sits near the page edge.
+//! Margin annotation layout: which lane a note takes, where it sits beside its passage, and the rectangle that is both drawing
+//! frame and hit target. Canvas units; the left lane has negative x when the column is near the page edge.
 use crate::SketchRect;
 
-/// How wide a view the layout is for. `Desktop` keeps a lane on each side of the column.
-/// `Phone` keeps the right lane only: by policy, since the phone's window cannot show the
-/// left one, not because of a missing code path.
+/// How wide a view the layout is for. `Desktop` keeps a lane on each side; `Phone` the right only, since its window cannot show
+/// the left.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum MarginPolicy {
@@ -97,9 +95,8 @@ pub struct MarginLayout {
     pub bottom: f32,
 }
 
-/// The top of the line an offset falls on: the first line holding it (`start <= offset < end`,
-/// or one that starts at it, which catches empty lines); an offset past the last line takes the
-/// last line; no lines at all gives `default_top`.
+/// The top of the line an offset falls on: the first with `start <= offset < end` or starting at it (catches empty lines); past
+/// the last line, the last; no lines, `default_top`.
 fn passage_top(input: &MarginInput, anchor: &MarginAnchor) -> f32 {
     match *anchor {
         MarginAnchor::None => input.default_top,
@@ -113,10 +110,8 @@ fn passage_top(input: &MarginInput, anchor: &MarginAnchor) -> f32 {
     }
 }
 
-/// Places every item in one pass. Each card goes at its passage's top or `spacing` under
-/// the lane's last card and under whatever is `taken` there, in the lane where that is higher;
-/// where both give the same place, in the lane whose last card ends higher (ties go left).
-/// Same input, same output on every platform.
+/// Places every item in one pass: each card at its passage's top or `spacing` under the lane's last card and anything `taken`,
+/// in the lane where that is higher; on a tie, where the last card ends higher (then left). Same output on every platform.
 #[uniffi::export]
 pub fn layout_margins(input: MarginInput) -> MarginLayout {
     let left_x = input.column_left - input.gap - input.card_width;

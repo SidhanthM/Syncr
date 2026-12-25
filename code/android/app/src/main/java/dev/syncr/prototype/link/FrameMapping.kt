@@ -3,8 +3,8 @@ package dev.syncr.prototype.link
 import dev.syncr.prototype.tablet.PadRect
 
 /**
- * Local mode (rework-v1 §V.1): the pad's active area is the pen frame, a rectangle on the Mac's canvas with the pad's
- * shape. The phone maps pad pixels to canvas units itself, with one scale. Pure maths, unit tested.
+ * Local mode: the pad's active area is the pen frame, a rectangle on the Mac's canvas with the pad's shape. The phone maps pad
+ * pixels to canvas units with one scale.
  */
 object FrameMapping {
     const val MIN_WIDTH = 400.0
@@ -17,11 +17,9 @@ object FrameMapping {
     )
 
     /**
-     * Two fingers on the pad, as on a touch screen: the page follows them, and spreading them magnifies it. So a drag
-     * moves the frame the other way across the page, and [spanRatio] above 1 (fingers apart) makes the frame smaller.
-     * [start] is the frame when the fingers landed with their centre at ([x0], [y0]); the canvas point under that centre
-     * stays under the centre now at ([x], [y]). Only the paper limits it ([unbounded] is a canvas: it has no edges, so nothing holds
-     * the frame to 0..4800 across or 0 down); the Mac limits it to its view and the Mac's answer is the frame that counts.
+     * Handles two-finger pan and pinch: the page follows the fingers, so the frame moves the opposite way, and [spanRatio]
+     * above 1 shrinks it. [start] is the frame when the fingers landed at ([x0], [y0]), and ([x], [y]) is their centre now.
+     * Only the paper limits the result (an [unbounded] canvas has no edges), and the Mac's answer is the one that counts.
      */
     fun gesture(area: PadRect, start: CanvasRect, x0: Double, y0: Double, x: Double, y: Double, spanRatio: Double, unbounded: Boolean = false,
         paper: CanvasRect? = null): CanvasRect {

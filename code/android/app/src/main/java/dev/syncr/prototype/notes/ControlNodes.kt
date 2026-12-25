@@ -11,8 +11,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 
 /**
- * The page's glyphs are drawn, not views: this makes each a TalkBack button of its own, 48 dp round its centre. [spot] is
- * where a control is in the view's pixels; the view's real children (the text field) stay in the tree.
+ * Makes each drawn glyph a 48 dp TalkBack button. [spot] is a control's place in view px; real child views (the text field)
+ * stay in the tree.
  */
 @Suppress("DEPRECATION") // obtain(): the constructors need API 30
 internal class ControlNodes(private val view: ViewGroup, private val controls: () -> List<CardControl>,

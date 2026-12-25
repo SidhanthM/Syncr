@@ -1,6 +1,5 @@
-//! Two-way sync at the library: what a merge, a delta, an install and a rebase do to notes, between in-process libraries
-//! with different authors. Which note a side asks for or sends is `link/sync_plan_tests.rs`; randomised exchanges are
-//! `tests/sync_soak.rs`.
+//! Two-way sync at the library: merge, delta, install and rebase, between in-process libraries with different authors. Which
+//! note a side asks for or sends is `link/sync_plan_tests.rs`; randomised exchanges are `tests/sync_soak.rs`.
 use crate::{
     library::sync::sha256_hex,
     test_support::{
@@ -590,7 +589,7 @@ fn install_places_a_copy_and_refuses_deleted_notes() {
     ));
 }
 
-// ---- crash points in rebase --------------------------------------------------------------
+// Crash points in rebase.
 
 const CRASH_NOTE: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
 
@@ -729,7 +728,7 @@ fn r_fixed(lib: &SyncrLibrary) {
     .unwrap();
 }
 
-// ---- a panic inside the core must not end sync --------------------------------------------
+// A panic inside the core must not end sync.
 
 #[test]
 fn poisoned_locks_recover_and_sync_continues() {
@@ -778,7 +777,7 @@ fn poisoned_locks_recover_and_sync_continues() {
         .unwrap();
 }
 
-// ---- delta sync -----------------------------------------------------------------------
+// Delta sync.
 
 /// Delta from `from` for what `to` lacks, merged into `to`. Returns the receipt and report.
 fn delta(from: &Device, to: &Device) -> (DeltaReceipt, MergeReport) {
@@ -825,8 +824,8 @@ fn a_delta_carries_only_the_new_operations_and_converges() {
     assert_eq!((again.applied, again.rejected.len()), (0, 0));
 }
 
-/// The phone makes operation IDs ahead in bursts and spends them in order, and a push of nothing trusts the newest ID
-/// per author: so every commit must move it, even when a whole burst was made in one millisecond (erase-gaps-v1 E1).
+/// The phone makes operation IDs ahead in bursts, and a push of nothing trusts the newest ID per author: every commit must move
+/// it, even when a burst was made in one millisecond.
 #[test]
 fn operation_ids_made_in_one_burst_each_move_the_newest_id_in_commit_order() {
     let (a, b, r) = pair();
@@ -1073,8 +1072,8 @@ fn a_one_stroke_change_to_a_ten_megabyte_note_sends_a_few_hundred_bytes() {
     assert_eq!(a.note.sync_digest().unwrap(), b.note.sync_digest().unwrap());
 }
 
-/// S.4: a big merge and a delta arrive while the pen keeps committing strokes on another thread.
-/// Nothing may panic or poison a lock, and the note ends up holding every operation exactly once.
+/// A big merge and a delta arrive while the pen commits strokes on another thread: no panic or poisoned lock, and every
+/// operation exactly once.
 #[test]
 fn big_merges_and_deltas_mid_stroke_neither_panic_nor_lose_operations() {
     let (a, b, r) = pair();
@@ -1172,8 +1171,8 @@ fn put(
     ))
 }
 
-/// A merge refused what hangs from something removed on the other side, and the side that removed nothing never rebased: the two stayed
-/// different for good. It is kept, and hidden with what it hangs from.
+/// What hangs from something removed on the other side is kept, hidden with it: refusing it left the two devices different for
+/// good.
 #[test]
 fn what_one_device_hangs_under_what_the_other_removed_merges_and_stays_hidden() {
     for case in ["note", "reply", "sketch", "image"] {
@@ -1342,8 +1341,8 @@ fn anchor_at(d: &Device, block: &MarkId, head: &OperationId, start: u32, end: u3
     put(d, &new_id().into(), false, body, vec![head.clone()]).unwrap();
 }
 
-/// An edit keeps only the anchor places its inverse cannot work out, so typing keeps none, and Undo and Redo still put every anchor
-/// back exactly, those the other device made meanwhile too.
+/// An edit keeps only the anchor places its inverse cannot work out; Undo and Redo still restore every anchor exactly, those
+/// the other device made meanwhile too.
 #[test]
 fn an_edit_keeps_only_what_its_undo_cannot_work_out() {
     let (a, b, r) = pair();

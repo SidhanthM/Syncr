@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 
-/** Code colouring (code-highlight-v1 H4): the core's spans land on the right characters, in the right colours. Uses the host core library. */
+/** Code colouring: the core's spans land on the right characters in the right colours. Uses the host core library. */
 class CodeHighlightTest {
     private val painterLight = TextPainter(false)
     private val painterDark = TextPainter(true)

@@ -3,18 +3,14 @@ import Foundation
 import os
 import SyncrCore
 
-// The protocol logic of one phone connection: hello and pairing (3.1), clock (3.2), note transfer
-// (3.3) and the pass-through of live frames, viewing and pad messages. No sockets and no UI: bytes
-// arrive as decoded frames, replies leave through `IO`, and anything that needs the library or the
-// window goes up as a `LinkEvent` through one sink. All of it runs on one serial executor (the connection's
-// queue in the app, the caller's thread in checks), so its state is not locked; what other threads read (`Peer`) is.
+// The protocol logic of one phone connection, with no sockets or UI. It runs on one serial executor, so its state is unlocked,
+// but `Peer` is read by other threads and is locked.
 
 package enum InstallOutcome: Equatable, Sendable {
     /// A delta merged but left the note short of the phone's (rejected operations, or fewer from some author): ask for the whole note.
     case deltaShort
-    /// `digest` and `ops` describe the Mac's operation set afterwards. `rejected`: operations of the
-    /// phone's that did not apply (saved as conflicts). `nothingNew`: none applied and some were rejected, so asking for this
-    /// operation set again would change nothing.
+    /// `digest` and `ops` describe the Mac's operation set afterwards. `rejected`: phone operations that did not apply (saved
+    /// as conflicts). `nothingNew`: none applied and some rejected, so asking again changes nothing.
     case installed(seq: UInt64, digest: String? = nil, ops: UInt64? = nil, rejected: Int = 0, nothingNew: Bool = false)
     case refused(String)
 }
@@ -27,8 +23,8 @@ package enum ExportOutcome: Sendable {
     case refused(String)
 }
 
-/// Everything a session tells the app, as one stream (deepen-link-v2 R.1). Called on the session executor; the app's sink decides
-/// where each goes. Requests that need an answer carry their reply (any thread).
+/// Everything a session tells the app, as one stream. Called on the session executor; the app's sink decides where each goes.
+/// Requests needing an answer carry their reply (any thread).
 package enum LinkEvent: Sendable {
     /// Four digits to show for `phoneName`: hop to main to draw them.
     case needsCode(LinkSession, phoneName: String, code: String)
@@ -91,8 +87,8 @@ package final class LinkSession: @unchecked Sendable {
         /// A datagram of this connection's second path, key included, and its receive time. Called on the datagram queue: it goes
         /// straight to the live ink inbox, which puts the two paths' frames in order.
         var liveDatagram: (Data, UInt64) -> Void = { _, _ in }
-        /// Bluetooth ink v1: at welcome, starts advertising a Bluetooth service for this connection and returns its UUID (nil: no
-        /// Bluetooth carrier, by setting or because it cannot run here). What the seal opens goes straight to the live ink inbox.
+        /// At welcome, starts advertising a Bluetooth service for this connection and returns its UUID (nil: no carrier, by
+        /// setting or unable to run). What the seal opens goes straight to the live ink inbox.
         var bluetoothOpen: ((InkSeal) -> UUID?)? = nil
         /// Runs a block on the session's executor (for replies from other threads).
         var run: (@escaping @Sendable () -> Void) -> Void
@@ -101,16 +97,16 @@ package final class LinkSession: @unchecked Sendable {
         var sendBulk: ((Data, @escaping @Sendable () -> Void) -> Void)? = nil
         /// True while the phone's pen is writing or hovering. File chunks wait meanwhile; `tick` resumes them.
         var penActive: (() -> Bool)? = nil
-        /// Where an incoming file's bytes are written and hashed, in order, off the executor that reads live frames
-        /// (remaining-v1 L.5). nil: on the executor (checks).
+        /// Where an incoming file's bytes are written and hashed, in order, off the executor that reads live frames. nil: on
+        /// the executor (checks).
         var files: ((@escaping @Sendable () -> Void) -> Void)? = nil
         /// Writes one chunk of an incoming file (checks slow it down).
         var diskWrite: @Sendable (FileHandle, Data) throws -> Void = { try $0.write(contentsOf: $1) }
-        /// A trackpad packet from this session, on the session's executor: straight to the injector, with no hop to the main thread
-        /// (deepen-link-v2 T.2). nil: packets are ignored.
+        /// A trackpad packet, on the session's executor: straight to the injector with no main-thread hop. nil: packets are
+        /// ignored.
         var pointer: ((LinkSession, PointerPacket) -> Void)? = nil
-        /// The clock (`monotonicNs`): read only when a ping leaves, so the welcome ping is stamped when it is sent, not when the hello
-        /// that led to it was read (the pairing check between the two is a few ms the clock offset must not count).
+        /// `monotonicNs`, read only when a ping leaves, so the welcome ping is stamped when sent: the pairing check between
+        /// hello and ping must not count in the clock offset.
         var now: () -> UInt64 = monotonicNs
 
         package init(send: @escaping (Data) -> Void, close: @escaping () -> Void, liveReceive: @escaping (Data, UInt64) -> Void,
@@ -126,7 +122,7 @@ package final class LinkSession: @unchecked Sendable {
         }
     }
 
-    /// A transfer small enough to go while the pen is writing (latency-v1 T.3); a larger one waits for the pen to rest.
+    /// A transfer small enough to go while the pen writes; larger ones wait for the pen to rest.
     static let smallTransfer: UInt64 = LinkLimits.timings.macSmallTransferBytes
 
     /// The file being sent to the phone: its read position and whether `file_end` has gone. Which note, why, and when to give up on
@@ -176,7 +172,7 @@ package final class LinkSession: @unchecked Sendable {
     let config: Config
     private let store: PairedPhoneStore
     private let io: IO
-    /// Where every event goes (deepen-link-v2 R.1). nil: nothing listens, and a request gets its fallback answer.
+    /// Where every event goes. nil: nothing listens, and a request gets its fallback answer.
     package var events: (@Sendable (LinkEvent) -> Void)?
 
     /// What other threads read of a session (the app reads it on the main thread). Written on the executor.
@@ -206,8 +202,8 @@ package final class LinkSession: @unchecked Sendable {
     private var lastFileInboundNs: UInt64 = 0
     /// The core's dead-link watch for this connection (pings, silence limits, the clock window): made again at `start`.
     private var watch = LinkWatch(role: .mac, nowMs: 0)
-    /// The core's plan for note sync: which note to ask for, announce and send, and when to give up. This session carries out what
-    /// it says (see "Note sync" below). Not private for one check, which has to make the plan and the session disagree.
+    /// The core's sync plan: which note to ask for, announce and send, and when to give up; this session carries it out. Not
+    /// private for one check that makes plan and session disagree.
     package let plan: SyncPlan
     /// The incoming file whose chunks are arriving, and the one whose chunks are all in (being hashed, then merged).
     private var transfer: Transfer?
@@ -255,10 +251,8 @@ package final class LinkSession: @unchecked Sendable {
         }
     }
 
-    /// The one place every message a phone can send is sorted (deepen-link-v2 R.3), with no `default`: a new `LinkMessage` variant does
-    /// not build until it is put under one of the three headings. Each case either (1) is acted on here, (2) goes up as
-    /// `.message` for the app, after the check that belongs to the session (a valid ID), or (3) is not something a
-    /// phone sends: logged once per kind and ignored. Before welcome only hello, code and bye are read.
+    /// Every phone message is sorted here with no `default`: it is handled here, passed up as `.message` after an ID check, or
+    /// ignored and logged once per kind. Before welcome, only hello, code and bye are read.
     private func handle(_ control: LinkControl, at ns: UInt64) {
         if phase != .ready { guard Self.opening(control) else { return } }
         if config.overBluetooth, Self.syncs(control) {
@@ -317,7 +311,7 @@ package final class LinkSession: @unchecked Sendable {
 
     private func emit(_ event: LinkEvent) { events?(event) }
 
-    // MARK: Hello and pairing (3.1)
+    // MARK: Hello and pairing
 
     private func receiveHello(v: Int, device: String?, phoneId id: String?, token: String?, at ns: UInt64) {
         guard phase == .awaitingHello else { return }
@@ -396,13 +390,13 @@ package final class LinkSession: @unchecked Sendable {
         return text.isEmpty ? "Phone" : String(text.prefix(64))
     }
 
-    // MARK: Clock (3.2)
+    // MARK: Clock
 
     /// When the socket reader last got bytes (set by the connection before it decodes them): a trackpad packet's age starts here.
     package var pointerReadNs: UInt64 = 0
 
-    /// What the injector needs to judge a packet's age, with no core call: the read time, and the phone's `ts` on the Mac's clock from
-    /// the offset the last pong left (`clock`). Debug builds add the `PointerTrace` stamps.
+    /// What the injector needs to judge a packet's age, with no core call: read time, and the phone's `ts` on the Mac's clock
+    /// from the last pong's offset. Debug builds add `PointerTrace` stamps.
     func placed(_ incoming: PointerPacket, decodedNs: UInt64) -> PointerPacket {
         var packet = incoming
         packet.readNs = pointerReadNs == 0 ? decodedNs : pointerReadNs
@@ -456,15 +450,15 @@ package final class LinkSession: @unchecked Sendable {
     /// [why] (when not ok): `later` (send it again), `gone`, `readonly`, `unplaceable` or `invalid` (it never will be taken).
     package func sendStrokeAck(id: String, ok: Bool, why: String? = nil) { send(.strokeAck(id: id, ok: ok, why: ok ? nil : why)) }
 
-    /// The watch is told the ping's time in fractions of a ms (and the pong's below): on loopback, where a round trip is well under a
-    /// millisecond, whole ms would bias the clock offset, and with it every phone-to-presented figure, by up to one.
+    /// The watch gets ping and pong times in fractions of a ms: on loopback, whole ms would bias the clock offset, and every
+    /// phone-to-presented figure, by up to one.
     private func sendPing(_ id: UInt64, at ns: UInt64) {
         watch.pingSent(id: id, atMs: Double(ns) / 1e6)
         send(.ping(id: Int64(id), at: Int64(ns / 1_000_000)))
     }
 
-    /// A phone that says when it read the ping and wrote the pong (`gotUs`, `nowUs`) has its hold taken out: the first ping waits on
-    /// its link thread at welcome, and that wait, with the whole-ms `now`, put the loopback offset 1 to 7 ms off for the first second.
+    /// If the phone reports when it read the ping and wrote the pong (`gotUs`, `nowUs`), its hold time is removed so the clock
+    /// offset stays accurate.
     private func receivePong(id: UInt64, remoteNow: UInt64, gotUs: Int64?, nowUs: Int64?, at ns: UInt64) {
         let nowMs = Double(ns) / 1e6
         if let gotUs, let nowUs {
@@ -476,12 +470,12 @@ package final class LinkSession: @unchecked Sendable {
         emit(.clock(self, clock))
     }
 
-    // MARK: Note sync (3.3)
+    // MARK: Note sync
 
     private var nowMs: UInt64 { nowNs / 1_000_000 }
 
-    /// Carries out what the plan decided, in order. The plan never waits and never calls back: what takes time (reading heads,
-    /// exporting, merging) goes up as an event, and its answer comes back here as an event on the session's executor.
+    /// Carries out the plan's decisions in order. The plan never waits or calls back: slow work goes up as an event, and its
+    /// answer returns on the session's executor.
     private func run(_ actions: [SyncAction]) {
         for action in actions { execute(action) }
     }
@@ -538,8 +532,8 @@ package final class LinkSession: @unchecked Sendable {
         }))
     }
 
-    /// The Mac's own notes list (split to fit the message limit): the first one of a connection (`all`) or what changed.
-    /// The plan tells the phone the notes it has not been told about. Call on the executor.
+    /// The Mac's notes list, split to fit the message limit: a connection's first (`all`) or what changed. The plan tells only
+    /// what is new. Call on the executor.
     func announce(_ list: [NoteAnnounce], all: Bool = false) {
         guard phase == .ready else { return }
         run(plan.localNotes(notes: list, replace: false, first: all))
@@ -559,9 +553,8 @@ package final class LinkSession: @unchecked Sendable {
 
     // MARK: Mac to phone transfers
 
-    /// A note changed on the Mac and the phone is known to hold everything older: queue just the newer operations as if the
-    /// phone had asked (latency-v1 T.3). False when it cannot be pushed (heads not known): announce instead.
-    /// Call on the executor.
+    /// A note changed and the phone holds everything older: queue just the newer operations as if asked. False when heads are
+    /// unknown (announce instead). Call on the executor.
     package func push(_ id: String) -> Bool {
         guard phase == .ready else { return false }
         let outcome = plan.tryPush(id: id)
@@ -611,8 +604,8 @@ package final class LinkSession: @unchecked Sendable {
     /// One chunk at a time when the socket can say it has sent it; then `file_end`.
     private func pumpChunks() {
         while phase == .ready, var out = outgoing, !out.ended, !chunkInFlight {
-            // A large note copy must not compete with live ink for the phone's radio; the next tick looks again. A small
-            // delta (a few typed words) is cheap and goes at once, behind the live frames, which queue ahead of it.
+            // A large note copy must not compete with live ink for the phone's radio; the next tick retries. A small delta
+            // goes at once, behind the live frames.
             if io.penActive?() == true, out.offer.size > Self.smallTransfer { return }
             if out.nextIndex >= out.offer.chunks {
                 send(.fileEnd(xfer: out.offer.xfer))
@@ -786,8 +779,8 @@ package final class LinkSession: @unchecked Sendable {
 
     // MARK: The pad's second path
 
-    /// A datagram routed to this connection by its key. Safe from the datagram queue: it touches no session state and hands the
-    /// datagram on as it is; the live ink engine checks the key and puts the frames of both paths in order.
+    /// A datagram routed here by its key. Safe from the datagram queue: touches no session state; the live ink engine checks
+    /// the key and orders both paths' frames.
     package func receiveDatagram(_ datagram: Data, at ns: UInt64) { io.liveDatagram(datagram, ns) }
 
     /// Bluetooth ink v1: the service this connection advertised after welcome, if any (closed with the connection).

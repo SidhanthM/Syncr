@@ -20,10 +20,8 @@ import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
 
 /**
- * Shows the content only behind a soft front at [progress] (0 nothing, 1 everything), travelling from [front] (the top edge down
- * by default: the companion's reveal): whole behind the front, fading to nothing over its last [SoftFront.SOFT]. The front is a
- * gradient drawn over the content, so a frame costs one draw call and builds nothing. With [ring] set (and a [Front.From]), a
- * very light ring of sonar dots in that colour rides the front's edge until the content has landed (opening a note).
+ * Content behind a soft front at [progress] 0..1 from [front], one gradient draw. [ring] with [Front.From] adds sonar dots on
+ * the edge until landed.
  */
 internal fun Modifier.dissolve(front: Front = Front.Down, ring: Color? = null, progress: () -> Float): Modifier =
     this.drawWithContent {
@@ -61,10 +59,7 @@ private fun softMask(front: Front, w: Float, h: Float, progress: Float): Brush {
     else Brush.linearGradient(*SoftStops, start = Offset.Zero, end = axis.gradientEnd(at).let { (x, y) -> Offset(x, y) })
 }
 
-/**
- * A faint stippled paper for a card with nothing on it yet: the house Bayer pattern in the line colour, a little denser
- * towards the bottom edge, so an empty card reads as paper and not as a blank white box. Built once per size.
- */
+/** Faint Bayer stipple, denser at the bottom, so an empty card reads as paper. */
 @Composable
 fun Modifier.stippledPaper(color: androidx.compose.ui.graphics.Color = Syncr.colors.lineStrong): Modifier {
     val cell = with(LocalDensity.current) { Motion.STIPPLE_CELL_DP.dp.toPx() }

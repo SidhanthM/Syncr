@@ -41,7 +41,7 @@ import SyncrCheckKit
     updater.refresh(); finish("Alpha", "[[Beta]] #updated\nnew needle")
     let index = NotebookIndex(notes: publications.last!)
     try check(reads.count == initial + 1 && reads.last == "a", "one-note update reads exactly one snapshot")
-    try check(index.tags.first?.0 == "updated" && index.backlinks(to: "Beta").first?.id == "a" && index.search("new needle").first?.id == "a", "incremental tags, backlinks and search")
+    try check(index.tags.first?.0 == "updated" && index.search("new needle").first?.id == "a", "incremental tags and search")
     source.notes[1].title = "Renamed" // Include title even if a metadata producer did not bump sequence.
     updater.refresh(); finish("Renamed")
     try check(reads.last == "b" && NotebookIndex(notes: publications.last!).resolve("Renamed")?.id == "b", "rename invalidates just its note")
@@ -221,8 +221,8 @@ import SyncrCheckKit
     print("Notebook N1 core checks: OK (pause splice, restart, mixed ink/text undo/redo, width, free move/delete, imported copy writable)")
 }
 
-/// Latency-v1 T.2: text is committed every ~150 ms while typing, but one undo takes back the whole run and one redo restores it.
-/// A sync merges a phone edit into the stored text; the Mac's buffer has not seen it, and a key is pressed (finding 2).
+/// Typing commits every ~150 ms but undo/redo take the whole run. Then a merged phone edit meets an unaware Mac buffer at a
+/// keypress.
 @MainActor func notebookMergeChecks() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-notebook-merge-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
@@ -244,7 +244,7 @@ import SyncrCheckKit
     }
     func stored() throws -> String { try storedSnapshot(model, id).textBlocks[0].text }
     let emoji = "🦉".utf8.count
-    // Phone at the start, Mac types in the middle; phone in the middle, Mac at the end; phone at the end, Mac at the start.
+    // Phone edits start, middle, end while the Mac types elsewhere.
     try phone(0, "A "); try save(doc, "🦉 one X two three")
     try check(try stored() == "A 🦉 one X two three" && doc.text == "A 🦉 one X two three", "phone edit at the start survives a key in the middle: \(try stored())")
     try phone(emoji + 2 + 3 + 1, " P"); try save(doc, doc.text + "!")
@@ -355,7 +355,7 @@ import SyncrCheckKit
     try check(try storedSnapshot(model, model.notes.first { $0.title == "Empty" }!.id).textBlocks.count == 1, "empty file has document")
     notebook.refreshIndex(force: true)
     try pump("index rebuilt") { model.notebookIndex.notes.count == 3 }
-    try check(model.notebookIndex.backlinks(to: "target").first?.id == source.id && model.notebookIndex.tags.first?.0 == "project/work", "derived backlinks and tags")
+    try check(model.notebookIndex.tags.first?.0 == "project/work", "derived tags")
     var renamed: Bool?
     notebook.rename(target.id, to: "Renamed") { renamed = $0 }
     try pump("rename links") { renamed != nil }
@@ -396,7 +396,7 @@ import SyncrCheckKit
     let again = model.notes.first { $0.title == "out" }!
     try check(try storedSnapshot(model, again.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "export reimport core byte roundtrip")
     try check(try Data(contentsOf: vault.appendingPathComponent("Source.md")) == Data(text.utf8), "vault source unchanged")
-    print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/backlinks/search rebuild, today, vault/core/export roundtrip)")
+    print("Notebook N2/N3 core checks: OK (wikilinks, rename/undo, tags/search rebuild, today, vault/core/export roundtrip)")
 }
 
 @MainActor let notebookCoreSuite: [Check] = [
@@ -409,8 +409,8 @@ import SyncrCheckKit
     Check("notebook.core-n2-n3") { try notebookCoreN2N3Checks() },
 ]
 
-/// The window's editors against a real library: a merged edit reaches the field being typed in, a canvas keeps nothing of the
-/// note before it, and Add to Note leaves what is selected alone.
+/// Window editors on a real library: merged edits reach the field being typed in, a canvas keeps nothing prior, Add to Note
+/// leaves the selection.
 @MainActor func notebookEditorFollowsChecks() throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-follow-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }

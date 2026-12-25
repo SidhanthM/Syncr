@@ -18,9 +18,8 @@ enum class CardAction { REPLY, FOLD, DISMISS,
     ASK }
 
 /**
- * A control on the page, centred at ([x], [y]) and [w] by [h] as drawn, in canvas units, on the answer or drawing [id]. [on]
- * is "folded" for [CardAction.FOLD] and "handwriting" for [CardAction.ASK]; [said] is added to what TalkBack says. Drawn on
- * the canvas and tapped with a finger only, so the pen writes over it.
+ * A control of size [w] by [h] canvas units, centred at ([x], [y]), on the answer or drawing [id]. [on] means folded (for
+ * FOLD) or handwriting (for ASK), and only a finger can tap it, so the pen writes over it.
  */
 data class CardControl(val id: String, val action: CardAction, val x: Float, val y: Float, val on: Boolean = false,
     val w: Float = BUTTON, val h: Float = BUTTON, val said: String = "",
@@ -51,8 +50,8 @@ data class CardControl(val id: String, val action: CardAction, val x: Float, val
         const val ROW = 132f
 
         /**
-         * The control a finger at ([x], [y]) means: of those within [reach] (24 dp in canvas units, so a target is 48 dp
-         * whatever the zoom) or their own box, the one whose box is nearest, so x never reaches over Fold.
+         * The nearest control within [reach] (24 dp in canvas units, so targets are 48 dp at any zoom) or its own box, so x
+         * never reaches over Fold.
          */
         fun hit(controls: List<CardControl>, x: Float, y: Float, reach: Float): CardControl? = controls
             .filter { abs(it.x - x) <= max(reach, it.w / 2) && abs(it.y - y) <= max(reach, it.h / 2) }

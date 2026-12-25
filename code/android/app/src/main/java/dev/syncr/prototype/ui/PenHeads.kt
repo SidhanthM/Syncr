@@ -25,8 +25,8 @@ import java.nio.ByteOrder
 import java.util.Base64
 
 /**
- * The tools as feathered, monochrome heads: a few thin tapered strands per edge, filled (generated art, `PenArtData`).
- * [spoken] is the content description the controls keep. The ink is shown by the bubble's ring and in the tray, never on the head.
+ * Tools as feathered monochrome heads (`PenArtData`). [spoken] is the content description; ink shows on ring and tray, never
+ * the head.
  */
 enum class Head(val art: PenArt, val spoken: String) {
     FOUNTAIN(PenArtData.FOUNTAIN, "Fountain pen"),
@@ -41,9 +41,6 @@ enum class Head(val art: PenArt, val spoken: String) {
 
 /** The draw-on, as a pure schedule the drawing code (and the tests) ask for. */
 object PenDrawOn {
-    /** One draw-on of the art. */
-    const val MS = Motion.PEN_DRAW_MS
-
     /** How much of each strand is drawn at [progress] (0..1): strands are drawn one after another, by length. */
     fun strokeFractions(art: PenArt, progress: Float): FloatArray {
         val total = art.strands.sumOf { it.length.toDouble() }.toFloat().coerceAtLeast(0.001f)
@@ -58,10 +55,7 @@ object PenDrawOn {
     }
 }
 
-/**
- * A strand's filled outline as plain numbers: left side going forward, right side coming back (tangent at a point = direction
- * from the previous to the next point, clamped at the ends). Built once; a partial strand is a prefix of its points.
- */
+/** A strand's outline: left forward, right back. Built once; a partial strand is a point prefix. */
 class PenOutline(strand: PenStrand, widen: Float = 1f) {
     val count = strand.count
     /** x, y pairs of the left and right edge, point by point. */
@@ -81,10 +75,7 @@ class PenOutline(strand: PenStrand, widen: Float = 1f) {
         }
     }
 
-    /**
-     * Calls [emit] for each point of the polygon of the first [fraction] of the strand (left forward, right back), without building
-     * an array: what the draw loop uses. The cut point is interpolated.
-     */
+    /** [emit]s each polygon point of the first [fraction], no array; cut point interpolated. */
     inline fun forEachPolygonPoint(fraction: Float, emit: (Float, Float) -> Unit) {
         val pos = fraction.coerceIn(0f, 1f) * (count - 1)
         val last = minOf(pos.toInt(), count - 1)
@@ -147,9 +138,8 @@ internal class PenShapes(strands: List<PenStrand>, widen: Float = 1f) {
 }
 
 /**
- * A feathered head, [size] square, in [line]. When the selected head or [playKey] changes it is drawn on once, 260 ms
- * ease-out, strand by strand; with animations off it simply appears. Nothing moves at rest.
- * [freeze] (debug builds) holds the draw-on part-way, for screenshots.
+ * A feathered head, drawn on once when selection or [playKey] changes; animations off: appears. [freeze] (debug) holds it for
+ * screenshots.
  */
 @Composable
 fun PenHead(head: Head, modifier: Modifier = Modifier, size: Dp = 32.dp, line: Color = Syncr.colors.ink,
@@ -186,10 +176,7 @@ fun PenAction(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp 
 /** The widest line of a [SyncrIcon], on screen. */
 private const val ICON_LINE_DP = 1.3f
 
-/**
- * A glyph beside words or alone in a button. The art is drawn at two weights (tool heads thin, rows heavier); here the thin ones
- * are widened until their widest strand is [ICON_LINE_DP] across, so a list of them is even. Decorative unless [description] is set.
- */
+/** A glyph in text or buttons; thin art is widened to [ICON_LINE_DP]. Decorative unless [description]. */
 @Composable
 fun SyncrIcon(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, description: String? = null) {
     val shapes = remember(art, size) {

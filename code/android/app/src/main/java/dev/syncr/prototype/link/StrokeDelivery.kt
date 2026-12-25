@@ -6,9 +6,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The app's one holder of finished pad strokes (deepen-link S.2): the core's [StrokeOutbox] (kept on disk until the Mac's verdict)
- * plus what the link side needs around it. It outlives the clients that come and go with the foreground, so it is made once.
- * [opener] runs on first use, never on the pen's path.
+ * The app's one holder of finished pad strokes, which stay on disk until the Mac's verdict. [opener] runs on first use, and
+ * never on the pen's path.
  */
 class StrokeDelivery(private val opener: () -> StrokeOutbox, private val post: (Runnable) -> Unit = { it.run() }, private val log: (String) -> Unit = {}) {
     private var opened: StrokeOutbox? = null
@@ -46,8 +45,8 @@ class StrokeDelivery(private val opener: () -> StrokeOutbox, private val post: (
         else if (r.errors.isNotEmpty()) log("outbox: ${r.errors.joinToString("; ")}")
     }
 
-    /** Waiting, refused and bytes waiting, for the diagnostics line. Zeros before anything opened the box. */
-    fun counts(): OutboxCounts = boxIfOpen?.counts() ?: OutboxCounts(0u, 0u, 0UL)
+    /** Waiting and refused, for the diagnostics line. Zeros before anything opened the box. */
+    fun counts(): OutboxCounts = boxIfOpen?.counts() ?: OutboxCounts(0u, 0u)
 
     val waiting: Int get() = counts().waiting.toInt()
 

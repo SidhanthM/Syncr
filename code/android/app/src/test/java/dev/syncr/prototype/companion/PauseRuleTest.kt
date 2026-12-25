@@ -20,7 +20,7 @@ class PauseRuleTest {
             val case = cases.getJSONObject(i); val m = case.getJSONObject("moment")
             val moment = PauseRule.Moment(m.getDouble("still"), if (m.has("sinceRead") && !m.isNull("sinceRead")) m.getDouble("sinceRead") else null,
                 m.getInt("nothingToSay"), PauseRule.Sign.valueOf(m.getString("sign").uppercase()), m.getInt("strokes"), m.getInt("letters"),
-                m.getBoolean("busy"), m.getBoolean("unopened"), m.getBoolean("shareUsed"))
+                m.getBoolean("busy"), m.getBoolean("shareUsed"))
             assertEquals(case.getString("name"), if (case.isNull("due")) null else began(case.getString("due")), PauseRule.due(moment))
         }
         val counts = shared.getJSONArray("nothingToSay")

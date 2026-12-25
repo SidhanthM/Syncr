@@ -4,11 +4,11 @@ import UniformTypeIdentifiers
 import SyncrCore
 import SyncrCompanion
 
-/// Bounded context for this note only. TextKit is main-confined; triangle rasterization/PNG encoding
-/// run on a utility task using immutable meshes, without waiting on the live renderer or its GPU.
+/// This note's context only. TextKit is main-thread; rasterizing/PNG runs on a utility task from immutable meshes, never
+/// waiting on the live renderer or GPU.
 package enum CompanionPage {
-    /// With no typed text there is no line to follow: the picture is centred on the part of the page on screen, or on the newest
-    /// writing when none of it is on screen. `gaps`: the room the editor keeps in the text for answers, pictures and drawings.
+    /// With no typed text, centres on the visible page, or the newest writing if none visible. `gaps`: editor room for answers,
+    /// pictures, drawings.
     @MainActor package static func region(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke] = [],visible:CGRect? = nil,gaps:[Int:CGFloat] = [:]) -> CanvasRegion {
         let width = DocumentLayout.columnLeft + DocumentLayout.columnWidth() + 100
         var page = DocumentLayout.page(note:snapshot)
@@ -56,8 +56,8 @@ package enum CompanionPage {
         let top = max(0,all.minY-500), left = min(0,all.minX)
         return CanvasRegion(x:left,y:top,width:max(3200,all.maxX+100)-left,height:max(1800,all.maxY+500-top))
     }
-    /// The new handwriting alone, on the page's own colour (`paper`, or the theme's light page), at most 768 px: what the first
-    /// look at a pause reads. Nothing is done on the main thread.
+    /// New handwriting alone on `paper` (or theme's light page), at most 768 px, for the first look at a pause. Off the main
+    /// thread.
     static func writing(_ strokes:[DrawStroke],paper:Rgba?) async -> Data? {
         let all = strokes.reduce(CGRect.null) { $0.union(box($1)) }
         guard !all.isNull else { return nil }

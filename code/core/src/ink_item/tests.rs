@@ -827,8 +827,8 @@ fn the_companion_cannot_touch_the_users_strokes_text_or_settings() {
     assert_eq!(shared_snapshot(&note), before);
 }
 
-/// Made-up handwriting in the core's own lettering, as if the owner wrote it: each stroke's ID, box and the word it
-/// belongs to. A stroke a quarter second, a line every two capitals.
+/// Made-up handwriting in the core's own lettering: each stroke's ID, box and word. A stroke a quarter second, a line every two
+/// capitals.
 fn handwriting(lines: &[&str]) -> Vec<(ClusterStroke, String)> {
     let cap = 60.0;
     let mut out: Vec<(ClusterStroke, String)> = vec![];
@@ -1003,7 +1003,7 @@ fn five_hundred_strokes_cluster_in_under_five_milliseconds() {
     assert!(times[10].as_micros() < 5000, "{:?}", times[10]);
 }
 
-// The owner's edits to a stored sketch (companion pen v1 slice 0b).
+// The owner's edits to a stored sketch.
 
 fn synth_at(record: &CompanionBody, x: f32, y: f32) -> SynthesizedSketch {
     synthesize_sketch(record.clone(), x, y).unwrap()

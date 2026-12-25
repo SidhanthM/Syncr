@@ -23,9 +23,8 @@ use std::{
 /// it after a crash was never reported as saved and is removed on the next open.
 pub(super) const CREATE_TEMP_PREFIX: &str = ".syncr-create-";
 
-/// How long ago a file must have been written, and changed, for what was read of it to be kept. A file system stamps
-/// both by a clock that steps (up to 10 ms on Android's kernels), so a second write in the same step can leave the whole
-/// stamp as it was. A file this much older cannot be written again without its change time moving.
+/// How long ago a file must have been written and changed for what was read of it to be kept. File system clocks step (up to 10
+/// ms on Android), so a second write in one step can leave the stamp unchanged.
 pub(super) const SETTLED: Duration = Duration::from_millis(100);
 
 #[cfg(test)]
@@ -62,8 +61,8 @@ impl Published {
     }
 }
 
-/// What tells that a file is the one read before: a write moves its times (or size), and a replacement is another inode.
-/// The modification time can be put back (`cp -p`, `touch -r`); the change time cannot.
+/// What tells a file is the one read before: a write moves its times or size, a replacement changes the inode. Modification
+/// time can be put back (`cp -p`, `touch -r`); change time cannot.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Stamp {
     inode: u64,
@@ -116,8 +115,8 @@ pub(super) struct Catalog {
     began: Option<HashMap<NoteId, BTreeMap<AuthorId, u64>>>,
 }
 
-/// A catalog transaction rolls back when its panic unwinds, the handle map only caches weak references that
-/// `open_handle` re-checks, and a kept reading is set only once it is whole, so nothing needs repair.
+/// No repair needed after a panic: the catalog transaction rolls back, the handle map's weak references are re-checked by
+/// `open_handle`, and a kept reading is set only once whole.
 impl super::Recover for Catalog {}
 
 impl Catalog {
@@ -184,16 +183,9 @@ impl SyncrLibrary {
             })
     }
 
-    /// Lists every published note: regular `*.snote` and `*.scanvas` files directly in the
-    /// root, under any name (exports included). Two files with one note ID and the same
-    /// extension are an `IdCollision`, never a silent pick. One ID under both extensions
-    /// uses the file ranked first by [files::rank] (note, canvas), leaves the other
-    /// untouched and logs it.
-    ///
-    /// A note open in this process is answered by its live handle, or by its file while the handle
-    /// is busy: a scan never waits for a note's writer. A closed file is opened only when it may
-    /// differ from what was last read of it: its size, inode, modification time or change time
-    /// moved, it was written too recently to tell ([SETTLED]), or a journal is pending beside it.
+    /// Lists every published note, meaning the regular `*.snote` and `*.scanvas` files directly in the root. Two files with one
+    /// note ID and extension are an `IdCollision`, never a silent pick, while one ID under both extensions uses the first by
+    /// [files::rank] and leaves the other untouched. A scan never waits for a writer.
     pub(super) fn scan(&self, catalog: &mut Catalog) -> CoreResult<Vec<Published>> {
         self.scan_keeping(catalog, None, &mut None)
     }
@@ -361,11 +353,6 @@ pub(super) fn create_note(
     if let Some(receipt) = library.published_creation_retry(&mut catalog, &request)? {
         return Ok(receipt);
     }
-    // A deleted note's creation still happened: a retry reports it and the note stays in
-    // the old bin rather than being resurrected.
-    if let Some(receipt) = library.trashed_creation_retry(&request)? {
-        return Ok(receipt);
-    }
     if catalog.purge_reserves(&request.note_id, &request.operation_id)? {
         return Err(id_collision(
             "This ID belongs to a permanently deleted note",
@@ -406,8 +393,8 @@ pub(super) fn open_note(library: &Arc<SyncrLibrary>, note_id: NoteId) -> CoreRes
     catalog.read.remove(&path);
     let db = store::open(&path, true)?;
     let inode = std::fs::metadata(&path).map_err(io)?.ino();
-    // A projection behind the log (a close that was not due, or a kill between stores) is caught up in memory. Opening stores nothing:
-    // it is stored when it is due, as after any commit. What the scan has just read is not parsed again.
+    // A projection behind the log is caught up in memory. Opening stores nothing: it is stored when due, as after any commit.
+    // What the scan just read is not parsed again.
     let (mut state, lag) = match loaded {
         Some((at, state, lag)) if at == path => (state, lag),
         _ => store::load_counting(&db)?,
@@ -446,8 +433,5 @@ pub(super) fn lookup_creation(
             return Ok(OperationLookup::Committed { receipt });
         }
     }
-    Ok(match library.trashed_creation_receipt(&operation_id)? {
-        Some(receipt) => OperationLookup::Committed { receipt },
-        None => OperationLookup::NotRecorded,
-    })
+    Ok(OperationLookup::NotRecorded)
 }

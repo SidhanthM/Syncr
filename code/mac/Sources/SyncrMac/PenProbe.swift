@@ -2,10 +2,8 @@ import Foundation
 import Metal
 import SyncrCore
 
-// The pen path's one way to the hitch recorder (hitch-hunt-v1 H.2): what `LiveInk`, the note view, the stroke commit and the read loop
-// tell it, in one place instead of a fence at each spot. With `SYNCR_HITCH` it records; without, every member below is empty or a
-// constant, inlined away, so the shipped app runs the pen path with nothing here in it. Whatever takes work to hand over is an
-// `@autoclosure` or is worked out by the recording side from what the caller already holds: keep it so, and keep the two halves alike.
+// The pen path's one way to the hitch recorder. Without `SYNCR_HITCH` every member is empty or constant and inlined away.
+// Arguments costing work are `@autoclosure` or computed by the recorder: keep it so, and keep the two halves alike.
 
 #if SYNCR_HITCH
 

@@ -7,10 +7,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The minimap, after xnotes' `Minimap`: a 168 x 120 px panel 14 px from the bottom-right corner (clear of any inset)
- * that maps the union of the content and the viewport, so panning into blank space still leaves the marker meaningful.
- * Pure geometry plus a small cached bitmap of the items (one rectangle each), rebuilt only when the content or the
- * mapped extent changes, never per frame.
+ * A 168 x 120 px panel 14 px from the bottom-right, mapping the union of content and viewport so the marker stays meaningful
+ * in blank space. Its cached bitmap is rebuilt only when content or mapped extent changes, never per frame.
  */
 internal class PxRect(val left: Float, val top: Float, val right: Float, val bottom: Float) {
     fun width() = right - left

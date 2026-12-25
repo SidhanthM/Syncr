@@ -54,9 +54,8 @@ internal class Report(val raw: String) {
 }
 
 /**
- * Plays [count] samples at 240 Hz in real time, [batch] to an input batch (4: the S Pen's 60 batches a second). A batch is
- * delivered when its last sample exists; [sample] gets each sample's index, its event time (monotonic ns) and whether it ends
- * its batch.
+ * Plays [count] samples at 240 Hz in real time, in input batches of [batch] (4 gives the S Pen's 60 batches a second).
+ * [sample] gets the index, the event time (monotonic ns) and whether it ends the batch.
  */
 internal fun playPen(count: Int, batch: Int = 4, sample: (index: Int, timeNs: Long, endOfBatch: Boolean) -> Unit) {
     val start = System.nanoTime()
@@ -70,8 +69,8 @@ internal fun playPen(count: Int, batch: Int = 4, sample: (index: Int, timeNs: Lo
 }
 
 /**
- * One phone as a runner drives it: the real [LinkClient] with the real core's live ink queue, and what its events said, kept to
- * be asked. A runner that wants more of an event overrides [heard]; of a log line, [logged]. Both run on a link thread.
+ * One phone as a runner drives it: the real [LinkClient] and live ink queue, keeping what its events said. Override [heard]
+ * for events, [logged] for log lines; both run on a link thread.
  */
 internal open class PhoneDriver(
     device: String,
@@ -87,9 +86,9 @@ internal open class PhoneDriver(
     @Volatile var status = SessionStatus()
     @Volatile var target = StreamTarget()
     @Volatile var pointer = PointerStatus()
-    /** tablet-tools-v1: every `tool` the Mac sent. */
+    /** Every `tool` the Mac sent. */
     val toolsReceived = CopyOnWriteArrayList<PadToolMessage>()
-    /** Every `layout` the Mac sent (native pad N.3), with the phone's clock in ms when it arrived. */
+    /** Every `layout` the Mac sent, with the phone's clock in ms when it arrived. */
     val layouts = CopyOnWriteArrayList<Pair<Long, LinkMessage.Layout>>()
     val phases = CopyOnWriteArrayList<Phase>()
     val statuses = CopyOnWriteArrayList<SessionStatus>()

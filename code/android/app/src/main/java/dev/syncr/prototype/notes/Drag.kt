@@ -24,9 +24,8 @@ import dev.syncr.core.StandWords
 import dev.syncr.core.asideDrop
 
 /**
- * An answer that can be dragged: [id] one of its items, standing at ([x], [y]) in canvas units. [width] by [height] and
- * [words] (from its top left) are how it looks in the hand and aside; its drawing [sketch] stands [drawingTop] down, its
- * ink [inkLeft] right of its column. [aside]: it was dragged before. [taken]: the room it takes in the text now.
+ * A draggable answer, with its items at ([x], [y]) in canvas units. A drawing [sketch] sits [drawingTop] down, its ink sits
+ * [inkLeft] right of the column, [aside] means it was dragged before, and [taken] is the room it takes in the text.
  */
 internal data class AnswerBox(val id: String, val anchorId: String, val x: Float, val y: Float, val width: Float, val height: Float,
     val aside: Boolean, val taken: Float, val words: List<Prim>, val sketch: String?, val inkLeft: Float, val drawingTop: Float) {
@@ -61,7 +60,7 @@ internal data class DropPage(val blockId: String, val blockHead: String, val tex
 /** From the column to an answer moved beside it by name; a drop nearer than [NEAR] to where it was taken puts it back. */
 private const val GAP = 36f
 private const val NEAR = 90f
-/** The loop's middle keeps this much room on the screen, and the page slides this near the edge, in dp. */
+/** Room in dp kept round the loop's middle on screen, and the edge distance at which the page slides. */
 private const val HOLD = 24f
 /** The room made beside the page while something is dragged. */
 internal const val DRAG_ROOM = 1600f

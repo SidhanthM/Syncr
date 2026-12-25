@@ -1,10 +1,8 @@
-//! SYNO v1 canonical operation bytes: the identity of an operation for idempotency
-//! (an ID retried with different bytes is an `IdCollision`). Never JSON equality. The
-//! byte grammar is in README.md; any change here breaks every stored operation.
+//! SYNO v1 canonical operation bytes: an operation's identity for idempotency (an ID retried with other bytes is
+//! `IdCollision`). Never JSON equality. Grammar in README.md; any change breaks every stored operation.
 use crate::{error::limit, ink::samples::MAX_SAMPLE_BYTES, *};
 
-/// Budget for everything except sample bytes: prefix, tags, counts, strings, lengths. Room for the most marks one command may change
-/// (1,024), each an operation of its own to depend on.
+/// Budget for everything except sample bytes, with room for 1,024 marks, each depending on its own operation.
 const MAX_METADATA_BYTES: usize = 256 * 1024;
 /// One name, title or label.
 const MAX_STRING_BYTES: usize = 64 * 1024 - 1;
@@ -424,8 +422,8 @@ pub(crate) fn creation(request: &CreateNoteRequest, author: &AuthorId) -> CoreRe
     e.finish()
 }
 const SEALED: &[u8] = b"SYNH\x01\x00";
-/// What the log stores for a command: `SYNH` `u16 1` + SHA-256 of its canonical bytes, so a stroke's samples and a
-/// picture's bytes are not stored (or synced) a second time beside the `samples` and `images` tables.
+/// What the log stores for a command: `SYNH` `u16 1` + SHA-256 of canonical bytes, so samples and picture bytes are not stored
+/// twice.
 pub(crate) fn seal(bytes: &[u8]) -> Vec<u8> {
     [SEALED, &crate::library::sync::sha256(bytes)].concat()
 }
@@ -460,9 +458,8 @@ pub(crate) fn command(
                 e.image_mutation(mutation)?;
             }
         }
-        // Companion bodies and settings are in SYNO as their serde JSON, not field by field. That JSON is therefore
-        // part of every stored identity: renaming, reordering or adding a field of `CompanionBody`,
-        // `CompanionSettings` or anything in them changes it (`pinned.txt` holds the bytes).
+        // Companion bodies and settings enter SYNO as serde JSON, so renaming, reordering or adding a field of
+        // `CompanionBody`, `CompanionSettings` or their contents changes stored identities (`pinned.txt`).
         CommandBody::CompanionMarks { mutations } => {
             e.tag(8);
             e.length(mutations.len())?;

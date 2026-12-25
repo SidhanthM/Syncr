@@ -7,9 +7,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The shared typing examples (`code/shared/typing/examples-v1.json`): one for each typing rule S1-S20 and T1-T18, and one for
- * each place the two editors differed (D). The Mac runs the same file in `swift run SyncrMacChecks --editor`. Marks: `|` the caret,
- * `«…»` a selection. Below them, what only the phone has: the keyboard's own edits read back through the rules.
+ * The shared typing examples (`code/shared/typing/examples-v1.json`), one per rule S1-S20, T1-T18 and editor difference; the
+ * Mac runs the same file in `swift run SyncrMacChecks --editor`. `|` is the caret, `«…»` a selection. Below: the phone's
+ * keyboard edits read back through the rules.
  */
 class EditorRulesTest {
     private val date = "2026-11-16"

@@ -22,10 +22,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * A clock the test moves. Under a session driven by hand, setting [now] is all there is to it. A real [LinkClient]'s threads still
- * park on real time (the link thread 100 ms at most while it waits to reconnect, the watch for a pass) and read this clock when they
- * wake, so a test moves it with [advance]: in steps the watch does not take for a stall of the whole app, each one seen by the
- * thread named before the next. What the link does about the new time has then begun, with no sleep in the test.
+ * A clock the test moves. A hand-driven session only needs [now] set. A real [LinkClient]'s threads park on real time and read
+ * this on waking, so use [advance]: steps the watch does not take for a stall, each seen by the named thread.
  */
 class FakeClock(@Volatile var now: Long = 1_000) : Clock {
     private class Seen(val at: Long, val times: Int)
@@ -102,9 +100,8 @@ class FakeLoop : LinkLoop {
 }
 
 /**
- * A stand-in for the core's live ink queue: previews pop before durable chunks, like the real one. Each frame is recorded as the
- * [PreviewFrame] it is (a batch read back from its packed bytes) and pops as three bytes (kind, version, body kind) behind a length.
- * A collected batch goes to the real core stroke, so commits are the core's own.
+ * Stand-in live ink queue: previews pop before durable chunks. Frames are recorded as [PreviewFrame]s and pop as three bytes
+ * behind a length. Collected batches go to the real core stroke, so commits are the core's.
  */
 class FakeOut : PreviewOut {
     val frames = ArrayList<PreviewFrame>()
@@ -276,7 +273,7 @@ class SessionHarness(
 ) {
     val clock = FakeClock()
     val out = FakeOut()
-    val feed = PenFeed(clock)
+    val feed = PenFeed()
     val pump = FeedPump(feed, out, clock)
     val scheduler = SendScheduler(out, pump, clock)
     val loop = FakeLoop()

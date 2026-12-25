@@ -10,21 +10,21 @@ import dev.syncr.core.WatchAction
 import dev.syncr.core.WatchPass
 
 /**
- * Everything the link tells the app, as one stream (deepen-link-v2 R.4): the session emits the first group, [LinkClient] acts on the
- * second and passes the rest on, and the app's one callback gets what is left. Called on the link thread.
+ * Everything the link tells the app, as one stream: the session emits the first group, [LinkClient] acts on the second and
+ * passes the rest on. Called on the link thread.
  */
 sealed interface LinkEvent {
     // From the session; the client calms [Status] (see its StatusGate) before the app sees it.
     data class Status(val status: SessionStatus) : LinkEvent
     data class Target(val target: StreamTarget) : LinkEvent
     data class Pointer(val status: PointerStatus) : LinkEvent
-    /** The Mac changed the tool state (tablet-tools-v1 W.1): adopt it, do not send it back. */
+    /** The Mac changed the tool state: adopt it, do not send it back. */
     data class Tool(val tool: PadToolMessage) : LinkEvent
-    /** Where the Mac put the text lines and cards of the sheet it shows (native pad v1 N.3). */
+    /** Where the Mac put the text lines and cards of the sheet it shows. */
     data class Layout(val layout: LinkMessage.Layout) : LinkEvent
     /** What the Mac has selected on [note]; empty: nothing. */
     data class Selection(val note: String, val ids: List<String>) : LinkEvent
-    /** The Mac said whether its page is dark, and the store has it (themes-v1). */
+    /** The Mac said whether its page is dark, and the store has it. */
     data object Paper : LinkEvent
     /** Bluetooth only: the strokes of the shown note that are not where this phone last saw them, all of them each time. */
     data class Gone(val ids: Set<String>) : LinkEvent
@@ -49,13 +49,10 @@ sealed interface LinkEvent {
 }
 
 /**
- * The client side of one connection, as a state machine (wifi-link-v0 §3). Link thread only; it never touches a socket:
- * it queues control messages on the [SendScheduler] and reacts to what [onControl] is given.
- *
- * hello, then either `welcome` (token accepted) or `pair`, a four-digit [submitCode], `paired` and `welcome`. After
- * welcome: the manifest, ping every 2 s, and what the app wants ([wishes]: `viewing`, `pad`, `padmode`, `tool`, `frame`,
- * `pointermode`), all of it at welcome and what changed after ([wishesChanged]). Over Bluetooth only there is no note sync: strokes go to
- * the Mac, and this phone's copy of a note waits for Wi-Fi.
+ * The client side of one connection, as a state machine. Link thread only; it never touches a socket: it queues control
+ * messages on the [SendScheduler] and reacts to [onControl]. hello, then either `welcome` (token accepted) or `pair`, a
+ * four-digit [submitCode], `paired` and `welcome`. Then the manifest, a ping every 2 s and what the app wants ([wishes]). Over
+ * Bluetooth only there is no note sync: strokes go to the Mac, and this phone's copy of a note waits for Wi-Fi.
  */
 class LinkSession internal constructor(
     private val device: String,
@@ -69,9 +66,9 @@ class LinkSession internal constructor(
     private val latency: LatencyLog,
     private val source: NoteSource,
     private val events: (LinkEvent) -> Unit,
-    /** The core's dead-link watch for this connection (deepen-link P.2): when to ping and when to give up. The client's watchdog drives it. */
+    /** The core's dead-link watch for this connection: when to ping and give up. The client's watchdog drives it. */
     val watch: LinkWatch = LinkWatch(LinkRole.PHONE, clock.nowMs().toULong()),
-    /** What the app wants from the link (improve-v1 A1): the app's one store, read here, never copied. */
+    /** What the app wants from the link: the app's one store, read here, never copied. */
     private val wishes: LinkWishes = LinkWishes(),
 ) : PointerGate {
     init { scheduler.pointerGate = this }
@@ -109,10 +106,9 @@ class LinkSession internal constructor(
     }
 
     /**
-     * The one place every message the Mac can send is sorted (deepen-link-v2 R.3), with no `else`: a new `LinkMessage` variant does
-     * not build until it is put under one of the three headings. (1) Acted on here, or by what the session owns (sync, the feed pump,
-     * the watch); (2) handed to the app as a [LinkEvent], after the checks that belong to the session; (3) not something a Mac sends:
-     * logged once per kind and ignored.
+     * Every message the Mac can send is sorted here with no `else`, so a new `LinkMessage` variant does not build until it is
+     * placed. Each one is handled by the session, passed to the app as a [LinkEvent] after checks, or logged once and ignored
+     * because a Mac never sends it.
      */
     fun onControl(c: LinkMessage, readNs: Long = 0L) {
         when (c) {
@@ -185,7 +181,7 @@ class LinkSession internal constructor(
                 toolPeer = c.tool.copy(n = 0, ack = null)
                 events(LinkEvent.Tool(c.tool))
             }
-            // 3. Not expected from a Mac (a phone's own messages, or sent in the wrong direction): a confused or hostile one is not trusted.
+            // 3. Not expected from a Mac (a phone's messages, or wrong direction): a confused or hostile Mac is not trusted.
             is LinkMessage.Hello, is LinkMessage.Code, is LinkMessage.Viewing, is LinkMessage.Pad, is LinkMessage.PadMode, is LinkMessage.Frame,
             is LinkMessage.Path, is LinkMessage.History, is LinkMessage.PointerMode, is LinkMessage.Pointer -> notExpected(c)
         }
@@ -204,8 +200,8 @@ class LinkSession internal constructor(
             events(LinkEvent.Close("Update Syncr on your Mac and on this phone, then connect again.", fatal = true))
             return
         }
-        // Welcome is what hands over the notes: it counts only from a Mac this phone gave its stored token, or one just paired by a code
-        // the owner typed. Anything else on the network (or an app behind a `syncr://pair` link) may send it.
+        // A welcome hands over the notes, so it counts only from a Mac that this phone gave its stored token, or one just
+        // paired by a typed code. Anything else on the network may send it.
         val known = when (phase) {
             Phase.CONNECTING -> sentToken != null
             Phase.NEEDS_CODE -> pendingToken != null
@@ -246,9 +242,8 @@ class LinkSession internal constructor(
     }
 
     /**
-     * Link thread: the app's wishes changed. The Mac is told what differs from what it was told, in the order welcome tells it all:
-     * `viewing`, `pad` (opening also sends `padmode` and `tool`), `padmode`, `tool`, `pointermode`. The pen frame is only ever asked
-     * for again at welcome: it is the Mac's own report, never echoed.
+     * Tells the Mac what changed in the app's wishes, on the link thread and in the same order as at welcome. The pen frame is
+     * only asked for at welcome, because it is the Mac's own report and is never echoed.
      */
     fun wishesChanged() {
         val t = told ?: return
@@ -326,12 +321,12 @@ class LinkSession internal constructor(
         scheduler.sendControl(LinkMessage.Tool(wish.copy(n = ++toolSent, ack = toolTaken.coerceAtLeast(0))))
     }
 
-    /** A path of the pad's pen under Eraser, Lasso or Typing (W.2). Dropped unless the link is up and the pad open. */
+    /** A path of the pad's pen under Eraser, Lasso or Typing. Dropped unless the link is up and the pad open. */
     fun sendPath(path: PadPath) {
         if (phase == Phase.CONNECTED && told?.pad == true) scheduler.sendControl(LinkMessage.Path(path))
     }
 
-    /** The pad's Undo or Redo (W.3). */
+    /** The pad's Undo or Redo. */
     fun sendHistory(redo: Boolean) {
         if (phase == Phase.CONNECTED && told?.pad == true) scheduler.sendControl(LinkMessage.History(redo))
     }
@@ -354,8 +349,8 @@ class LinkSession internal constructor(
 }
 
 /**
- * The answer to [ping], read at [gotNs] and written at [sentNs] (this phone's clock): `now` in whole ms, and both times in µs, so
- * the Mac can leave the time the ping waited here out of its round trip and clock offset (deepen-link-v2 L.0).
+ * Answers [ping], which was read at [gotNs] and is written at [sentNs] on this phone's clock. It sends the times in ms and µs,
+ * so the Mac can leave the ping's wait out of the round trip and clock offset.
  */
 internal fun pong(ping: LinkMessage.Ping, gotNs: Long, sentNs: Long) =
     LinkMessage.Pong(ping.id, ping.at, sentNs / 1_000_000, gotUs = gotNs / 1_000, nowUs = sentNs / 1_000)

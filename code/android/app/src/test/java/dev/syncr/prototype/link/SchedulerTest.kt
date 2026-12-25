@@ -14,7 +14,7 @@ import org.junit.Test
 class SchedulerTest {
     private val clock = FakeClock()
     private val out = FakeOut()
-    private val feed = PenFeed(clock).also { it.enabled = true }
+    private val feed = PenFeed().also { it.enabled = true }
     private val pump = FeedPump(feed, out, clock).also { it.goOnline() }
     private val scheduler = SendScheduler(out, pump, clock)
     private val brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)

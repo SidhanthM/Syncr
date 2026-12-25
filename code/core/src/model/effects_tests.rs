@@ -1,7 +1,6 @@
-//! The `mark_effects` rows a commit writes: which strokes, in what order, with what before and after. They are stored
-//! bytes, read here from the note's file after each command has gone through `Note`.
+//! The `mark_effects` rows a commit writes (strokes, order, before and after): stored bytes, read from the note's file.
 //!
-//! The scripted run is pinned in `effects_golden.txt` (`SYNCR_BLESS=1 cargo test --locked effects`, then read its diff).
+//! Pinned in `effects_golden.txt` (`SYNCR_BLESS=1 cargo test --locked effects`, then read its diff).
 use crate::{
     model::reducer::MarkEffect,
     test_support::{

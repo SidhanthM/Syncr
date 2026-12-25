@@ -76,10 +76,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * The picker's geometry, pure so it can be tested. It does no colour maths of its own: every conversion, the gamut edge
- * and the snap come from the core ([OklchInk], [toArgb]), the same ones a stroke is drawn with.
- */
+/** Picker geometry, pure. All colour maths is the core's ([OklchInk], [toArgb]), as for strokes. */
 object PickerMath {
     /** The most chroma the field shows (sRGB's own maximum is below this in every hue). */
     const val MAX_CHROMA = OklchInk.MAX_CHROMA
@@ -107,10 +104,8 @@ private fun mix(a: Int, b: Int, t: Float): Int {
 }
 
 /**
- * The field for [h] at device resolution ([size] px square, [dp] px per dp): the in-gamut colour smoothly blended from a coarse
- * grid of core conversions (chroma held at the gamut edge so every sample is a real colour), the gamut edge a soft, very slightly
- * wavering line, and the out-of-gamut side a fine faint stipple of 0.75 dp dots on the paper, never a clipped colour.
- * The core is asked once per grid point and once per pixel row; the caller caches the bitmap per hue.
+ * Field for hue [h] at device resolution: in-gamut blended from a coarse grid, soft wavering edge, out-of-gamut faint stipple,
+ * never clipped. Caller caches per hue.
  */
 private suspend fun fieldImage(h: Float, size: Int, dp: Float, paper: Int, dotColour: Int): ImageBitmap {
     val g = 32

@@ -139,7 +139,7 @@ final class SessionRig: @unchecked Sendable {
         return token
     }
 
-    /// The event stream: every event the session emits is recorded in the field it always had, and a request is answered from the canned answers.
+    /// Every emitted event is recorded; requests get the canned answers.
     func receive(_ event: LinkEvent) {
         switch event {
         case .needsCode(_, let phone, let code): codes.append((phone, code)); events.append("code")

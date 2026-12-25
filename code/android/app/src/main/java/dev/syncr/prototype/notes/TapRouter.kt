@@ -1,9 +1,8 @@
 package dev.syncr.prototype.notes
 
 /**
- * One visual line of the note's text column, in canvas units. [end] is where a caret goes for "the end of that line":
- * the line's last character, or for a line the column wraps, just before the space it broke at (a caret after the
- * space would draw at the start of the next line). [bottom] is where the line's own claim on the page ends.
+ * One visual line of the column, canvas units. [end] is the caret spot for end of line: the last character, or on a wrapped
+ * line just before the breaking space (after it draws on the next line). [bottom]: end of the line's claim.
  */
 internal data class TextLine(val start: Int, val end: Int, val top: Float, val bottom: Float)
 
@@ -28,7 +27,7 @@ internal sealed interface TapAction {
     data class Content(val target: ContentTarget) : TapAction
     /** Empty paper types: the caret goes where the wish says. */
     data class Type(val wish: CaretWish) : TapAction
-    /** Empty paper with the Lasso tool and something on the clipboard: offer Paste at the tap (flow-v1 S.3). */
+    /** Empty paper with the Lasso tool and a non-empty clipboard: offer Paste at the tap. */
     data object Paste : TapAction
     /** A stroke under the finger, or a tool that does not type (lasso, eraser): the tap goes to the selection as before. */
     data object Selection : TapAction
@@ -48,7 +47,7 @@ internal data class TapContext(
     /** The Type tool is active, or the tool is one a finger tap may type with (not Lasso or Eraser). */
     val typingAllowed: Boolean,
     val lines: List<TextLine>,
-    /** The pen is out of its holster (flow-v1 I.1): a finger tap does not start typing unless the Type tool is active. */
+    /** The pen is out of its holster: a finger tap doesn't start typing unless the Type tool is active. */
     val penOut: Boolean = false,
     /** The Type tool is active, however it was entered. */
     val typingTool: Boolean = false,
@@ -58,10 +57,7 @@ internal data class TapContext(
     val clipboard: Boolean = false,
 )
 
-/**
- * The single place that decides what a finger tap on paper does (mobile polish §3.1). Pure, so every row of the table
- * and every precedence rule is a unit test. The double-tap wait and the keyboard are the canvas's business.
- */
+/** The single place deciding what a finger tap on paper does. Pure. Double-tap wait and keyboard are the canvas's job. */
 internal object TapRouter {
     fun route(y: Float, c: TapContext): TapAction {
         if (c.palm) return TapAction.Ignored
@@ -88,8 +84,8 @@ internal object TapRouter {
     }
 
     /**
-     * The text and caret a [wish] starts typing with, for a document of [text]. A new line is added only when the last
-     * line has words; the pair's second part says that the newline is the tap's own, not the writer's.
+     * Text and caret a [wish] starts typing with. A new line is added only if the last has words; the flag says the newline is
+     * the tap's, not the writer's.
      */
     fun place(wish: CaretWish, text: String): Triple<String, Int, Boolean> = when (wish) {
         is CaretWish.At -> Triple(text, wish.offset.coerceIn(0, text.length), false)
@@ -100,8 +96,8 @@ internal object TapRouter {
 }
 
 /**
- * Whether a finger tap that has lifted must wait for a possible second tap before it types: only when double-tap to
- * fit is on and the Type tool is not active. The wait is the system's double-tap timeout and never longer.
+ * Whether a lifted tap must wait for a second: only with double-tap fit on and Type inactive; the wait is the system
+ * double-tap timeout, never longer.
  */
 internal fun typingWaitMs(doubleTapFit: Boolean, typingTool: Boolean, systemDoubleTapMs: Long): Long =
     if (doubleTapFit && !typingTool) systemDoubleTapMs else 0L

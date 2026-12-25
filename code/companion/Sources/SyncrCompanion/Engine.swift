@@ -44,14 +44,14 @@ public actor CompanionEngine {
         if mode != .off { provider.warmUp(model: models.answer) }
         if mode == .off || (readingPass && (mode != .thinksWithYou || unpinnedNotes >= 3)) { await cancel() }
     }
-    /// The owner is writing: an ask or a pause is likely next, so get the provider's process ready now (it is cheap when already ready).
-    /// What was asked for goes on. A pass Syncr began by itself is dropped, unless it has started to write.
+    /// The owner is writing, so warm the provider's process (cheap if ready). Asked-for work goes on; a pass Syncr began itself
+    /// is dropped unless it has started to write.
     public func activity(at time: TimeInterval) async {
         trigger.activity(at: time); if trigger.mode != .off { provider.warmUp(model: models.answer) }
         if readingPass && lastStep != .writing { await cancel() }
     }
-    /// A Sketch looks likely (a selection was made, the command is opening): start the ink model's process now, so the first
-    /// sketch does not pay the cold start. Nothing keeps one otherwise; an unused one retires on the provider's idle rule.
+    /// A Sketch looks likely (selection made, command opening): start the ink model's process now to skip the cold start. An
+    /// unused one retires on the idle rule.
     public func prepareSketch() { if trigger.mode != .off { provider.warmUp(model: models.ink) } }
     public func idleActivity(at time: TimeInterval) { trigger.idleActivity(at: time) }
     public func meter() -> BudgetMeter { budget.rollover(day: BudgetMeter.dayKey()); return budget }
@@ -67,8 +67,8 @@ public actor CompanionEngine {
         await provider.cancelStream(); cancelling = false
         if trigger.mode != .off { provider.warmUp(model: models.answer) }   // cancelling ended the child; have the next one starting before the next ask
     }
-    /// The pass in flight keeps its words and draws nothing more: a drawing being asked for is cancelled (metered as any
-    /// cancelled request), one not yet asked for is never asked. No `.ink` event follows. Nothing happens with no pass.
+    /// The pass in flight keeps its words and draws nothing more: a drawing being asked for is cancelled (metered), one not yet
+    /// asked never is. No `.ink` event follows.
     public func dropSketch() {
         guard active != nil else { return }
         sketchDropped = true; wakeSketch?()
@@ -319,10 +319,8 @@ public actor CompanionEngine {
     }
     /// What reaches a sketch's loop: an attempt's stream, or a deadline that passed.
     private enum InkSignal: Sendable { case event(Int, ProviderStreamEvent), ended(Int, (any Error)?), late(Int), dropped }
-    /// The sketch pass: the ink model's bytes go to the host's reader and its events go out. False when there is no drawing to
-    /// keep, because the route cannot draw, the item was refused, the model stalled or the host dropped it (`sketchDropped`).
-    /// A stalled request is made again, or a second one started beside it, `inkDeadlines.attempts` requests in all; an item that
-    /// is refused is never asked for again.
+    /// Runs the sketch pass and returns false when there is nothing to keep, for example when the model stalled or the host
+    /// dropped it. A stalled request is retried up to `inkDeadlines.attempts`, but a refused item is never asked again.
     private func draw(_ input: RequestInput, ink: InkSupport, id: UUID, confirmedBudget: Bool, byItself: Bool) async throws -> Bool {
         try alive(id)
         if sketchDropped { return false }
@@ -378,8 +376,8 @@ public actor CompanionEngine {
             }
             if sideBySide && another() { arm(limits.hedge, hedge: true) } else { arm(limits.firstByte) }
         }
-        // A route that runs asks side by side ends one when its stream is dropped, and `cancelStream` there would end the answer
-        // being written too. A serial route is waited for, so that the next ask does not collide with this one.
+        // A side-by-side route ends an ask when its stream is dropped; `cancelStream` there would also end the answer being
+        // written. A serial route is waited for, so the next ask does not collide.
         func stop() async {
             let running = Array(live.values); live = [:]
             running.forEach { $0.cancel() }

@@ -1,11 +1,9 @@
 import CryptoKit
 import Foundation
 
-/// The Mac's end of a link that comes by Bluetooth (Bluetooth only): sealed with the pairing. Bluetooth LE without bonding can be read by
-/// anyone near, so nothing of the link goes in the clear: each end proves it holds the pairing token without sending it, and every byte after
-/// that is encrypted under keys made for this connection from the token and a key pair each end makes for it, so that a token overheard on
-/// Wi-Fi does not open what Bluetooth carried. The bytes are described, and pinned, in `code/shared/link-v1/sealed-vectors.json`.
-/// Pure: no radio, no queue. Whoever owns it feeds it what arrived and sends what it returns.
+/// The Mac end of a Bluetooth-only link, sealed with the pairing because anyone near can read unbonded BLE. Each end proves it
+/// has the token without sending it, and later bytes are encrypted with per-connection keys, so a token overheard on Wi-Fi does
+/// not open Bluetooth traffic. The format is in `code/shared/link-v1/sealed-vectors.json`; this type is pure.
 package struct SealedLink {
     package enum Failure: Error, Equatable { case notPaired, broken }
     static let magic = Data("SYB1".utf8)
@@ -89,9 +87,8 @@ package struct SealedLink {
     }
 }
 
-/// Opens the live ink a phone sends by Bluetooth, beside Wi-Fi or alone. Each write is sealed on its own, because the radio may drop one,
-/// under a key made of the pairing and the connection's key. Anyone near can write to this Mac: what does not open is not the phone's.
-/// Used on the Bluetooth queue only.
+/// Opens the live ink that a phone sends by Bluetooth, where each write is sealed on its own because the radio may drop one.
+/// Anyone near can write to this Mac, so what does not open is not from the phone. Use it on the Bluetooth queue only.
 package final class InkSeal: @unchecked Sendable {
     package let connection: UInt64
     private let key: SymmetricKey, start: Data

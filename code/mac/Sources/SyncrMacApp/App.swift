@@ -36,8 +36,7 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Finder's double-click, Open With and a file dropped on the Dock icon: import (copy-only, like File > Import) and open.
-    /// A file that arrives before the window exists is imported as soon as it does.
+    /// Double-click, Open With, Dock drop: import (copy-only) and open. Files arriving before the window wait for it.
     private var waitingFiles: [URL] = []
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(DocumentFiles.isDocument)

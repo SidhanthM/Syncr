@@ -102,7 +102,7 @@ private func responsePlanChecks() async throws {
 
 private func readerChecks(tmp: URL) async throws {
     let readers = try Reader.load(at: tmp.appendingPathComponent("readers.json"))
-    try check(readers.count == 4 && Reader.tellPresets.count == 4, "starters and presets")
+    try check(readers.count == 4, "starters")
     let reloaded = try Reader.load(at: tmp.appendingPathComponent("readers.json"))
     try check(reloaded == readers, "reader round trip")
 }
@@ -130,7 +130,7 @@ private func pauseRuleChecks() async throws {
     }
     var code = URL(fileURLWithPath: #filePath); for _ in 0..<4 { code.deleteLastPathComponent() }
     let vectors = try JSONDecoder().decode(Vectors.self, from: Data(contentsOf: code.appendingPathComponent("shared/companion/pause-v1.json")))
-    try check(vectors.cases.count >= 20 && !vectors.nothingToSay.isEmpty, "the shared cases are there")
+    try check(vectors.cases.count >= 19 && !vectors.nothingToSay.isEmpty, "the shared cases are there")
     for c in vectors.cases { try check(PauseRule.due(c.moment) == c.due, c.name) }
     for n in vectors.nothingToSay { try check(PauseRule.nothingToSay(n.count, after: n.began, spoke: n.spoke) == n.then, "quiet count after \(n)") }
 }

@@ -3,9 +3,9 @@ package dev.syncr.prototype.link
 import dev.syncr.core.parsePairLink
 
 /**
- * The link a Mac's "Pair a phone" window shows as a QR code, as the core reads it ([parsePairLink]: only a well-formed link to an
- * address on this network; remaining-v1 P.1). It carries where the Mac listens and who it is, never a secret: the four digits the
- * Mac shows once the phone reaches it are what pairs. [expiresAt] is in unix seconds: after it the Mac no longer offers the code.
+ * The link in the Mac's "Pair a phone" QR code, as [parsePairLink] reads it (only a well-formed link to a local-network
+ * address). It says where the Mac listens and who it is, never a secret: the four digits pair. [expiresAt] is unix seconds;
+ * after it the code is no longer offered.
  */
 data class PairLink(val host: String, val port: Int, val macId: String, val name: String, val expiresAt: Long? = null) {
     val endpoint get() = Endpoint(host, port, name, macId)

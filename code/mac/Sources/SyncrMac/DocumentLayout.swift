@@ -23,9 +23,9 @@ package struct DocumentLayoutLine: Equatable {
 
 @MainActor package enum DocumentLayout {
     static var bodySize: CGFloat { 48 * AppPreferences.shared.textScale }
-    /// The text column of a note, in canvas units, so zooming never rewraps it. Readable line length on: 43.75 body sizes wide
-    /// (Obsidian's 700 px at its 16 px body), whatever the window. Off: from the left edge to the window's right edge less two
-    /// body sizes, with the text at its normal size, so resizing the window rewraps it.
+    /// A note's text column in canvas units, so zooming never rewraps it. Readable line length on: 43.75 body sizes wide
+    /// (Obsidian's 700 px at 16 px body). Off: from the left edge to the window's right edge less two body sizes, so resizing
+    /// rewraps.
     static let columnLeft: CGFloat = 100
     /// Normal text size, which the window keeps with readable line length off: the 48-unit body is 16 points (Obsidian's 16 px).
     package static let normalPointsPerUnit: CGFloat = 1.0 / 3
@@ -37,7 +37,7 @@ package struct DocumentLayoutLine: Equatable {
         let window = viewWidth > 0 ? viewWidth / normalPointsPerUnit : CGFloat(referenceCanvas.width)
         return max(600, window - columnLeft - 2 * bodySize)
     }
-    /// Headings are only a little larger than the body, medium weight and tightly tracked (rework-v1 §T).
+    /// Headings are only a little larger than the body, medium weight and tightly tracked.
     static func headingFont(_ level: Int) -> NSFont {
         let scale: CGFloat = [1.5, 1.3, 1.15][safe: level - 1] ?? 1.05
         return NSFont.systemFont(ofSize: (bodySize * scale).rounded(), weight: .medium)

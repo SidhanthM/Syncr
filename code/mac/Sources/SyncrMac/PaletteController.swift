@@ -12,9 +12,8 @@ private final class PalettePanel: NSPanel {
     override func resignKey() { super.resignKey(); onResign?() }
 }
 
-/// One floating list with a filter field, used for the quick switcher, the command palette and
-/// the notebook/trash pickers. `items` is asked again on every keystroke, so ordering stays with
-/// the model. Enter chooses; Escape or clicking away closes.
+/// One floating list with a filter field (quick switcher, command palette, notebook and trash pickers). `items` is asked on
+/// every keystroke, so ordering stays with the model. Enter chooses; Escape or clicking away closes.
 @MainActor final class PaletteController: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private let panel: PalettePanel
     private let field = NSTextField()

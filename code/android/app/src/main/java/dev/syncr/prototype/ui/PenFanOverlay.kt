@@ -43,7 +43,7 @@ class PenFanUi {
     }
 }
 
-/** Choosing [tool] on the fan: as the bar's buttons do (each ink tool with its remembered brush); Type turns on tap-to-type. The pen is the one the bar's pen button gives. */
+/** Fan choice, as the bar's buttons (remembered brushes); Type turns on tap-to-type. */
 internal fun ToolState.chosen(tool: FanTool, ink: InkPreferences): ToolState = when (tool) {
     FanTool.PEN -> copy(eraser = false, lasso = false, typing = false, brush = ink.brushFor(InkTool.of(ink.penLook)))
     FanTool.HIGHLIGHTER -> copy(eraser = false, lasso = false, typing = false, brush = ink.brushFor(InkTool.HIGHLIGHTER))
@@ -72,10 +72,8 @@ private fun label(tool: FanTool) = when (tool) {
 }
 
 /**
- * The S Pen's fan (brand-handwritten F2): the highlighter, eraser, lasso, AI Lasso and Type on the arc, the pen in the middle, drawn by
- * [FanOverlay]. It opens at once, all discs together; the one the pen aims at swells. It takes no input: the canvas view under it
- * reads the pen. Built for the pen's speed: it stays composed and is hidden at zero alpha (nothing is rebuilt on a press), and the
- * pen's moves and the animation are read only while laying out and drawing.
+ * The S Pen's fan: pen in the middle, five tools on the arc. Takes no input (the canvas reads the pen). Stays composed, hidden
+ * at zero alpha; reads only in layout and draw.
  */
 @Composable
 internal fun PenFanOverlay(ui: PenFanUi, penHead: Head) {

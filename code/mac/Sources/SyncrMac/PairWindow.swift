@@ -92,8 +92,7 @@ import AppKit
     }
 }
 
-/// "Pair a phone": the window and its hold on the link. It shows a QR code for this Mac, swaps it for the phone's four digits the moment
-/// a phone connects, and says "Paired" when the digits were typed. The link's messages are the ones it always had.
+/// "Pair a phone" window: QR code, then the phone's four digits once it connects, then "Paired".
 @MainActor final class PairingWindowController: NSObject, NSWindowDelegate {
     private let link: LinkController
     private let view = PairingView()

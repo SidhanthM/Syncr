@@ -11,9 +11,8 @@ import org.junit.Test
 private fun PadInkHandover<*>.padDraws(id: String) = stage(id) != null
 
 /**
- * The pad pen's own stroke is never missing and never doubled (native pad v1 N.2): in every order of pen-up, the wet layer letting
- * go, the copy arriving, a refusal and the session ending, for one stroke and two in flight, each stroke is drawn by exactly one of
- * the pad and the copy, until it is refused, expired or its session ended (then by neither).
+ * The pad pen's stroke is never missing and never doubled: in every order of pen-up, wet layer release, copy arrival, refusal
+ * and session end, each is drawn by exactly one of pad and copy, until refused, expired or ended (then neither).
  */
 class PadInkHandoverTest {
     /** The world the pad sees: the handover, the IDs the shown copy holds, and strokes that left on purpose. */

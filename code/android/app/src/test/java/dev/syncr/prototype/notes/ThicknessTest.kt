@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Flow R1.7: the thickness slider's scale mapping, and R1.9's single-ink summary. */
+/** The thickness slider's scale mapping, and the single-ink summary. */
 class ThicknessTest {
     @Test fun theSliderRunsFromAQuarterToFourTimesWithOneInTheMiddleByRatio() {
         assertEquals(0.25f, Thickness.factor(0f), 1e-5f)

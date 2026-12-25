@@ -7,11 +7,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Deepen link v2 T.1.2 to T.1.4: one trackpad queue, one rule at its drain, `ts` from the call, merged waiting motion. */
+/** One trackpad queue, one rule at its drain, `ts` from the call, merged waiting motion. */
 class PointerQueueTest {
     private val clock = FakeClock(10_000)
     private val out = FakeOut()
-    private val scheduler = SendScheduler(out, FeedPump(PenFeed(clock), out, clock), clock)
+    private val scheduler = SendScheduler(out, FeedPump(PenFeed(), out, clock), clock)
 
     private class Gate(var open: Boolean = true) : PointerGate {
         var seq = 0L

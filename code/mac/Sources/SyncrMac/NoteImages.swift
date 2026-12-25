@@ -45,8 +45,8 @@ package enum NoteImages {
         case invalid, tooLarge
         package var errorDescription: String? { self == .invalid ? "This picture cannot be read. Use a PNG, JPEG or HEIC." : "This picture is too large, even made smaller. Crop it, then try again." }
     }
-    /// The picture on a pasteboard, if it is one the user means: an image file, else the picture itself, but not when words came with it
-    /// (cells copied from a spreadsheet carry both). A web address beside it is only where the picture is from (Safari's Copy Image).
+    /// The picture on a pasteboard if the user means it: an image file, else the picture, but not when words came with it
+    /// (spreadsheet cells carry both). A web address beside it is only its source (Safari's Copy Image).
     @MainActor package static func pasted(_ board: NSPasteboard) -> Data? {
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
            let url = urls.first, let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey]),

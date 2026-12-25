@@ -3,9 +3,8 @@ package dev.syncr.prototype.tablet
 import dev.syncr.prototype.link.PointerInput
 
 /**
- * The S Pen as a drawing tablet in Trackpad: where it is on the pad's active area (the shape of one Mac screen) is where the Mac's
- * cursor is. Hover moves it, touching presses the left button, moving draws, lifting lets go. X and Y only: no pressure.
- * A point outside the area is held at its edge. Times are event times in ms.
+ * The S Pen as a drawing tablet in Trackpad: the pad's active area maps to one Mac screen. Hover moves, touch presses left,
+ * lifting releases. No pressure; outside the area clamps. Event times in ms.
  */
 internal class TrackpadPen(private val emit: (PointerInput) -> Unit) {
     /** The active area in pad pixels; null until the Mac has said which screen the pen acts on. The pen does nothing without it. */
@@ -28,10 +27,7 @@ internal class TrackpadPen(private val emit: (PointerInput) -> Unit) {
     /** Fingers are palms now: the pen is near, or was within [PALM_MS]. */
     fun blocks(time: Long) = near || time - awayAt < PALM_MS
 
-    /**
-     * The Mac screen the pen acts on changed (the cursor moved to another display). Only a touching pen is let go: the fingers'
-     * gesture is what moved the cursor there, so it goes on.
-     */
+    /** The pen's Mac screen changed. Only a touching pen is released; the fingers' gesture (which moved the cursor) goes on. */
     fun reshape(next: PadRect?, time: Long) {
         if (touching) cancel(time)
         area = next

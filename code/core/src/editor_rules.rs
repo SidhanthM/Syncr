@@ -1,4 +1,4 @@
-//! What both editors read once when they start (deepen-link v2 Y.2, Y.3.1): the slash command table and the typing
+//! What both editors read once when they start: the slash command table and the typing
 //! throttle. The actions and the typing rules themselves stay native, per keystroke.
 
 /// One row of the slash menu, in menu order. `order` is the row's place in the table (0 first), so a group's rows stay together
@@ -38,7 +38,7 @@ const TABLE: [(&str, &str, &str, &str); 23] = [
     ("sketch", "draw diagram", "Sketch with Syncr", "Syncr"),
 ];
 
-/// The built-in commands of editor-v2 §3.5 in menu order.
+/// The built-in commands in menu order.
 #[uniffi::export]
 pub fn slash_commands() -> Vec<SlashCommandRow> {
     TABLE
@@ -54,8 +54,7 @@ pub fn slash_commands() -> Vec<SlashCommandRow> {
         .collect()
 }
 
-/// When typed text is stored: the first keystroke after a quiet spell at once, then at most one store per `min_gap_ms` while typing
-/// goes on, and no unsaved keystroke waits more than `max_wait_ms`.
+/// When typing is stored: first keystroke at once, then at most every `min_gap_ms`; none waits over `max_wait_ms`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct TypingThrottleNumbers {
     pub min_gap_ms: u32,

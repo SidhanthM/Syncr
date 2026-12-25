@@ -63,9 +63,8 @@ internal class HomeCallbacks(
 internal val CARD_MIN_WIDTH = 96.dp
 
 /**
- * The page's body (flow-v1 H): the filter words, a Continue row and shelves by time, or, with something typed, the
- * flat list of what matches and the two create rows. Archived is flat by date. It is one lazy grid, so a
- * library of 200 documents composes only what is on screen.
+ * Home body: filters, Continue and time shelves; when searching, matches and create rows. Archived is flat by date. One lazy
+ * grid.
  */
 @Composable
 internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, enabled: Boolean, ready: Boolean, contentPadding: PaddingValues,

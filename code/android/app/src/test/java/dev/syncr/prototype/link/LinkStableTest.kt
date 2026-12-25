@@ -21,8 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Link part K on the host: a real [LinkClient] over loopback against [FakeMac], with short limits, on a [FakeClock]: time passes
- * only where a test moves it, so a retry or a close that happens with the clock still did not wait for any. The limits themselves (5 s active, 12 s idle) are what the joined fault test (FaultTest) runs against the real Mac.
+ * A real [LinkClient] against [FakeMac] with short limits on a [FakeClock]: a retry or close with the clock still waited for
+ * none. The real limits (5 s active, 12 s idle) are tested by FaultTest against the Mac.
  */
 class LinkStableTest {
     private val mac = FakeMac()
@@ -30,7 +30,7 @@ class LinkStableTest {
     private val store = MemoryStore()
     private val notes = NotesFixture()
     private val out = FakeOut()
-    private val feed = PenFeed(clock)
+    private val feed = PenFeed()
     private val delivery = StrokeDelivery.scratch()
     private val ids = AtomicInteger()
     private val pool = IdPool({ dev.syncr.core.newId() })
@@ -80,7 +80,7 @@ class LinkStableTest {
         mac.pair(c, ::phase)
     }
 
-    // ---- K.1: noticing a dead link, never a slow one
+    // Noticing a dead link, never a slow one
 
     @Test fun aQuietLinkWithAPadOpenIsClosedSoonerThanAnIdleOne() {
         val c = client(staleMs = 3_000, staleActiveMs = 800)
@@ -139,7 +139,7 @@ class LinkStableTest {
         release.countDown()
     }
 
-    // ---- K.2: coming back fast
+    // Coming back fast
 
     @Test fun theFirstRetryIsAtOnceThenAFlappingLinkWaitsHalfASecond() {
         val c = client(backoff = Backoff { 0.5 })
@@ -184,9 +184,8 @@ class LinkStableTest {
     @Test fun aLinkThatFlapsIsRetriedHalfASecondApartAtMostAndNeverBacksOff() {
         val c = client(backoff = Backoff { 0.5 })
         pair(c)
-        // Quick sessions in a row: each was welcomed, so the path works. Each retry waits half a second and the wait never climbs.
-        // Each drop waits for the phone to have taken the last session's welcome: a drop on the Mac's accept, before the hello is
-        // read, is a failed attempt, which rightly climbs the ladder.
+        // Quick welcomed sessions: each retry waits half a second and never climbs. Each drop waits for the phone to have
+        // taken the welcome: a drop before the hello is read is a failed attempt, which does climb.
         repeat(4) { i ->
             val welcomed = connects.size
             mac.drop()
@@ -214,7 +213,7 @@ class LinkStableTest {
         assertEquals(0L, b.nextMs())
     }
 
-    // ---- K.5: calm status
+    // Calm status
 
     @Test fun aDropThatHealsAtOnceChangesNothingTheOwnerSees() {
         val c = client(hold = 1_500)
@@ -245,7 +244,7 @@ class LinkStableTest {
         assertEquals(Phase.CONNECTING, after[0].second.phase)
     }
 
-    // ---- K.7: one line per disconnect
+    // One line per disconnect
 
     @Test fun aDisconnectLeavesOneLineWithItsCauseAndNoContent() {
         val c = client()
@@ -259,7 +258,7 @@ class LinkStableTest {
         assertFalse(line.contains(store.current!!.token))
     }
 
-    // ---- K.4 and K.3: strokes kept until confirmed, and the pad's state resumes
+    // Strokes kept until confirmed, and the pad's state resumes
 
     @Test fun aStrokeDrawnWithNoConnectionIsKeptAndSentOnceTheLinkIsBack() {
         val c = client()

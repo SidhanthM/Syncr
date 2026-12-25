@@ -86,8 +86,8 @@ pub(crate) fn can_write(c: char) -> bool {
     glyph(c).is_some()
 }
 
-/// `text` as the pen can write it: other forms made plain, Unicode's raised and lowered characters marked with `^` and
-/// `_`, and what the table does not have left out. At most `max` characters.
+/// `text` as the pen can write it: other forms made plain, Unicode's raised and lowered characters marked with `^` and `_`,
+/// unknown ones left out. At most `max` characters.
 pub(crate) fn clean(text: &str, max: usize) -> String {
     let script = |c: char| {
         [('^', RAISED), ('_', LOWERED)]
@@ -129,7 +129,7 @@ pub(crate) fn clean(text: &str, max: usize) -> String {
     out.trim().to_owned()
 }
 
-/// Cleans a serif caption (normalising newlines/control chars) and clamps it cleanly to `max_chars`.
+/// Cleans a serif caption (newlines and control chars) and clamps it to `max_chars`.
 pub(crate) fn sanitize_caption(text: &str, max_chars: usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last_space = true;
@@ -166,8 +166,8 @@ fn coordinate(byte: u8) -> f64 {
     f64::from(i16::from(byte) - i16::from(b'R'))
 }
 
-/// Where what the `^` or `_` at `at` moves ends, or `at` when the mark is only itself: something in braces, a number with
-/// its sign, brackets, or letters. In `user_id` and `MAX_SIZE` the mark joins two words, so it is only itself.
+/// Where what the `^` or `_` at `at` moves ends, or `at` when the mark is only itself (as joining words in `user_id` and
+/// `MAX_SIZE`).
 fn script_end(text: &[char], at: usize) -> usize {
     let from = at + 1;
     let run = |from: usize, of: fn(char) -> bool| {

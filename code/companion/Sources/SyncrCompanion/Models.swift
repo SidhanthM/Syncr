@@ -26,7 +26,6 @@ public struct Reader: Codable, Equatable, Identifiable, Sendable {
         Reader(id: "editor", name: "Editor", description: "An editor who asks what the writer means; notice gaps in the argument."),
         Reader(id: "investor", name: "Investor", description: "An investor who tests assumptions, incentives, and evidence."),
         Reader(id: "professor", name: "Professor", description: "A professor who asks for the missing step, not the final answer.")]
-    public static let tellPresets = ["Talk me out of bad ideas", "Help me plan", "Just let me vent", "Be brutal"]
     public static func load(at url: URL) throws -> [Reader] {
         if !FileManager.default.fileExists(atPath: url.path) { try save(starters, at: url); return starters }
         let data = try Data(contentsOf: url)
@@ -57,8 +56,7 @@ public struct CanvasRegion: Codable, Equatable, Sendable {
     public init(x:Double,y:Double,width:Double,height:Double) { self.x = x; self.y = y; self.width = width; self.height = height }
 }
 public enum PassageFinder {
-    /// Where `quote` stands in `text`. A quote that stands more than once is the copy inside `near` (the passage asked about), else the
-    /// copy nearest to it, else the first.
+    /// Where `quote` stands in `text`. If repeated: inside `near`, else nearest to it, else the first.
     public static func find(_ quote: String, in text: String, near: ByteSpan? = nil) -> ByteSpan? {
         guard !quote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, quote.utf8.count <= 16384 else { return nil }
         var found: [ByteSpan] = []
@@ -103,13 +101,12 @@ public struct RequestInput: Codable, Sendable {
     public var images: [NoteImage] = []
     /// A sketch over handwriting: the numbers of the core's clusters, as tagged in `pagePNG`, which is then the tagged crop.
     public var clusters: [Int] = []
-    /// A direct ask that carries its own thread: the answer comes as `reply` items on this thread ID (long form), not as margin items.
+    /// A direct ask with its own thread: answered by `reply` items on this ID, not margin items.
     public var askThreadID: String? = nil
     /// For a pause: one picture of what was newly written by hand, at most `writingSide` across. Only the first look gets it.
     public var writingPNG: Data? = nil
     public static let writingSide = 768
-    /// For a sketch: the note's title, and the lines of the drawing this one changes. Empty when there is none.
-    /// Only the host's query builder reads them.
+    /// For a sketch: note title and the lines of the drawing being changed, or empty. Only the host's query builder reads them.
     public var noteTitle: String = ""
     public var earlier: String = ""
     public var attachments: [NoteImage] { images + (pagePNG.map { [NoteImage(id: "ink-page", data: $0)] } ?? []) }

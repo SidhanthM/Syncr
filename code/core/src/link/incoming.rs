@@ -1,5 +1,5 @@
-//! What an incoming note file must add up to: its chunks in order and in size, and its end (improve-v1 A3). Pure: the
-//! platform writes and hashes the bytes; [`crate::SyncPlan`] holds one of these while chunks arrive.
+//! What an incoming note file must add up to: its chunks in order and size, and its end. Pure: the platform writes and hashes
+//! the bytes; [`crate::SyncPlan`] holds one while chunks arrive.
 use crate::link::wire::{FileOffer, MAX_FILE_CHUNK_DATA};
 
 /// The file being received, and how much of it has been taken. Its offer was checked when it was accepted.

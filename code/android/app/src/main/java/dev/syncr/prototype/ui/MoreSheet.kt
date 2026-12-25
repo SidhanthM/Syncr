@@ -35,10 +35,7 @@ class MoreActions(
     val onReading: (Boolean) -> Unit = {},
 )
 
-/**
- * "More" (the bar's last button): the note, what you can do with it, and the modes. Its save state shows only while
- * something is being saved or is wrong.
- */
+/** "More": the note, its actions and modes. Save state shows only while saving or wrong. */
 @Composable
 fun MoreSheet(state: NotesState, actions: MoreActions) {
     val c = Syncr.colors

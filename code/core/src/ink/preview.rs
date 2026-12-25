@@ -88,9 +88,8 @@ pub enum PreviewBody {
     },
 }
 
-/// `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover keeps its
-/// own counter); gaps are allowed because the sender queue merges frames, and sample indexes, not
-/// sequence numbers, detect lost samples.
+/// `stroke_id` is `None` exactly for `Hover`. `sequence` increases within a stroke (Hover has its own counter); gaps are
+/// allowed (frames merge), so sample indexes detect lost samples.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PreviewFrame {
     pub epoch: u32,
@@ -679,10 +678,9 @@ impl RecvState {
 }
 
 impl RecvState {
-    /// Bluetooth ink v1 K: whether this Samples frame, arrived past a gap in the race, may be drawn now. True when its stroke is
-    /// live and not ended, in the same note and sheet, and its samples could follow those accepted so far: a later sequence, an
-    /// index at or past the next one, the same channel set, no earlier time. Nothing changes here: the frame is still handed to
-    /// [`RecvState::handle`] in order later, which decides as always.
+    /// Whether this Samples frame, past a gap in the race, may be drawn now: its stroke is live and not ended, same note and
+    /// sheet, later sequence, index at or past the next, same channels, no earlier time. Changes nothing; [`RecvState::handle`]
+    /// still decides when it arrives in order.
     pub(crate) fn may_draw_ahead(&self, f: &PreviewFrame) -> bool {
         let (
             Some(id),

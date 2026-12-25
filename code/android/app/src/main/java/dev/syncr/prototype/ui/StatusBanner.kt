@@ -52,9 +52,8 @@ fun bannerContent(state: NotesState): BannerContent? {
 }
 
 /**
- * The one place problems are shown: a save that failed or was only exported (Retry, Export a copy, Options),
- * edits set aside (Export a copy, Options) or a plain message (Retry, Dismiss). The amber mark and the circled "!" carry the state together, the copy is
- * announced politely, and the technical detail is one tap away. It grows in place rather than jumping.
+ * The one problem display: failed or export-only save (Retry, Export a copy, Options), set-aside edits (Export, Options), or a
+ * message (Retry, Dismiss).
  */
 @Composable
 fun StatusBanner(state: NotesState, onRetry: () -> Unit, onExport: () -> Unit, onResolve: () -> Unit,

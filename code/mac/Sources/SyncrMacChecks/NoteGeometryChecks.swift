@@ -5,11 +5,10 @@ import SyncrMacKit
 /// The page geometry the Mac view clamps to and zooms by.
 @MainActor func noteGeometryChecks() throws {
     let legacy = NoteGeometry.legacy
-    try check(legacy.isBarePage, "one auto-height page is drawn with no sheet on a desk")
+    try check(!legacy.isCanvas, "one auto-height page is drawn with no sheet on a desk")
     try check(legacy.bounds == CGRect(x: 0, y: 0, width: 4800, height: 3000) && !legacy.drawsPaper, "legacy geometry is one 4800 page that draws no paper")
     try check(NoteGeometry.canvas.isCanvas && NoteGeometry.canvas.bounds == .zero && !NoteGeometry.canvas.drawsPaper, "a canvas has no page")
 
-    try check(!NoteGeometry.canvas.isBarePage, "a canvas keeps its drawing")
     let sheet = NoteGeometry(sheetId: "s", bounds: CGRect(x: 0, y: 0, width: 4800, height: 3000))
     let open = sheet.penPaper(inkInMargins: true)!
     try check(open.minX < -100_000 && open.maxX > 100_000 && open.minY == 0, "the pen frame has no sides on a bare page, and keeps its top")

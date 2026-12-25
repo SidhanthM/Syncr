@@ -37,7 +37,6 @@ package struct AppPreferenceValues: Codable, Equatable {
     package var keepOnTop = false
     /// Where Settings was left (`SettingsWindow.show`); nil before the first opening.
     package var settingsPage: String?
-    /// Notes shown in Reading view, by id. Presentation only, like the rest: nothing about it is in a note.
 
     package init() {}
     private enum CodingKeys: CodingKey { case appearance, darkTheme, lightTheme, textSize, lineSpacing, reduceMotion, spellCheck, restoreSession, naturalScroll, readableLineLength, inkInMargins, keepOnTop, settingsPage, newNoteAnswers }
@@ -87,8 +86,7 @@ package struct AppPreferenceValues: Codable, Equatable {
         } catch { loadWarning = "Your settings could not be read, so the usual ones are in use. Changing one saves them afresh." }
     }
     var textScale: CGFloat { CGFloat(values.textSize.rawValue) / 100 }
-    // Canvas coordinates grow downwards; normalize the OS scroll direction so this
-    // preference behaves the same regardless of the Mac's system scroll setting.
+    // Canvas y grows down: normalize OS scroll direction so this preference ignores the system setting.
     package static func scrollMultiplier(natural: Bool, systemInverted: Bool) -> Float {
         (natural == systemInverted) ? -1 : 1
     }

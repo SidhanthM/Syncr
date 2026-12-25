@@ -5,20 +5,19 @@ import SyncrCompanion
 @MainActor package protocol AgentHost: AnyObject {
     /// The open note as the agent may read it, or the reason it may not.
     func agentNote() async -> Result<AgentNote, AgentRefusal>
-    /// Starts a Sketch (`sketch`) or an Ask (`note`) as if the person had pressed it, and calls `starting` just before. Nil when it started,
-    /// else why not.
+    /// Starts a Sketch (`sketch`) or Ask (`note`) as if pressed, calling `starting` just before. Nil if started, else why not.
     func agentStart(kind: String, about: String, under: String?, starting: () -> Void) -> String?
 }
 package struct AgentNote: Sendable { package var title: String, text: String; package var png: Data? }
 package struct AgentRefusal: Error, Sendable { package var why: String; package init(_ why: String) { self.why = why } }
 
-/// The Unix socket a linked agent connects to, and the MCP it speaks there: newline-delimited JSON-RPC 2.0, which is MCP's stdio
-/// framing, so the program a harness starts is only `/usr/bin/nc -U <socket>`. The agent can only answer what Syncr asked, through
-/// `submit_agent` as for any provider: nothing here writes into a note. Nothing from a note, a request or an answer is logged.
+/// Unix socket and MCP for a linked agent: newline-delimited JSON-RPC 2.0, so the harness starts only `/usr/bin/nc -U
+/// <socket>`. The agent only answers via `submit_agent`: nothing here writes into a note. Nothing from a note, request or
+/// answer is logged.
 package final class AgentEndpoint: @unchecked Sendable {
     package static let maxPathBytes = 100, maxLine = 1 << 20
-    /// Open connections (every session of an agent that has the plugin holds one), and calls under way on one: more than people have, and an
-    /// end to a broken program's.
+    /// Caps on open connections (each plugin session holds one) and calls per connection: beyond real use, an end to a broken
+    /// program.
     package static let maxConnections = 64, maxCalls = 8
     package static let versions = ["2024-11-05", "2025-03-26", "2025-06-18"]
     package static let instructions = """
@@ -61,7 +60,7 @@ package final class AgentEndpoint: @unchecked Sendable {
 
     // MARK: Listening
 
-    /// Opens the socket. The state says how it went; an old socket left by a crash is replaced, one another Syncr answers on is left alone.
+    /// Opens the socket; state says how. A crash's stale socket is replaced; one another Syncr answers on is left alone.
     package func start() {
         lock.lock(); defer { lock.unlock() }
         guard listener == nil else { return }
@@ -303,8 +302,8 @@ package final class AgentEndpoint: @unchecked Sendable {
                   !about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .result(Self.text("Give kind (sketch or note) and what it is about.", error: true)) }
             let under = (arguments["under"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             guard let host else { return .result(Self.text("Syncr is closing.", error: true)) }
-            // An agent that is waiting for requests, this one's own companion or another program, answers it. Else this one does. A start that
-            // is refused takes nothing from anyone.
+            // If an agent is already waiting (own companion or another program), it answers; else this one. A refused start
+            // takes nothing from anyone.
             let awaited = link.isAwaited
             let refused = await host.agentStart(kind: kind, about: about, under: under) { if !awaited { link.attach(connection: connection.id, name: connection.name) } }
             if let refused { return .result(Self.text(refused, error: true)) }

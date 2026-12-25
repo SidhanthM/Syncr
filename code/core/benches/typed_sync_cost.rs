@@ -1,13 +1,6 @@
-//! What one typed keystroke costs to sync between two libraries, the way the apps do it: edit (open, splice, snapshot,
-//! close), export a delta (the peer's heads, open, export, digest, heads, close), merge it on the other side (open,
-//! merge, digest, close), the reads a sync makes there (list, a closed note's digest and heads) and the reload (open,
-//! snapshot, close). Each library holds several notes: large ones of many small strokes, one of a few heavy pen strokes
-//! (thousands of samples each, as a pad writes them), and small ones, each changed by a few commits that a close may
-//! leave behind the stored projection. Every `open_note`, `list_notes` and closed-note digest or heads read scans the
-//! whole library, so what a scan pays for a note whose projection is behind is paid several times per keystroke.
-//!
-//! Two measurements: the keystroke above (`typed`), and the Mac's stroke save (`save`). Both run unless one is named.
-//! Run: `cargo bench --locked --bench typed_sync_cost [-- typed|save]`.
+//! Cost of syncing one keystroke: edit, export delta, merge, reads, reload. Libraries hold large, heavy-stroke and small notes.
+//! `open_note`, `list_notes` and closed digest/heads reads scan the whole library, so a lagging projection is paid repeatedly.
+//! `typed` is the keystroke, `save` the Mac stroke save. Run: `cargo bench --locked --bench typed_sync_cost [-- typed|save]`.
 #[path = "../tests/common/mod.rs"]
 mod common;
 use common::{base, brush, marks, path};
@@ -21,8 +14,7 @@ const SMALL_NOTES: usize = 4;
 const HEAVY_SAMPLES: usize = 6_000;
 const HEAVY_STROKES: usize = 40;
 const KEYS: usize = 80;
-/// Commits made on each note before typing (the heavy note's are heavy strokes, the others' typed letters), closed,
-/// then merged into the other side and closed.
+/// Commits per note before typing (heavy strokes or letters), closed, merged to the other side.
 const LAGS: [usize; LARGE_NOTES + 1 + SMALL_NOTES] = [17, 40, 63, 40, 1, 33, 63, 2];
 
 struct Lib {
@@ -310,9 +302,8 @@ fn typed_sync_cost() {
     }
 }
 
-/// The Mac's stroke save (open, one stroke, close) at 100, 1,000 and 5,000 strokes: time and bytes written per save,
-/// over 64 saves, so the one store in 64 that the count rule makes is included. Strokes of 30 samples (as slice 1
-/// measured) and of 300 (a longer pen stroke).
+/// Mac stroke save at 100, 1,000, 5,000 strokes: time and bytes over 64 saves (includes the one store in 64). Strokes of 30 and
+/// 300 samples.
 fn stroke_save_cost() {
     for n in [30, 300] {
         let root = tempfile::tempdir().unwrap();

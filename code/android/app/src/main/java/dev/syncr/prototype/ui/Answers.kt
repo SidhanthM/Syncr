@@ -66,9 +66,9 @@ internal fun seconds() = SystemClock.elapsedRealtime() / 1000.0
 internal data class TitleRow(val right: Float, val middle: Float, val wordsEnd: Float)
 
 /**
- * "Syncr answers" for the open note: the choice, the one line of a used share, and while "when I pause" the reading
- * itself, which goes on while the control is out of sight. On a note with a title it stands at the right end of the title's
- * [row], never over text; [shown] false while that row is away. On a canvas it has no row.
+ * "Syncr answers" for the open note: the choice, a used-share line, and in "when I pause" the reading, which continues while
+ * the control is hidden. Sits right on the title [row], never over text; [shown] false while the row is away. No row on a
+ * canvas.
  */
 @Composable
 internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState, modifier: Modifier = Modifier, shown: Boolean = true,
@@ -124,8 +124,8 @@ internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState
 }
 
 /**
- * Asks [PauseRule] twice a second while the note is in front, and reads when it says so. Leaving the note, the app or
- * "when I pause" ends a read in flight. In Tablet mode this screen is not shown, so the phone reads nothing.
+ * Asks [PauseRule] twice a second while the note is in front, then reads. Leaving note, app or "when I pause" ends a read. Not
+ * shown in Tablet mode, so nothing is read.
  */
 @Composable
 private fun ReadingAlong(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState) {

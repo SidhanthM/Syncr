@@ -9,9 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Remaining-v1 P.1 on the host: what a scanned `syncr://pair` link leads to. The link names the Mac; connecting to it asks for the four digits
- * the Mac shows; typing them pairs. The Mac's messages are the ones the phone has always had. (Test sockets are on 127.0.0.1, which the
- * parser rightly refuses in a scanned link, so the address is swapped for the loopback one after the link is read.)
+ * What a scanned `syncr://pair` link leads to: connect, the four digits, paired. Test sockets are on 127.0.0.1, which the
+ * parser rightly refuses in a link, so the address is swapped after reading.
  */
 class PairingFlowTest {
     private val mac = FakeMac(macName = "Studio Mac", macId = "0123456789abcdef0123456789abcdef")

@@ -17,9 +17,8 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Edits to the open note. Staging runs on the caller's thread and only appends an immutable
- * [PendingEdit] to the state; [refresh] runs on the worker and reconciles those edits with the
- * core snapshot. There is no local document reducer.
+ * Handles edits to the open note. Staging runs on the caller's thread and only adds an immutable [PendingEdit] to the state,
+ * and [refresh] runs on the worker to match those edits with the core snapshot.
  */
 internal class OpenNoteEditor(
     private val session: CoreSession,
@@ -66,8 +65,8 @@ internal class OpenNoteEditor(
     }
 
     /**
-     * Read mode: every edit to the open note is refused here, whatever asked for it (pen, finger, text, page chrome, the
-     * companion), so nothing is staged, nothing is saved and nothing is queued. Sync from the Mac does not come through here.
+     * Read mode: every edit to the open note (pen, finger, text, chrome, companion) is refused here, so nothing is staged,
+     * saved or queued. Mac sync bypasses this.
      */
     @Volatile var readOnly = false
 
@@ -77,8 +76,8 @@ internal class OpenNoteEditor(
         val state = session.current
         val snapshot = state.snapshot ?: return false
         if (state.closing) return false
-        // New ink goes to the page under the pen, with that sheet's exact creation provenance; never to a deleted page.
-        // A note with a page list takes ink on its live pages only; one without (a canvas) on its first sheet.
+        // New ink goes to the page under the pen with its creation provenance, never a deleted page. Without a page list
+        // (canvas), only the first sheet.
         val sheet = snapshot.sheets.firstOrNull { it.id == preview.sheetId }?.takeIf { s ->
             if (snapshot.pages.isEmpty()) s.id == snapshot.sheets.first().id else snapshot.pages.any { it.sheetId == s.id && !it.tombstone }
         } ?: return false
@@ -93,8 +92,8 @@ internal class OpenNoteEditor(
     }
 
     /**
-     * Operation IDs of eraser commands, by gesture, so history can take a whole gesture as one step. Staged on one thread and read on
-     * another, so synchronized; bounded, the oldest forgotten first (those undo command by command); emptied when the note closes.
+     * Operation IDs of eraser commands by gesture, for one-step history. Synchronized (staged and read on different threads),
+     * bounded (oldest then undo singly), emptied on note close.
      */
     private val gestures: MutableMap<String, String> = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_GESTURE_COMMANDS
@@ -120,10 +119,8 @@ internal class OpenNoteEditor(
     }
 
     /**
-     * Stages one atomic Marks command. Each target's base is its current head and the dependencies are
-     * those heads, sorted. A delete may run while earlier edits are still saving: a stroke whose latest
-     * change is still pending is based on that pending operation, which the queue submits first. Moves
-     * and restyles still edit saved ink only.
+     * Stages one atomic Marks command, with each target based on its current head. A delete may run while other edits are
+     * saving, but moves and restyles change only saved ink.
      */
     fun stageMarks(edit: MarkEdit): Boolean {
         if (readOnly) return false
@@ -220,7 +217,7 @@ internal class OpenNoteEditor(
                 return null
             }
             try {
-                SketchCommands.edit(snapshot, sketchId, place) { sketchChanges(edit, sheet, sketchStrokeId(sketchId, it), it) }
+                SketchCommands.edit(snapshot, sketchId, place) { sketchChanges(edit, sketchStrokeId(sketchId, it), it) }
             } catch (e: CoreException) {
                 message("That change couldn't be applied, so nothing changed.")
                 return null
@@ -229,7 +226,7 @@ internal class OpenNoteEditor(
     }
 
     /** What [edit] does to the sketch stroke [stroke], known as [id]. */
-    private fun sketchChanges(edit: MarkEdit, sheet: String, id: String, stroke: SketchStroke): List<SketchChange> {
+    private fun sketchChanges(edit: MarkEdit, id: String, stroke: SketchStroke): List<SketchChange> {
         if (id !in edit.ids) return emptyList()
         fun restyle(change: StyleChange) = StyleRules.brush(stroke.brush, change).let { brush ->
             if (brush == stroke.brush) emptyList() else listOf(SketchChange.Restyle(stroke.index, stroke.piece, brush))
@@ -379,8 +376,8 @@ internal class OpenNoteEditor(
 }
 
 /**
- * Whether the pen's Undo (or Redo) may run: not when the step's dependencies include a text block's head, so handwriting history
- * never changes text, or a batch that mixes text and ink.
+ * False when the step depends on a text block's head, so handwriting Undo/Redo never changes text, or a batch mixing text and
+ * ink.
  */
 internal fun handwritingHistoryAvailable(snapshot: NoteSnapshot, redo: Boolean): Boolean {
     val target = if (redo) snapshot.redoTarget else snapshot.undoTarget

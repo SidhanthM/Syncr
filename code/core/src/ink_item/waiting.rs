@@ -1,6 +1,6 @@
-//! The waiting pen: what is drawn between a question and its answer. It underlines what was asked, goes on in loops
-//! behind the words of the waiting line, and runs into the first letter or stroke. A moment comes from the clock and
-//! the places alone, so both apps draw the same and nothing is stored. Points at 100 % zoom, y down.
+//! The waiting pen, drawn between a question and its answer: it underlines what was asked, loops behind the waiting line's
+//! words, and runs into the first letter or stroke. A frame depends on clock and places alone, so both apps match and nothing
+//! is stored. Points at 100 % zoom, y down.
 use super::{SketchRect, geometry::P, pen::resample};
 use std::f64::consts::{PI, TAU};
 
@@ -28,8 +28,8 @@ pub struct WaitPoint {
     pub y: f32,
 }
 
-/// One moment to draw. `t`, `words_since`, `before_since`, `answer_at` and `done_at` are seconds on one clock that
-/// starts when the request goes out, and that the host stops while the owner's pen is down or nothing is shown.
+/// One moment to draw. `t`, `words_since`, `before_since` and `answer_at` are seconds on one clock that starts when the request
+/// goes out; the host stops it while the owner's pen is down or nothing is shown.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct WaitPenInput {
     pub t: f32,
@@ -55,9 +55,6 @@ pub struct WaitPenInput {
     /// Where the first stroke begins, when the answer is a drawing or marks. None: typed words come first.
     #[uniffi(default = None)]
     pub first_stroke: Option<WaitPoint>,
-    /// When the last letter or stroke was down.
-    #[uniffi(default = None)]
-    pub done_at: Option<f32>,
     /// Reduce Motion: the words and a still pencil.
     #[uniffi(default = false)]
     pub still: bool,
@@ -112,11 +109,10 @@ pub fn wait_pen(input: WaitPenInput) -> WaitFrame {
     let h = answer.map(|at| t - at).filter(|h| *h >= 0.0);
     let start = [f64::from(input.x), f64::from(input.y)];
 
-    // What was asked, underlined once. The line goes when the answer is down; a loop over handwriting when it starts.
+    // What was asked, underlined once. A loop over handwriting goes when the answer starts.
     let drawn = if input.still { 1.0 } else { smooth(t / UNDER) };
-    let fade = match (input.handwriting, input.done_at, h) {
-        (true, _, Some(h)) => 1.0 - clamp(h / 0.3),
-        (false, Some(done), _) => 1.0 - clamp((t - f64::from(done)) / 0.3),
+    let fade = match (input.handwriting, h) {
+        (true, Some(h)) => 1.0 - clamp(h / 0.3),
         _ => 1.0,
     };
     let (tapered, reading) = draw_under(&under, drawn);
@@ -633,7 +629,6 @@ mod tests {
             before_since: 0.0,
             answer_at: None,
             first_stroke: None,
-            done_at: None,
             still: false,
         }
     }
@@ -727,7 +722,6 @@ mod tests {
     fn typing_next_draws_the_line_in_and_a_drawing_next_takes_the_pen_to_its_first_stroke() {
         let words = WaitPenInput {
             answer_at: Some(4.0),
-            done_at: Some(9.0),
             ..scene(false)
         };
         assert_eq!(pen(&at(&words, 4.0)), pen(&at(&scene(false), 4.0)));
@@ -735,10 +729,10 @@ mod tests {
         let shut = at(&words, 4.23);
         assert!(shut.pencil.is_none() && shut.words_alpha == 0.0);
         assert!(points(&shut).filter(|p| p[1] > 150.0).all(|p| p[0] <= 45.0));
-        // The underline stays while the words are typed, and goes when they are down.
+        // The underline stays while the words are typed.
         let typing = at(&words, 6.0);
         assert!(points(&typing).all(|p| p[1] == 121.0 || p[1] == 143.0));
-        assert!(!typing.strokes.is_empty() && at(&words, 9.3).strokes.is_empty());
+        assert!(!typing.strokes.is_empty());
 
         let drawing = WaitPenInput {
             answer_at: Some(4.0),

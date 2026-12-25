@@ -27,19 +27,15 @@ import kotlinx.coroutines.launch
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Syncr
 
-/**
- * Where a draggable bubble rests: [Note], one place shared by every note, or [Pad], the Tablet pad's own, which starts at [Pad.home]
- * (a centre in window pixels: the pad's margin, clear of the writing area) rather than the handed corner.
- */
+/** Where a bubble rests: [Note] (shared by all notes) or [Pad], starting at [Pad.home] (window px), clear of writing. */
 sealed class BubbleSpot {
     data object Note : BubbleSpot()
     data class Pad(val home: Offset?) : BubbleSpot()
 }
 
 /**
- * The draggable tool bubble. Its centre is stored as fractions of the safe viewport, so it survives rotation and app restarts; until
- * it is moved it sits in the bottom corner on the writing hand's side (or at the pad's [BubbleSpot.Pad.home]).
- * The bubble and its bar are one shape ([MorphingBubble]).
+ * Draggable tool bubble, stored as safe-viewport fractions; unmoved, in the writing hand's bottom corner (or
+ * [BubbleSpot.Pad.home]).
  */
 @Composable
 fun FloatingChrome(open: Boolean, optionsOpen: Boolean, description: String, stateDescription: String,

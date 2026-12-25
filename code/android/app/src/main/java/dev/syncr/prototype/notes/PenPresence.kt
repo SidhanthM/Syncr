@@ -1,9 +1,8 @@
 package dev.syncr.prototype.notes
 
 /**
- * Whether the S Pen is out of its holster (flow-v1 I.1). Two sources: the holster broadcast, and, only until a holster
- * broadcast has ever been seen in this process, any stylus event in the last [RECENT_MS]. A pen that is inserted is never
- * out. The clock is passed in so it is unit-tested; reads and writes are single field accesses, safe on the pen's path.
+ * Whether the S Pen is out: from the holster broadcast, or, until one is ever seen in this process, any stylus event within
+ * [RECENT_MS]. An inserted pen is never out. Single field accesses, safe on the pen's path.
  */
 class PenPresence(private val clock: () -> Long) {
     @Volatile private var inserted: Boolean? = null

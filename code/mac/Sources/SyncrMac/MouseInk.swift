@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-/// The Mac's cursor as the pen in Draw mode. It covers the text, so a drag makes ink, erases or lassoes with the bar's tool.
-/// Erasing and lassoing go the pad pen's way (`InkEditSession.pad`); a finished stroke goes to the core as the phone's do.
+/// The Mac's cursor as the pen in Draw mode: it covers the text, so a drag draws, erases or lassoes. Erasing and lasso go the
+/// pad pen's way (`InkEditSession.pad`); strokes reach the core as the phone's do.
 @MainActor package final class MouseInkView: NSView {
     package var tools: PadTools?
     package var noteId: () -> String? = { nil }

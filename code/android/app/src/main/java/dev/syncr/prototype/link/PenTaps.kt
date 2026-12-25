@@ -18,7 +18,7 @@ class IdPool(private val source: () -> String, private val capacity: Int = 8) {
     }
 }
 
-/** What the note canvas calls from the pen thread (wifi-link-v0 §3.4). Real measured samples only, never predicted ones. */
+/** What the note canvas calls from the pen thread. Real measured samples only, never predicted. */
 interface InkMirror {
     /** Pen-down of an ink stroke. The stroke ID reserved for it, or null when this stroke is not mirrored. */
     fun begin(
@@ -68,9 +68,8 @@ class CanvasMirror(private val feed: PenFeed, private val ids: IdPool) : InkMirr
 }
 
 /**
- * The Tablet Stream pen (wifi-link-v0 §3.5): pad samples, already in the note's canvas units, become Begin, Samples, End
- * (and a durable commit) for the note open on the Mac. With no writable target, or no connection, it sends nothing and
- * [problem] says why.
+ * The Tablet Stream pen: pad samples in canvas units become Begin, Samples, End and a durable commit for the note open on the
+ * Mac. With no writable target or connection it sends nothing and [problem] says why.
  */
 class StreamPen(
     private val feed: PenFeed,

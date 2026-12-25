@@ -1,14 +1,10 @@
-//! The link's control messages (`0x4A` + JSON) in one place: the message type, the writer, the reader and the limits both
-//! sides use (deepen-link C). Before this each side defined, wrote and parsed every message itself.
+//! The link's control messages (`0x4A` + JSON): type, writer, reader and limits for both sides.
 //!
-//! Writing: key order as the phone always wrote it, so a vector's `framed_hex` is reproduced byte for byte; flags only
-//! when true; rects, `frame`, `scroll.dx/dy` and the page height rounded to 0.1. Reading treats its input as hostile: depth,
-//! node count, list sizes and string lengths are bounded; the rules for bad input are the table in the contract (C.2):
-//! an unknown `t` is ignored, a required field of a known message that is missing or wrong is an error, an optional one that is
-//! malformed is treated as absent, and one malformed entry of `notes`, `want.ids` or `trash` is skipped and counted.
+//! Written key order and 0.1 rounding reproduce vectors byte for byte; flags only when true. Input is hostile, so everything is
+//! bounded: unknown `t` ignored, bad required field an error, bad optional one absent, bad `notes`/`want.ids`/`trash` entry
+//! skipped and counted.
 //!
-//! What stays native on each side: the 4-byte length framing on the stream, the file chunk header and the
-//! datagram layout (they sit on bulk and live paths; their constants come from `wire_limits()`).
+//! Stream framing, file chunk header and datagram layout stay native (constants from `wire_limits()`).
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -42,7 +38,7 @@ pub(crate) const MAX_LAYOUT_LINES: usize = 1_500;
 pub(crate) const MAX_LAYOUT_CARDS: usize = 200;
 /// Runs of shifted strokes: at most about 30 KB, so a whole `layout` still fits a message.
 pub(crate) const MAX_LAYOUT_SHIFTS: usize = 400;
-/// A line starts within a block of at most this many UTF-16 units (a text block is at most 1 MiB), and tops are in tenths of a unit.
+/// Line starts are in UTF-16 units within a block (at most 1 MiB); tops in tenths of a unit.
 const MAX_LAYOUT_UNITS: i64 = 1 << 21;
 /// A line's top moves by at most this many tenths either way: across the whole range of `RECT_BOUND`.
 const MAX_LAYOUT_TOP_STEP: i64 = RECT_BOUND_UNITS * 20;
@@ -56,8 +52,7 @@ const MAX_CODE: usize = 16;
 const MAX_TOKEN: usize = 128;
 const MAX_ID: usize = 64;
 const POINTER_BOUND: f64 = 2048.0;
-/// The link version both sides speak; each refuses any but its own. 2 (2026-12-22): ink and paths are in canvas units only.
-/// 3 (2026-12-24): deletes travel (`gone`, `kept`).
+/// Each side refuses any link version but its own.
 const LINK_VERSION: i32 = 3;
 const REFERENCE_WIDTH: f64 = 4800.0;
 const RECT_BOUND_UNITS: i64 = 10_000_000;
@@ -178,27 +173,7 @@ pub struct WireLimits {
     pub max_file_bytes: u64,
     /// Largest datagram of the second path: below the usual Wi-Fi MTU.
     pub max_datagram: u32,
-    /// Entries the Mac puts in one `notes` message.
-    pub notes_per_message: u32,
-    /// Bytes of entries the phone puts in one `notes` message.
-    pub notes_batch_bytes: u32,
-    /// Characters of a title the phone announces.
-    pub max_note_title: u32,
-    /// Trash IDs the phone announces.
-    pub max_trash: u32,
-    /// Entries in any list a message carries.
-    pub max_list_entries: u32,
-    /// Authors in one heads map.
-    pub max_authors: u32,
-    /// Numbers in a `path` message.
-    pub max_path_numbers: u32,
-    pub max_json_depth: u32,
-    pub max_json_nodes: u32,
-    pub max_string: u32,
     pub max_device: u32,
-    pub max_code: u32,
-    pub max_token: u32,
-    pub max_id: u32,
     /// What one `layout` message holds: text blocks, lines over all blocks, cards.
     pub max_layout_blocks: u32,
     pub max_layout_lines: u32,
@@ -230,20 +205,7 @@ pub fn wire_limits() -> WireLimits {
         file_header: FILE_HEADER,
         max_file_bytes: MAX_FILE_BYTES,
         max_datagram: MAX_DATAGRAM,
-        notes_per_message: NOTES_PER_MESSAGE,
-        notes_batch_bytes: NOTES_BATCH_BYTES,
-        max_note_title: MAX_NOTE_TITLE,
-        max_trash: MAX_TRASH_SENT,
-        max_list_entries: const { published(MAX_LIST) },
-        max_authors: const { published(MAX_AUTHORS) },
-        max_path_numbers: const { published(MAX_PATH_NUMBERS) },
-        max_json_depth: const { published(MAX_DEPTH) },
-        max_json_nodes: const { published(MAX_NODES) },
-        max_string: const { published(MAX_STRING) },
         max_device: const { published(MAX_DEVICE) },
-        max_code: const { published(MAX_CODE) },
-        max_token: const { published(MAX_TOKEN) },
-        max_id: const { published(MAX_ID) },
         max_layout_blocks: const { published(MAX_LAYOUT_BLOCKS) },
         max_layout_lines: const { published(MAX_LAYOUT_LINES) },
         max_layout_cards: const { published(MAX_LAYOUT_CARDS) },
@@ -281,8 +243,8 @@ pub struct NoteEntry {
     pub ops: Option<i64>,
 }
 
-/// A file transfer's offer. `delta`: the file holds only operations, not a whole note. `heads`: the newest operation per author
-/// the sender held when it made the file, absent when it could not read them.
+/// A file transfer's offer. `delta`: operations only. `heads`: the sender's newest operation per author, absent when
+/// unreadable.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct FileOffer {
     pub xfer: i64,
@@ -297,8 +259,8 @@ pub struct FileOffer {
     pub heads: Option<HashMap<String, String>>,
 }
 
-/// The Mac's active note. The rest are the pad additions, in canvas units: `view` is what the Mac's window shows, `frame` the pen
-/// frame in Local mode, and `paper` the note's pages' bounds, which the pen frame stays inside (none for a canvas).
+/// The Mac's active note, in canvas units: `view` is the Mac's window, `frame` the Local-mode pen frame, kept inside `paper`,
+/// the pages' bounds (none for a canvas).
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct TargetInfo {
     pub note: String,
@@ -343,8 +305,8 @@ pub struct LayoutCard {
     pub h: f64,
 }
 
-/// Ink shown away from where it is stored, because the words it belongs to have moved: every stroke of the layout's sheet whose
-/// id is from `first` to `last`, by (`dx`, `dy`) canvas units. A stroke in no run is shown where it is stored.
+/// Ink shown displaced because its words moved: the sheet's strokes with ids `first` to `last`, by (`dx`, `dy`) canvas units.
+/// Others show as stored.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct LayoutShift {
     pub first: String,
@@ -353,9 +315,8 @@ pub struct LayoutShift {
     pub dy: f64,
 }
 
-/// Either direction: the whole tool state. `pen` is the pen head, `sizes` and `inks` are per drawing tool (an ink is
-/// `named:INK` or `oklch:l,c,h`), `n` rises per change on the sender and `ack` is the newest `n` it had taken from the other
-/// side.
+/// Either direction: the whole tool state. `sizes` and `inks` per drawing tool (ink: `named:INK` or `oklch:l,c,h`); `n` rises
+/// per sender change, `ack` is the newest `n` taken from the peer.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PadToolMessage {
     pub tool: PadTool,
@@ -368,7 +329,7 @@ pub struct PadToolMessage {
     pub ack: Option<i64>,
 }
 
-/// Phone to Mac: what the pen does on the pad under Eraser, Lasso or Typing. `pts` is x0, y0, x1, y1, ... in canvas units.
+/// Phone to Mac: the pen's path on the pad under Eraser, Lasso or Typing. `pts`: x0, y0, x1, y1, ... in canvas units.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct PadPath {
     pub kind: PadPathKind,
@@ -412,8 +373,7 @@ pub enum LinkMessage {
         id: i64,
         at: i64,
     },
-    /// `got_us`/`now_us` (optional): the answerer's clock in microseconds when the ping was read and when this pong was
-    /// written. With both, the asker takes out the time the answer was held and the whole-ms rounding of `now`.
+    /// `got_us`/`now_us` (optional): answerer's clock in µs at ping read and pong write, to remove hold time and ms rounding.
     Pong {
         id: i64,
         at: i64,
@@ -472,10 +432,9 @@ pub enum LinkMessage {
     Target {
         info: Option<TargetInfo>,
     },
-    /// Mac (native pad v1 N.3): where the Mac put the text lines and cards of the sheet it shows, in canvas units, so the pad places the
-    /// phone's own text and cards by them. `scale` is the Mac's text size (1.0 is 100 %). A message that does not read is ignored.
-    /// `title` is there by Bluetooth only, where the phone takes no copy of the note: then `blocks` are all the typed text the sheet has, each
-    /// with its words, for the pad to show in place of its own copy's.
+    /// Mac: text lines and cards of the shown sheet, in canvas units, for the pad to place its own by. `scale`: 1.0 is 100 %.
+    /// An unreadable message is ignored. `title` is Bluetooth only (no note copy on the phone): `blocks` then hold all typed
+    /// text with words.
     Layout {
         note: String,
         sheet: String,
@@ -500,15 +459,13 @@ pub enum LinkMessage {
         port: i32,
         key: String,
     },
-    /// Mac (Bluetooth ink v1): preview frames may also go by Bluetooth LE. The Mac advertises `service`, a UUID made for this
-    /// connection (lowercase, never the pairing token), and takes payloads in the datagram layout starting with `key`
-    /// (16 hex characters).
+    /// Mac: preview frames may also go by Bluetooth LE: `service` is a per-connection UUID (lowercase, never the pairing
+    /// token); payloads are datagram-layout, starting with `key` (16 hex).
     Bluetooth {
         service: String,
         key: String,
     },
-    /// Mac (themes-v1): whether its page is dark, after welcome and when it changes. The phone's page follows unless its owner
-    /// chose otherwise.
+    /// Mac: whether its page is dark, after welcome and on change. The phone follows unless its owner chose otherwise.
     Paper {
         dark: bool,
     },
@@ -524,8 +481,8 @@ pub enum LinkMessage {
         #[uniffi(default = None)]
         aspect: Option<f64>,
     },
-    /// `scroll_end` closes a two-finger scroll; `ts` is the phone's clock when the packet was made. `ax`, `ay` (both or neither): the
-    /// pen, at that part of the Mac's screen across and down (0 to 1); `dx` and `dy` are then 0.
+    /// `scroll_end` closes a two-finger scroll; `ts` is phone clock. `ax`, `ay` (both or neither): pen position as a fraction
+    /// (0 to 1) of the Mac's screen; `dx`, `dy` are then 0.
     Pointer {
         seq: i64,
         dx: f64,
@@ -550,8 +507,8 @@ pub enum LinkMessage {
         #[uniffi(default = None)]
         why: Option<String>,
     },
-    /// Mac, Bluetooth only (no note sync there): the strokes of the shown note that are not where this phone last saw them (undone, erased or
-    /// moved), all of them each time, so the pad can leave them out.
+    /// Mac, Bluetooth only: all strokes of the shown note undone, erased or moved since this phone saw them, so the pad omits
+    /// them.
     StrokesGone {
         ids: Vec<String>,
     },
@@ -564,8 +521,8 @@ pub enum LinkMessage {
     History {
         redo: bool,
     },
-    /// Mac: the strokes and text blocks selected on note `note`, all of them each time; empty: nothing is. The pad draws
-    /// the box round them from the phone's own copy. A message that does not read is ignored.
+    /// Mac: all strokes and text blocks selected on `note` (empty: none). The pad boxes them from its copy. Unreadable messages
+    /// are ignored.
     Selection {
         note: String,
         ids: Vec<String>,
@@ -596,9 +553,7 @@ fn refuse(why: Bad) -> CoreError {
     invalid(why.0)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------
-// Writing
-// ---------------------------------------------------------------------------------------------------------------------------
+// Writing.
 
 /// A finite number. serde_json writes one that is not finite as `null`; the message is refused instead.
 struct Num(f64);
@@ -663,8 +618,8 @@ fn by_tool<'a, V>(map: &'a HashMap<InkTool, V>, value: impl Fn(&'a V) -> &'a str
     )
 }
 
-/// A block's lines go as pairs (start, top) of whole numbers, each a difference from the line before (the first from zero), the
-/// top in tenths of a unit: a typical line is about seven bytes. [`check_layout`] has passed the block before it is written.
+/// Lines are (start, top) integer pairs, each a delta from the previous (first from zero), top in tenths. [`check_layout`] has
+/// passed the block.
 impl Serialize for LayoutBlock {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut lines = Vec::with_capacity(self.starts.len() * 2);
@@ -721,8 +676,7 @@ impl Serialize for LayoutShift {
     }
 }
 
-/// The message's JSON: `t` first, then the keys in the order the phone has always written them. Absent optional fields and false
-/// flags are left out.
+/// `t` first, then keys in the phone's order. Absent optionals and false flags are omitted.
 impl Serialize for LinkMessage {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use LinkMessage as M;
@@ -898,8 +852,7 @@ impl Serialize for LinkMessage {
     }
 }
 
-/// Why a `layout` cannot be written, if it cannot: a block or card that would be wrong (starts that do not rise, tops that
-/// fall, a count over its limit) makes the whole message an error rather than a wrong one.
+/// A wrong block or card (non-rising starts, falling tops, count over limit) is an error, not a wrong message.
 fn check_layout(
     shifts: &[LayoutShift],
     blocks: &[LayoutBlock],
@@ -959,8 +912,8 @@ fn valid_shift(s: &LayoutShift) -> bool {
             .all(|v| v.is_finite() && v.abs() <= RECT_BOUND)
 }
 
-/// In whole tenths of a unit. A float cast saturates at the ends of `i64` and gives 0 for NaN: [`check_layout`] compares
-/// tops through this before it has checked them, then refuses the block unless each is finite and within `RECT_BOUND`.
+/// In tenths of a unit. The cast saturates and maps NaN to 0; [`check_layout`] compares tops with this before refusing
+/// non-finite or out-of-`RECT_BOUND` values.
 fn tenths(v: f64) -> i64 {
     #[expect(
         clippy::cast_possible_truncation,
@@ -1028,9 +981,7 @@ pub fn encode_link_message_framed(message: LinkMessage) -> CoreResult<Vec<u8>> {
     write_message(&message, true)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------
-// Reading
-// ---------------------------------------------------------------------------------------------------------------------------
+// Reading.
 
 /// Reads a control message: `bytes` is the whole message after the length prefix, starting with the kind byte `0x4A`.
 #[uniffi::export]
@@ -1611,7 +1562,7 @@ fn read_typed(t: &str, m: &Obj, skipped: &mut u32) -> R<Option<LinkMessage>> {
     }))
 }
 
-/// A `layout` that reads whole, else none: it is an addition, so one that does not read is ignored and the phone keeps its own layout.
+/// A `layout` that reads whole, else None: an unreadable one is ignored and the phone keeps its own layout.
 fn read_layout(m: &Obj) -> Option<LinkMessage> {
     let note = m.id("note").ok()?;
     let sheet = m.id("sheet").ok()?;

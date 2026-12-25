@@ -6,7 +6,7 @@ import dev.syncr.prototype.ui.theme.Motion
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Editor-v2 part R on the phone: what leaves, what arrives, how the text below moves, and in what order it plays. */
+/** What leaves, what arrives, how the text below moves, and in what order it plays. */
 class PageChangeTest {
     private fun lines(vararg tops: Float) = tops.mapIndexed { i, t -> TextLine(i * 10, i * 10 + 9, t, t + 40f) }
     private val text = "a\nb\nc"
@@ -61,7 +61,7 @@ class PageChangeTest {
         assertEquals(Motion.LEAVE_MS + Motion.SLOW_MS, leave.totalMs)
     }
 
-    /** Leaving takes two thirds of arriving (editor-v2 §8). */
+    /** Leaving takes two thirds of arriving. */
     @Test fun leavingIsTwoThirdsOfArriving() = assertEquals(Motion.REVEAL_MS * 2 / 3, Motion.LEAVE_MS)
 
     @Test fun aFrozenDissolveShowsTheLeavingPartFirst() {

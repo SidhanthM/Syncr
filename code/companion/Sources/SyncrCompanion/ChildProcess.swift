@@ -1,8 +1,7 @@
 import Foundation
 import Darwin
 
-/// Every child the engine starts (pi, codex, the pi-ai helper's Node): spawn, pipes, capped line reading, kill and timeout live
-/// here, so a route differs only in the arguments, limits and kill it picks. stderr is always discarded.
+/// Every child process of the engine (pi, codex and the pi-ai helper's Node) is run here. Its stderr is always discarded.
 package final class ChildProcess: @unchecked Sendable {
     private let process = Process(), input = Pipe(), output = Pipe()
     private let lock = NSLock(), writeLock = NSLock()
@@ -11,9 +10,8 @@ package final class ChildProcess: @unchecked Sendable {
 
     init() { _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) }
 
-    /// Where `pi`, `codex` and the `node` their scripts ask `env` for are looked for. An app opened from Finder has only
-    /// `/usr/bin:/bin:/usr/sbin:/sbin`, so the usual install folders follow our own `PATH`, and the login shell's `PATH` follows
-    /// those when `node` is in none of them (nvm, fnm, volta and the like). Found once.
+    /// These are the folders where `pi`, `codex` and their `node` are looked for. Apps opened from Finder have a short PATH, so
+    /// usual install folders are added, and the login shell's PATH if `node` is in none of them.
     // shortcut: the first use may wait for the login shell (5 s at most) on the caller's thread; make it async if it is ever felt.
     static let searchPath = searchFolders(ProcessInfo.processInfo.environment)
 
@@ -38,9 +36,8 @@ package final class ChildProcess: @unchecked Sendable {
         return String(decoding: data, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
     }
 
-    /// `environment` nil passes ours on (pi, codex), with `PATH` widened to [searchPath] and the executable's own folder; a
-    /// dictionary is the child's whole environment. `discardInput` gives the child
-    /// an empty stdin instead of the pipe. Throws `CancellationError` once `cancel()` was called.
+    /// `environment` nil passes ours on with `PATH` widened to [searchPath] and the executable's folder; a dictionary is the
+    /// whole environment. `discardInput`: empty stdin. Throws `CancellationError` once `cancel()` was called.
     func launch(_ executable: String, _ arguments: [String], directory: URL? = nil, environment: [String: String]? = nil,
                 quality: QualityOfService? = nil, discardInput: Bool = false) throws {
         lock.lock(); defer { lock.unlock() }

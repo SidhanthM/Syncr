@@ -39,10 +39,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /*
- * "Ink and grain" (flow-v1 A), without the grain since brand-handwritten M1: lines are written, surfaces arrive behind a soft front.
- *  - A line (glyph, outline, rule) appears by being written strand by strand, longest first, and leaves by fading.
- *  - A surface (card, sheet, menu, thumbnail) appears and leaves behind a soft front from a Front; a pressed state is the sonar grid.
- * Nothing here loops, bounces or plays twice for one cause; with reduced motion everything is simply there.
+ * "Ink and grain", without grain:
+ * - Lines are written strand by strand, longest first, and fade out.
+ * - Surfaces come and go behind a soft front; pressed is the sonar grid.
+ * Nothing loops or plays twice; reduced motion shows everything at once.
  */
 
 /** Strands drawn from a list, cached: the whole line is one path at rest, and a line being written draws one strand at a time. */
@@ -90,7 +90,7 @@ internal fun Modifier.writtenRule(seed: Long, color: Color, progress: () -> Floa
     }
 }
 
-/** A thumbnail or other surface arriving later than its card: it comes in once behind a soft front, from the writing direction, when [ready] turns true. No layer once it is in. */
+/** A late surface comes in once behind a soft front when [ready]; no layer afterwards. */
 @Composable
 internal fun Modifier.revealsWhenReady(ready: Boolean, front: Front = Front.Writing): Modifier {
     val reduced = Syncr.reducedMotion
@@ -101,17 +101,14 @@ internal fun Modifier.revealsWhenReady(ready: Boolean, front: Front = Front.Writ
 }
 
 /**
- * The sonar grid under a finger (brand-handwritten M2): after [Motion.PRESS_HOLD_MS] one ripple leaves the touch point and crosses
- * the shape's diagonal in [Sonar.CROSS_MS], dots swelling as it passes and settling largest under the finger. It fades over
- * [Motion.SONAR_FADE_MS] on release, never leaves [shape], never takes the touch, and a touch that turns into a scroll cancels it.
- * With reduced motion the settled dots appear and fade, with no ripple. Apply above the item's click handling. [crossMs] is how long
- * the ripple takes to cross the shape (a note's picture under a held finger crosses before its fan opens).
+ * Sonar grid under a finger: after [Motion.PRESS_HOLD_MS] a ripple crosses [shape] in [crossMs] and fades on release. Never
+ * takes the touch; scrolling cancels it; reduced motion has no ripple. Apply above click handling.
  */
 @Composable
 internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syncr.colors.ink, enabled: Boolean = true, crossMs: Int = Sonar.CROSS_MS,
     toFarthest: Boolean = false): Modifier = composed {
-    // With [toFarthest] the ripple's speed is set by the corner farthest from the finger, so it leaves the shape exactly at
-    // [crossMs] wherever the press lands (a note's fan opens then); otherwise by the diagonal, as everywhere else.
+    // [toFarthest]: the ripple leaves the shape exactly at [crossMs] wherever pressed (fan opens then); else speed follows the
+    // diagonal.
     fun reach(o: Offset, w: Float, h: Float) =
         if (toFarthest) maxOf(hypot(o.x, o.y), hypot(w - o.x, o.y), hypot(o.x, h - o.y), hypot(w - o.x, h - o.y)) else hypot(w, h)
     val reduced = Syncr.reducedMotion
@@ -165,9 +162,8 @@ internal fun Modifier.pressSonar(shape: Shape = RectangleShape, ink: Color = Syn
 }
 
 /**
- * The sonar's dots over this scope's bounds: a [Sonar.PITCH_DP] grid, each dot sized and faded by its [Sonar.value] for a ripple
- * at [ripple] px from [origin], times [alpha] and ([scale] for the radius). Only the dots the ripple can light are visited (the
- * band round it, and with [hold] everything behind it). No allocation: one pass, one draw call per dot.
+ * Sonar dots on a [Sonar.PITCH_DP] grid for a ripple at [ripple] px from [origin]; visits only dots it can light; no
+ * allocation.
  */
 internal fun DrawScope.drawSonar(ink: Color, origin: Offset, ripple: Float, hold: Float, alpha: Float, scale: Float = 1f) {
     if (alpha <= 0f) return
@@ -179,10 +175,7 @@ internal fun DrawScope.drawSonar(ink: Color, origin: Offset, ripple: Float, hold
     }
 }
 
-/**
- * A feathered glyph from the generated art, [size] square, in [tint]. With [playKey] set, it is written on once whenever the key
- * changes (never at first composition unless [playOnFirst]), strand by strand in [Motion.WRITE_MS]; otherwise it just stands there.
- */
+/** A feathered glyph. A changed [playKey] writes it on once (not at first composition unless [playOnFirst]). */
 @Composable
 fun InkGlyph(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, playKey: Any? = null, playOnFirst: Boolean = false) {
     val reduced = Syncr.reducedMotion
@@ -204,10 +197,7 @@ fun InkGlyph(art: PenArt, tint: Color, modifier: Modifier = Modifier, size: Dp =
     }
 }
 
-/**
- * Once per app start (flow-v1 H.9): the first time the library has something to show it [startOnce]s the entrance, and only
- * items composed within [WINDOW_MS] of that play it. What scrolls into view later, or comes back after an editor, is simply there.
- */
+/** Once per app start: only items composed within [WINDOW_MS] of the first [startOnce] play the entrance. */
 internal object HomeEntrance {
     private const val WINDOW_MS = 300L
     private var claimed = false

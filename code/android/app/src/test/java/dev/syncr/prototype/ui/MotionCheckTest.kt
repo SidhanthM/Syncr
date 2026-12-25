@@ -4,7 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Mobile polish C.4: every animation takes its timing from `Motion`; nothing else in ui/, tablet/ or editor/ builds one. */
+/** Every animation takes its timing from `Motion`; nothing else in ui/, tablet/ or editor/ builds one. */
 class MotionCheckTest {
     private val roots = listOf("ui", "tablet", "editor")
     private fun sources(): List<File> {

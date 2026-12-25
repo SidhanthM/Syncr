@@ -75,7 +75,7 @@ func agentProviderChecks() async throws {
     guard case .request(let hard) = await link.wait(connection: "a", seconds: 5) else { throw CheckFailure("the refused request was taken") }
     try check(link.answer(connection: "a", id: hard.id, text: "no").hasSuffix("Send the whole answer again.") && link.answer(connection: "a", id: hard.id, text: "no").hasSuffix("Call wait_for_request."), "the second refusal is the last")
     try await expectError("a request refused twice lived", matching: isGivenUp) { _ = try await refusing.value }
-    // A program that waits again with a request open lost it, or runs another helper by now: it gets it once more. After that it has given up.
+    // A program waiting again with a request open gets it once more; after that it has given up.
     let lost = Task { try await collect(provider.stream(try request())) }
     guard case .request(let handed) = await link.wait(connection: "a", seconds: 5) else { throw CheckFailure("the lost request was taken") }
     guard case .nothing = await link.wait(connection: "a", seconds: 0.1, goesOn: true) else { throw CheckFailure("a wait that goes on is no new one") }

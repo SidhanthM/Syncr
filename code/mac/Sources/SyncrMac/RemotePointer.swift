@@ -11,9 +11,8 @@ package struct ScrollFrame: Equatable {
     package init(phase: Phase, dx: Int32, dy: Int32) { self.phase = phase; self.dx = dx; self.dy = dy }
 }
 
-/// Turns the phone's per-frame scroll deltas into began, changed, ended frames. Sub-pixel remainders carry between
-/// frames inside one gesture and are dropped at its end. A gesture that goes quiet is ended by `tick`, so a lost end
-/// packet cannot leave an app waiting in mid-scroll. `natural` is asked once per gesture.
+/// Turns the phone's scroll deltas into began, changed and ended frames. A quiet gesture is ended by `tick`, so a lost end
+/// packet cannot leave an app stuck mid-scroll.
 package final class ScrollEmitter {
     static let idle = 0.15
     private let emit: (ScrollFrame) -> Void
@@ -49,10 +48,8 @@ package final class ScrollEmitter {
     package func tick(now: Double) { if (active || pending) && now - lastInput > Self.idle { end() } }
 }
 
-/// Which phones may take Trackpad control up again without the consent sheet: only one whose approved session ended because the
-/// link dropped (not because the phone or the owner turned it off), only for `window` seconds after that, and once. What was allowed over
-/// Bluetooth, which is sealed, does not carry over to Wi-Fi, which is not. Pure, so it is
-/// checked without a screen. The Mac still requires Accessibility, and every button is released when the session ends.
+/// Only a phone whose approved session ended by a link drop may resume without consent, once, within `window` seconds. Approval
+/// over sealed Bluetooth does not carry to unsealed Wi-Fi, and Accessibility is still required.
 package struct PointerResume {
     package static let window: Double = 30
     private var until: [String: (limit: Double, sealed: Bool)] = [:]
@@ -68,9 +65,8 @@ package struct PointerResume {
     }
 }
 
-/// Only the explicitly approved paired connection may inject pointer events. No keyboard input. This is the main-thread half: consent,
-/// the Accessibility check, the resume window and the lease timer. Packets go from the connection's queue straight to `injector`, which
-/// owns the armed session and everything a packet touches (deepen-link-v2 T.2).
+/// Main-thread half of trackpad control: consent, Accessibility check, resume window, lease timer. Only the approved paired
+/// connection may inject; no keyboard input. Packets go from the connection's queue to `injector`.
 @MainActor package final class RemotePointer {
     private var resume = PointerResume()
     /// Thread-safe; the session factory hands it to every connection.
@@ -84,8 +80,8 @@ package struct PointerResume {
     private var timer: Timer?
     /// The pen's screen shape the phone was last told, so a change (the cursor went to another screen, a display changed size) is told again.
     private var sentAspect: Double?
-    /// The window the consent sheet goes on; it is brought up if it was put away. Never ask without one: the dialog would then
-    /// run app-modal inside this main-queue block, and no other main-queue work (saves, the pen, the link) until it was answered.
+    /// The window for the consent sheet. Never ask without one, because an app-modal dialog would block saves, the pen and the
+    /// link until answered.
     package var consentWindow: () -> NSWindow? = { nil }
     /// Whether macOS lets Syncr move the pointer, asking the user to allow it when `prompt`. Checks answer for themselves.
     private let trusted: (_ prompt: Bool) -> Bool

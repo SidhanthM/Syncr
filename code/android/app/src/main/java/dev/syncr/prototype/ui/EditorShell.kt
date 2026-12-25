@@ -82,9 +82,8 @@ internal fun rememberEditorState(noteId: String): EditorState {
 }
 
 /**
- * What the note and the canvas editor are both made of: the canvas view ([NoteCanvas]), the selection's actions, the open text
- * field, the bubble, the pen's Back rules and a companion response. [chrome] is drawn over the canvas and under the selection's
- * actions, [over] above them. [screen] is what only this editor wants to hear from the view.
+ * Shared by note and canvas editors: canvas view, selection actions, text field, bubble, Back rules and response. [chrome] is
+ * over the canvas, under selection actions; [over] above them.
  */
 @Composable
 internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState,
@@ -149,10 +148,7 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
         onSave = { title -> editor.renaming = false; vm.run { vm.repository.rename(title) } })
 }
 
-/**
- * The editor's pen and Back rules, composed for the whole editor whether a text field is open or not (flow-v1 I.1, I.3, I.4): the
- * holster listener and the Back ladder's rungs above the keyboard. The pen's button opens the tool fan (in the canvas view).
- */
+/** Pen and Back rules for the whole editor, field open or not: holster listener and Back rungs above the keyboard. */
 @Composable
 private fun EditorInput(tools: ToolState, actions: NoteActions, view: NoteCanvasView?, selection: Boolean,
     style: Boolean = false, onCloseStyle: () -> Unit = {}) {

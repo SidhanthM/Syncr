@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-// Which words a note's ink belongs to (answers-v1 A): the records as the drawing holds them, and the offsets following what is typed.
+// Which words a note's ink belongs to: the records as the drawing holds them, with offsets following what is typed.
 
 /// Where an offset of one text lies in another: what was typed or deleted is taken to be one change, as the core's splice is.
 struct TextShift<Unit: Equatable> {
@@ -41,8 +41,8 @@ package struct InkWrite: Sendable {
     /// The stored head of `text`; nil when it holds words not yet saved.
     let head: OperationId?
 
-    /// The records and the dependency they need, on the thread that writes. A text that was typed past its last save is read
-    /// back, which the text's own save, queued before this, has stored by now.
+    /// These are the records and the dependency they need, built on the writing thread. Text typed past its last save is read
+    /// back, because the save queued before this has stored it.
     func against(_ note: Note) throws -> (mutations: [CompanionMutation], head: OperationId) {
         if let head { return (mutations, head) }
         guard let block = try note.snapshot().textBlocks.first(where: { $0.id == block && !$0.tombstone }) else { throw ViewerError.unknownSheet }

@@ -1,5 +1,5 @@
-//! Where an answer dragged out of the text stands, told from the words and not from the page: the two devices break
-//! lines at different widths.
+//! Where an answer dragged out of the text stands, told from the words, not the page: the devices break lines at different
+//! widths.
 use super::{InkParagraph, PT};
 use crate::{AsideSide, MarginPolicy, SketchRect};
 

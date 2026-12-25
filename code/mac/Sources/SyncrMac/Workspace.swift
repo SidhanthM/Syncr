@@ -243,8 +243,7 @@ struct SessionState: Codable, Equatable {
 
     // MARK: Session
 
-    /// Drops notes that are gone from Back and Forward. A shown note that is gone gives way to the one Back
-    /// would reach, or to nothing; true then.
+    /// Drops gone notes from Back and Forward. A gone shown note yields to Back's or nothing; then true.
     private func reconcile() -> Bool {
         let live = Set(model.notes.map(\.id))
         back.removeAll { !live.contains($0) }

@@ -25,12 +25,9 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * The joined test: scripted phone scenarios (the phone's real link client, a host JVM process, the core's real `export_copy`)
- * against the real Mac app over loopback. The Mac was started with `SYNCR_MAC_DEBUG_REPLAY=1` and
- * `SYNCR_MAC_DEBUG_CONTROL=<file>`; this reads its stderr log and sends it commands (see the Mac's `DebugControl.swift`:
- * `report`, `open`, `view`, ...). Every step prints `JOIN PASS <name>` or `JOIN FAIL <name>: <why>`; the run is green only
- * if none failed. Assertions use the Mac's own state (the `report` line), never sleeps; the only waits that are windows
- * rather than conditions are the ones that prove something did *not* happen, and they say so.
+ * Runs scripted phone scenarios against the real Mac app over loopback, and the Mac must run with `SYNCR_MAC_DEBUG_REPLAY=1`
+ * and `SYNCR_MAC_DEBUG_CONTROL=<file>`. It checks the Mac's `report` line instead of sleeping, and it waits for a fixed time
+ * only to prove that something did not happen.
  */
 class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     class Options(
@@ -53,10 +50,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private val sessions = ArrayList<Session>()
 
     /**
-     * Bluetooth ink v1 B.4: the phone's carrier with the radio stood in for. A development Mac started with
-     * `SYNCR_MAC_FAKE_BLUETOOTH=1` reads each loopback datagram on its `fake-bluetooth` port as one Bluetooth payload. Off (payload 0)
-     * until a B step turns it on, so the other steps run with Wi-Fi alone; [delayMs] holds each payload back, [dropEvery] drops
-     * every n-th, [spoiled] changes each on the way.
+     * Fakes the Bluetooth radio, and a Mac with `SYNCR_MAC_FAKE_BLUETOOTH=1` reads each loopback datagram on its
+     * `fake-bluetooth` port as one payload. It is off until turned on, [delayMs] delays payloads, [dropEvery] drops every n-th
+     * one and [spoiled] changes each one.
      */
     private inner class FakeAir : InkCarrierFactory {
         @Volatile var on = false
@@ -91,7 +87,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     }
     private val air = FakeAir()
 
-    // ------------------------------------------------------------------ the Mac, as seen from here
+    // The Mac, as seen from here
 
     private fun macLines(): List<String> = try { o.macLog.readLines() } catch (_: IOException) { emptyList() }
     private fun mark() = macLines().size
@@ -143,7 +139,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         return awaitReport("the Mac did not show note $id") { it.shown == id && !it.loading }
     }
 
-    // ------------------------------------------------------------------ the phone
+    // The phone
 
     /** A phone of these scenarios, on a path that can be cut on cue. */
     private inner class Session(store: Probe.FileStore, val path: FaultTransport = FaultTransport()) : PhoneDriver(
@@ -204,7 +200,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     }
 
 
-    // ------------------------------------------------------------------ typed text, keystroke to visible (latency-v1 T.1)
+    // Typed text, keystroke to visible
 
     private fun pct(v: List<Long>, p: Double): Long = if (v.isEmpty()) -1 else v.sorted()[minOf(v.size - 1, (v.size * p).toInt())]
     private fun summary(v: List<Long>) = "p50=${pct(v, 0.5)} p95=${pct(v, 0.95)} max=${v.maxOrNull() ?: -1} ms n=${v.size}"
@@ -233,9 +229,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private fun interface TextCommit { fun delayMs(now: Long, dirtySince: Long, lastCommit: Long): Long }
 
     /**
-     * The phone types [n] letters [gapMs] apart and commits them as its editor would; per letter, ms until the Mac's editor shows
-     * it. The commit schedule is kept by a polling thread, not a scheduled executor: macOS stretches a background JVM's timers by
-     * up to ~100 ms, which the phone's editor (a coroutine `delay` on Android's main looper) does not suffer.
+     * The phone types [n] letters [gapMs] apart, and this returns for each letter the milliseconds until the Mac shows it. A
+     * polling thread keeps the timing, because macOS can stretch a background JVM's timers by about 100 ms.
      */
     private fun phoneToMac(note: String, n: Int, gapMs: Int, commit: TextCommit): List<Long> {
         val base = lib.documentTextOf(note).length
@@ -284,7 +279,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
         return (1..n).map { i -> seen.first { it.first >= base + i }.second - keys[i - 1] }
     }
 
-    // ------------------------------------------------------------------ native pad N.0: how late the phone's copy is, and whether it keeps coming
+    // How late the phone's copy is, and whether it keeps coming
 
     /** One measured series: ms from an edit to the phone's copy holding it; [lost] edits did not arrive within the wait. */
     private class Series { val ms = CopyOnWriteArrayList<Long>(); @Volatile var lost = 0; fun add(v: Long) { if (v < 0) lost++ else ms += v } }
@@ -412,19 +407,19 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     private lateinit var current: Session
 
     /**
-     * The phone's hitch recorder (hitch-hunt-v1), from the debug source set: installed for the whole run, as a development build has
-     * it, unless `SYNCR_HITCH_OFF=1` (the latency harness's recorder-off side). Found by name so this file also compiles without it.
+     * The phone's hitch recorder, from the debug source set, installed for the whole run unless `SYNCR_HITCH_OFF=1`. Found by
+     * name so this file also compiles without it.
      */
     private val hitchTap: LinkTap? = if (System.getenv("SYNCR_HITCH_OFF") == "1") null else runCatching {
         Class.forName("dev.syncr.prototype.link.HitchTap").getConstructor(Function0::class.java).newInstance(null) as LinkTap
     }.getOrNull()
 
-    // ------------------------------------------------------------------ the script
+    // The script
 
     /**
-     * SYNCR_JOIN_ONLY: run only the steps named (their first word), comma or space separated; `latency` is the latency
-     * harness's set (`code/shared/latency/run.sh`): pairing, the first sync, a Mac note, a v1 phone, then `t` and `L`.
-     * `latency-pointer` is the same set with `P` (the trackpad through the real Mac) in place of `t` and `L`; name both to run all three.
+     * `SYNCR_JOIN_ONLY` runs only the named steps (by their first word), separated by commas or spaces. `latency` is the set
+     * for `code/shared/latency/run.sh`, `latency-pointer` has `P` in place of `t` and `L`, and you must name both to run all
+     * three.
      */
     private val only: Set<String>? = System.getenv("SYNCR_JOIN_ONLY")?.split(',', ' ')?.filter { it.isNotBlank() }?.flatMap {
         when (it) {
@@ -439,7 +434,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
     /** One line per measured series, for the latency harness: `JOIN metric <name> p50=… p95=… max=… n=…` (ms). */
     private fun metric(name: String, v: List<Long>) = print("JOIN metric $name ${summary(v)}")
 
-    /** A step that runs only when `SYNCR_JOIN_ONLY` names it: the native pad N.0 measurements take minutes and leave the pad on, so the full test skips them. */
+    /** A step that runs only when `SYNCR_JOIN_ONLY` names it: the native pad measurements take minutes and leave the pad on. */
     private fun namedStep(name: String, body: () -> Unit) { if (only != null) step(name, body) }
 
     private fun step(name: String, body: () -> Unit) {
@@ -807,7 +802,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
             }
 
 
-            // ---------------------------------------------------------------- two-way sync (sync-v1.md)
+            // Two-way sync
             s.stop()
             var cur = Session(newStore())
             var macNoteId = ""
@@ -993,9 +988,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 metric("text.mac-to-phone.every", macDuring); metric("text.mac-to-phone.last", macLast)
                 metric("text.phone-to-mac.every", phoneDuring); metric("text.phone-to-mac.last", phoneLast)
                 awaitEqual(typing)
-                // Latency-v1 T.6, both ways (remaining-v1 L.4). Phone to Mac's first hop is this test's stand-in for the phone's editor:
-                // the real throttle and core calls, committed on the throttle's schedule (see phoneToMac); the app's own key-to-commit
-                // is measured on the emulator (TextTrace). SYNCR_JOIN_TEXT_ENFORCE=0 only reports.
+                // Latency both ways. Phone to Mac's first hop is this test's stand-in for the phone's editor (see phoneToMac);
+                // the app's own key-to-commit is measured on the emulator (TextTrace). SYNCR_JOIN_TEXT_ENFORCE=0 only reports.
                 if (System.getenv("SYNCR_JOIN_TEXT_ENFORCE") != "0") {
                     check(pct(macDuring, 0.95) <= 300) { "Mac to phone, during typing: p95 ${pct(macDuring, 0.95)} ms is over 300" }
                     check(pct(macLast, 0.95) <= 250) { "Mac to phone, after the last key: p95 ${pct(macLast, 0.95)} ms is over 250" }
@@ -1061,9 +1055,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitEqual(note1, 120_000)
             }
 
-            // ---- native pad v1 N.0: three facts before anything is built. Measurement only.
-            // N1: with the pad in front of a Mac note, do Mac edits keep reaching the phone's copy (SYNCR_JOIN_N1_SECONDS, default 240)?
-            // N2: how late is the copy, with the pen idle and with the pen writing? N3: how far apart are the two layouts?
+            // Native pad measurements only. N1: with the pad in front of a Mac note, do Mac edits keep reaching the phone's
+            // copy (SYNCR_JOIN_N1_SECONDS, default 240)? N2: how late is the copy, pen idle and writing? N3: how far apart are
+            // the two layouts?
             namedStep("N1 native pad: with the pad in front, edits made on the Mac keep reaching the phone's copy for the whole run") {
                 current = cur
                 val seconds = System.getenv("SYNCR_JOIN_N1_SECONDS")?.toIntOrNull() ?: 240
@@ -1110,13 +1104,13 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 padInFront(cur, macNoteId)
                 check(poll { lib.documentTextOf(macNoteId).contains("seed") || run { control("insert \"seed \""); false } }) { "no document text" }
                 run { val m = mark(); control("front"); awaitLog(m, "ack front", 10_000) }
-                // ---- the pen idle: nothing else is happening on the pad
+                // The pen idle: nothing else is happening on the pad
                 print("JOIN info N0 $tag idle begins")
                 repeat(20) { k -> timedPadStroke(cur, macNoteId, "$tag.idle.pad-up-to-copy", 4000f + 40f * (k % 25)); Thread.sleep(1_500) }
                 timedMacTyping(macNoteId, "$tag.idle.mac-typed-to-copy", 40, 800)
                 addMacStrokes(macNoteId, "$tag.idle.mac-stroke-to-copy", 20, timed = true)
                 for (k in 0 until 20) { val (x, row) = slot(k); timedMacErase(macNoteId, "$tag.idle.mac-erase-to-copy", x, row); Thread.sleep(1_200) }
-                // ---- the pen writing: strokes of 0.5 s with 0.1 s between, on the pad, for the whole of the Mac edits
+                // The pen writing: 0.5 s strokes, 0.1 s apart, on the pad, for all the Mac edits
                 print("JOIN info N0 $tag writing begins; host ${hostState()}")
                 addMacStrokes(macNoteId, "$tag.setup", 20, timed = false)
                 n0("$tag.setup").ms.clear()
@@ -1250,7 +1244,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     val snapshot = lib.snapshot(f.id)
                     val metrics = NativePadLayout.metrics(d)
                     val shaper = NativePadLayout.AdvanceShaper(metrics, 1f)
-                    // What the pad drew before this build (the phone's own layout, the Mac's lanes: N.0's variant B), and what it draws now.
+                    // The phone's own layout with the Mac's lanes, against the Mac's layout message.
                     val own = NativePadLayout.compare("$label/own", d, NativePadLayout.scene(snapshot, shaper, dev.syncr.core.MarginPolicy.DESKTOP), snapshot)
                     val sceneWith = NativePadLayout.scene(snapshot, shaper, dev.syncr.core.MarginPolicy.PHONE, null, dev.syncr.prototype.notes.MacLayout(msg))
                     val placed = NativePadLayout.compare("$label/placed", d, sceneWith, snapshot)
@@ -1323,9 +1317,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 print("JOIN info N0 N4 files in $out")
             }
 
-            // ---- hitch-hunt-v1 H.6: the recorder tells the truth. A 60 ms stall at each of four places in turn, in a 3 s pad stroke whose
-            // samples go one to a frame (so a frame's lateness measures the stall to within 4 ms), is one hitch with the right cause, a
-            // stall within 10 ms of 60 and red marks over the samples it held; ten 10 s strokes with no stall have none.
+            // Checks that the hitch recorder tells the truth. A 60 ms stall at each of four places in a 3 s stroke must give
+            // one hitch with the right cause, a stall within 10 ms of 60 and red marks on the held samples, and ten 10 s
+            // strokes with no stall must give none.
             val tap = hitchTap
             fun hitchSetup() {
                 macNote(macNoteId)
@@ -1391,8 +1385,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     check(kotlin.math.abs(h.stall - 60) <= 10) { "stall ${h.stall} ms, wanted 60 +/- 10: $line" }
                     check(h.gap > 33.4) { "gap ${h.gap} ms is under the threshold: $line" }
                     check((Regex("marks=(\\d+)").find(line)?.groupValues?.get(1)?.toInt() ?: 0) >= 1) { "no red mark was made: $line" }
-                    // The samples sent during the stall: a 60 ms stall starts and ends mid-frame, so subtracting a frame or two of normal
-                    // pipeline buffering leaves roughly 34 to 65 ms of marked pen time (decision 51 saw 34 to 45 ms on a quiet Mac).
+                    // A 60 ms stall starts and ends mid-frame; less a frame or two of normal pipeline buffering, roughly 34 to
+                    // 65 ms of pen time is marked.
                     check(h.penSpan in 30.0..95.0) { "the marked samples cover ${h.penSpan} ms of pen time, wanted about 60: $line" }
                 }
             }
@@ -1432,7 +1426,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 check(stalled.isEmpty()) { "a link hitch although the datagrams were on: $line" }
                 check(paths(line)[1] > 600) { "the datagrams did not carry the stroke: $line" }
             }
-            // ---- Bluetooth ink v1 B.4: the third path on loopback (the fake air above in place of the radio).
+            // Bluetooth: the third path on loopback (the fake air in place of the radio).
             /** Runs [body] with the fake air on, set up by [setup] before it turns on; waits for the phone to take the third path. */
             fun withAir(setup: () -> Unit = {}, body: () -> Unit) {
                 check(air.port != null) { "the Mac has no fake-bluetooth port (SYNCR_MAC_FAKE_BLUETOOTH=1 on a development build)" }
@@ -1514,9 +1508,9 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 val trial = awaitLog(m, "^link: hitch-trial ", 20_000)
                 print("JOIN info H6 ${trial.substringAfter("link: ")}")
                 val found = hitches(line)
-                // The phone here is a host JVM, which now and then stops whole for tens of ms (its pen player stops with it). Such a hitch is
-                // true: it is allowed only as a Phone hitch that the phone's own record of its link thread stopping (as long, give or take
-                // 10 ms) backs up. Any Mac or link hitch fails the step.
+                // The phone here is a host JVM, which sometimes stops completely for tens of ms. Such a hitch is allowed only
+                // as a Phone hitch that the phone's own record of its link thread stopping supports (within 10 ms), and any
+                // Mac or link hitch fails the step.
                 val unexplained = found.filterNot { it.cause == "phone" && kotlin.math.abs(it.phonePause - it.stall) <= 10 }
                 for (h in found) print("JOIN info H6 hitch cause=${h.cause}/${h.detail} gap=${h.gap} stall=${h.stall} phone-link-thread-pause=${h.phonePause}")
                 check(unexplained.isEmpty()) { "${unexplained.size} hitches with no stall: ${unexplained.joinToString { "${it.cause}/${it.detail} gap=${it.gap} stall=${it.stall} phone-pause=${it.phonePause}" }}" }
@@ -1551,8 +1545,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                     print("JOIN metric pointer.$label.receive-to-injector ${stage("from-read", "injector", mac)}")
                     print("JOIN metric pointer.$label.receive-to-built ${stage("from-read", "built", mac)}")
                     print("JOIN metric pointer.$label.send-to-built ${stage("from-send", "built", mac)}")
-                    // On loopback the phone (a host JVM) and the Mac share one monotonic clock, so the true offset is 0: this line is what the
-                    // ping offset's error cannot move. Both carry the phone's whole-ms stamp (up to 1 ms read early).
+                    // On loopback the phone and the Mac share one monotonic clock, so the true offset is 0: the ping offset's
+                    // error cannot move this line. Both carry the phone's whole-ms stamp (up to 1 ms read early).
                     print("JOIN metric pointer.$label.send-to-built-offset0 ${stage("from-send-offset-0", "built", mac)}")
                     print("JOIN info P $label receive-to-... stages have no clock offset in them; send-to-built uses the ping offset (clock-offset in the line above) and the phone's whole-ms stamp")
                     check((Regex("packets=(\\d+)").find(mac)?.groupValues?.get(1)?.toIntOrNull() ?: 0) > 0) { "the Mac built no trackpad packet: $mac" }
@@ -1570,7 +1564,7 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 awaitEqual(note1, 120_000)
             }
 
-            // ---------------------------------------------------------------- the pad's Local mode (rework-v1 §V)
+            // The pad's Local mode
             step("p1 Local mode: the Mac answers padmode with a pen frame of the pad's shape inside its view") {
                 macNote(macNoteId)
                 control("view 0 0 1.5")
@@ -1677,9 +1671,8 @@ class JoinTest(private val o: Options, private val print: (String) -> Unit) {
                 macNote(macNoteId)
                 check(poll { cur.target.noteId == macNoteId && cur.target.frame != null && cur.target.pageHeight != null }) { "the page came back without its extent: ${cur.target}" }
             }
-            // ---------------------------------------------------------------- the pad's tools (tablet-tools-v1 W.4)
-            // The Mac side needs two debug-control commands (DebugControl.swift): `padtool` answers `link: pad-tool tool=<t> pen=<p> lassobox=<b>`,
-            // `padtool-set <tool>` changes the Mac's tool the way its bar does (and so sends `tool`). Everything else is the pad's own messages.
+            // The pad's tools. The Mac needs two debug-control commands: `padtool` answers `link: pad-tool tool=<t> pen=<p>
+            // lassobox=<b>`; `padtool-set <tool>` changes the tool as its bar does (and so sends `tool`).
             run {
                 val toolSizes = mapOf(InkTool.FOUNTAIN to BrushSize.MEDIUM, InkTool.BALLPOINT to BrushSize.SMALL, InkTool.FINELINER to BrushSize.SMALL, InkTool.HIGHLIGHTER to BrushSize.LARGE)
                 val toolInks = mapOf(InkTool.FOUNTAIN to "named:INK", InkTool.BALLPOINT to "named:BLUE", InkTool.FINELINER to "oklch:0.62,0.15,25.5", InkTool.HIGHLIGHTER to "named:ORANGE")

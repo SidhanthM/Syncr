@@ -1,9 +1,8 @@
 import AppKit
 import SyncrCompanion
 
-/// The companion's part of Settings: what its rows say, the controls that stand in them (`model`, `voice`, `speedRow`), and the
-/// pages behind *Who answers*, *Daily limit* and *Readers*. It is one view, which shows one of those pages.
-/// It never owns a window and never reads credentials into its controls or search metadata.
+/// Companion part of Settings: rows, controls and the *Who answers*, *Daily limit* and *Readers* pages (one shown). Owns no
+/// window; never reads credentials into controls or search metadata.
 @MainActor package final class CompanionSettingsView: NSView, NSTextFieldDelegate {
     private weak var source: (any CompanionSettingsSource)?
     private let stack = NSStackView()
@@ -329,7 +328,7 @@ import SyncrCompanion
         addReader = SheetButton("Add reader") { [weak self] in self?.appendReader() }
         let actions = horizontal([addReader, NSView()])
         let content = padded([
-            SettingsUI.label("Points of view to choose from in a note’s reader menu.", size: 12, colour: Theme.muted),
+            SettingsUI.label("The points of view that Ask All Readers uses.", size: 12, colour: Theme.muted),
             readerStack, actions, readerState
         ])
         readerStack.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true

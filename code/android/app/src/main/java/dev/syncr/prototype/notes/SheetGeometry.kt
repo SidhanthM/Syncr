@@ -16,9 +16,8 @@ data class SheetMapping(val scale: Float, val tx: Float, val ty: Float) {
 }
 
 /**
- * Real measured samples only. Reaching a cap cancels the WHOLE gesture, never truncates. On the pen's path, once per sample: the
- * samples go into primitive arrays (grown by doubling up to the cap, never boxed), and are boxed once, into [SampleChannels], when
- * the finished stroke is asked for.
+ * Measured samples only. Hitting a cap cancels the WHOLE gesture, never truncates. Pen's path: primitive arrays doubled to the
+ * cap, boxed once when the stroke is asked for.
  */
 class MeasuredGesture(
     private var mapping: SheetMapping,

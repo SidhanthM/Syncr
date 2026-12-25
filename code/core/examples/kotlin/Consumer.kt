@@ -6,9 +6,8 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 
 /**
- * Binding consumer, not a mock repository. Execute blocking calls only on an IO
- * worker in Android. Draft IDs and sample bytes must be retained across retries.
- * Executed by the host smoke against the real SQLite-backed Rust implementation.
+ * Binding consumer, not a mock. Block only on an Android IO worker; keep draft IDs and sample bytes across retries. Run
+ * against the real core by the host smoke.
  */
 fun createAddSnapshotReopen(root: String): NoteSnapshot {
     val library = openLibrary(root)

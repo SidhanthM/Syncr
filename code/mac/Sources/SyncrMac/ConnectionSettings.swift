@@ -1,7 +1,7 @@
 import AppKit
 @preconcurrency import ApplicationServices
 
-/// What the Phone rows of Settings and the page behind them say and offer, taken from the link. Pure, so it is checked without a radio.
+/// What the Phone rows of Settings and the page behind them say and offer. Pure, so it is checked without a radio.
 package struct ConnectionState: Equatable {
     package var enabled: Bool
     package var link: String
@@ -41,8 +41,7 @@ package struct ConnectionState: Equatable {
     }
 }
 
-/// The live rows of the Phone group and of the page behind the phone's row. They change in place, so a state that moves
-/// never takes the keyboard focus.
+/// The live rows of the Phone group and its page. They change in place, so a changing state never takes keyboard focus.
 @MainActor final class ConnectionRows {
     private struct Row { let hint: NSTextField; var open: SheetButton?; var toggle: SettingsSwitch?; var note: NSView? }
     private var rows: [SettingItem.ID: Row] = [:]

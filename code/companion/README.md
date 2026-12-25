@@ -95,7 +95,7 @@ When Syncr may speak by itself is `PauseRule.due` (`Trigger.swift`), which the h
 
 `ModelSettings.defaults(from:)` picks only IDs the provider actually lists. Lowest positive input+output catalog cost is the gate proxy where available; otherwise hydrogen/nano/haiku/spark/luna/mini/terra family preference. Answers prefer current Neon/Carbon/Sol/Pro/Astra/Sonnet families, numerically newest within family. Opus, Fable and Mythos are never a default; they are used only when the person picks one. Catalogs do not expose a universal size/quality order: this is a documented heuristic, not a measured strength claim. This machine selected **GPT-6 Luna / GPT-6.1 Sol**. Users can select both independently. Hosts take their defaults from this catalog selector.
 
-Usage records roll over by local day, retain cache categories and fall back to request counting when unreported. An interrupted unmetered request is charged as unmetered; host persists the meter. `LocalDecisionLog(stateFolder:)` appends `companion-decisions.jsonl` (0600): time, event, passage; gate/model/seconds; feedback has action dismiss/pin/addToNote and itemID. These are app-state files, never note contents. Hosts call `recordFeedback` for explicit user actions.
+Usage records roll over by local day, retain cache categories and fall back to request counting when unreported. An interrupted unmetered request is charged as unmetered; host persists the meter. `LocalDecisionLog(stateFolder:)` appends `companion-decisions.jsonl` (0600): time, event, passage; gate/model/seconds; feedback has action dismiss and itemID. These are app-state files, never note contents. Hosts call `recordFeedback` for explicit user actions.
 
 ## Speed
 

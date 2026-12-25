@@ -60,8 +60,8 @@ internal class ScrollWake {
 }
 
 /**
- * The note's scrollbar (scrollbar v1, the "Whisper" look): a line in the theme's accent at rest that opens into a hatched capsule while the
- * view moves or a finger holds it. A child of the canvas with its own display list, so its fades never redraw the ink.
+ * The scrollbar: an accent line at rest, a hatched capsule while moving or held. A child view with its own display list, so
+ * fades never redraw ink.
  */
 @SuppressLint("ViewConstructor")
 internal class ScrollBarView(context: Context, accent: Int) : View(context) {

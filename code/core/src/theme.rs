@@ -1,10 +1,8 @@
-//! Themes (themes-v1): what a theme is, the blended colours an app draws with, whether its words can be read, and its text form
-//! for a file or the clipboard. One set of rules for both apps, run when a theme is chosen or edited.
+//! Themes: the blended colours an app draws with, readability and text form, one set of rules for both apps.
 //!
-//! A theme is ten named colours and a mark, dark or light. It colours what surrounds a note, never the note: the page, its
-//! typed text and its marks come from `code/shared/paper.json`, dark or light, and ink keeps its own colours.
-//! The themes both apps offer are `code/shared/themes.json`. No theme is stored in a note or sent over the link; the link only
-//! says whether the Mac's paper is dark (`LinkMessage::Paper`).
+//! A theme is ten colours and a mark, dark or light. It colours the surroundings, never the note (`code/shared/paper.json`; ink
+//! keeps its colours). Presets: `code/shared/themes.json`. No theme is stored in a note or sent; the link only says whether the
+//! Mac's paper is dark (`LinkMessage::Paper`).
 use crate::error::{invalid, limit, unsupported};
 use crate::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
@@ -431,7 +429,7 @@ impl TextColours {
     }
 }
 
-/// `theme` as text, for its file or to paste into Syncr on another device. The ID stays behind: it is this device's.
+/// `theme` as text for a file or paste. The ID stays behind: it is this device's.
 #[uniffi::export]
 pub fn theme_to_text(theme: &Theme) -> CoreResult<String> {
     serde_json::to_string_pretty(&ThemeText {
@@ -487,7 +485,7 @@ struct Presets {
     themes: Vec<Preset>,
 }
 
-/// The committed file, read once. A mistake in it fails the tests; an app that somehow has one gets no presets, never a crash.
+/// The committed file, read once. A mistake fails tests; an app gets no presets, never a crash.
 fn presets() -> &'static [Theme] {
     static THEMES: OnceLock<Vec<Theme>> = OnceLock::new();
     THEMES.get_or_init(|| {

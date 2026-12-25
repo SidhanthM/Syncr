@@ -1,7 +1,6 @@
 import AppKit
 
-/// The signature (small cut), drawn from the generated outlines (`BrandWordmarkData`): the line in the theme's ink, the
-/// pencil in the accent. Still, and quiet by design; it follows the appearance through its two colours.
+/// The signature from `BrandWordmarkData`: line in theme ink, pencil in accent. Still; follows appearance.
 @MainActor final class WordmarkView: NSView {
     private static let ink = outlines(BrandWordmarkData.ink), pencil = outlines(BrandWordmarkData.accent)
     private let height: CGFloat

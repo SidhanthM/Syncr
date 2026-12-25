@@ -17,7 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Deepen-link I.1 on the phone: one core call per pen batch, packed; frames come back ready for the socket and the second path. */
+/** One core call per pen batch, packed; frames come back ready for the socket and the second path. */
 class InkSeamTest {
     private val note = newId()
     private val sheet = newId()
@@ -80,7 +80,7 @@ class InkSeamTest {
             override fun commit(commit: StrokeCommit) = fake.commit(commit).also { calls += "commit" }
         }
         val clock = FakeClock()
-        val feed = PenFeed(clock).also { it.enabled = true }
+        val feed = PenFeed().also { it.enabled = true }
         val pump = FeedPump(feed, counting, clock)
         pump.goOnline()
         val id = newId()

@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-/// The chosen themes and a person's own (themes-v1): the chosen IDs in the preferences, and one file a theme of one's own in
-/// `themes/` beside them, holding exactly `theme_to_text`. What a theme is, and whether text is one, is the core's to say.
+/// Chosen theme IDs in preferences; each custom theme a file in `themes/` holding exactly `theme_to_text`. The core defines
+/// what a theme is.
 @MainActor package final class ThemeStore {
     package static let shared = ThemeStore()
     package static let limit = 100

@@ -1,9 +1,7 @@
-//! Deleted is gone (answers-v1). A delete moves the closed note to `<root>/.deleting/<NOTE_ID>.<ms>.<ext>`, records it in
-//! `purged` with what that copy held (its heads), and removes the file; a file found there at a start is a delete to finish.
-//! It is not `.trash`: a file left in the old bin must never turn into a delete that travels.
-//!
-//! Only a record with heads is told to the other device, and only such a record can be taken back when that device kept the
-//! note. Records made before (the emptied bin included) keep their note from coming back here, and nothing else.
+//! A delete moves the closed note to `<root>/.deleting/<NOTE_ID>.<ms>.<ext>`, records it in `purged` with that copy's heads,
+//! and removes the file; a file found there at start is a delete to finish. The old `.trash` is not used, because a file left
+//! there must never turn into a delete that travels. Only records with heads are sent to the other device and can be taken
+//! back.
 use super::{SyncrLibrary, catalog::Catalog, delta, lock, trash::Trashed};
 use crate::{
     error::{internal, io, locked, missing, storage},
@@ -28,10 +26,9 @@ fn readable(heads: &[GoneHead]) -> bool {
         })
 }
 
-/// Whether a copy holding `mine` has writing a delete of `theirs` does not cover: an author it never had, a newer operation,
-/// or more operations. Never a digest: a copy that is only behind has nothing more. Newest and count are enough because an
-/// author writes on one device only: a new operation gets the author of the installation that makes it, and a merge only
-/// replays operations already made.
+/// Whether a copy holding `mine` has writing a delete of `theirs` does not cover: an unknown author, a newer operation or more
+/// operations. Never a digest: a copy that is only behind has nothing more. Newest and count suffice because an author writes
+/// on one device only.
 fn holds_more(mine: &[GoneHead], theirs: &[GoneHead]) -> bool {
     mine.iter().any(|m| {
         theirs

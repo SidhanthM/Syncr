@@ -2,8 +2,7 @@ import AppKit
 import SyncrCore
 import SyncrMacKit
 
-/// What the note view's cards are given to ask the companion through (`CompanionCardActions`) in the checks, which run no companion
-/// engine: it records the calls.
+/// Stands in for `CompanionCardActions` with no engine: records calls.
 @MainActor final class RecordingCompanionActions: CompanionCardActions {
     private(set) var calls: [String] = []
     func reply(_ id: String, text: String, restore: @escaping (String) -> Void) -> Bool { calls.append("reply \(id) \(text)"); return true }

@@ -3,8 +3,7 @@ import Network
 import SyncrCore
 import SyncrMacKit
 
-// The controller's side: mirror and Stream drawing, the target and layout publishers, and a real loopback socket through the
-// Network.framework layer with a Swift fake phone (`FakePhone`).
+// The controller: mirror and Stream drawing, target and layout publishers, a real loopback socket with `FakePhone`.
 
 // MARK: - A Metal rig for mirror and Stream
 
@@ -84,8 +83,7 @@ import SyncrMacKit
     // Late frames of the swapped stroke cannot bring it back; a Cancel for the other one drops it.
     try rig.feed(steps.suffix(4))
     try check(!rig.engine.currentFrame.strokes.contains { $0.id == strokeId }, "swap: late frames do not resurrect the stroke")
-    // The phone saves the other stroke and erases it before the next copy: the copy holds it deleted, and its
-    // preview goes with that copy instead of lingering until the hold expires.
+    // A stroke erased on the phone before the next copy loses its preview with that copy, not at hold expiry.
     try phone.addStroke(id: otherId, channels: other.channels, brush: Brush(family: .highlighter, size: .medium, colour: .ink))
     try phone.deleteStroke(id: otherId)
     _ = try rig.model.importCopy(from: try phone.export().file)
@@ -124,9 +122,9 @@ import SyncrMacKit
     try check(ran == [1, 5], "coalescer: after restart only the new wait runs (\(ran))")
 }
 
-// MARK: - Layout publisher (native pad v1 N.3)
+// MARK: - Layout publisher
 
-/// A phone on Wi-Fi is told the places alone. One on Bluetooth only takes no copy of the note, so the title and the words go with them.
+/// Wi-Fi gets places only; Bluetooth-only (no note copy) also gets title and words.
 @MainActor func layoutWordsChecks() throws {
     func block(_ id: String, _ text: String, free: Bool = false) -> LayoutBlock {
         LayoutBlock(id: id, stamp: layoutTextStamp(text: text), x: 100, w: 1400, starts: [0], tops: [260], text: text, free: free)
@@ -300,8 +298,8 @@ private func isTarget(_ c: LinkControl, note: String, writable: Bool) -> Bool {
     return false
 }
 
-/// Deletes over the link: the Mac's go at the welcome and as each is made; the phone's are applied once what is unsaved is
-/// written, and a note kept is answered; a note the phone kept is taken back, asked for, and says why until it is opened.
+/// Deletes over the link: Mac's sent at welcome and as made; phone's applied after unsaved work is written; a kept note is
+/// answered, re-fetched, labelled until opened.
 @MainActor func linkDeleteChecks() throws {
     let rig = try MirrorRig()
     let model = rig.model, workspace = rig.workspace
@@ -543,7 +541,7 @@ private final class Made: @unchecked Sendable {
     try rig.renderer.render(model.drawing, wet: taken.frame, viewport: rig.viewport, dark: false, target: rig.texture,
                             stage: rig.engine.stageSink(taken.times, sent: taken.sent))
     let latency = rig.engine.phoneLatency.summary()
-    // The upper bound is wall-clock: a shared CI machine with no real display misses it, so it is judged on a developer Mac only.
+    // The wall-clock upper bound is judged on a developer Mac only; CI without a display misses it.
     let slowHost = ProcessInfo.processInfo.environment["CI"] != nil
     try check(latency.count > 0 && latency.p50 > -5 && (latency.p50 < 1000 || slowHost), "phone pump to Mac presented is measured and plausible (n=\(latency.count), p50 \(latency.p50) ms)")
     link.logLatency("check")
@@ -567,8 +565,8 @@ private final class Made: @unchecked Sendable {
     try check(both == 0 && model.drawing?.strokes.count == 1, "the copy replaced the preview with no doubled ink")
     try linkPump("have v2") { phone.take { isHave($0, source.noteId, seq: v2.seq) } != nil }
 
-    // Tablet Stream: the pad opens, the Mac makes a note, the phone draws into it.
-    // A phone note is writable on the Mac now, so with it open the pad would write into it: close it so the pad makes a note.
+    // Tablet Stream: pad opens, Mac makes a note, phone draws. Close the writable phone note first, or the pad would write
+    // into it.
     workspace.closeNote()
     phone.send(.pad(on: true))
     var target: TargetInfo?

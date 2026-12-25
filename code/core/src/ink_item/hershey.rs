@@ -1,6 +1,5 @@
-// Glyph data derived from the Hershey Fonts; the acknowledgement their terms require is in HERSHEY.md.
-// Each entry is a character and its .jhf vertex pairs: left and right bearing, then points relative to `R`,
-// with " R" lifting the pen.
+// Glyph data derived from the Hershey Fonts; the acknowledgement their terms require is in HERSHEY.md. Each entry is a
+// character and its .jhf vertex pairs: left and right bearing, then points relative to `R`, with " R" lifting the pen.
 pub(super) const GLYPHS: &[(char, &str)] = &[
     (' ', r#"JZ"#),
     ('!', r#"MWRFRT RRYQZR[SZRY"#),

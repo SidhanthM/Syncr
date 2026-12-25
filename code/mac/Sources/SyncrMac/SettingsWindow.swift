@@ -1,9 +1,8 @@
 import AppKit
 import SyncrCore
 
-/// Settings, as a panel laid over the main window (`SettingsOverlay`): not a window of its own. It is one page of rows in named
-/// groups; a row with an arrow opens a page of its own, with a way back.
-@MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
+/// Settings, a panel over the main window (`SettingsOverlay`): one page of grouped rows; arrow rows open sub-pages.
+@MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     package typealias Page = SettingsCategory
     /// The rows that open a page of their own.
     package static let pages: Set<SettingItem.ID> = [.provider, .limits, .readers, .phone, .lightTheme, .darkTheme, .hotkeys, .libraryFolder]
@@ -66,7 +65,6 @@ import SyncrCore
         let root = overlay.card
         heading.font = .systemFont(ofSize: 22, weight: .semibold); heading.textColor = Theme.ink
         globalSearch.placeholderString = "Find a setting"
-        globalSearch.delegate = self
         globalSearch.sendsSearchStringImmediately = true
         globalSearch.target = self; globalSearch.action = #selector(globalSearchChanged)
         globalSearch.setAccessibilityLabel("Search all settings")
@@ -123,9 +121,7 @@ import SyncrCore
     }
     private func addContent(_ view: NSView) {
         contentStack.addArrangedSubview(view)
-        if !contentStack.constraints.contains(where: { $0.firstItem as? NSView === view && $0.firstAttribute == .width && $0.secondItem as? NSView === contentStack }) {
-            view.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
-        }
+        view.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
     }
     private var query: String { globalSearch.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -533,8 +529,8 @@ import SyncrCore
 
     // MARK: Keys
 
-    /// The keys Settings takes before the window's own handling: Tab walks the panel, Space presses the focused button
-    /// (AppKit does that only with the Mac's keyboard navigation on), and Escape closes an open list only.
+    /// Keys taken before the window: Tab walks the panel, Space presses the focused button (AppKit needs keyboard navigation
+    /// on), Escape only closes an open list.
     package func handleKey(_ event: NSEvent) -> Bool {
         guard isShown, (host.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
         let list = overlay.subviews.compactMap { $0 as? SettingsList }.first
@@ -546,8 +542,8 @@ import SyncrCore
         return true
     }
     private func closeList() { for case let list as SettingsList in overlay.subviews { list.close() } }
-    /// The controls under `view` the keyboard stops at, in reading order. The hotkey table is one entry here: its rows
-    /// are made as they are reached (`moveFocus`).
+    /// Keyboard stops under `view`, in reading order. The hotkey table is one entry; its rows are made as reached
+    /// (`moveFocus`).
     private func stops(in view: NSView) -> [NSView] {
         if view.isHidden { return [] }
         if view === table { return rows.isEmpty ? [] : [table] }
@@ -625,7 +621,6 @@ import SyncrCore
         let resetAll = SheetButton("Restore all") { [weak self] in self?.resetAll() }
         search.placeholderString = "Search commands…"
         search.controlSize = .large
-        search.delegate = self
         search.sendsSearchStringImmediately = true
         search.target = self; search.action = #selector(searchChanged)
         search.setAccessibilityLabel("Search shortcuts")
@@ -733,13 +728,9 @@ import SyncrCore
         }
     }
     @objc private func searchChanged() { reload() }
-    package func controlTextDidChange(_ obj: Notification) {
-        if obj.object as? NSSearchField === globalSearch { globalSearchChanged() } else { reload() }
-    }
 }
 
-/// The dimmed cover over the main window and the panel on it. It takes every click and scroll that misses the panel;
-/// a click there closes it.
+/// Dimmed cover plus panel. Takes every click and scroll missing the panel; a click there closes it.
 package final class SettingsOverlay: NSView {
     fileprivate let card: NSView = SettingsPanelView()
     var onDismiss: (() -> Void)?

@@ -1,8 +1,5 @@
-//! The core's reader of drawings as a process, for the companion's runner (`SyncrCompanionReplay --asks --reader`), which does not link
-//! the core.
-//!
-//! `ink_read --prompt` prints the system prompt. Otherwise it reads one drawing as JSON lines on stdin, `{"bytes":[…]}` for each chunk and
-//! `{"end":true}` last, and answers every line with one line: `{"events":[…]}`.
+//! The core's drawing reader as a process for `SyncrCompanionReplay --asks --reader`. `--prompt` prints the system prompt; else
+//! JSON lines in (`{"bytes":[…]}`, then `{"end":true}`), one `{"events":[…]}` per line.
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use syncr_core::{InkSketcher, MarkId, SketchEvent, SketchRequest, ink_prompt, new_id};

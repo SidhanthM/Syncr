@@ -60,7 +60,6 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import dev.syncr.prototype.ui.theme.TouchTarget
 
-/* Pieces of the home page (flow-v1 H): feathered glyph buttons, the find line, the filter words, shelf labels. */
 
 /** A 48 dp button with a feathered glyph, the sonar under the finger, and a spoken [label]. */
 @Composable
@@ -71,18 +70,6 @@ internal fun GlyphButton(art: PenArt, label: String, onClick: () -> Unit, modifi
         .clickable(press, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         PenAction(art, if (enabled) tint else Syncr.colors.faint, size = glyphSize)
-    }
-}
-
-/** A menu row with a feathered glyph: the same row as [MenuItem], with the glyph at 22 dp. */
-@Composable
-internal fun GlyphMenuItem(title: String, art: PenArt, onClick: () -> Unit, enabled: Boolean = true, tone: ActionTone = ActionTone.DEFAULT) {
-    val c = Syncr.colors
-    val colour = when { !enabled -> c.faint; tone == ActionTone.DESTRUCTIVE -> c.destructive; else -> c.ink }
-    Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        PenAction(art, colour, size = 22.dp)
-        Text(title, style = Syncr.type.body, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -98,10 +85,7 @@ internal fun HomeTopBand(tabletEnabled: Boolean, onPointer: () -> Unit, onSettin
     }
 }
 
-/**
- * The find line: one line of text over a written rule, no box, the Search glyph leading. Typing filters at once; the keyboard's
- * action opens the first result or makes a note. The rule is the quiet line colour at rest and ink while the line has focus.
- */
+/** The find line: filters as you type; the keyboard action opens the first result or makes a note. Rule turns ink on focus. */
 @Composable
 internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit, focus: FocusRequester, entrance: () -> Float,
     onFocus: (Boolean) -> Unit, sidebarOpen: Boolean, onSidebar: () -> Unit) {
@@ -126,10 +110,7 @@ internal fun FindLine(query: String, onQuery: (String) -> Unit, onGo: () -> Unit
     }
 }
 
-/**
- * The row under the find line (flow-v1 R1.3): the kind filter as words with the written underline, and at the right end the
- * sort word, which opens a small menu. The folder's name shows small above the row when it is not All.
- */
+/** Kind filter and sort menu under the find line; folder name above when not All. */
 @Composable
 internal fun KindRow(kind: HomeKind, sort: HomeSort, folder: String?, enabled: Boolean,
     onKind: (HomeKind) -> Unit, onSort: (HomeSort) -> Unit) {
@@ -190,9 +171,8 @@ private fun SideRow(text: String, glyph: PenArt?, selected: Boolean, quiet: Bool
 }
 
 /**
- * The folders panel (flow-v1 R1.2, decision 62): it lies over the notes, which stay where they are. No scrim, nothing modal. All,
- * Inbox, each notebook (long-press: Rename, Change glyph, Delete), New notebook, then, set apart and quiet, Archived; each
- * row has a glyph. The caller slides it and closes it from a tap on the notes beside it.
+ * Folders panel over the unmoved notes, no scrim or modal: All, Inbox, notebooks (long-press: Rename, Change glyph, Delete),
+ * New, Archived. Caller slides and closes it.
  */
 @Composable
 internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter, enabled: Boolean, onFilter: (LibraryFilter) -> Unit,
@@ -207,9 +187,9 @@ internal fun HomeSidebar(notebooks: List<NotebookSummary>, filter: LibraryFilter
             Box {
                 SideRow(notebook.name, NotebookGlyphs.of(notebook.glyph), filter == LibraryFilter.Notebook(notebook.name), onLongClick = { menu = true }) { onFilter(LibraryFilter.Notebook(notebook.name)) }
                 SyncrMenu(menu, { menu = false }) {
-                    GlyphMenuItem("Rename…", PenArtData.RENAME, { menu = false; onRenameNotebook(notebook.name) }, enabled)
-                    GlyphMenuItem("Change glyph…", NotebookGlyphs.of(notebook.glyph), { menu = false; onChangeGlyph(notebook.name) }, enabled)
-                    GlyphMenuItem("Delete…", PenArtData.BIN, { menu = false; onDeleteNotebook(notebook.name) }, enabled, ActionTone.DESTRUCTIVE)
+                    MenuItem("Rename…", icon = PenArtData.RENAME, onClick = { menu = false; onRenameNotebook(notebook.name) }, enabled = enabled)
+                    MenuItem("Change glyph…", icon = NotebookGlyphs.of(notebook.glyph), onClick = { menu = false; onChangeGlyph(notebook.name) }, enabled = enabled)
+                    MenuItem("Delete…", icon = PenArtData.BIN, onClick = { menu = false; onDeleteNotebook(notebook.name) }, enabled = enabled, tone = ActionTone.DESTRUCTIVE)
                 }
             }
         }

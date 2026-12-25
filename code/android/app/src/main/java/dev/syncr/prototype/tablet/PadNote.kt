@@ -46,15 +46,11 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * The pad's native note (native pad v1 N.2): a rectangle of the note drawn from the phone's own copy by the notes screen's own
- * [NoteRenderer], with its own scene, text and dry-ink caches. It draws only; it edits nothing and takes no input. The Mac still owns
- * the note and the view: the caller says which rectangle (the Mac's pen frame, or its view) and which sheet it is relative to.
+ * The pad's note: a rectangle drawn from the phone's copy by the notes screen's [NoteRenderer], with its own caches. Draws
+ * only; the Mac owns note and view, and the caller says which rectangle.
  *
- * [invalidate] is called on the main thread whenever something that is drawn became ready (the text scene, dry ink).
- *
- * The pen's own finished strokes that the copy does not hold yet ([setKept]) are drawn with the note as the notes screen draws a
- * stroke it has just handed to its repository (`CanvasScene.handOffStroke`), and a copy stroke [hidden] says the pad's wet layer
- * still shows is left out.
+ * [invalidate] runs on the main thread when something drawn is ready. Uncopied pen strokes ([setKept]) draw like handed-off
+ * strokes (`CanvasScene.handOffStroke`); copy strokes [hidden] by the wet layer are omitted.
  */
 internal class PadNoteLayer(private val context: Context, private val invalidate: () -> Unit, private val hidden: (String) -> Boolean = { false }) {
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -86,20 +82,16 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
             selection.gesture?.takeIf { id in selection.ids }?.let { compose(it, affine) } ?: affine
     }
 
-    /** The theme the pad shows the note in (the phone's, decision 42). */
+    /** The theme the pad shows the note in (the phone's). */
     var night = true
-        private set
-    /** Whether ink and text are the dark theme's colours. */
-    var contentDark = true
         private set
 
     /** The strokes the copy's sketches draw, which the eraser takes like any other. */
     val sketchStrokeIds: Set<String> get() = scene.sketchStrokeIds
 
     /**
-     * What the Mac has selected, held by the notes screen's own selection, so the box, its handles and a drag behave and draw as there.
-     * A drag edits nothing here: the Mac makes the edit from the pen's path, and until its copy syncs back the pad holds the strokes
-     * where the pen left them.
+     * The Mac's selection in the notes screen's selection class. A drag edits nothing: the Mac edits from the pen's path, and
+     * the pad holds strokes where left until the copy syncs.
      */
     private val selection = CanvasSelection(scene, density, slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
         onMarks = { it is MarkEdit.Transform }, onCount = {}, words = ::textRects, onSnap = { onSnap() })
@@ -161,8 +153,8 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     val noteId: String? get() = shown?.noteId
 
     /**
-     * Main thread. The pen's own finished strokes to draw with the note, oldest first: each is handed to the scene as the notes screen
-     * hands off a stroke, with the wet layer's own Ink stroke as its dry ink when it has one. Call again after every [show].
+     * Main thread. Pen's finished strokes to draw, oldest first, handed to the scene with the wet layer's Ink stroke as dry
+     * ink. Call after every [show].
      */
     fun setKept(next: List<PadKeptInk>) {
         kept = next
@@ -174,7 +166,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         for (k in next.drop(handed.size)) {
             scene.handOffStroke(k.preview)
             val ink = k.stroke
-            if (ink != null && k.dark == contentDark) dry.adoptWetStroke(k.preview, k.dark, ink)
+            if (ink != null && k.dark == night) dry.adoptWetStroke(k.preview, k.dark, ink)
         }
         shiftInk()
         invalidate()
@@ -187,17 +179,14 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
     }
 
     /**
-     * Main thread. The IDs of the shown strokes (the copy's, and the pen's own kept ones) the eraser's sweep from [from] to [to] touches,
-     * in the units [draw] places the note in. This is the notes screen's own eraser rule, which is the Mac's: within the eraser's radius
-     * of the stroke's edge (radius plus half the brush width from its line).
+     * Main thread. Shown stroke IDs (copy and kept) the eraser sweep touches, in [draw]'s units: within eraser radius plus
+     * half brush width, as on the Mac.
      */
     fun sweep(from: Pair<Float, Float>, to: Pair<Float, Float>): List<String> = scene.strokesSwept(from, to, emptySet())
 
     /**
-     * Main thread. Takes [copy] (null: none) in the theme [night]; the scene, the text and the dry ink catch up on their own threads.
-     * [mac] is where the Mac put the text lines and cards of the sheet it shows: the text is set by it where the copy's words are the Mac's,
-     * and laid out as the notes screen does elsewhere (and wholly, until a layout comes). By Bluetooth only it brings the words too
-     * ([MacLayout.page]), also of a note the phone has no copy of.
+     * Main thread. Takes [copy] (null: none) and theme; caches catch up on their own threads. [mac] sets text where words
+     * match, the rest as on the notes screen. By Bluetooth only it brings words too ([MacLayout.page]), even with no copy.
      */
     fun show(copy: NoteCopy?, night: Boolean, mac: MacLayout? = shownMac) {
         this.night = night
@@ -207,28 +196,25 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         if (snapshot?.noteId != scene.noteId) { scene.clearHandoffs(); dry.clearHandoffInk(); held = emptyMap(); selection.cancelGesture() }
         shown = page
         if (snapshot == null) {
-            contentDark = night
             scene.load(NotesState()); shiftInk(); text.show(null, night); dry.show(emptyList(), night)
             refit()
             return
         }
-        contentDark = night
         val canvas = snapshot.kind == dev.syncr.core.NoteKind.CANVAS
         text.canvasMode = canvas
         if (canvas && canvasMode == null) canvasMode = CanvasMode(context)
         scene.load(NotesState(snapshot = snapshot, samples = page.samples))
         shiftInk()
         val title = NoteTitle.display(context, snapshot.title, snapshot.notebook, page.modifiedAtMs)
-        text.show(snapshot, contentDark, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
-        dry.show(scene.previews, contentDark)
+        text.show(snapshot, night, null, title, mac = mac?.takeIf { it.noteId == snapshot.noteId }, sketches = scene.sketchRooms())
+        dry.show(scene.previews, night)
         if (held.isNotEmpty() && scene.releaseArrivedTransforms(held)) held = emptyMap()
         refit()
     }
 
     /**
-     * Draws [source], a rectangle of the note's canvas, into [dest] on [canvas]. With no copy ([haveCopy] false) it is blank
-     * paper. The mapping is one scale across the width; a destination of another shape (the whole Mac view on the pad's fixed shape)
-     * is stretched in y, as the pen's own mapping stretches it.
+     * Draws [source] of the canvas into [dest] (blank if no copy). One scale across width; a differently shaped destination is
+     * stretched in y, like the pen mapping.
      */
     fun draw(canvas: Canvas, dest: RectF, source: CanvasRect, haveCopy: Boolean) {
         if (source.w <= 0.0 || source.h <= 0.0 || dest.width() <= 0f || dest.height() <= 0f) return
@@ -251,7 +237,7 @@ internal class PadNoteLayer(private val context: Context, private val invalidate
         frame.canvasMode = mode
         mode?.sync(scene, text.boxes(), text.version)
         renderer.draw(canvas, frame, overlay)
-        selection.frame(frame.mapping)?.let { selectionPaint.draw(canvas, it, contentDark) }
+        selection.frame(frame.mapping)?.let { selectionPaint.draw(canvas, it, night) }
         canvas.restore()
     }
 
@@ -279,9 +265,8 @@ internal class PadKeptInk(val preview: InkPreview, val dark: Boolean) {
 }
 
 /**
- * The phone's copy of the note the Mac's pad targets, kept current for the pad (native pad v1 N.2). It reads through
- * [NotesRepository.peek], so it never opens the note in the notes screen's editor, and reads again whenever the note's sequence in the
- * phone's library (or the open note's own) changes, which is when sync applied something.
+ * The phone's copy of the Mac pad's target note. Reads via [NotesRepository.peek] (never opens it in the editor), again when
+ * the note's sequence changes.
  */
 internal class PadNoteFeed(private val repo: NotesRepository) {
     private data class Stamp(val open: Boolean, val listed: Boolean, val sequence: Long, val modified: Long)

@@ -118,10 +118,10 @@ fn an_ask_is_cut_at_4000_characters_and_at_8192_bytes_on_a_character() {
 #[test]
 fn an_ask_sits_under_its_passage_until_pinned_or_a_challenge() {
     let under = thread(ask(MarginState::Open, "Why?"), "q").unwrap();
-    assert!(under.is_ask && !under.in_margin && !under.is_challenge && !under.pinned);
+    assert!(under.is_ask && !under.in_margin && !under.is_challenge);
     assert_eq!(under.anchor_end, Some(9));
     let pinned = thread(ask(MarginState::Pinned, "Why?"), "q").unwrap();
-    assert!(pinned.in_margin && pinned.pinned);
+    assert!(pinned.in_margin);
     let challenge = thread(ask(MarginState::Open, STORED_CHALLENGE), "q").unwrap();
     assert!(challenge.in_margin && challenge.is_challenge && challenge.is_ask);
     // Close is not exact: one more word is an ordinary ask.
@@ -459,5 +459,5 @@ fn a_pin_is_stored_by_the_core() {
     note.submit(margin_state_command(items, id.clone(), Some(seen), MarginState::Pinned).unwrap())
         .unwrap();
     let t = thread(note.snapshot().unwrap().companion_items, id.as_str()).unwrap();
-    assert!(t.pinned && t.in_margin);
+    assert!(t.in_margin);
 }

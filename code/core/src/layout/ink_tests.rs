@@ -266,8 +266,8 @@ fn tree(x: f32, y: f32) -> [SketchRect; 5] {
     ]
 }
 
-/// Random drawings, a home asked at each pen lift with the page sometimes moved between the lifts: no lift moves
-/// anything, and after an edit no device shows a drawing torn or on words.
+/// Random drawings, homed at each pen lift with the page sometimes moved between: no lift moves anything, and no edit leaves a
+/// drawing torn or on words.
 #[test]
 fn no_lift_and_no_edit_tears_or_covers_a_drawing() {
     let mut rand = Rand(7);

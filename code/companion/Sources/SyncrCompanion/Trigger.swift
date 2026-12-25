@@ -1,15 +1,15 @@
 import Foundation
 
-/// When Syncr may speak by itself (answers-v1, "Asked, or inferred"). The one rule both hosts ask while a note is set to
-/// "when I pause"; its cases are in `code/shared/companion/pause-v1.json`, which the phone's copy of it runs too.
+/// When Syncr may speak by itself: one rule for both hosts when a note is "when I pause". Cases in
+/// `code/shared/companion/pause-v1.json`, also run by the phone's copy.
 public enum PauseRule {
     /// The last thing written: a `?` or `=` typed, or told by the core's `written_sign`.
     public enum Sign: String, Codable, Sendable { case none, question, equals }
-    /// Why Syncr may speak by itself. A host passes it on to the anchor it stores (the core's `Began`; none there means asked).
-    /// A question or a sum opens an answer; `noticed` is one folded line, "Syncr noticed".
+    /// Why Syncr may speak by itself, stored as the core's `Began` (none means asked). `noticed` is one folded "Syncr noticed"
+    /// line.
     public enum Began: String, Codable, Sendable { case question, sum, noticed }
-    /// Seconds without a pen lift or a key before each: after `?`, after `=`, and with neither (`noticeStill`, twice as long
-    /// after each noticed read that had nothing to say, up to `longestStill`).
+    /// Seconds of stillness before reading: after `?`, `=`, or neither (`noticeStill`, doubling per noticed read with nothing
+    /// to say, up to `longestStill`).
     public static let questionStill = 2.5, equalsStill = 6.0, noticeStill = 30.0, longestStill = 240.0
     public static let betweenReads = 20.0
     /// How much new writing with no sign is worth a read: either.
@@ -26,19 +26,17 @@ public enum PauseRule {
         public var strokes: Int; public var letters: Int
         /// The pen is down or hovering, keys are going, another app is in front, or there is no network.
         public var busy: Bool
-        /// A noticed line has not been opened.
-        public var unopened: Bool
         /// Syncr's own share of the day is used: `BudgetMeter.reached(byItself: true)`.
         public var shareUsed: Bool
-        public init(still: Double, sinceRead: Double? = nil, nothingToSay: Int = 0, sign: Sign = .none, strokes: Int = 0, letters: Int = 0, busy: Bool = false, unopened: Bool = false, shareUsed: Bool = false) {
+        public init(still: Double, sinceRead: Double? = nil, nothingToSay: Int = 0, sign: Sign = .none, strokes: Int = 0, letters: Int = 0, busy: Bool = false, shareUsed: Bool = false) {
             self.still = still; self.sinceRead = sinceRead; self.nothingToSay = nothingToSay; self.sign = sign; self.strokes = strokes
-            self.letters = letters; self.busy = busy; self.unopened = unopened; self.shareUsed = shareUsed
+            self.letters = letters; self.busy = busy; self.shareUsed = shareUsed
         }
     }
 
     /// What may be read for now, or nil: Syncr stays silent.
     public static func due(_ m: Moment) -> Began? {
-        guard !m.busy, !m.unopened, !m.shareUsed, m.strokes > 0 || m.letters > 0, m.sinceRead.map({ $0 >= betweenReads }) ?? true else { return nil }
+        guard !m.busy, !m.shareUsed, m.strokes > 0 || m.letters > 0, m.sinceRead.map({ $0 >= betweenReads }) ?? true else { return nil }
         switch m.sign {
         case .question: return m.still >= questionStill ? .question : nil
         case .equals: return m.still >= equalsStill ? .sum : nil
@@ -94,8 +92,7 @@ public struct BudgetMeter: Codable, Sendable {
     /// Of the two counts above, what was spent on answers Syncr began by itself.
     public private(set) var selfTokens: Int = 0; public private(set) var selfUnmetered: Int = 0
     public var reached: Bool { !unlimited && (tokens >= tokenLimit || unmeteredRequests >= requestLimit) }
-    /// Whether one more request may not be made. What Syncr begins by itself also stops at half of either limit,
-    /// so that it never uses up what is asked for.
+    /// Whether one more request may not be made. Self-begun ones stop at half of either limit, so asks keep their share.
     public func reached(byItself: Bool) -> Bool {
         reached || byItself && !unlimited && (selfTokens >= tokenLimit - tokenLimit / 2 || selfUnmetered >= requestLimit - requestLimit / 2)
     }

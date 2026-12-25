@@ -1,5 +1,4 @@
-//! Deleted is gone (answers-v1): two made-up libraries in temporary folders, the old bin emptied once, and deletes that
-//! travel. The seven tests of the design note come first.
+//! Deleted is gone: two made-up libraries, the old bin emptied once, and deletes that travel.
 use super::failure_tests::{request, run_crash_probe};
 use super::trash::Trashed;
 use crate::test_support::ink::{add_stroke, blob};
@@ -138,7 +137,7 @@ fn bin(side: &Side) -> Vec<NoteId> {
     ids
 }
 
-// ---- the seven tests of the design note ----------------------------------------------------------
+// Core cases.
 
 #[test]
 fn emptying_the_bin_leaves_the_librarys_notes_byte_for_byte() {
@@ -300,7 +299,7 @@ fn a_crash_at_any_step_of_a_delete_is_finished_by_the_next_start() {
     }
 }
 
-// ---- and the rest ---------------------------------------------------------------------------------
+// The rest.
 
 #[test]
 fn an_open_note_is_closed_before_it_is_removed_and_kept_without_that() {

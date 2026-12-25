@@ -4,7 +4,7 @@ import SyncrCore
 import SyncrCheckKit
 import SyncrMacKit
 
-/// Open pages v1 (P3): a note whose pages are not one auto-height sheet is refused on open, and its notice can delete just that note.
+/// A note that is not one auto-height sheet is refused on open; its notice can delete just it.
 @MainActor let fixedPagesSuite: [Check] = [
     Check("fixed-pages.refusal", "fixed-pages") { try fixedPagesRefusalChecks() },
 ]
@@ -12,7 +12,7 @@ import SyncrMacKit
 /// A note made as a fixed-pages one: `.sized` makes its only page A4, `.second` adds a page after it, `.second` then deleted leaves it open.
 enum FixedKind { case sized, second, secondDeleted }
 
-/// Makes a note with fixed pages the way the old app did, with the core's own commands (the app has no tool for it any more).
+/// Makes a fixed-pages note with core commands, as the old app did.
 @MainActor func makeFixedPagesNote(_ model: LibraryModel, title: String, _ kind: FixedKind) throws -> String {
     let id = try model.createNote(title: title, notebook: nil)
     _ = try editAndWait(model, id) { note in
@@ -64,7 +64,7 @@ enum FixedKind { case sized, second, secondDeleted }
     try check(model.refusedNote == paged && model.drawing == nil, "a two-page note is refused")
     try model.open(id: trimmed)
     try check(model.refusedNote == nil && model.drawing != nil, "a note back to one page opens")
-    // Undoing the page's deletion reloads the open note in place: it now has two live pages, so it is refused, not drawn on one page.
+    // Undoing a page deletion reloads the open note with two pages, so it is refused.
     let notebook = NotebookController(model: model, workspace: workspace)
     var undone = false
     notebook.history(note: trimmed, redo: false) { _ in undone = true }
@@ -82,7 +82,7 @@ enum FixedKind { case sized, second, secondDeleted }
     view.onDeleteRefused = { asked.append($0) }
     rig.model.openAsync(id: fixed)
     try spinMainLoop("refusal", timeout: 10) { rig.model.refusedNote == fixed }
-    view.show(title: "Meeting notes", readOnly: false); view.noteChanged()
+    view.show(title: "Meeting notes"); view.noteChanged()
     try check(view.showsFixedPagesNotice && !rig.model.loading && rig.model.drawing == nil, "the notice is up for a fixed-page note, and nothing is loading")
     rig.model.openAsync(id: plain)
     try spinMainLoop("plain note", timeout: 10) { rig.model.drawing != nil && !rig.model.loading }
@@ -112,7 +112,7 @@ enum FixedKind { case sized, second, secondDeleted }
     _ = try rig.workspace.newNote()
     rig.model.openAsync(id: id)
     try spinMainLoop("refusal", timeout: 10) { rig.model.refusedNote == id }
-    view.show(title: "Meeting notes", readOnly: false); view.noteChanged()
+    view.show(title: "Meeting notes"); view.noteChanged()
     for dark in [false, true] {
         guard let rep = SheetKit.snapshot(view, dark: dark), let png = rep.representation(using: .png, properties: [:]) else { continue }
         try png.write(to: folder.appendingPathComponent("refusal\(dark ? "-dark" : "").png"))

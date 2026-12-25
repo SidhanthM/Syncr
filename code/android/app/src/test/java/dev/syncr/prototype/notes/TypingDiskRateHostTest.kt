@@ -8,12 +8,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Remaining-v1 L.3: what continuous typing costs the disk, on the real core (host build). A person types 10 keys a second for
- * [SECONDS]; the text is stored on the phone's shipped throttle ([TypingThrottle]) through the open note, as the app does
- * (`TextCommands.save`, `submit`, then a snapshot). Reported per second: durable commits, bytes the process wrote to disk
- * (macOS `proc_pid_rusage` of this JVM, so everything it wrote), and how the note file and its write-ahead log grew. fsyncs
- * are not countable without root on macOS: the core opens notes in WAL mode with `synchronous=FULL`, one fsync of the log
- * per commit plus the checkpoints'. Run with SYNCR_DISK_RATE=1 (about two minutes); prints one `DISK-RATE` line per note size.
+ * Disk cost of continuous typing on the real core: 10 keys a second for [SECONDS], stored on the shipped throttle
+ * ([TypingThrottle]) as the app does. Reports per second durable commits, bytes written (`proc_pid_rusage`, whole JVM) and
+ * note and WAL growth. fsyncs need root to count; WAL with `synchronous=FULL` means one per commit plus the checkpoints'. Run
+ * with SYNCR_DISK_RATE=1 (about two minutes); one `DISK-RATE` line per note size.
  */
 class TypingDiskRateHostTest {
     @Test fun typingForAMinuteAtTheShippedThrottle() {

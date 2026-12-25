@@ -1,6 +1,5 @@
-//! Companion threads: the rules the phone and the Mac each held a copy of. An ask is a thread: an anchor on the
-//! passage, a margin note read by "You", and messages in order. Where a thread sits (under its passage or in the
-//! margin), the fixed words it is recognised by, and the commands that make and change one live here once.
+//! Companion threads, shared by phone and Mac: an ask is an anchor, a note read by "You", and ordered messages. Placement,
+//! fixed words and commands live here.
 use crate::{
     error::{invalid, limit},
     *,
@@ -9,8 +8,8 @@ use std::collections::HashMap;
 
 /// The reader of an ask's parent note: how an ask is told from a note the companion wrote.
 const ASK_READER: &str = "You";
-/// Challenge's whole question. A thread whose first message is exactly this, by the owner, sits in the margin, so a
-/// change here moves every Challenge already stored.
+/// Challenge's exact question: an owner thread starting with it sits in the margin, so changing it moves every stored
+/// Challenge.
 const CHALLENGE_QUESTION: &str = "Do not explain this. Ask me one short question that tests whether I understand it, using my own words where you can.";
 /// An ask on handwriting alone: answered by marking it.
 const MARK_INSTRUCTION: &str = "Explain this: mark what matters, and what is wrong if anything is.";
@@ -46,8 +45,7 @@ pub fn companion_words() -> CompanionWords {
     }
 }
 
-/// An ask or reply as it is stored: at most 4,000 characters, and no more bytes than a thread message may hold, cut on a
-/// character boundary.
+/// A stored ask or reply: at most 4,000 characters and the thread message byte limit, cut on a char boundary.
 #[uniffi::export]
 pub fn clip_ask_text(text: String) -> String {
     let mut end = 0;
@@ -78,17 +76,14 @@ pub struct ThreadView {
     pub is_ask: bool,
     /// Its first message is exactly the Challenge question, by the owner.
     pub is_challenge: bool,
-    /// In the margin. Otherwise under its passage. An ask sits under its passage unless it is pinned or a Challenge; every
-    /// other note is in the margin; a thread hung from a bare anchor (neither app makes one) sits under its passage unless
-    /// it is a Challenge.
+    /// In the margin, else under its passage. Asks sit under unless pinned or a Challenge; other notes in the margin;
+    /// bare-anchor threads under unless a Challenge.
     pub in_margin: bool,
-    pub pinned: bool,
     /// Live messages in order.
     pub messages: Vec<ThreadMessageRow>,
 }
 
-/// The note's threads: every live margin note that is not dismissed (with no messages when it has none), and every live
-/// anchor with messages hanging straight from it, in the order the items come.
+/// Every live, undismissed margin note (messages may be empty) and every live anchor with direct messages, in item order.
 #[uniffi::export]
 pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
     let live: Vec<&CompanionItemView> = items.iter().filter(|i| !i.tombstone).collect();
@@ -155,7 +150,6 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
                     is_ask,
                     is_challenge,
                     in_margin: !is_ask || is_challenge || pinned,
-                    pinned,
                     messages,
                 });
             }
@@ -175,7 +169,6 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
                     is_ask: false,
                     is_challenge,
                     in_margin: is_challenge,
-                    pinned: false,
                     messages,
                 });
             }
@@ -185,8 +178,7 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
     threads
 }
 
-/// A direct ask to store: the passage (`start`..`end`, UTF-8 bytes of the block's text), the owner's words and, when the
-/// answer is already in hand, the answer.
+/// A direct ask to store: passage (`start`..`end`, UTF-8 bytes in the block), question and optional answer.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct AskThreadInput {
     pub block_id: MarkId,
@@ -201,8 +193,7 @@ pub struct AskThreadInput {
     pub answer: Option<String>,
 }
 
-/// The command that stores an ask: an anchor on the passage, the parent note ("Question", read by "You"), the question
-/// as message 0 and the answer, if there is one, as message 1. Everything else is minted here.
+/// Stores an ask: anchor, parent note ("Question", read by "You"), question as message 0, answer as 1 if any.
 #[uniffi::export]
 pub fn ask_thread_command(input: AskThreadInput) -> CoreResult<Command> {
     if input.start > input.end {
@@ -272,8 +263,8 @@ pub fn ask_thread_command(input: AskThreadInput) -> CoreResult<Command> {
     })
 }
 
-/// The command that pins, dismisses or reopens the margin note `item_id`. `expected_head`, when given, is the head the
-/// caller saw; a different head means the note changed under it. It depends on the note's head and its anchor's, sorted.
+/// Pins, dismisses or reopens margin note `item_id`; a different `expected_head` means it changed. Depends on note and anchor
+/// heads, sorted.
 #[uniffi::export]
 pub fn margin_state_command(
     items: Vec<CompanionItemView>,

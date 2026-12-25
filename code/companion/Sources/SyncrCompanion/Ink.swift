@@ -1,8 +1,7 @@
 import Foundation
 
-/// What a host hands the engine so it can draw: the core's one prompt, its builder of the user message, and its reader behind
-/// a small protocol. Passed per pass, so the reader can capture where this ask's sketch goes. This package never looks inside
-/// what the reader makes.
+/// What a host hands the engine to draw: the core's prompt, message builder and reader. Passed per pass; the package never
+/// looks inside what the reader makes.
 public struct InkSupport: Sendable {
     /// `ink_prompt()`: for a drawing under text and for marks on handwriting.
     public var prompt: String
@@ -20,8 +19,7 @@ public struct SketchQueryRequest: Sendable {
     public var title, markdown: String
     /// UTF-8 bytes of `markdown`: the selection, else the changed passage.
     public var selection: ByteSpan?
-    /// The user's words or the answer's brief, trimmed; empty when there are none. And the lines of the drawing this one
-    /// changes, or empty.
+    /// The user's words or the answer's brief, trimmed, and the lines of the drawing this one changes; each may be empty.
     public var instruction, earlier: String
     public init(title: String, markdown: String, selection: ByteSpan?, instruction: String, earlier: String) {
         self.title = title; self.markdown = markdown; self.selection = selection

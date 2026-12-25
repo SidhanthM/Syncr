@@ -2,11 +2,8 @@ import Foundation
 import Network
 import os
 
-// The thin shell around `LinkSession`: a TCP listener with Bonjour, and one connection object per phone, over TCP or a Bluetooth channel
-// (`LinkPipe`), with its own high-priority serial queue. Bytes in go to the frame
-// decoder and from there to the session; live frames reach `LiveInk.receive` from this queue
-// without a hop through the main thread. Datagrams of the second path go from the datagram queue
-// straight to the live ink inbox. No protocol decisions are made here.
+// A thin shell around `LinkSession`, with one connection per phone, each on its own high-priority serial queue. Live frames
+// reach `LiveInk.receive` without a main-thread hop, and no protocol decisions are made here.
 
 package final class LinkConnection: @unchecked Sendable {
     package let queue: DispatchQueue

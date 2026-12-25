@@ -6,7 +6,7 @@ import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Flow-v1 H: shelves with an injected clock, the find rules and the two create rows' behaviour. */
+/** Shelves with an injected clock, the find rules and the two create rows' behaviour. */
 class HomeModelTest {
     private val zone = ZoneId.of("America/New_York")
     private fun ms(y: Int, m: Int, d: Int, h: Int = 12, min: Int = 0) = LocalDateTime.of(y, m, d, h, min).atZone(zone).toInstant().toEpochMilli()

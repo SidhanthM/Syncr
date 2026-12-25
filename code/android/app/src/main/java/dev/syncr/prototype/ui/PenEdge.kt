@@ -42,10 +42,7 @@ private const val CORNER = 17f
 /** The space between dots on a closed edge [length] long: near 4.4, and a whole number of them, so no seam shows. */
 internal fun dotPitch(length: Float): Float = length / maxOf(1, (length / DOT_PITCH).roundToInt())
 
-/**
- * Points about 1 apart round a [w] by [h] box with rounded corners, as x, y pairs: from the bottom edge near the right,
- * clockwise, to where it began and [past] beyond. Bowed a little, as a hand draws it.
- */
+/** Points ~1 apart round a rounded [w] by [h] box as x, y: clockwise from bottom right, [past] beyond, slightly bowed. */
 internal fun penLoop(w: Float, h: Float, past: Float = 0f): FloatArray {
     val inset = 0.8f
     val x1 = w - inset; val y1 = h - inset
@@ -122,10 +119,7 @@ private fun lengthOf(loop: FloatArray): Float {
     return length
 }
 
-/**
- * Draws [edge] round this box, [inset] in from its top and bottom. [closed], 0 to 1, draws the dots closing into a line;
- * it is read while drawing, so a press redraws nothing else.
- */
+/** Draws [edge], [inset] top and bottom. [closed] 0..1 joins dots into a line; read at draw, so presses redraw nothing else. */
 internal fun Modifier.penEdge(edge: Edge, color: Color, inset: Dp = 0.dp, closed: () -> Float = { 0f }): Modifier =
     if (edge == Edge.NONE) this else drawWithCache {
         val top = inset.toPx()

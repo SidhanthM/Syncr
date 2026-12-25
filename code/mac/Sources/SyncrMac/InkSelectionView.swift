@@ -41,8 +41,8 @@ import SyncrCore
     }
 }
 
-/// The raised look of the window's own chrome (the canvas controls): panel fill, hairline, a soft shadow. The selection's pill and
-/// Style panel and the pad bar's options sit on it, in both themes.
+/// The raised look of window chrome (panel fill, hairline, soft shadow), used by the selection pill, Style panel and pad bar
+/// options.
 @MainActor package class RaisedSurface: NSView {
     package init(radius: CGFloat) {
         super.init(frame: .zero)
@@ -193,9 +193,8 @@ import SyncrCore
     }
 }
 
-/// Lays the selection over the note: the lasso as it is drawn, the box with its handles, the pill, the Style panel and the Paste pill.
-/// It takes a mouse only where the selection has something to take (the box, a handle, a control); everywhere else a click passes
-/// through to the note and ends the selection (the session's own click monitor).
+/// Lays the selection and its controls over the note. It takes the mouse only on the box, a handle or a control, and other
+/// clicks pass to the note and end the selection.
 @MainActor final class InkSelectionOverlay: NSView {
     let session: InkEditSession
     /// Canvas to view: left and top of the view in canvas units, and view points per canvas unit.

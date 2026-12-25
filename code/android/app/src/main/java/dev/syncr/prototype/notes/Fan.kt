@@ -13,10 +13,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The fan (brand-handwritten F0, the design page's `fan()`): options on an arc round a point, opened by a long-press on a note and
- * by the S Pen's button. Slide toward one and let go. Pure geometry in view pixels; [density] turns the dp numbers into pixels.
- * [open] lays the options out for a point and a view; the [Layout] it returns answers where each disc is and which one a finger or
- * pen at some place aims at.
+ * The long-press and S Pen button fan: options on an arc; slide to one and let go. Pure geometry in view px; [density]
+ * converts dp. [open] returns a [Layout] with disc places and aiming.
  */
 class Fan(density: Float) {
     private val d = density
@@ -60,8 +58,8 @@ class Fan(density: Float) {
     /** An opened fan: the point it is round and where its discs are. */
     inner class Layout(val x: Float, val y: Float, val slots: List<Slot>) {
         /**
-         * The disc a finger or pen at ([px], [py]) aims at: by direction, not distance. None (-1, the middle) within [deadZone]
-         * of the point, and none when no disc lies within [AIM_RAD] of that direction; else the nearest, the first on a tie.
+         * The disc aimed at, by direction not distance. -1 within [deadZone] or with no disc within [AIM_RAD]; else the
+         * nearest, first on a tie.
          */
         fun aim(px: Float, py: Float): Int {
             val dx = px - x; val dy = py - y

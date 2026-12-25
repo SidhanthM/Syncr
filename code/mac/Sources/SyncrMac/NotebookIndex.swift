@@ -128,12 +128,6 @@ package struct NotebookIndex {
     package func completions(_ prefix: String) -> [IndexedNote] {
         notes.filter { $0.title.lowercased().hasPrefix(prefix.lowercased()) }.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
-    package func backlinks(to title: String) -> [NotebookMatch] {
-        notes.flatMap { note in Markdown.lines(note.text).compactMap { line in
-            line.spans.contains { if case .wiki(let t) = $0.kind { return t.caseInsensitiveCompare(title) == .orderedSame }; return false }
-                ? NotebookMatch(id: note.id, title: note.title, line: line.text, offset: line.range.location) : nil
-        } }
-    }
     private static func extractTags(in text: String) -> [String] {
         Markdown.lines(text).flatMap(\.spans).compactMap { if case .tag(let t) = $0.kind { return t }; return nil }
     }

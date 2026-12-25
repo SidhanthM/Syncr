@@ -7,8 +7,8 @@ import dev.syncr.prototype.editor.EditorExtras
 import dev.syncr.prototype.editor.TextSel
 
 /**
- * [NoteCanvasView]'s side of typing on the page: opens the field ([CanvasTextInput]) over the block being typed, zooming until
- * it is legible; decides where a tap on empty paper puts the caret or a new free block; and waits out a double tap before it opens.
+ * [NoteCanvasView]'s side of typing: opens [CanvasTextInput] over the block (zooming until legible), places the caret or a new
+ * free block for taps on empty paper, and waits out a double tap.
  */
 internal class CanvasTyping(private val view: NoteCanvasView) {
     val input = CanvasTextInput(view)
@@ -33,9 +33,8 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
     private val startPending = Runnable { openPending() }
 
     /**
-     * Starts typing in block [draft] (the note's document when it has no ID). Like Obsidian's reading view, the page is
-     * zoomed so the text column fills the screen when the text would otherwise be under 15 sp; the zoom stays. The caret goes where the
-     * tap says, else to [caret], where it was before the phone was turned.
+     * Starts typing in [draft] (no ID: the document). Zooms so the column fills the screen if text would be under 15 sp, and
+     * stays. Caret: the tap's place, else [caret] (kept across rotation).
      */
     fun begin(draft: TextDraft, value: String, caret: Int?, state: (TextSel, Boolean, Boolean) -> Unit) {
         // A selection that comes, moves or goes moves the Ask pill with it; a bare caret redraws nothing.
@@ -67,7 +66,7 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         }
         editingBlock = draft.blockId ?: place?.blockId ?: snapshot?.textBlocks?.firstOrNull { it.role == TextRole.DOCUMENT && !it.tombstone }?.id
         // Where the tap landed on the page, kept in canvas units so a zoom changes nothing about it.
-        val sheetTap = lastTap?.let { view.textMapping()?.toSheet(it.first, it.second) } ?: (rect.left to rect.top)
+        val sheetTap = lastTap?.let { view.viewport.mapping?.toSheet(it.first, it.second) } ?: (rect.left to rect.top)
         legibleZoom(rect, sheetTap)
         val extras = view.text.extras()?.takeIf { it.second == value }
         val placed = caretWish?.let { TapRouter.place(it, value) }
@@ -77,10 +76,10 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
         view.showText(editingBlock)
     }
 
-    /** Zooms so the text column fills the width with a 16 dp gutter when body text would be under 15 sp (§5.3). */
+    /** Fills the width with the column (16 dp gutter) when body text would be under 15 sp. */
     private fun legibleZoom(rect: RectF, anchor: Pair<Float, Float>) {
         val m = view.viewport.mapping ?: return
-        val tm = view.textMapping() ?: return
+        val tm = view.viewport.mapping ?: return
         val density = view.resources.displayMetrics.density
         if (MacMetrics.BODY * m.scale / density >= LEGIBLE_SP) return
         val target = (view.width - 2f * GUTTER_DP * density) / rect.width()
@@ -135,8 +134,8 @@ internal class CanvasTyping(private val view: NoteCanvasView) {
     fun tappedContent(x: Float, y: Float) { lastTap = x to y }
 
     /**
-     * A tap on empty paper, at screen ([sx], [sy]) and canvas ([cx], [cy]): on a canvas a new free text at once; on a note the
-     * field opens with the caret where [wish] says, after the double-tap wait where there is one.
+     * A tap on empty paper: a canvas makes a free text at once; a note opens the field with the caret per [wish], after any
+     * double-tap wait.
      */
     fun tappedEmpty(sx: Float, sy: Float, cx: Float, cy: Float, wish: CaretWish) {
         lastTap = sx to sy

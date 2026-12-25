@@ -147,10 +147,8 @@ private class Mark(val kind: Kind, val painter: TextPainter, val width: Float, v
 }
 
 /**
- * Styles the editing field to look like the rendered note (§5.1, §5.3): the reading layer's fonts, sizes and colours
- * from `Typeset.attributes` (the same Markdown classification), the same line boxes, and the same decorations in place of
- * list, task and quote syntax. Syntax shows only on [Reveal]ed lines. Spans are kept per line and re-set only for lines
- * that changed, so typing touches the line being typed in.
+ * Styles the editing field to look like the rendered note, with the same fonts, colours, line boxes and list and quote
+ * decorations. Syntax shows only on [Reveal]ed lines, and only changed lines are restyled.
  */
 internal class EditorStyler(dark: Boolean, private val columnWidth: Float) {
     private class Applied(val key: Int, val spans: List<Any>)

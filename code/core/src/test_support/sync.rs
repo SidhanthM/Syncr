@@ -1,7 +1,5 @@
-//! One side of a sync, scripted. A [`Dialogue`] is a `SyncPlan` with what the peer says and what this side's platform
-//! answers played into it: [`note`], [`heads`], [`incoming`], [`ready`] and [`applied`] write those messages and
-//! answers. [`Heard`] reads back from the plan's actions what it sent, what it had stored and what it refused. A supplied
-//! clock, no sleeps, no files.
+//! One scripted sync side: a [`Dialogue`] is a `SyncPlan` fed peer messages and platform answers; [`Heard`] reads back its
+//! actions. Supplied clock, no files.
 use crate::{
     ApplyResult, ExportResult, IncomingStep, LinkMessage, LinkRole, NoteEntry, SyncAction,
     SyncMemory, SyncPlan, link::wire::FileOffer,
@@ -130,8 +128,7 @@ impl Dialogue {
         self.applied(ticket, result, now)
     }
 
-    /// The peer wants one note, it is exported as a whole copy of `seq`, and this is the offer (the transfer is now
-    /// awaiting the peer's answer).
+    /// The peer wants one note; exports a whole copy of `seq`, returning the offer awaiting answer.
     pub(crate) fn send_note(&self, id: &str, seq: u64, digest: &str, now: u64) -> FileOffer {
         let started = self.peer_want(vec![id.into()], None);
         let (ticket, ..) = started.export().expect("a want starts an export");

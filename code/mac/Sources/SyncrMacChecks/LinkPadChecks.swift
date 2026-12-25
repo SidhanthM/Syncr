@@ -7,7 +7,7 @@ import SyncrMacKit
 
 // The pad: the pen frame, the datagram and Bluetooth paths, and the tablet tools.
 
-// MARK: - The pad: pen frame, the datagram and Bluetooth paths (rework-v1 §V)
+// MARK: - The pad: pen frame, the datagram and Bluetooth paths
 
 func padChecks() throws {
     // The frame is fractions of the view: it starts at half the width, centred, at the top, in the pad's shape.
@@ -71,8 +71,8 @@ func padChecks() throws {
     try check(PadFrame.scroll(toShow: big, view: small.offsetBy(dx: 1000, dy: 300), unbounded: true) == .zero, "a view already inside the frame stays")
     try check(PadFrame.scroll(toShow: CGRect(x: -9000, y: -3300, width: 400, height: 200), view: farView, unbounded: true) == CGVector(dx: 0, dy: 300), "canvas scroll toward a frame below the view")
 
-    // Two paths, one ordered run: the ordering is the core's (`InkIn`); its Rust tests run the shared race vectors
-    // (link-v1/datagram-vectors.json). The session only hands both on: stream frames as read, datagrams as they came, key and all.
+    // The core (`InkIn`) orders the two paths; its Rust tests run the race vectors (link-v1/datagram-vectors.json). The
+    // session hands both on unchanged.
     func f(_ n: UInt8) -> Data { Data([0x50, n]) }
     let rig = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01))
     try rig.welcome(); rig.live = []
@@ -107,8 +107,8 @@ func padChecks() throws {
     try check(engine.stats.malformed == 0, "nothing malformed")
     engine.reset(epoch: 4, key: 10, wait: true)
     try check(engine.datagramFrames(epoch: 3) == 1 && engine.datagramFrames(epoch: 4) == 0, "an ended connection's count is kept for its disconnect line")
-    // Bluetooth ink v1 B.3: a third path. At welcome the session offers the Bluetooth service it opened, with the connection's key;
-    // a Mac whose Bluetooth carrier is off (nothing opened) sends no such message.
+    // Third path: at welcome the session offers its Bluetooth service and the connection's key; with the carrier off, nothing
+    // is sent.
     let service = UUID(uuidString: "5C1D7E4F-0A1B-4C2D-9E3F-53796E637201")!
     let bt = SessionRig(udp: (50_123, 0x00ff_10aa_bbcc_dd01), bluetooth: service); try bt.welcome()
     try check(bt.controls.contains(.bluetooth(service: "5c1d7e4f-0a1b-4c2d-9e3f-53796e637201", key: "00ff10aabbccdd01")),
@@ -168,7 +168,7 @@ func padChecks() throws {
     try check(LinkMessage.pointer(pen) == .pointer(seq: 2, dx: 0, dy: 0, sx: 0, sy: 0, buttons: 1, click: 0, scrollEnd: false, ts: nil, ax: 0.25, ay: 0.75), "and goes out with ax and ay")
 }
 
-// MARK: - Tablet tools (tablet-tools-v1 W, B.6)
+// MARK: - Tablet tools
 
 @MainActor func toolsChecks() throws {
     // The three messages reach the host.
@@ -195,7 +195,7 @@ func padChecks() throws {
     try check(sent.count == 2 && sent[1].n == 2 && sent[1].inks[.fountain] == "oklch:0.5,0.1,10.0" && model.recentInks.count == 1, "an ink change sends the custom ink in the phone's text")
     model.choose(pen: .ballpoint)
     try check(model.state.tool == .pen && model.state.brush.look == .ballpoint && sent.count == 3, "choosing a pen head selects the Pen")
-    // Two changes that cross on the wire: the phone's was made before it saw the Mac's third, so the Mac keeps its own (the phone takes it).
+    // Crossing changes: the phone's predates the Mac's third, so the Mac keeps its own.
     try check(!model.adopt(PadToolMessage(tool: .typing, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 2, ack: 2)) && model.tool == .pen,
               "a phone change that crossed the Mac's is dropped")
     try check(model.adopt(PadToolMessage(tool: .typing, pen: .fountain, sizes: [:], inks: [:], lassoBox: false, n: 3, ack: 3)) && model.tool == .typing,

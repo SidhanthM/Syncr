@@ -34,7 +34,6 @@ package struct CompanionThreadContent: Equatable {
     package var fresh = false
     package var replying = false
     package init(id: String) { self.id = id }
-    /// The companion's own words.
     package var words: String { messages.filter(\.companion).map(\.text).joined(separator: "\n\n") }
     /// The one line a folded answer shows: its own first words.
     package var summary: String {
@@ -120,8 +119,7 @@ package struct CompanionThreadContent: Equatable {
     }
 }
 
-/// An answer on the page, in canvas units: its words in serif with nothing at their left, the drawing's room under them, and the row.
-/// No card and no border. It folds to one line. One view for as long as the answer is shown: words arriving change it in place.
+/// An answer in canvas units: serif words, drawing room, row. No card or border; folds to one line. One view, updated in place.
 @MainActor package final class ThreadCard: NSView {
     /// The width of a card in a margin lane.
     package static let marginWidth: CGFloat = 1000

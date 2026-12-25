@@ -33,10 +33,7 @@ fun paperIsDark(choice: PaperChoice, paired: Boolean, macDark: Boolean?, themeDa
 fun withHex(theme: Theme, colour: ThemeColour, text: String): Theme? =
     parseColourHex(text)?.let { themeWithColour(theme, colour, it) }
 
-/**
- * The person's own themes, one file a theme holding exactly the core's text form, named by its ID. A file that cannot be read is
- * skipped and left alone.
- */
+/** The person's themes, one file each in the core's text form, named by ID. Unreadable files are skipped and left alone. */
 class ThemeFiles(private val dir: File) {
     fun list(): List<Theme> = dir.listFiles().orEmpty()
         .filter { it.name.startsWith(PREFIX) && it.name.endsWith(SUFFIX) }

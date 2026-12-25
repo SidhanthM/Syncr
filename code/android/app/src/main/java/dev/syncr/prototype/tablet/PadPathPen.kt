@@ -13,10 +13,9 @@ import dev.syncr.prototype.link.PadPaths
 internal class PathTarget(val note: String, val sheet: String, val x: (Float) -> Float, val y: (Float) -> Float)
 
 /**
- * The pad's pen under Eraser, Lasso and Typing (tablet-tools-v1 P.4): what it does goes to the Mac as `path` messages through
- * [paths], never as ink, and the pad draws its own trail for it: the eraser nothing (the system's hover cursor, and the pad hides what it
- * touches, [PadEraseHide]), the lasso a dashed trail that stays for [LASSO_HOLD_MS], Typing a small ring at the
- * tap. Main thread only; nothing here waits on the link.
+ * Pad pen under Eraser, Lasso and Typing: sends `path` messages via [paths], never ink. Trails: none for eraser (pad hides
+ * touched strokes, [PadEraseHide]), dashed for lasso ([LASSO_HOLD_MS]), small ring for Typing. Main thread only; never waits
+ * on the link.
  */
 internal class PadPathPen(private val view: View, private val density: Float) {
     /** Set while connected. */
@@ -86,8 +85,8 @@ internal class PadPathPen(private val view: View, private val density: Float) {
     fun clearTrail() { lasso.clear() }
 
     /**
-     * Draws [tool]'s trail with the pen at ([x], [y]) (NaN: not over the pad); [down] while it touches. The Lasso has no mark at the pen
-     * (the system's hover cursor shows it): only its dashed trail.
+     * Draws [tool]'s trail with pen at ([x], [y]) (NaN: off pad). The lasso has only its dashed trail; the system hover cursor
+     * marks the pen.
      */
     fun draw(canvas: Canvas, tool: TabletPadView.PenTool, x: Float, y: Float, down: Boolean, accent: Int, ring: Int) {
         val now = SystemClock.uptimeMillis()

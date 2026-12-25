@@ -1,10 +1,8 @@
 package dev.syncr.prototype.ui
 
 /**
- * The note's tool bar sized to the screen (pure, so it is unit-tested). Nine buttons (Pen, Highlighter, Eraser, Lasso,
- * AI Lasso, Type, Undo, Redo, More), a grip and a hairline share the width left after a 16 dp gutter each side: buttons are 48 dp
- * wide when there is room and narrower (never under [MIN_ITEM]) when there is not, so nothing can lie off screen.
- * Fit lives in the More sheet; a double-tap fits too.
+ * The note's tool bar sized to the screen (pure). Nine buttons, grip and hairline share width minus 16 dp gutters; buttons are
+ * 48 dp or narrower (never under [MIN_ITEM]) so nothing is off screen. Fit is in More and on double-tap.
  */
 internal object BarLayout {
     const val GUTTER = 16f

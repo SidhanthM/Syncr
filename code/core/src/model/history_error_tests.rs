@@ -1,6 +1,5 @@
-//! Which error a refused undo gives, per kind of entity and in which order the checks run. Sync turns the error into
-//! the reason an operation was rejected, so the order is behaviour. `apply_history` checks the target, then companion
-//! items, pictures and pages, then strokes, then text.
+//! Which error a refused undo gives per entity kind, and check order; sync makes it the rejection reason. `apply_history`
+//! checks target, companion items, pictures and pages, strokes, then text.
 use crate::{
     model::reducer::State,
     test_support::{at, id, ink::add_stroke as add_ink, new_note, numbered_command as command},

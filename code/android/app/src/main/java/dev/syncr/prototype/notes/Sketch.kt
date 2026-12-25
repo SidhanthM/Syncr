@@ -23,8 +23,8 @@ import dev.syncr.core.sketchStarts
 import dev.syncr.core.synthesizeSketch
 
 /**
- * The drawing hanging from anchor [id], under the words ending at [end] of [blockId]: it reaches [drawing] below where it
- * stands. [sketch] is the drawing's own item; [answer] is the thread of the words still arriving above one still drawn.
+ * Drawing on anchor [id] under words ending at [end] of [blockId], reaching [drawing] below. [sketch]: its item; [answer]:
+ * thread of words still arriving above it.
  */
 data class SketchRoom(val id: String, val blockId: String, val end: UInt, val drawing: Float, val sketch: String = id,
     val answer: String? = null,
@@ -87,8 +87,8 @@ internal fun sketchRooms(note: NoteSnapshot, sketches: List<CachedSketch>): List
 }
 
 /**
- * A sketch's passage ([passage], at UTF-16 offset [start] of block [blockId]) and where its drawing goes, in canvas units.
- * With [marks] it goes on the owner's handwriting instead and hangs from that place on the canvas, with no passage.
+ * A sketch's passage (UTF-16 [start] in [blockId]) and drawing place in canvas units. With [marks] it goes on handwriting,
+ * hung on the canvas with no passage.
  */
 data class SketchTarget(val noteId: String, val sheetId: String, val blockId: String, val passage: String, val start: Int,
     /** Where the passage ends, as the UTF-8 offset an anchor stores. */
@@ -109,8 +109,8 @@ data class SketchTarget(val noteId: String, val sheetId: String, val blockId: St
 data class PenStroke(val ink: InkPreview, val delayMs: Int, val step: Int, val lane: Int = 0)
 
 /**
- * The sketch the pen is playing. A new one ([replayOf] null) is staged here only: none of it is in the note until the
- * drawing is whole and has been played. A replay plays strokes the note already holds.
+ * The sketch being played. A new one ([replayOf] null) is staged only, not in the note until whole and played. A replay plays
+ * stored strokes.
  */
 data class PlayingSketch(val key: String, val noteId: String, val anchor: Pt, val strokes: List<PenStroke> = emptyList(),
     /** By stage, the first at 0. */
@@ -191,9 +191,8 @@ internal class InkDraft(val target: SketchTarget, val key: String, val anchorId:
 @Volatile internal var sketchPenOverride: Int? = null
 
 /**
- * The quick hands: each stroke's pause begins when the core says ([sketchStarts]), then it is drawn at its own sample
- * times (both already twice a natural hand's). The view advances the clock by frame time and not at all while the
- * owner's pen is busy.
+ * Each stroke's pause starts when the core says ([sketchStarts]), then draws at its sample times (already twice a natural
+ * hand's). The clock stops while the owner's pen is busy.
  */
 class PenPlayback(private val wanted: Int? = sketchPenOverride) {
     /** The core's number of hands, or the debug choice. */
@@ -246,9 +245,8 @@ class PenPlayback(private val wanted: Int? = sketchPenOverride) {
     }
 
     /**
-     * Where each busy hand's tip is, in canvas units: leading its line, crossing to the next one during its pause, or
-     * resting where its last one ended. While more may arrive ([complete] false) a hand with nothing to do rests too.
-     * Before any stroke, one tip waits at [anchor].
+     * Each busy hand's tip in canvas units: drawing, crossing during its pause, or resting. Idle hands rest while more may
+     * arrive; before any stroke one waits at [anchor].
      */
     fun tips(strokes: List<PenStroke>, anchor: Pt, complete: Boolean, place: (InkPreview, Int) -> Pt): List<Pt> {
         fun hand(i: Int) = strokes[i].lane % pens.toInt()
@@ -296,7 +294,7 @@ internal object SketchCommands {
         val sheet = note.sheets.first { it.id == target.sheetId }
         val from = block.text.substring(0, start).toByteArray().size.toUInt()
         val anchor = AnchorTarget.Text(block.id, from, from + target.passage.toByteArray().size.toUInt(), false)
-        return Command(id(), listOf(sheet.creationOperationId, block.head.operationId).distinct().sorted(), body(draft, anchor, sheet.id, id))
+        return Command(id(), listOf(sheet.creationOperationId, block.head.operationId).distinct().sorted(), body(draft, anchor, id))
     }
 
     /** Marks on handwriting hang from the place that was chosen, if every stroke of the picture's clusters is still as it was. */
@@ -308,11 +306,11 @@ internal object SketchCommands {
         val sheet = note.sheets.first { it.id == crop.sheetId }
         val box = crop.chosen
         val anchor = AnchorTarget.Canvas(sheet.id, box.left.toDouble(), box.top.toDouble(), box.width.toDouble(), box.height.toDouble())
-        return Command(id(), listOf(sheet.creationOperationId), body(draft, anchor, sheet.id, id))
+        return Command(id(), listOf(sheet.creationOperationId), body(draft, anchor, id))
     }
 
     /** The anchor and the compact parametric sketch record, zero raw strokes in s.strokes. */
-    private fun body(draft: InkDraft, anchor: AnchorTarget, @Suppress("UNUSED_PARAMETER") sheetId: String, id: () -> String): CommandBody {
+    private fun body(draft: InkDraft, anchor: AnchorTarget, id: () -> String): CommandBody {
         fun item(itemId: String, body: CompanionBody) = MarkMutation.SetCompanionItem(CompanionMutation(itemId, Base.Absent, false, body))
         return CommandBody.Marks(listOf(
             item(draft.anchorId, CompanionBody.Anchor(anchor)),

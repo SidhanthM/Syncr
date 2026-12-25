@@ -38,12 +38,12 @@ extension MacPadHost {
     package var padViewSettled: Bool { true }
 }
 
-/// The Mac's side of the phone's pad (rework-v1 §V, tablet-tools-v1): whether it is on, how it maps (the whole view, or a pen frame in
-/// Local mode), where the pen frame is (kept per note), what its messages do to the view, and the tool it shares with the Mac.
+/// The Mac's side of the phone's pad: on or off, the mapping, the pen frame per note, the effect of its messages and the shared
+/// tool.
 @MainActor package final class MacPadSession {
     package weak var host: MacPadHost?
     package private(set) var on = false
-    /// The tool state shared with the phone (tablet-tools-v1): the bar, the hotkeys and ink editing read it.
+    /// The tool state shared with the phone: the bar, hotkeys and ink editing read it.
     package let tools = PadTools()
     /// Every `path` the phone sends while its pad is on and the tool is Eraser, Lasso or Typing (the pad's pen, not ink), in order.
     /// Ink editing sets this.
@@ -151,8 +151,8 @@ extension MacPadHost {
         return pin(in: visible)
     }
 
-    /// The frame for this view. It is kept where it is only for the active note once that note's opening view is in place; until then
-    /// it follows the view, so a note still opening is not given the last note's place. Each note has its own.
+    /// The frame for this view. Kept in place only for the active note once its opening view is in place; until then it follows
+    /// the view, so a loading note does not get the last note's place.
     private func pin(in visible: CGRect) -> CGRect? {
         guard var next = frame else { return nil }
         let note = host?.padNoteId ?? ""

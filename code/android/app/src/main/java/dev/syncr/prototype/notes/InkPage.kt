@@ -27,13 +27,13 @@ import dev.syncr.core.inkTies
 import kotlin.math.hypot
 import kotlin.math.max
 
-// Ink keeps its words (answers-v1 A). The core decides what a stroke belongs to; this measures the page's text for it.
-// All of it runs on the core's worker, after a stroke is saved: never between the pen and the screen.
+// Ink keeps its words: the core decides what a stroke belongs to; this measures the text. Runs on the core worker after save,
+// never between pen and screen.
 
 /**
- * Gives the strokes the queue saves their homes, each by a command of its own that one Undo takes back with the stroke
- * (`NotesRepository.history`). A stroke is saved and shown as before; should this fail, it stays without a home, which is allowed,
- * and gets one before the words are next edited. Worker only.
+ * Gives each saved stroke a home with its own command, which one Undo takes back together with the stroke
+ * (`NotesRepository.history`). If this fails, the stroke stays without a home until before the words are next edited. It runs
+ * only on the worker.
  */
 internal class InkHoming(private val session: CoreSession, private val newId: () -> String) {
     /** The page as the view last laid it out; nothing is homed until there is one of the open note. */

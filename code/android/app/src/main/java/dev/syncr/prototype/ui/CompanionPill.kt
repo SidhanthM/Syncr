@@ -48,10 +48,7 @@ internal fun CompanionPill(box: RectF, onAsk: () -> Unit) {
     }
 }
 
-/**
- * Asks about [subject] on the phone's own ChatGPT sign-in: handwriting with no words caught with it is marked, anything
- * else is answered on the page. The typing session ends first, so the field never lies over what arrives.
- */
+/** Handwriting with no words is marked, else answered on the page. Typing ends first so the field never covers the answer. */
 internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, context: Context) {
     val repo = vm.repository
     val view = editor.view ?: return

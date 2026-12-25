@@ -1,6 +1,5 @@
-//! Which files a scan opens, counted on the calling thread. A closed file whose stamp (size, inode, modification and
-//! change times) has not moved is answered from what was read of it last; every change an outsider can make shows on the
-//! next call; and a scan never waits for the writer of an open note.
+//! Which files a scan opens, counted on the calling thread. An unchanged closed file is answered from the last read; every
+//! outside change shows on the next call; a scan never waits for an open note's writer.
 use super::catalog::{OPENED, SETTLED};
 use crate::{
     files::doc_file,
@@ -74,8 +73,7 @@ fn set_modified(file: &Path, at: SystemTime) {
         .set_modified(at)
         .unwrap();
 }
-/// Waits until the files written so far are old enough for what is read of them to be kept. (Dating one back would not
-/// do: that moves its change time.)
+/// Waits until files written so far are old enough to be kept. (Backdating one moves its change time.)
 fn settle() {
     std::thread::sleep(SETTLED * 3 / 2);
 }

@@ -55,8 +55,7 @@ import SyncrCheckKit
               "single-axis scrolling does not move the other axis")
     let zoomed = Viewport(left: 500, top: 500, zoom: 4).scrollOffset(x: 12, y: 0, viewSize: pixels)
     try check(abs(zoomed.x - horizontal.x / 2) < 0.001, "scroll distance scales with zoom without changing direction")
-    // Project through the actual backing-pixel viewport, then return to screen points.
-    // A 12-point gesture must move both text and ink 12 points on 1× and Retina screens.
+    // Through the backing-pixel viewport: a 12-point gesture moves text and ink 12 points at 1× and 2×.
     for backingScale in [Float(1), Float(2)] {
         let drawable = CGSize(width: pixels.width * CGFloat(backingScale), height: pixels.height * CGFloat(backingScale))
         let visible = viewport.visibleSize(drawable)
@@ -186,8 +185,7 @@ import SyncrCheckKit
     print("Settings checks: OK (persistence, fallback, failed writes, search, two-axis natural scrolling, live editor presentation)")
 }
 
-/// The pen line (`SheetButton.main`) is Return's button, so one check covers both: one button has it, and where a delete is
-/// final that is the safe one.
+/// `SheetButton.main` is Return's button: one has it, the safe one where delete is final.
 @MainActor func returnKeyChecks() throws {
     for (destructive, keeps, expected) in [(false, false, "OK"), (true, false, "OK"), (true, true, "Keep it")] {
         guard let view = SheetDialog.debugSurface(title: "Delete?", detail: nil, field: nil, ok: "OK", destructive: destructive, keeps: keeps) else {

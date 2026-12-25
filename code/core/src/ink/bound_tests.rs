@@ -1,6 +1,6 @@
-//! The numeric edges the codecs' narrow fields rest on (core-rust-v2 step D): each is the last value a field takes and
-//! the first it must not. `Run::takes` is private and has its own test beside it in `ink_out.rs`. The datagram's edge is
-//! tested on the private writer: `InkOut` never makes a frame that long.
+//! The numeric edges the codecs' narrow fields rest on: each is the last value a field takes and the first it must not.
+//! `Run::takes` is tested in `ink_out.rs`. The datagram's edge is tested on the private writer: `InkOut` never makes a frame
+//! that long.
 use crate::{
     ink::ink_compact,
     ink::ink_out::write_datagram,

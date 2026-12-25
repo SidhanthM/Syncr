@@ -23,15 +23,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Remaining-v1 L.5: does a pen frame or a pointer packet wait behind a note transfer? A real [LinkClient] against [FakeMac]
- * over a throttled socket and a slow disk. The socket is a link of [RATE] bytes a second that holds at most [unsentBytes] the
- * Mac has not yet read (the kernel's send queue: Android doubles SO_SNDBUF, and the app caps unsent bytes with
- * TCP_NOTSENT_LOWAT, see [LinkTuning]); the disk takes [DISK_MS] for every chunk read or written. Every pen batch and
- * pointer packet is timed from the moment the test hands it to the phone to the moment the Mac has read all of it: its age.
- *
- * Workloads, each printed as one `INPUT-AGE` line per kind of input: idle; a large note going to the Mac; a large note
- * coming from the Mac; the Mac not reading for 3 s (a stalled peer). Pass/fail is the contract's: sync adds at most 8 ms to
- * the p95 age of pen frames and pointer packets, and nothing is lost or doubled.
+ * Checks whether a pen frame or pointer packet waits behind a note transfer, using a real [LinkClient] against [FakeMac] with
+ * a slow socket and disk. It passes if sync adds at most 8 ms to the p95 age and nothing is lost or doubled.
  */
 class InputBehindBulkTest {
     private val temp: File = Files.createTempDirectory("syncr-bulk-").toFile()
@@ -55,11 +48,9 @@ class InputBehindBulkTest {
     }
 
     /**
-     * The core's live ink queue, standing in: a Samples frame carries its stroke and first sample index so the Mac can time it.
-     * What this includes: the link's scheduling, the throttled socket, the slow disk, and the one core call per batch the real
-     * path also makes (`collect`, which the real queue does inside its single `samples` call; the pump needs the collected
-     * samples to build the stroke's commit, so it stays). What it does not include: the core's frame encoding and queue, and
-     * a lookup of the stroke's ID per batch (done once per stroke here, cached).
+     * Stand-in live ink queue; a Samples frame carries its stroke and first index so the Mac can time it. Includes scheduling,
+     * throttled socket, slow disk and the one `collect` core call per batch (needed to build the commit); excludes core frame
+     * encoding and queue.
      */
     private class TimedOut : PreviewOut {
         private val ids = java.util.IdentityHashMap<InkStroke, Int>()

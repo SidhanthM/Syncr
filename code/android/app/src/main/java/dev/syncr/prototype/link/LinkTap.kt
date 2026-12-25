@@ -1,9 +1,8 @@
 package dev.syncr.prototype.link
 
 /**
- * A listener on the live ink writes, for development builds' instruments. It is held by `LinkTaps.tap`, which each build type
- * defines: settable in `src/debug`, always null in `src/release`. [pass] is called on the link thread; the rest on the
- * stream's writer thread ([StreamWriter]), around the socket write, in frame order.
+ * Listens to the live ink writes, for development tools only. [pass] is called on the link thread, and the rest on the
+ * [StreamWriter] thread around each socket write, in frame order.
  */
 interface LinkTap {
     /** The top of each pass of the link thread's loop ([nowNs]); [parked]: the pass began by returning from a park. */

@@ -65,8 +65,8 @@ package struct KeyBinding: Codable, Hashable, Sendable {
 
     package var validationError: String? { validationError(for: nil) }
 
-    /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing. The pad's tool commands may also
-    /// take a bare letter or digit: they act only while the tool bar is showing and no text is being edited.
+    /// Permit modifier chords and bare F-keys, not letters or navigation keys that steal typing. Pad tool commands may also
+    /// take a bare letter or digit: they act only while the tool bar shows and no text is being edited.
     package func validationError(for command: AppCommand?) -> String? {
         guard key.count == 1, key == key.lowercased(), modifiers & ~Self.allowedModifiers.rawValue == 0 else { return "Use one key, with Ctrl, Option or Command." }
         if key == "\u{1b}" { return "Escape is reserved for cancelling." }

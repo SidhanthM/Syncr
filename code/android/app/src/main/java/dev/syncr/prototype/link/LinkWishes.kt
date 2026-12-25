@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** What the pad asks of the Mac with `padmode`. */
 data class PadWish(val local: Boolean, val aspect: Double)
 
-/** What the app wants from the link, whichever connection is up (improve-v1 A1). One immutable value; [LinkWishes] holds the newest. */
+/** What the app wants from the link, whichever connection is up. Immutable; [LinkWishes] holds the newest. */
 data class Wishes(
     /** The note open on the phone (`viewing`). */
     val viewing: String? = null,
@@ -25,9 +25,8 @@ data class Wishes(
 )
 
 /**
- * The one store of what the app wants from the link (improve-v1 A1). The app keeps one for its life and hands it to every client,
- * as it does the stroke outbox, so nothing is copied from one connection to the next: each session tells its Mac the whole of it at
- * welcome and the difference after ([LinkSession.wishesChanged]). Any thread writes; the link thread reads.
+ * The one store of the app's wishes, shared by every client: each session tells its Mac all of it at welcome and differences
+ * after ([LinkSession.wishesChanged]). Any thread writes; the link thread reads.
  */
 class LinkWishes {
     private val state = AtomicReference(Wishes())

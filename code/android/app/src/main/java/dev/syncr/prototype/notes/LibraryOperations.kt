@@ -9,8 +9,8 @@ import dev.syncr.core.OperationLookup
 import java.io.File
 
 /**
- * Library-level work on CLOSED notes: retained [LibraryTask]s and library card thumbnails. Worker only. Any note opened
- * here is a side handle that is closed durably before anything else opens.
+ * Does library work on closed notes (retained [LibraryTask]s and thumbnails) and runs only on the worker. A note opened here
+ * must be closed durably before anything else opens.
  */
 internal class LibraryOperations(
     private val session: CoreSession,

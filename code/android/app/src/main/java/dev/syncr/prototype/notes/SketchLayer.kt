@@ -11,13 +11,10 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import dev.syncr.core.CompanionBody
 import dev.syncr.core.NoteKind
-import java.util.IdentityHashMap
 
 /**
- * What the canvas shows of the companion's sketches besides their ink: the pens drawing one ([PlayingSketch]) with their
- * tips, the line under the passage being sketched, and, for a drawing without words, its caption and row of buttons.
- * Its Stop stands under it. Drawn in canvas units above
- * the dry ink and below the owner's pen. It asks for frames only while it plays; its clock stops while the owner's pen is busy.
+ * Draws the parts of companion sketches other than their ink, such as pen tips, the passage underline and the caption and
+ * buttons. It draws above the dry ink and below the owner's pen, and its clock stops while the pen is busy.
  */
 internal class SketchLayer(private val scene: CanvasScene, private val dry: DryInkLayer, private val accent: Int,
     private val debuggable: Boolean) {
@@ -38,8 +35,6 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private var captions = emptyList<Caption>()
     /** The text column of a page; a canvas has none. */
     private var column: ClosedFloatingPointRange<Float>? = null
-    private var boundsCache = IdentityHashMap<dev.syncr.core.SampleChannels, Bounds?>()
-
 
     /** The buttons under the drawings last drawn, for a finger tap. */
     val controls = ArrayList<CardControl>()
@@ -85,9 +80,6 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     /** Whether [id] is a stroke the pen is drawing. */
     fun holds(id: String) = id in ids
 
-    /** Legacy stroke-level hiding: parametric sketches hide whole via [isReplaying]. */
-    fun hidden(@Suppress("UNUSED_PARAMETER") id: String): Boolean = false
-
     /** False when [next] is what is already playing, so a recomposition redraws nothing. */
     fun play(next: PlayingSketch?): Boolean {
         if (next === sketch) return false
@@ -101,7 +93,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     fun show(note: dev.syncr.core.NoteSnapshot?) {
         stored = note?.companionItems.orEmpty().mapNotNull { item -> (item.body as? CompanionBody.Sketch)?.takeIf { !item.tombstone }?.let { item.id to it } }
         column = (MacMetrics.TEXT_X..LegacyPage.PHONE_COLUMN - MacMetrics.TEXT_X).takeIf { note?.kind != NoteKind.CANVAS }
-        if (scene.sketches.isEmpty()) { captions = emptyList(); boundsCache.clear(); return }
+        if (scene.sketches.isEmpty()) { captions = emptyList(); return }
         val lost = note?.companionItems.orEmpty().filter { ((it.body as? CompanionBody.Anchor)?.target as? dev.syncr.core.AnchorTarget.Text)?.detached == true }
             .mapTo(HashSet()) { it.id }
         captions = scene.sketches.map { s ->
@@ -114,10 +106,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         }
     }
 
-    /**
-     * Draws the captions and the pen. [penBusy] stops the playing clock and its frames: the owner's ink comes first.
-     * [played] is told once, when the whole item has been played.
-     */
+    /** Draws captions and pen. [penBusy] stops clock and frames. [played] is told once when the whole item has played. */
     fun draw(canvas: Canvas, scale: Float, noteId: String?, dark: Boolean, density: Float, penBusy: Boolean, reduced: Boolean,
         frame: () -> Unit, played: (String) -> Unit) {
         controls.clear()
@@ -131,20 +120,17 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
 
         val now = SystemClock.uptimeMillis()
         // A gap (the pen, the app in the background) is not made up for: the hand goes on from where it stopped.
-        val stopped = penBusy
-        val step = if (!reduced && !stopped && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
+        val step = if (!reduced && !penBusy && lastFrame != 0L) (now - lastFrame).coerceAtMost(MAX_FRAME_MS) else 0L
         if (!reduced) playback.advance(playing.strokes, step.toFloat(), false)
-        lastFrame = if (stopped) 0L else now
+        lastFrame = if (penBusy) 0L else now
 
         val playOffset = if (playing.replayOf != null) {
             scene.sketches.firstOrNull { it.id == playing.replayOf }?.let(scene::sketchPlaceOf) ?: (0f to 0f)
         } else moved
-        fun playTransform(ink: InkPreview): dev.syncr.core.Affine {
-            return translation(playOffset.first.toDouble(), playOffset.second.toDouble())
-        }
+        val playTransform = translation(playOffset.first.toDouble(), playOffset.second.toDouble())
         if (!reduced) {
-            playing.strokes.forEachIndexed { k, s -> if (playback.done(playing.strokes, k)) dry.draw(canvas, s.ink, playTransform(s.ink), scale) }
-            for (part in playback.partials(playing.strokes)) dry.drawLive(canvas, part.channels, part.brush, scale, playTransform(part))
+            playing.strokes.forEachIndexed { k, s -> if (playback.done(playing.strokes, k)) dry.draw(canvas, s.ink, playTransform, scale) }
+            for (part in playback.partials(playing.strokes)) dry.drawLive(canvas, part.channels, part.brush, scale, playTransform)
         }
         val anchor = (playing.anchor.first + playOffset.first) to (playing.anchor.second + playOffset.second)
         val under = playing.bounds?.let { Bounds(it.left + playOffset.first, it.top + playOffset.second, it.right + playOffset.first, it.bottom + playOffset.second) }
@@ -169,7 +155,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
 
         if (playing.strokes.isNotEmpty() && (!reduced || !playing.complete)) {
             val tips = if (reduced) listOf(anchor) else playback.tips(playing.strokes, anchor, playing.complete) { ink, i ->
-                transformedPoint(ink.channels.x[i], ink.channels.y[i], playTransform(ink))
+                transformedPoint(ink.channels.x[i], ink.channels.y[i], playTransform)
             }
             for (tip in tips) pen(canvas, tip, density / scale)
         }
@@ -229,13 +215,6 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         canvas.translate(captionLeft(under, width, column), under.bottom + CAPTION_GAP)
         layout.draw(canvas)
         canvas.restore()
-    }
-
-    private fun union(box: Bounds?, local: Bounds, affine: dev.syncr.core.Affine): Bounds {
-        val (ax, ay) = transformedPoint(local.left, local.top, affine)
-        val (bx, by) = transformedPoint(local.right, local.bottom, affine)
-        val next = Bounds(minOf(ax, bx), minOf(ay, by), maxOf(ax, bx), maxOf(ay, by))
-        return if (box == null) next else Bounds(minOf(box.left, next.left), minOf(box.top, next.top), maxOf(box.right, next.right), maxOf(box.bottom, next.bottom))
     }
 
     private companion object {

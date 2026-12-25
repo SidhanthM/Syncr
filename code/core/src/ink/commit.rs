@@ -235,8 +235,8 @@ fn parse_payload(stroke_id: MarkId, payload: &[u8]) -> CoreResult<StrokeCommit> 
     })
 }
 
-/// Reassembles chunk frames into whole strokes, one transfer at a time, and never yields a partial one. The apps reach it
-/// through `InkIn`.
+/// Reassembles chunk frames into whole strokes, one transfer at a time; never yields a partial one. The apps reach it through
+/// `InkIn`.
 #[derive(Default)]
 pub(crate) struct Reassembly {
     current: Option<Transfer>,

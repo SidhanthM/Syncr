@@ -8,13 +8,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The drift guard between the two Markdown parsers (`code/shared/typing/markdown-v1.json`; the Mac check `--editor` runs the same
- * file against `Markdown.swift`): line kinds, line and prefix ends and inline spans with their hidden delimiters, in UTF-16
- * units. `mac` is what the Mac reads; where the phone reads otherwise the row says so, for each of two host runs.
+ * Drift guard between the two Markdown parsers (`code/shared/typing/markdown-v1.json`, also run by the Mac's `--editor`
+ * check), in UTF-16 units. `mac` is the Mac's reading; rows say where the phone differs.
  *
- * Android's regular expressions take `\s` and `\w` as Unicode; a host JVM takes them as ASCII unless a flag is given, and the
- * flag must never be given on Android (it is refused there). So the table is run both ways, the second by swapping each
- * pattern's compiled form here in the test. Neither run is the phone's engine: a row where they differ is settled only on a device.
+ * Android's `\s` and `\w` are Unicode, a host JVM's ASCII without a flag Android refuses, so the table runs both ways. Neither
+ * is the phone's engine: differing rows are settled only on a device.
  */
 class MarkdownVectorsTest {
     private val rows = JSONObject(File("../../shared/typing/markdown-v1.json").canonicalFile.readText()).getJSONArray("rows")

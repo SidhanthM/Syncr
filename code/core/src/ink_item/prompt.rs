@@ -40,8 +40,8 @@ pub fn ink_prompt() -> String {
     include_str!("ink_prompt.txt").replace("{SIGNS}", SIGNS)
 }
 
-/// The lines of the sketch a request hung from byte `at` of a text may be a change of: the nearest one hung from there
-/// or above it, the newest where there are more, without what the owner has erased whole. Empty when there is none.
+/// The lines of the sketch a request at byte `at` of a block may be a change of: the nearest hung there or above, newest on a
+/// tie, without what the owner erased whole. Empty when none.
 #[uniffi::export]
 pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) -> String {
     let place = |id: &MarkId| {
@@ -131,8 +131,8 @@ fn fence_mark(line: &str) -> Option<(u8, usize, &str)> {
     (count >= 3).then(|| (ch, count, &line[count..]))
 }
 
-/// The note's paragraphs as byte ranges, line ends left out: runs of lines that are not blank. A heading is a
-/// paragraph of its own, and so is a fenced code block, with the blank lines and `#` comments inside it.
+/// The note's paragraphs as byte ranges without line ends: runs of non-blank lines. A heading is its own paragraph, as is a
+/// fenced code block with its blank lines and `#` comments.
 fn paragraphs(markdown: &str) -> Vec<Range<usize>> {
     let mut out: Vec<Range<usize>> = vec![];
     let (mut fence, mut open, mut at) = (None, false, 0);

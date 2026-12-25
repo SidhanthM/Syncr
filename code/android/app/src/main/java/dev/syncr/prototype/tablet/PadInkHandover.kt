@@ -1,19 +1,13 @@
 package dev.syncr.prototype.tablet
 
 /**
- * Who draws the pad pen's own stroke (native pad v1 N.2): the pad itself or the phone's copy of the note, never both and never
- * neither. Pure (no Android types), main thread only; [T] is what the pad draws a kept stroke from.
+ * Who draws the pad pen's own stroke, pad or copy, never both or neither. Pure, main thread only.
  *
- * A stroke the pen sent to the Mac goes through:
- * - [Stage.WET]: pen down; the wet layer draws it.
- * - [Stage.FINISHING]: pen up; still on the wet layer until the layer lets it go ([handedOver], a frame or so later).
- * - [Stage.KEPT]: the pad draws it as dry ink in the note, in canvas units, so it moves with the note.
+ * [Stage.WET] pen down, wet layer; [Stage.FINISHING] pen up, until [handedOver]; [Stage.KEPT] dry ink in the note.
  *
- * It leaves the pad when the copy holds it (matched by ID, erased or not: the copy draws it from then on, in the same frame), when
- * the Mac refuses it, or at the bound: [boundMs] of connected time since pen-up, the clock starting again
- * whenever the link goes down or comes back (nothing can confirm a stroke while the link is down or runs by Bluetooth only, which brings
- * no copies, and a returning link re-sends what is kept), or when more than [cap] are kept (the oldest goes). While the wet layer still holds a stroke the copy already has,
- * the copy's stroke is hidden ([hidesCopy]) until the layer lets it go.
+ * It leaves when the copy holds its ID, the Mac refuses it, after [boundMs] of connected time since pen-up (restarting on link
+ * changes; no copies when down or Bluetooth only, and kept strokes are re-sent), or past [cap] (oldest first). While the wet
+ * layer holds a stroke the copy has, [hidesCopy] hides the copy's.
  */
 internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private val cap: Int = CAP) {
     enum class Stage { WET, FINISHING, KEPT }
@@ -115,9 +109,8 @@ internal class PadInkHandover<T>(private val boundMs: Long = BOUND_MS, private v
 
     companion object {
         /**
-         * Connected time a kept stroke may wait for the copy. The copy was measured at 205 ms worst on the joined test (N.0); the app
-         * adds up to 5 s while the editor is busy and the Mac holds a large copy 2.5 s after the pen rests. Two minutes is far past all
-         * of them, so only a stroke the Mac will never confirm reaches it.
+         * Connected time a kept stroke may wait for the copy (worst: 205 ms, plus 5 s busy and 2.5 s large copies). Only a
+         * stroke the Mac will never confirm reaches two minutes.
          */
         const val BOUND_MS = 120_000L
         /** At most this many kept strokes (an hour of writing by Bluetooth only); the oldest goes first. */

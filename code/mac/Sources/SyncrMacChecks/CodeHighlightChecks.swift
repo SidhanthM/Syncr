@@ -2,7 +2,7 @@ import AppKit
 import SyncrCore
 import SyncrMacKit
 
-/// Fenced code is coloured by the core's highlighter (code-highlight-v1 H3); the note text never changes.
+/// Fenced code is coloured by the core's highlighter; the note text never changes.
 @MainActor func codeHighlightChecks() throws {
     let python = "def greet(name):\n    # say hello\n    return \"hi \" + name\n"
     let note = "Intro \u{1F600} café\n\n```python\n\(python)```\n\nAfter the block\n"

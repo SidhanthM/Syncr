@@ -75,8 +75,8 @@ class MeasuredGestureTest {
     }
 
     /**
-     * The JVM's own count of bytes this thread allocated. It bounds the host, not the phone: only the phone can measure ART's
-     * allocations and its collector (Android Studio's allocation tracker, or `dumpsys meminfo` across a long stroke).
+     * This thread's JVM allocation count. Bounds the host only; measure ART on the phone (allocation tracker, or `dumpsys
+     * meminfo` over a long stroke).
      */
     @Test fun addingSamplesWithinTheArraysAllocatesNothingOnTheJvm() {
         // By reflection: the unit tests compile against android.jar, which has no java.lang.management.

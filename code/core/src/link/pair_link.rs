@@ -1,8 +1,7 @@
-//! The pairing link in the Mac's "Pair a Phone" QR code (improve-v1 A7):
-//! `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix seconds>`. It says where the Mac listens and who it is,
-//! never a secret: the four digits the Mac shows once a phone has connected are what pairs. The phone reads codes anyone
-//! can print, so the reader refuses whatever is not exactly a link to an address on this network. `e` is when the Mac stops
-//! offering the code. Vectors: `code/shared/link-v1/pair-link-v1.json`.
+//! The pairing link in the Mac's "Pair a Phone" QR code: `syncr://pair?h=<address>&p=<port>&m=<mac_id>&n=<name>&e=<unix
+//! seconds>`. Never a secret: the four digits the Mac shows once a phone connects are what pairs. Anyone can print a code, so
+//! the reader refuses all but an exact link to an address on this network. `e` is when the Mac stops offering it. Vectors:
+//! `code/shared/link-v1/pair-link-v1.json`.
 use crate::link::wire::valid_hex;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -85,9 +84,8 @@ pub fn pair_link_url(code: PairingCode) -> String {
     url
 }
 
-/// Whether a pairing link may point a phone at `host`: only an address on the local network, a private or link-local IPv4
-/// literal or a `.local` name. A link that points anywhere else is refused, so a code stuck on a lamp post cannot send a
-/// phone's link to a stranger's server.
+/// Whether a pairing link may point a phone at `host`: only a private or link-local IPv4 literal or a `.local` name, so a code
+/// stuck on a lamp post cannot send the phone to a stranger's server.
 #[uniffi::export]
 pub fn pair_host_allowed(host: String) -> bool {
     allowed(&host)

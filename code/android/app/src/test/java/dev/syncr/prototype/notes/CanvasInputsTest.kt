@@ -18,8 +18,8 @@ class CanvasInputsTest {
     @Test fun repeatedCallsWithAnUnchangedStateDoNoWork() {
         update()
         work = 0
-        // The pen lands and folds the open bar, the chrome animates frame by frame, the pen lifts: each may call update again, with the
-        // same state and a masthead built afresh but equal.
+        // Pen down (folding the bar), chrome frames and pen up may each call update again with the same state and an equal,
+        // new masthead.
         repeat(1 + 60 + 1) { update() }
         assertEquals(0, work)
     }

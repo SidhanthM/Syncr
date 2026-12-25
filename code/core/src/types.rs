@@ -25,8 +25,7 @@ pub enum InkColour {
     Blue,
     Orange,
 }
-/// How a Pen stroke is drawn, stored with the stroke so a later choice of pen never restyles it.
-/// A stroke without a look is a Fountain stroke. The highlighter has no look.
+/// A Pen stroke's look, stored so later choices never restyle it. No look means Fountain; the highlighter has none.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Enum)]
 pub enum PenLook {
     Fountain,
@@ -41,9 +40,8 @@ pub struct Oklch {
     pub c: f32,
     pub h: f32,
 }
-/// The device feel a stroke was drawn with, resolved at draw time and stored so changing a
-/// setting later cannot change an existing stroke. Pressure response and smoothing are whole
-/// percents of the 0..1 setting (50 is the tuned default); taper switches both tapers.
+/// The feel a stroke was drawn with, stored so later settings never change it. Pressure and smoothing are percents (50 =
+/// default); taper switches both.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct PenFeel {
     pub pressure: u8,
@@ -73,8 +71,7 @@ pub struct NotebookSummary {
 pub struct Brush {
     pub family: BrushFamily,
     pub size: BrushSize,
-    /// The named ink. When `custom_ink` is set this is only a fallback: it is not part of the
-    /// canonical bytes or the wire, which carry the custom ink alone (set it to Ink).
+    /// Named ink. With `custom_ink` set it is only a fallback, absent from canonical bytes and wire (set it to Ink).
     pub colour: InkColour,
     /// None = Fountain. Only Pen strokes may carry another look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,8 +160,7 @@ pub struct NoteSummary {
     /// Wall-clock display times (Unix ms). Not part of identity or idempotency.
     pub created_at_ms: i64,
     pub modified_at_ms: i64,
-    /// Archived notes stay in the library but are hidden from normal views. Note metadata,
-    /// like `notebook`. Trailing with a default so existing positional constructors compile.
+    /// Archived notes are hidden from normal views. Trailing with a default so positional constructors compile.
     #[uniffi(default = false)]
     pub archived: bool,
     /// Fixed at creation.
@@ -258,8 +254,7 @@ pub enum MarkMutation {
     AddStroke {
         mark_id: MarkId,
         sheet_id: SheetId,
-        // Left out of the payload JSON a commit logs: the bytes are in the `samples` table, and
-        // whoever needs the command whole puts them back (`library/sync.rs` `fill_bytes`).
+        // Omitted from logged JSON: bytes are in the `samples` table; `library/sync.rs` `fill_bytes` restores them.
         #[serde(default, skip_serializing)]
         samples: Vec<u8>,
         brush: Brush,

@@ -2,23 +2,22 @@ import Foundation
 import SyncrCore
 import SyncrCompanion
 
-/// What a pass is for.
 package enum CompanionPassKind: Equatable, Sendable {
-    /// `sketch`: draw the selected passage (companion ink v1); a refused drawing is answered in words in the same pass.
-    /// `challenge`: an ask whose question is fixed.
+    /// `sketch`: draw the selected passage; a refusal is answered in words in the same pass. `challenge`: an ask with a fixed
+    /// question.
     case ask, reply(thread: String), pause, sketch, challenge
 }
 
-/// Builds the engine's requests from the note's text, the selection, the note's companion settings and its threads. It reads no
-/// view: the page picture, the stored images and the changed span are added to the request once they have been made.
+/// Builds engine requests from text, selection, settings and threads. Reads no view: picture, images and changed span are added
+/// later.
 package enum CompanionRequestBuilder {
     /// `explicit` (a reader asked by name), else the note's active reader.
     package static func reader(_ readers: [Reader], active: String, explicit: Reader? = nil) -> Reader {
         explicit ?? readers.first(where: { $0.id == active }) ?? Reader.starters[0]
     }
 
-    /// The selected UTF-16 range as a byte span of `text`. With nothing selected it is the caret's paragraph, and on a blank line
-    /// (after Return, or `/ask` on a line of its own) the one above it, or below when there is none. Nil in a blank note.
+    /// Selected UTF-16 range as a byte span. Empty selection: caret's paragraph; on a blank line the one above, else below. Nil
+    /// if note blank.
     package static func selection(_ selected: NSRange, in text: String) -> ByteSpan? {
         let ns = text as NSString
         guard NSMaxRange(selected) <= ns.length else { return nil }
@@ -31,8 +30,8 @@ package enum CompanionRequestBuilder {
         return ByteSpan(start: text[..<r.lowerBound].utf8.count, end: text[..<r.upperBound].utf8.count)
     }
 
-    /// The whole lines of the paragraphs that changed from `previous` to `text`, without the last line break: what a pause may draw.
-    /// Nil when nothing changed or the change left only blank lines.
+    /// Whole lines of paragraphs changed since `previous`, without the last line break (what a pause may draw). Nil if
+    /// unchanged or only blank lines.
     package static func changedParagraph(from previous: String, to text: String) -> ByteSpan? {
         guard let changed = changedSpan(from: previous, to: text), changed.end <= text.utf8.count else { return nil }
         let bytes = Array(text.utf8), ns = text as NSString
@@ -44,13 +43,11 @@ package enum CompanionRequestBuilder {
         return selection(range, in: text)
     }
 
-    /// The words of `span`.
     package static func passage(_ span: ByteSpan, in text: String) -> String {
         let bytes = Array(text.utf8)
         return String(decoding: bytes[span.start..<min(bytes.count, span.end)], as: UTF8.self)
     }
 
-    /// The UTF-16 offset where `span` ends.
     package static func passageEnd(_ span: ByteSpan, in text: String) -> Int {
         String(decoding: Array(text.utf8)[..<min(text.utf8.count, span.end)], as: UTF8.self).utf16.count
     }
@@ -89,7 +86,6 @@ package enum CompanionRequestBuilder {
         return instruction
     }
 
-    /// A pass over the note's text.
     package static func pass(_ kind: CompanionPassKind, text: String, selection: ByteSpan?, settings: SyncrCore.CompanionSettings, reader: Reader,
                              threads: [Conversation], askThread: String? = nil, namedReader: Bool = false) -> RequestInput {
         RequestInput(tell: settings.tell, reader: reader, markdown: text, changed: nil, selection: selection, threads: threads,
@@ -97,16 +93,15 @@ package enum CompanionRequestBuilder {
                      web: settings.web, pagePNG: nil, askThreadID: askThread)
     }
 
-    /// A note with ink and no text: nothing to quote, so only the page picture is read.
-    /// A reply in one of its margin notes is answered in that thread, which the request then carries.
+    /// Ink-only note: only the page picture is read. A margin-note reply is answered in that thread, carried in the request.
     package static func handwriting(settings: SyncrCore.CompanionSettings, reader: Reader, threads: [Conversation] = [], replyThread: String? = nil) -> RequestInput {
         RequestInput(tell: settings.tell, reader: reader, markdown: "", changed: nil, selection: nil, threads: threads,
                      instruction: replyThread.map { instruction(.reply(thread: $0)) } ?? "Respond to the handwriting with one margin note.",
                      web: settings.web, pagePNG: nil, askThreadID: replyThread)
     }
 
-    /// A Sketch over handwriting: the tagged crop and its cluster numbers. Typed text caught in the loop goes with its note; without
-    /// any, the note's text stays out.
+    /// Sketch over handwriting: tagged crop and cluster numbers. Typed text caught goes with its note; with none, note text
+    /// stays out.
     package static func marks(_ crop: TaggedCrop, text: String, selection: ByteSpan?, instruction: String, settings: SyncrCore.CompanionSettings, reader: Reader) -> RequestInput {
         var input = RequestInput(tell: settings.tell, reader: reader, markdown: selection == nil ? "" : text, selection: selection,
                                  instruction: instruction, web: settings.web, pagePNG: crop.png)
@@ -115,8 +110,7 @@ package enum CompanionRequestBuilder {
         return input
     }
 
-    /// Whether there is anything to ask about: typed text, or the picture of the page. Handwriting whose picture could not be made
-    /// has neither, and nothing is sent.
+    /// Whether there is typed text or a page picture; with neither, nothing is sent.
     package static func hasSubject(_ input: RequestInput) -> Bool { !input.markdown.isEmpty || input.pagePNG != nil }
 
     /// The scripted hour's pause (debug control): text and a changed span only.

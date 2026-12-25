@@ -15,9 +15,8 @@ import java.util.concurrent.locks.LockSupport
 import org.junit.Assert.assertTrue
 
 /**
- * The Mac of the link tests: listens on 127.0.0.1, pairs with a four-digit code, asks for every note it lacks, checks each file's size
- * and hash, and records everything else. It speaks the wire from `wifi-link-v0.md` using the same codec, and nothing of the
- * phone's session logic, so a mistake in one shows up as a disagreement with the other.
+ * The Mac of the link tests: listens on 127.0.0.1, pairs with a code, asks for notes it lacks, checks size and hash, records
+ * the rest. Uses the same codec and none of the phone's session logic, so a mistake shows as disagreement.
  */
 class FakeMac(
     private val code: String = "4242",

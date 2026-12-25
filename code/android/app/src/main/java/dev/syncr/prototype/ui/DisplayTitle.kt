@@ -40,10 +40,7 @@ fun friendlyTime(at: LocalDateTime, now: LocalDateTime, is24h: Boolean): String 
 fun friendlyTime(millis: Long, now: Long, is24h: Boolean, zone: ZoneId = ZoneId.systemDefault()): String =
     friendlyTime(Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime(), Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(), is24h)
 
-/**
- * What to show for a note's title: a title that is exactly the default stamp reads as words, anything else as typed.
- * Display only; the stored title, Rename's text, the Mac and sync keep the stamp.
- */
+/** A default stamp title shows as words. Display only: storage, Rename, Mac and sync keep the stamp. */
 fun displayTitle(title: String, now: Long, is24h: Boolean, zone: ZoneId = ZoneId.systemDefault()): String {
     val at = parseTitleStamp(title) ?: return title
     return friendlyTime(at, Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(), is24h)

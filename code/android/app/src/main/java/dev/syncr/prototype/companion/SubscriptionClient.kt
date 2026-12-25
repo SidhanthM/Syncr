@@ -164,9 +164,8 @@ class SubscriptionClient private constructor(context: Context) {
             .map { Model(it.getString("slug"), it.getString("display_name")) }
     }
     /**
-     * One explicit request on the signed-in ChatGPT plan: [input] is the whole user message ([PhoneCompanion.request]).
-     * [onText] sees the output so far while it streams, on a background thread, for showing only. Returns the complete
-     * output; throws when the stream did not finish, so nothing partial is ever saved. Never retried.
+     * Sends one request on the signed-in ChatGPT plan, and [onText] shows the output so far on a background thread. It returns
+     * the complete output, throws if the stream did not finish (so nothing partial is saved), and is never retried.
      */
     suspend fun ask(model: String, input: String, onText: (String) -> Unit = {}, instructions: String = PhoneCompanion.INSTRUCTIONS,
         png: ByteArray? = null, byItself: Boolean = false): String {

@@ -9,9 +9,8 @@ import dev.syncr.prototype.link.Transport
 import java.net.Socket
 
 /**
- * The phone's TCP transport with the kernel's unsent queue capped ([LinkTuning.NOTSENT_LOWAT]): without it a note copy can
- * leave a send buffer's worth (Linux doubles the 128 KB asked for) queued ahead of the next pen frame, about 100 ms at
- * 20 Mbit/s. Best effort: a kernel that refuses keeps today's behaviour, and says so once in the log.
+ * The TCP transport with a cap on unsent data ([LinkTuning.NOTSENT_LOWAT]), so a note copy cannot queue far ahead of the next
+ * pen frame. A refusal to set the cap is only logged once.
  */
 internal val TunedTcp = Transport { endpoint, timeoutMs -> Transport.TCP.connect(endpoint, timeoutMs).also(::capUnsent) }
 

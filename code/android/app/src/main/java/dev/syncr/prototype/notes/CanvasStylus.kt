@@ -59,8 +59,8 @@ internal class CanvasStylus(
     }
 
     /**
-     * The side button held while the pen hovers opens the fan round it, at once; letting go chooses the tool aimed at (a tap, or
-     * letting go in the middle, is the default pen; sliding towards a tool and letting go is that tool).
+     * Side button held while hovering opens the fan. Release chooses the tool aimed at; a tap or release in the middle is the
+     * default pen.
      */
     private fun button(event: MotionEvent, view: View) {
         val down = (event.buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0
@@ -88,7 +88,7 @@ internal class CanvasStylus(
         callbacks().onFan(FanEvent.Closed(chosen))
     }
 
-    /** A touch while the fan is open picks with the pen (the disc it aims at, the default pen in the middle) when it is on the fan, or dismisses with a finger or away from it. */
+    /** While the fan is open: a pen on it picks (middle is the default pen); a finger, or a touch away from it, dismisses. */
     private fun fanTouch(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

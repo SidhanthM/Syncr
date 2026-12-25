@@ -1,6 +1,5 @@
-//! The drawing language: one element a line, as the companion writes a drawing and as a sketch's record keeps it (the
-//! core README, "Drawing language"). It is read loosely: a line that draws nothing is passed over, so prose or a slip
-//! never costs the rest.
+//! The drawing language: one element a line, as the companion writes a drawing and a sketch's record keeps it (core README,
+//! "Drawing language"). Read loosely: a line that draws nothing is passed over, so a slip never costs the rest.
 use super::{
     geometry::{P, distance, on_ellipse},
     glyphs,

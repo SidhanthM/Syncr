@@ -6,8 +6,8 @@ import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.companionThreads
 
 /**
- * What a hold on an answer can do with [id], the answer or a drawing on its own: the [words] to copy, the [drawing] to
- * replay and the web pages it cites. An ask's own question is not part of the answer.
+ * What holding answer or drawing [id] offers: [words] to copy, [drawing] to replay, cited pages. An ask's question is not part
+ * of the answer.
  */
 internal class HeldAnswer(val words: String, val drawing: String?, val sources: List<String>)
 

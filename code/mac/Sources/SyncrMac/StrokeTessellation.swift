@@ -1,8 +1,7 @@
 import Foundation
 import SyncrCore
 
-// Stored strokes made into meshes on the model's serial `worker`: a note's whole drawing, batch by batch as it opens or all at once
-// on a reload, and one live stroke read back after its write.
+// Stored strokes meshed on the serial `worker`: whole drawing (batched on open, at once on reload) or one live stroke.
 
 /// Stops a load or a reload that nothing will use any more.
 final class LoadToken: @unchecked Sendable {
@@ -23,8 +22,8 @@ extension LibraryModel {
                           samples: (try? decodeSamples(blob: blob)).map(InkSamples.init), transform: mark.transform, brush: mark.brush)
     }
 
-    /// The live strokes of `snapshot` in order, handed to `deliver` in batches (32 strokes or 25 ms) so a large note appears as it
-    /// is built. Returns the last batch, or nil once `token` is cancelled.
+    /// Live strokes in order, `deliver`ed in batches (32 strokes or 25 ms). Returns the last batch, nil once `token` is
+    /// cancelled.
     nonisolated static func tessellate(_ snapshot: NoteSnapshot, of note: Note, sheets: [String: SheetView], token: LoadToken,
                                        deliver: ([DrawStroke]) -> Void) throws -> [DrawStroke]? {
         var batch: [DrawStroke] = []

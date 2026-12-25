@@ -105,8 +105,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
     public convenience init(store: any PiAICredentialStore = PiAIKeychain()) { self.init(helper: PiAIHelper.shared(store: store)) }
     package init(helper: PiAIHelper) { self.helper = helper }
 
-    /// The app's copy of the helper, else the source tree's (the owner's own builds).
-    /// Note: `bundle.sh` copies the helper into `Contents/Resources/companion-helper`; a standalone Node runtime is still P4.
+    /// The bundled helper (copied by `bundle.sh`), else the source tree's. A standalone Node runtime is still P4.
     public static func locateHelper() -> String {
         if let bundled = Bundle.main.resourceURL?.appendingPathComponent("companion-helper/main.ts").path, FileManager.default.fileExists(atPath: bundled) { return bundled }
         var code = URL(fileURLWithPath: #filePath)
@@ -193,7 +192,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
 
     private func ask(_ request: StreamRequest) throws -> [String: Any] {
         guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Choose a model in Settings, under Companion.") }
-        guard !request.input.web else { throw CompanionError.unavailable("This sign-in cannot search the web. Turn Web off.") }
+        guard !request.input.web else { throw CompanionError.unavailable("This note asks for a web search, which this sign-in cannot do. Choose another in Settings, under Companion.") }
         return ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
                 "reasoning": Effort.piAI(request.purpose), "system": request.system, "text": request.prompt,
                 "images": request.images.map { ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }]

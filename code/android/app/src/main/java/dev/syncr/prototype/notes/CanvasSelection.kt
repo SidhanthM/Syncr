@@ -9,10 +9,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * The selection and its box (flow-v1 S.2), in canvas space (so one selection can span legacy sheets). Whatever the lasso
- * took, freeform or by box, becomes the bounding rectangle of the marks, padded 8 dp. A gesture on it (move, scale, stretch,
- * rotate) is only a visual transform until it is committed as one atomic command. Pure, so it is unit tested; [onMarks] stages
- * commands, [onCount] reports the size, [words] gives the rectangles of free text on screen, [onSnap] ticks when a turn lands on 45 degrees.
+ * Holds the selection and its box in canvas space, and a selection may span legacy sheets. A move, scale or rotation is only
+ * visual until it is committed as one atomic command.
  */
 internal class CanvasSelection(
     private val scene: CanvasScene,
@@ -23,10 +21,7 @@ internal class CanvasSelection(
     private val words: () -> Map<String, Bounds> = { emptyMap() },
     private val onSnap: () -> Unit = {},
 ) {
-    /**
-     * What is selected: the marks' ids, the upright bounds of their content, where each text block's box is, and the freeform lasso's own
-     * shape when the selection was drawn with one (null: shown as the box).
-     */
+    /** Selected ids, upright content bounds, text block boxes, and the freeform lasso's shape (null: shown as the box). */
     private class Selected(val ids: Set<String>, val content: Bounds, val texts: Map<String, Bounds>, val revision: Long = 0L, val ink: Brush? = null,
         val outline: List<Pt>? = null)
 
@@ -68,7 +63,7 @@ internal class CanvasSelection(
         }
         val current = selected ?: return
         if (current.ids.any { !isLive(it) }) { clear(); return }
-        // The saved note has caught up with something (a pasted copy's own transform arrives a command after the copy): fit the box to what is there now.
+        // The saved note caught up (a pasted copy's transform arrives one command after the copy): refit the box.
         if (gesture == null && current.revision != scene.revision) {
             val rects = words()
             val texts = current.ids.mapNotNull { id -> (rects[id] ?: current.texts[id])?.let { id to it } }.toMap()
@@ -112,7 +107,7 @@ internal class CanvasSelection(
     }
 
     /** Long-press: selects one stroke. */
-    fun selectStroke(id: String, mapping: SheetMapping): Boolean {
+    fun selectStroke(id: String): Boolean {
         if (scene.ink(id) == null) return false
         select(setOf(id))
         return selected != null
@@ -156,8 +151,8 @@ internal class CanvasSelection(
     fun box(m: SheetMapping): Bounds? = selected?.let { SelectionBox.around(it.content, pad(m)) }
 
     /**
-     * What a touch at canvas ([cx], [cy]) takes hold of: a handle or the inside of the box; for a freeform selection (no handles) the
-     * inside of its shape or of its content's bounds, a move. Null when it misses the selection.
+     * The handle or box interior at a canvas point; a freeform selection has no handles, so its shape or content bounds mean a
+     * move. Null on a miss.
      */
     private fun hitAt(selection: Selected, cx: Float, cy: Float, m: SheetMapping): BoxHandle? {
         val outline = selection.outline ?: return SelectionBox.hit(SelectionBox.around(selection.content, pad(m)), cx, cy, reach(m), rotateOffset(m))
@@ -228,8 +223,8 @@ internal class CanvasSelection(
     }
 
     /**
-     * The fingers moved: the selection is scaled by how far they spread or closed and turned as they twist (snapping to 45 degrees, as
-     * the turn handle does, so a plain pinch stays upright), about where their middle began, and it follows the middle.
+     * Scales and turns the selection (snapping to 45 degrees, so a plain pinch stays upright) about where the fingers' middle
+     * began, following the middle.
      */
     fun updatePinch(x0: Float, y0: Float, x1: Float, y1: Float) {
         if (gesture == null) return
@@ -376,7 +371,7 @@ internal class CanvasSelection(
     }
 }
 
-/** The selection box to draw (flow-v1 S.2). [quad] is the box after any gesture, clockwise from the top left. */
+/** The selection box to draw. [quad] is the box after any gesture, clockwise from top left. */
 internal class SelectionFrame(val resting: Bounds, val affine: Affine, val quad: List<Pt>, val texts: List<List<Pt>>,
     val mapping: SheetMapping, val rotateOffset: Float, val dragging: Boolean,
     /** The freeform lasso's shape at rest (canvas units), drawn instead of the box's outline; [affine] moves it with the content. */

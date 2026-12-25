@@ -17,9 +17,8 @@ import java.io.ByteArrayOutputStream
 private const val LONG_SIDE = 768f
 
 /**
- * The picture of [region] (sheet units) sent to the model: always the light page with dark ink, whatever the app shows,
- * its typed words, its strokes, and each cluster's number in its own red square. [sketches] and [folded] are the page's, so
- * the words sit beside the ink as they do on screen. Off the main thread.
+ * Makes the picture of [region] (in sheet units) that is sent to the model, always as a light page with dark ink, with each
+ * cluster's number in a red square. Call it off the main thread.
  */
 internal fun cropPicture(note: NoteSnapshot, sketches: List<SketchRoom>, folded: Set<String>, hand: HandInk, region: Bounds,
     clusters: List<StrokeCluster>): ByteArray? {

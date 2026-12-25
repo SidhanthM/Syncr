@@ -46,9 +46,8 @@ pub(crate) fn publish(temp: &Path, destination: &Path) -> CoreResult<()> {
     Ok(())
 }
 
-/// Atomically moves a closed, published file to another directory on the same filesystem
-/// without replacing an existing destination (same no-overwrite rename as [publish]). Both
-/// directories are synced before success, so a crash leaves the file at exactly one name.
+/// Atomically moves a closed published file within a filesystem, never overwriting (as [publish]). Both directories are synced,
+/// so a crash leaves it at one name.
 pub(crate) fn move_noreplace(from: &Path, to: &Path) -> CoreResult<()> {
     rename_noreplace(from, to).map_err(rename_error)?;
     sync(parent(to))?;
@@ -78,8 +77,7 @@ pub(crate) fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Best-effort removal of sidecars that hold no data (a shared-memory index and an empty
-/// WAL left by read-only scans) beside a file that was just moved away. Never a non-empty WAL.
+/// Best-effort removal of data-free sidecars beside a moved file. Never a non-empty WAL.
 pub(crate) fn remove_idle_sidecars(path: &Path) {
     let wal = sidecar(path, "-wal");
     if std::fs::metadata(&wal).is_ok_and(|m| m.len() == 0) {
@@ -118,9 +116,8 @@ pub(crate) fn remove_prefixed(dir: &Path, prefix: &str) -> CoreResult<()> {
     Ok(())
 }
 
-// Android's SELinux policy denies hard links in app data, so publication is always a
-// no-overwrite rename: renameat2(RENAME_NOREPLACE) on Linux/Android, renamex_np(RENAME_EXCL)
-// on macOS. There is deliberately no check-then-rename fallback.
+// Android SELinux denies hard links, so publish is a no-overwrite rename (renameat2 / renamex_np). Deliberately no
+// check-then-rename fallback.
 
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 fn c_path(path: &Path) -> std::io::Result<std::ffi::CString> {
@@ -169,8 +166,7 @@ compile_error!(
     "syncr-core needs a no-overwrite rename: Linux, Android and macOS have one, nothing else ships"
 );
 
-/// Whether the filesystem lacks the no-overwrite rename. EOPNOTSUPP is a separate check
-/// because it equals ENOTSUP on Linux, which would make a combined pattern unreachable.
+/// Whether no-overwrite rename is unsupported. EOPNOTSUPP is checked apart: it equals ENOTSUP on Linux.
 #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
 fn is_unsupported(e: &std::io::Error) -> bool {
     matches!(

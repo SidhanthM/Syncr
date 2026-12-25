@@ -6,10 +6,8 @@ import kotlin.math.exp
 import kotlin.math.sqrt
 
 /**
- * The sonar grid (brand-handwritten M2, the design page's `sonarDots()`): dots on a fixed pitch answer a touch. One ripple
- * leaves the finger and crosses the pressed shape's diagonal in [CROSS_MS]; a dot swells as it passes, then settles by its
- * distance from the finger, largest under it. Pure: the drawing code asks for each dot's value, size and opacity.
- * Distances here (d, ripple, band, diag) are all in one unit; the sizes are in dp.
+ * One ripple leaves the finger and crosses the pressed shape in [CROSS_MS], and the dots then settle, largest under the
+ * finger. `d`, `ripple`, `band` and `diag` share one unit, and sizes are in dp.
  */
 internal object Sonar {
     const val PITCH_DP = 7f
@@ -29,9 +27,9 @@ internal object Sonar {
     fun endMs(diag: Float, band: Float, crossMs: Int = CROSS_MS): Float = crossMs * (diag + 2f * band) / maxOf(1f, diag)
 
     /**
-     * The strength (0..1, 0 below [FLOOR]) of a dot [d] from the finger: the larger of the ripple (a bump of width [band] at
-     * [ripple]) and, behind it, [hold] times a settled value that falls with distance over 0.28 of [diag]. An infinite [ripple]
-     * is no ripple at all: the settled dots alone (reduced motion). A [hold] of 0 is the ripple alone (the opening ring).
+     * Strength (0..1, 0 below [FLOOR]) of a dot [d] from the finger: the larger of the ripple (width [band]) and, behind it,
+     * [hold] times a settled value falling over 0.28 of [diag]. Infinite [ripple]: settled dots only (reduced motion). [hold]
+     * 0: ripple only.
      */
     fun value(d: Float, ripple: Float, hold: Float, diag: Float, band: Float): Float {
         val off = abs(d - ripple)
@@ -45,9 +43,8 @@ internal object Sonar {
     fun alpha(v: Float): Float = 0.16f + 0.6f * v
 
     /**
-     * Calls [dot] for the points of a [pitch] grid over [w] by [h] (the first at half a pitch in) that lie between [inner] and
-     * [outer] from ([ox], [oy]), visiting only the rows and the spans of each row that ring reaches, so a frame costs what it draws.
-     * An [inner] of 0 or less is the whole disc; an infinite [outer] the whole grid.
+     * Calls [dot] for the [pitch] grid points (first at half a pitch) between [inner] and [outer] from ([ox], [oy]), visiting
+     * only rows and spans the ring reaches. [inner] <= 0: whole disc; infinite [outer]: whole grid.
      */
     inline fun forEachDot(w: Float, h: Float, pitch: Float, ox: Float, oy: Float, inner: Float, outer: Float, dot: (x: Float, y: Float) -> Unit) {
         if (outer < 0f) return

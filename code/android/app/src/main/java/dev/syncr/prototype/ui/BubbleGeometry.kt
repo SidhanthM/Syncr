@@ -22,9 +22,8 @@ import kotlin.math.max
 data class BarPlacement(val left: Float, val top: Float, val growsRight: Boolean)
 
 /**
- * The bar grows from the bubble toward the side with room for it; when both sides have room it grows toward
- * the middle of the screen, and when neither does it takes the roomier side and is clamped inside [margin].
- * Its rounded end stays concentric with the bubble, so the circle reads as stretching into the pill.
+ * The bar grows toward the side with room (both: toward middle; neither: roomier side, clamped inside [margin]). Its rounded
+ * end stays concentric with the bubble.
  */
 fun barPlacement(centerX: Float, centerY: Float, barWidth: Float, barHeight: Float,
     containerWidth: Float, containerHeight: Float, margin: Float): BarPlacement {
@@ -44,9 +43,8 @@ fun barPlacement(centerX: Float, centerY: Float, barWidth: Float, barHeight: Flo
 }
 
 /**
- * How far an item on the bar has appeared (0..1) at morph [progress]. Items appear once the shape has room,
- * nearest the bubble first. The [anchor] item (the current tool) appears last, as the bubble's own glyph lands
- * on it, so the glyph reads as the bubble's content moving into the bar.
+ * Item appearance (0..1) at morph [progress], nearest the bubble first; [anchor] (current tool) last, as the bubble's glyph
+ * lands on it.
  */
 fun itemReveal(progress: Float, order: Int, anchor: Boolean = false): Float {
     val start = if (anchor) 0.62f else 0.3f + 0.05f * order.coerceIn(0, 8)

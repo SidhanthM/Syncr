@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Flow I.3 and I.4: when the typing bar shows, and the order Back works through. */
+/** When the typing bar shows, and the order Back works through. */
 class TypingBarTest {
     @Test fun showsOnlyWhileEditingWithTheKeyboardUp() {
         assertTrue(TypingBar.visible(editing = true, imeVisible = true, hardwareKeyboard = false))

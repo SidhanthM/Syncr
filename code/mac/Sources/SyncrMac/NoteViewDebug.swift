@@ -18,8 +18,8 @@ import SyncrCore
     func openInkStylePanel()
 }
 
-/// The debug control's and the latency harness's way into the note view: reading and setting where it is, drawing it offscreen,
-/// dumping its text layout, and the pan tests. The frame loop tells it of each frame it draws; nothing else calls it.
+/// Debug control and latency harness access to the note view: position, offscreen drawing, text layout dump, pan tests. Only
+/// the frame loop otherwise tells it of each frame.
 @MainActor package final class NoteViewDebug {
     private weak var host: NoteViewDebugHost?
     private let mover: NoteViewportController
@@ -72,10 +72,8 @@ import SyncrCore
         return n
     }
 
-    /// Measurement only (native pad N.0): the shown note's text layout as this view draws it, in canvas units, as JSON: every visual line of the
-    /// document and of each free block (UTF-16 range, fragment top, the baseline and first glyph's x that the pad's layout message sends, and the
-    /// x of each character from the line's left), the column, and every companion card with the rectangle `positionText` gives it. Read by the
-    /// joined test; never used by the app.
+    /// Measurement only: the shown note's text layout as drawn, canvas units, JSON: every visual line (UTF-16 range, top,
+    /// baseline, glyph x, per-character x), the column, and each companion card's rectangle. Read by the joined test only.
     package func layoutJSON() -> String {
         func fragments(_ editor: DocumentEditor, origin: CGPoint) -> [[String: Any]] {
             guard let manager = editor.textView.layoutManager, let container = editor.textView.textContainer else { return [] }

@@ -32,10 +32,9 @@ private fun hmac(key: ByteArray, vararg parts: ByteArray): ByteArray = Mac.getIn
 }
 
 /**
- * The phone's end of a link that goes by Bluetooth (Bluetooth only): sealed with the pairing. Bluetooth LE without bonding can be read by
- * anyone near, so nothing of the link goes in the clear: each end proves it holds the pairing token without sending it, and every byte after
- * that is encrypted under keys made for this connection from the token and a key pair each end makes for it, so that a token overheard on
- * Wi-Fi does not open what Bluetooth carried. The bytes are described, and pinned, in `code/shared/link-v1/sealed-vectors.json`.
+ * The phone's end of a Bluetooth-only link, sealed because anyone near can read unbonded BLE. Each end proves it holds the
+ * token without sending it, and later bytes are encrypted with per-connection keys. The format is pinned in
+ * `code/shared/link-v1/sealed-vectors.json`.
  */
 class SealedStream private constructor(input: DataInputStream, output: OutputStream, private val sending: End, private val receiving: End) {
     /** One direction's key and its count of records. */
@@ -141,9 +140,8 @@ class SealedStream private constructor(input: DataInputStream, output: OutputStr
 }
 
 /**
- * Seals the live ink this phone sends by Bluetooth, beside Wi-Fi or alone, so that no one near can read it and the Mac takes it from no one else.
- * Each write is sealed on its own, because the radio may drop one. A connection's [key] gets one of these, however often its carrier is opened
- * again: with the count started over, two writes under one count would give each other away.
+ * Seals the live ink sent by Bluetooth, and each write is sealed alone because the radio may drop one. A connection's [key]
+ * must get only one of these, because a restarted count would give two writes away.
  */
 class InkSeal(token: String, key: Long) {
     private val secret = SecretKeySpec(

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Brand-handwritten M1: the soft front's maths (the design page's `softFront()`). */
+/** The soft front's maths (the design page's `softFront()`). */
 class SoftFrontTest {
     private val w = 200f; private val h = 360f
     private val fronts = listOf(Front.Down, Front.Writing, Front.From(0.5f, 0.5f), Front.From(1f, 0f), Front.From(0f, 0.3f))

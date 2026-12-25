@@ -87,8 +87,8 @@ internal fun radioText(ui: LinkUi, radio: LinkRadio): String {
 }
 
 /**
- * The Mac link's state is the Tablet mark's colour, everywhere: green while connected, red while not. There is no separate
- * dot. [linkTint] is that colour, for a control that is the Tablet mark already (the home page's button).
+ * The link state is the Tablet mark's colour: green connected, red not; no separate dot. [linkTint] is for a control already
+ * bearing the mark.
  */
 @Composable
 internal fun linkTint(): Color {

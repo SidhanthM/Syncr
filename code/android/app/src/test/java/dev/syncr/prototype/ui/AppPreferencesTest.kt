@@ -59,7 +59,7 @@ class AppPreferencesTest {
     }
 
     @Test fun ownersExistingBubblePositionIsKept() {
-        // FloatingChrome stored these keys before the store existed.
+        // Legacy keys written by FloatingChrome.
         val p = AppPreferencesStore.read(MapValues(mutableMapOf("bubble-x" to 0.4f, "bubble-y" to 0.6f)))
         assertEquals(0.4f, p.bubbleX)
         assertEquals(0.6f, p.bubbleY)

@@ -1,9 +1,8 @@
 package dev.syncr.prototype.link
 
 /**
- * p50 / p95 / max of the last [capacity] values. Three of them are kept: pen event to pump, pen event to socket write, and ping round
- * trip (wifi-link-v0 §3.2). The Mac separately reports phone pump to Mac presented. [guard] is the monitor it is read and written
- * under: two that are always written together share one, so the pair costs one lock.
+ * p50 / p95 / max of the last [capacity] values. [guard] is the monitor for reads and writes; stats always written together
+ * share one.
  */
 class LatencyStats(private val capacity: Int = 4096, guard: Any? = null) {
     private val values = LongArray(capacity)
@@ -38,7 +37,7 @@ class LatencyStats(private val capacity: Int = 4096, guard: Any? = null) {
 class LatencyLog(private val context: () -> String = { "radio=host/unavailable" }, private val log: (String) -> Unit) {
     /** Pen event to the stream write of its frame. */
     val penToWrite = LatencyStats()
-    /** Pen event to the link thread taking its batch from the ring: where the frame's `sent_ms`, and the Mac's figure, start (improve-v1 C2). */
+    /** Pen event to the link thread taking its batch from the ring: where the frame's `sent_ms`, and the Mac's figure, start. */
     val eventToPump = LatencyStats(guard = penToWrite.guard)
     val roundTrip = LatencyStats()
 

@@ -1,8 +1,7 @@
 import Foundation
 
-/// When the page strip shows the note's title (look-and-ink v1 §4.2). Pure; times are seconds from any steady clock.
-/// It needs the page's own title scrolled off. Typing and ink arriving from the pad send it away; the mouse moving, or
-/// [quiet] seconds without either, bring it back.
+/// When the strip shows the title: page title scrolled off; typing or pad ink hides it; mouse or [quiet] seconds restore it.
+/// Pure; times in seconds.
 package struct StickyTitleState: Equatable {
     package static let quiet: TimeInterval = 1.5
     var titleOnScreen = true

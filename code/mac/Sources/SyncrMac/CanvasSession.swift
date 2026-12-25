@@ -1,9 +1,8 @@
 import AppKit
 import SyncrCore
 
-/// Everything a canvas view does that is not drawing: the camera and what moves it (scroll, pinch, Cmd +/-, Fit all,
-/// waypoints, the minimap), the last view kept on this device, and the little panels. The note view owns one while a
-/// canvas is open and turns `camera` into its viewport; nothing here touches Metal or the note.
+/// A canvas view's non-drawing side: camera, gestures, waypoints, minimap, last view, panels. The note view turns `camera` into
+/// its viewport; no Metal or note access.
 @MainActor package final class CanvasSession {
     let controls = CanvasControlsView()
     let minimap = CanvasMinimapView()
@@ -76,8 +75,7 @@ import SyncrCore
         popover?.close()
     }
 
-    /// Called again once the view has a size and once the strokes have loaded: the opening view is chosen the first
-    /// time there is something to choose it from, and never again, so a late stroke does not move you.
+    /// Called when the view has a size and when strokes load: the opening view is chosen once, so late strokes do not move you.
     func applyOpeningView(contentLoaded: Bool = false) {
         guard active, !restored, viewSize.width > 0, viewSize.height > 0, let noteId else { return }
         if let saved = views.camera(for: noteId, in: viewSize) { camera = saved; restored = true; return }
@@ -108,7 +106,7 @@ import SyncrCore
 
     // MARK: The strip
 
-    /// It shows while the canvas is zoomed or moved, then goes (answers-v1 D).
+    /// The strip shows while the canvas is zoomed or moved, then goes.
     package var stripShown: Bool { !controls.isHidden }
     private static let stripStays = 1.5
     private var stripTimer: Timer?

@@ -10,8 +10,8 @@ import dev.syncr.prototype.link.InkMirror
 /** How the screen sets [NoteCanvasView]: the tool and the settings, handed over whole as [NoteCanvasView.props]. */
 data class CanvasProps(
     /**
-     * Read mode: the pen pans and zooms like a finger and nothing is written, erased, selected, or typed. Set by the screen
-     * from the note's per-device choice; turning it on abandons whatever gesture, selection or open field there was.
+     * In Read mode the pen only pans and zooms like a finger, so nothing is written, erased, selected or typed. Turning it on
+     * abandons any gesture, selection or open field.
      */
     val reading: Boolean = false,
     val brush: Brush = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK),
@@ -19,7 +19,6 @@ data class CanvasProps(
     val lasso: Boolean = false,
     /** With [lasso]: the loop chooses what is inside it for the companion instead of selecting it. */
     val aiLasso: Boolean = false,
-    /** The Type tool is active: finger taps type whatever the last pen tool was, and the pen still draws with it. */
     val typing: Boolean = false,
     /** The tool bar, its options or a menu is open; a tap that lands while it is only dismisses it. */
     val chromeOpen: Boolean = false,
@@ -32,8 +31,8 @@ data class CanvasProps(
     /** The Lasso tool selects by dragging a rectangle instead of drawing a path (remembered by the tool's options). */
     val lassoBox: Boolean = false,
     /**
-     * The live mirror to the Mac (wifi-link-v0 §3.4), or null. The pen thread only hands it samples; it never waits
-     * (see [dev.syncr.prototype.link.PenFeed]).
+     * Live mirror to the Mac, or null. The pen thread only hands it samples and never waits (see
+     * [dev.syncr.prototype.link.PenFeed]).
      */
     val mirror: InkMirror? = null,
 )
@@ -60,11 +59,12 @@ data class CanvasCallbacks(
     val onSketchPlayed: (String) -> Unit = {},
     /** A tap on a rendered task box: the text block and the line to flip. */
     val onTask: (String, Int) -> Unit = { _, _ -> },
-    /** Hears whether the page's own title is on screen (the title chip hides while it is). */
     val onTitleVisible: (Boolean) -> Unit = {},
     /** Where the line under the page's title is on screen; not on a canvas. */
-    /** Where the title's row is, in screen px: the column's right end, the row's middle and where the title's words end. NaN when
-     * there is no room for a control there: no title, the row off screen or too small to part it from the text. */
+    /**
+     * Reports the title row in screen pixels: the column's right end, the row's middle and where the title's words end. The
+     * values are NaN when there is no room for a control.
+     */
     val onTitleRow: (right: Float, middle: Float, wordsEnd: Float) -> Unit = { _, _, _ -> },
     /** The page was laid out: what ink's homes are read from. */
     val onInkShown: (noteId: String, gaps: Map<Int, Float>, feet: Map<Int, Float>, shifts: Map<String, Pt>) -> Unit = { _, _, _, _ -> },
@@ -76,7 +76,7 @@ data class CanvasCallbacks(
     val onPenContact: (down: Boolean) -> Unit = {},
     /** Transient hardware override only; never changes the owner's selected tool. */
     val onTemporaryEraser: (Boolean) -> Unit = {},
-    /** The tool fan's moves, for the overlay that draws it; [FanEvent.Closed] carries the tool chosen. */
+    /** The tool fan's moves, for the overlay; [FanEvent.Closed] carries the tool chosen. */
     val onFan: (FanEvent) -> Unit = {},
     /** Hears the zoom of a canvas as a percentage whenever it changes, for the toolbar. */
     val onZoomPercent: (Int) -> Unit = {},

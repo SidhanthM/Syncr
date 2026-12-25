@@ -4,9 +4,8 @@ import SyncrCore
 /// The core's page numbers (gaps, margins, zoom limits, the legacy page, the pull rules), read once like `wireLimits()`.
 package enum PageNumbers { package static let rules = pageRules() }
 
-/// Where the paper is, in note units. A Note is one auto-height page 4800 wide with its corner at the origin (a note with fixed pages
-/// is refused, never laid out); a Canvas has none and is unbounded. Everything that asks where the paper is asks this:
-/// `Viewport.clamp`, the zoom limits and the extent of the overlays.
+/// Where the paper is, in note units. A Note is one auto-height page 4800 wide, corner at the origin (fixed-page notes are
+/// refused); a Canvas is unbounded. `Viewport.clamp`, zoom limits and overlay extent all ask this.
 package struct NoteGeometry: Equatable, Sendable {
     package var isCanvas: Bool
     /// The background the note asks for, drawn behind its ink; `spacing` is in canvas units.
@@ -41,20 +40,15 @@ package struct NoteGeometry: Equatable, Sendable {
 
     /// The old page is as tall as its content (plus the core's 1000 units of room), never less than 3000.
     mutating func setLegacyHeight(_ contentBottom: CGFloat) {
-        guard isBarePage else { return }
+        guard !isCanvas else { return }
         bounds.size.height = max(CGFloat(PageNumbers.rules.legacyViewHeight), contentBottom + 1000)
     }
 
     /// Whether anything is drawn for the page. The `.legacy` placeholder is not.
     package var drawsPaper: Bool { !isCanvas && !sheetId.isEmpty }
 
-    /// The note is one page and nothing more: no sheet is drawn on a desk for it, the whole view is its paper, and the document column
-    /// lives on it.
-    package var isBarePage: Bool { !isCanvas }
-
-    /// What the pad's pen frame must stay on, sent to the phone as `paper`; nil is the old 0...4800 across and 0 down. A bare
-    /// page with ink in its margins has no sides (its margins are paper too), said as a rectangle too wide to meet. A canvas has no paper at all.
-    /// `across` is the width the view is held to (`NoteViewportController.sidewaysSpan`); without it the margins have no limit.
+    /// The area the pad's pen frame must stay on, where nil means 0...4800 across and 0 down. A bare page with ink in margins
+    /// has no sides, a canvas has no paper, and without `across` the margins are unlimited.
     package func penPaper(inkInMargins: Bool, across: ClosedRange<Float>? = nil) -> CGRect? {
         guard !isCanvas, inkInMargins else { return nil }
         let sides = across.map { CGFloat($0.lowerBound)...CGFloat($0.upperBound) } ?? -Self.noSides...Self.noSides
@@ -113,9 +107,8 @@ extension NoteGeometry {
 }
 
 extension Viewport {
-    /// Keeps the view on the paper. A Canvas has no edge. A Note's right edge is the page's (4800), the bottom is `scrollBottom` (the
-    /// lowest ink or text), and `minLeft` below zero lets the view show space left of the page (the centred document view) and
-    /// `maxRight` past the page's right edge (a wide column's cards).
+    /// Keeps the view on the paper (a Canvas has no edge). A Note's right edge is 4800, bottom `scrollBottom`; `minLeft` below
+    /// zero shows space left of the page and `maxRight` past its right edge (wide column's cards).
     package mutating func clamp(pixels: CGSize, geometry: NoteGeometry, scrollBottom: Float, minLeft: Float = 0, maxRight: Float = 0, inkAcross: ClosedRange<Float> = 0...0, inkInMargins: Bool = true) {
         guard let range = geometry.scrollRange(size: visibleSize(pixels), scrollBottom: scrollBottom, minLeft: minLeft, maxRight: maxRight, inkAcross: inkAcross, inkInMargins: inkInMargins) else { return }
         left = min(max(range.left.lowerBound, left), range.left.upperBound)

@@ -2,9 +2,8 @@ import AppKit
 import Metal
 import SyncrCore
 
-/// The companion's pen on the note (M2): plays a sketch's strokes on the live-ink layer at their own sample times, with up to a few
-/// hands at once, as the core times them, each behind a small tip that leads its line. Its strokes are drawn as wet ink beside the
-/// owner's; while the owner's pen is down it stops where it is (its clock stands still and nothing is tessellated), so the owner's ink wins.
+/// The companion's pen: plays sketch strokes on the live-ink layer at their sample times, several hands at once. While the
+/// owner's pen is down its clock stops and nothing tessellates.
 @MainActor package final class SketchPen {
     private let device: MTLDevice?
     /// The owner's own stroke is on the live layer.
@@ -45,7 +44,7 @@ import SyncrCore
         return (1...3).contains(chosen) ? UInt32(chosen) : sketchPens()
     }
     package var pens: UInt32 { timeline.pens }
-    /// Words are still being typed, or the waiting pen is on its way to the first stroke: the clock stands still and no ring shows.
+    /// Held while words are typed or the waiting pen travels: clock stopped, no ring.
     package var held = false { didSet { if held != oldValue { showTip() } } }
     /// How far down the drawing has moved since it was asked for, under the words that came first: canvas units.
     package var shift: CGFloat = 0 {
@@ -194,7 +193,7 @@ import SyncrCore
         return WetStroke(id: stroke.id, colour: stroke.brush.colour, highlighter: mesh.discardSelfOverlap, pieces: [piece], custom: stroke.brush.customInk)
     }
 
-    /// The prototype's tip: a small firm ring while drawing, a larger faint one in the air; none for a hand that has no place yet.
+    /// Small firm ring while drawing, larger faint one in the air; none without a place.
     private func place(_ hand: Int, _ point: CGPoint?, drawing: Bool) {
         let head = heads[hand]
         head.isHidden = point == nil

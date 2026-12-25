@@ -111,9 +111,8 @@ class NoteActions(
 )
 
 /**
- * The note (design "Canvas, resting"): one continuous canvas, and at rest only your writing and the tool dot.
- * Once the page's masthead scrolls off, a sticky title band keeps the note's name in reach and steps aside while
- * writing ([TitleBand]); a banner only when something needs attention, and the selection's actions only while strokes are selected.
+ * The note: one continuous canvas. [TitleBand] once the masthead scrolls off; banner only when needed; selection actions only
+ * with a selection.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -169,10 +168,7 @@ internal val TITLE_BAND_HEIGHT = 52.dp
 /** True when [this] (a screen y) lies under the band, where a sticky title would cover it. Unknown counts as clear. */
 private fun Float?.underBand(bottom: Float) = this != null && this >= 0f && this < bottom
 
-/**
- * The sticky title: the note's name in the display style and the quiet notebook line, on the desk colour under the status
- * bar. It comes and goes behind a soft front ([Motion.TITLE_MS]); while hidden, a tap on the status strip brings it back.
- */
+/** Sticky title and notebook under the status bar; while hidden, tapping the status strip brings it back. */
 @Composable
 private fun StickyTitle(band: TitleBand, title: String, notebook: String, modifier: Modifier, onRename: (() -> Unit)?, onStatusTap: () -> Unit) {
     val c = Syncr.colors
@@ -325,8 +321,8 @@ class BubbleHost(
 )
 
 /**
- * The draggable tool bubble and its bar, the same in a note and on the Tablet pad. Choosing a tool folds the bar; tapping the active
- * tool (or a long press) opens its options.
+ * Draggable bubble and bar, shared by note and pad. Choosing folds the bar; tapping the active tool or long press opens
+ * options.
  */
 @Composable
 internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: BubbleHost, temporaryEraser: Boolean = false, onType: () -> Unit = {}) {
@@ -398,10 +394,7 @@ internal fun ToolBubble(tools: ToolState, onTools: (ToolState) -> Unit, host: Bu
                 }) })
 }
 
-/**
- * The desk colour at 90% behind the status bar, so scrolled text never draws under the clock. It fades in on the
- * [Motion] fade only while [visible] (content sits beneath it). It takes no touches.
- */
+/** 90% desk colour behind the status bar while [visible], so text never draws under the clock. No touches. */
 @Composable
 fun StatusBarScrim(visible: Boolean, modifier: Modifier = Modifier) {
     val alpha by animateFloatAsState(if (visible) 1f else 0f, Motion.fade(Syncr.reducedMotion), label = "status scrim")

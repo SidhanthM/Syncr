@@ -12,7 +12,7 @@ public struct StreamRequest: Sendable {
     public var model: String; public var input: RequestInput; public var purpose: StreamPurpose
     public var system: String; public var context: String; public var changed: String
     public var images: [NoteImage]
-    /// Set by the engine: what is wrong with a whole answer, in a few words, or nil when it will be shown. For a provider that can ask again.
+    /// Set by the engine: what is wrong with a whole answer, or nil if it will be shown. For providers that can ask again.
     public var check: (@Sendable (String) -> String?)?
     /// Set by the engine when tracing; the provider marks its stages on it.
     public var trace: TraceLeg?
@@ -58,8 +58,8 @@ public struct StreamRequest: Sendable {
         let words = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         return words == RequestInput.defaultInstruction ? "" : words
     }
-    /// The gate's output cap on the key routes. It counts thinking, which some models cannot turn off, and the answer itself is
-    /// held to one short line (2 KiB) by the engine, so the room costs nothing unless a model needs it.
+    /// Gate output cap on key routes. It includes thinking, which some models cannot turn off; the answer is held to 2 KiB by
+    /// the engine.
     public static let gateOutputCap = 4096
     public var wirePreview: String { "model: \(model)\nsystem:\n\(system)\n\(prompt)\n" + images.map(\.summary).joined(separator: "\n") }
     public static let gateInstructions = """
@@ -75,7 +75,7 @@ public struct StreamRequest: Sendable {
     Direct-ask answer: when the request names an ask thread, answer with one or more reply items on exactly that threadID instead of margin items. A long answer is allowed: at most about 400 words in total, written as short paragraphs separated by a blank line (\n\n inside the JSON string), ordered lists (1. 2.), unordered lists (- item), inline code in single backticks, and fenced code blocks with a language tag (```python on its own line, code, ``` on its own line). No headings, tables, bold or other markup. Keep each reply item on one JSON line, newlines escaped as \n. Start with the answer, walk through it in order, put code last. Margin items remain only for brief side notes (maximum 60 words).
     quiet must be alone. Sources only when Web is enabled, never invent URLs.
     """
-    /// Added to a text answer that may ask for a drawing. Emitting it on line 1 lets the ink model draw in parallel while words stream.
+    /// Added to a text answer that may ask for a drawing; on line 1 it lets ink draw while words stream.
     public static let sketchBrief = "One more item is available, and it is not a margin note: when a drawing would genuinely clarify the answer (a diagram, a formula, a structure, a plot, a thing), emit {\"type\":\"sketch\",\"about\":\"<about six words saying what you will draw, starting with Drawing or Marking>\"} as your FIRST line before your words (never draw ASCII or character-art diagrams in words)."
     /// Handwriting with no typed text: nothing can be quoted, so a margin note names a region of the page picture.
     public static let inkInstructions = """
@@ -111,13 +111,13 @@ public enum ParsedStreamEvent: Sendable {
     case sketch(about: String)
 }
 
-/// LF-only JSON headers. No partial UTF-8 or partial JSON is interpreted. There is no picture item, and a model that draws
-/// anyway is passed over: its SVG is neither shown nor an error, so such an answer is its words, or nothing.
+/// LF-only JSON headers; no partial UTF-8 or JSON is interpreted. A model that draws anyway has its SVG skipped, not shown or
+/// an error.
 public struct ItemStreamParser: Sendable {
     private var buffer = Data(); private var size = 0; private var count = 0; private var quiet = false
     private var inSVG = false; private var skipped = false; private var preview: StreamTextPreview?
     private let input: RequestInput; private let marginWords: Int; private let sketches: Bool
-    /// Hard bounds for a reply on the direct-ask thread. The prompt asks for about 400 words; these leave room so a slightly long answer is kept.
+    /// Hard reply bounds on the ask thread: the prompt asks about 400 words; these leave slack.
     public static let askReplyWordLimit = 700, askReplyByteLimit = 16384
     /// Read-along margins stay at 60 words; a direct ask has no thread to reply in, so its margins get the reply allowance.
     public init(input: RequestInput, marginWords: Int = 60, sketches: Bool = false) { self.input = input; self.marginWords = marginWords; self.sketches = sketches }
@@ -173,8 +173,8 @@ public struct ItemStreamParser: Sendable {
                 try emit(.item(.sources(sources)))
             case "picture": skipped = true
             case "sketch":
-                // An optional extra: a bad one, or one nobody asked for, is passed over and never costs the words.
-                // A `frame`, which the prompt used to offer, is taken and ignored.
+                // An optional extra: a bad or unasked one is skipped and never costs the words. `frame` is accepted and
+                // ignored.
                 if sketches, Set(obj.keys).subtracting(["frame"]) == ["type", "about"], let about = try? string("about", 512) { try emit(.sketch(about: about)) } else { skipped = true }
             default: throw CompanionError.invalid("unknown stream item")
             }

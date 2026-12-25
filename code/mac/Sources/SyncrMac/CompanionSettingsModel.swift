@@ -40,8 +40,8 @@ package struct CompanionPreferences: Codable, Equatable {
 
     /// The model choices belong to the provider that offered them.
     package mutating func forgetModels() { readingModel = ""; askingModel = "" }
-    /// Fills a model that is not chosen from the provider's list, and the one that reads along again when it is no longer offered:
-    /// Settings has no row for it. Whether anything changed.
+    /// Fills an unchosen model from the list, and replaces a no-longer-offered reading model (no Settings row). Returns whether
+    /// changed.
     package mutating func chooseDefaults(from offered: [ProviderModel]) -> Bool {
         let gone = !offered.contains { $0.id == readingModel }
         guard !hasBothModels || gone, let defaults = try? ModelSettings.defaults(from: offered) else { return false }
@@ -90,13 +90,11 @@ package struct DailyAnswers: Equatable {
         let readers = (try? Reader.load(at: readersFile(model))) ?? Reader.starters
         return (preferences, meter, readers)
     }
-    /// The notes whose answers are read aloud, and the voice that reads them.
-    package static func voice(_ model: LibraryModel) -> (notes: Set<String>, preferences: VoicePreferences) {
-        (read("companion-voice-notes.json", model) ?? [], read("companion-voice.json", model) ?? VoicePreferences())
+    package static func voice(_ model: LibraryModel) -> VoicePreferences {
+        read("companion-voice.json", model) ?? VoicePreferences()
     }
     package static func save(_ preferences: CompanionPreferences, in model: LibraryModel) { write(preferences, "companion.json", model) }
     package static func save(_ voice: VoicePreferences, in model: LibraryModel) { write(voice, "companion-voice.json", model) }
-    package static func save(voiceNotes: Set<String>, in model: LibraryModel) { write(voiceNotes, "companion-voice-notes.json", model) }
     package static func save(_ readers: [Reader], in model: LibraryModel) throws { try Reader.save(readers, at: readersFile(model)) }
 
     private static func readersFile(_ model: LibraryModel) -> URL { model.folder.appendingPathComponent(".mac/readers.json") }
@@ -123,8 +121,8 @@ package struct DailyAnswers: Equatable {
     /// Another provider: the old one's list no longer applies.
     package func clear() { models = [] }
 
-    /// Asks the provider. `changed` follows every change of `models` or `state`; `offered` gets a new list before `changed` does.
-    /// An answer is dropped once a newer refresh or a reset has run, or `current` says the library is another one.
+    /// Asks the provider. `changed` follows every `models`/`state` change; `offered` runs first. Answers are dropped after a
+    /// newer refresh, reset, or `current` false.
     package func refresh(_ provider: any CompanionProvider, current: @escaping @MainActor () -> Bool,
                          offered: @escaping @MainActor ([ProviderModel]) -> Void, changed: @escaping @MainActor () -> Void) {
         generation += 1

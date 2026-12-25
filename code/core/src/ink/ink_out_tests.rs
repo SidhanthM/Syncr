@@ -1,8 +1,6 @@
-//! The phone's `InkOut` and `InkStroke`: the frames they queue, the samples they keep for the commit, and the datagrams
-//! and Bluetooth payloads they put beside each frame, against today's frame codec and the shared datagram vectors.
-//! Bluetooth payloads are read with the exported `decode_bluetooth_ink`. Datagrams have no exported codec:
-//! `write_datagram` makes the expected bytes, and only the datagram layout vectors call the parser. `InkStroke::held` is
-//! the one way to see what a collector keeps in memory.
+//! The phone's `InkOut` and `InkStroke`: queued frames, samples kept for the commit, datagrams and Bluetooth payloads, against
+//! the frame codec and shared datagram vectors. Datagrams have no exported codec: `write_datagram` makes the expected bytes.
+//! `InkStroke::held` is the only view of what a collector holds.
 use crate::{
     ink::ink_compact,
     ink::ink_out::write_datagram,
@@ -327,7 +325,7 @@ fn commit_chunks_are_never_dropped_come_framed_and_yield_to_preview() {
     ));
 }
 
-// ------------------------------------------------------------------ phone: the collected stroke
+// Phone: the collected stroke.
 
 #[test]
 fn the_collected_commit_is_encode_samples_of_the_same_samples() {
@@ -555,7 +553,7 @@ fn collect_cost() {
     }
 }
 
-// ------------------------------------------------------------------ the second path
+// The second path.
 
 #[test]
 fn datagram_layout_vectors() {
@@ -709,7 +707,7 @@ fn a_frame_too_large_for_a_datagram_goes_by_the_connection_only() {
     assert_eq!(&c.bytes[from..from + c.datagram_len as usize], alone);
 }
 
-// ------------------------------------------------------------------ Bluetooth ink v1: the third path, compact frames
+// Bluetooth: the third path, compact frames.
 
 /// The frame numbers in a send's Bluetooth payload with key `key`, each frame being the one written to the connection.
 fn payload_frames(s: &InkSend, key: u64) -> Vec<u32> {

@@ -10,10 +10,8 @@ import java.util.IdentityHashMap
 import kotlin.math.hypot
 
 /**
- * What the canvas shows, in canvas units: the core snapshot, the repository's staged edits, and
- * local handoffs. A handoff is an edit this view has just given the repository; it is drawn from
- * here until the state passed to [load] represents it, so no frame shows the old ink in between.
- * Pure (no Android types), so it is unit tested directly.
+ * What the canvas shows, in canvas units: the core snapshot, staged edits and handoffs. A handoff (an edit just given to the
+ * repository) is drawn until a [load]ed state represents it, so no frame shows old ink. No Android types.
  */
 internal class CanvasScene {
     private var state = NotesState()
@@ -168,8 +166,8 @@ internal class CanvasScene {
     }
 
     /**
-     * For a view whose moves are saved elsewhere (the pad's, by the Mac): [before] is where the saved note had each moved stroke
-     * when the pen let go. Once it has any of them elsewhere, the move has arrived and the note is drawn as saved. True when it had.
+     * This is for moves that are saved elsewhere (the Mac saves the pad's moves), where [before] is where the saved note had
+     * each moved stroke at pen-up. Once any stroke differs, the move has arrived and is drawn as saved, and this returns true.
      */
     fun releaseArrivedTransforms(before: Map<String, Affine>): Boolean {
         if (before.none { (id, at) -> storedTransform(id) != at }) return false
@@ -272,9 +270,8 @@ internal class CanvasScene {
     fun lowestInk(): Float = inkReach().bottom
 
     /**
-     * The visible ink's left, right and lowest edges, brush radius included, each from 0 (so an empty canvas is all zeros; the
-     * top is always 0). Each stroke's sample bounds are computed once, so this is O(strokes) per call. The edges come from the
-     * transformed bounds corners, which is exact for the move and scale transforms strokes get.
+     * The visible ink's left, right and lowest edges, brush radius included, each from 0 (top is always 0). O(strokes); corner
+     * bounds are exact for move and scale transforms.
      */
     fun inkReach(): CanvasRect {
         var left = 0f
@@ -347,34 +344,33 @@ internal class CanvasScene {
     }?.id
 
     /**
-     * Visible strokes the lasso [polygon] selects; none for fewer than three points. The polygon is prepared once ([LassoHit]); a stroke
+     * Visible strokes the lasso [polygon] selects; none for fewer than three points. A stroke
      * whose placed bounds miss the lasso's is passed over without a point test, so the cost follows the strokes inside, not the note.
      */
     fun strokesInLasso(polygon: List<Pt>): Set<String> {
-        val hit = LassoHit(polygon)
-        val reach = hit.bounds ?: return emptySet()
+        if (polygon.size < 3) return emptySet()
+        val reach = Bounds.of(polygon) ?: return emptySet()
         lassoRect.set(reach.left, reach.top, reach.right, reach.bottom)
         val ids = ArrayList<String>()
         val near = ArrayList<Pair<SampleChannels, Affine>>()
-        fun test(id: String, sheetId: String, samples: SampleChannels) {
+        fun test(id: String, samples: SampleChannels) {
             val affine = transformOf(id)
             val local = hitBounds.getOrPut(samples) { StrokeBounds.of(samples, 0f) } ?: return
             if (!StrokeBounds.intersects(local, affine, lassoRect)) return
             ids += id; near += samples to affine
         }
         for (stroke in state.snapshot?.strokes.orEmpty()) {
-            if (isSelectable(stroke)) test(stroke.id, stroke.sheetId, state.samples[stroke.id] ?: continue)
+            if (isSelectable(stroke)) test(stroke.id, state.samples[stroke.id] ?: continue)
         }
-        for (ink in sketchInk.values) if (!isHidden(ink.id)) test(ink.id, ink.sheetId, ink.channels)
+        for (ink in sketchInk.values) if (!isHidden(ink.id)) test(ink.id, ink.channels)
         val taken = lassoTakes(polygon, near)
         return ids.filterIndexedTo(HashSet()) { i, _ -> taken[i] }
     }
     private val lassoRect = CullRect()
 
     /**
-     * Visible strokes, other than [exclude], that the eraser's sweep from [from] to [to] touches: saved ink
-     * in snapshot order, then strokes still saving, then strokes just handed off. Ink an earlier edit already
-     * erased is skipped, so no stroke is ever deleted twice.
+     * Visible strokes, except [exclude], touched by the eraser sweep: saved, then saving, then handed off. Already erased ink
+     * is skipped, so no stroke is deleted twice.
      */
     fun strokesSwept(from: Pt, to: Pt, exclude: Set<String>): List<String> {
         val hit = ArrayList<String>()

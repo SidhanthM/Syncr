@@ -33,18 +33,13 @@ import dev.syncr.prototype.link.InkSendQueue
 import java.util.UUID
 
 /**
- * Bluetooth ink v1 B.2: the phone's Bluetooth LE carrier, in the role the B.0 probe chose (the phone central, writing without
- * response to the Mac, which advertises the connection's own service). No pairing or bonding: each write is sealed ([InkSeal]).
+ * The phone's Bluetooth LE carrier. The phone is the central and writes without response to the service that the Mac
+ * advertises. There is no pairing or bonding, so each write is sealed ([InkSeal]).
  *
- * Each payload the core hands over is one frame in its compact layout. They wait in an [InkSendQueue]; a write goes twice each
- * connection interval from this carrier's thread, packing every consecutive frame waiting that fits (the first payload whole,
- * then each later frame's own bytes), so nothing is sent twice and the Mac can use every frame in order. Twice, because with one
- * write an interval a write that just misses its radio slot leaves the slot empty, and the Mac may then sleep through the next
- * one (the owner's trial of 2026-11-27 16:42: a fifth of the arrivals 30 ms or more apart). The pen makes about 470 frames a
- * second: gathered so, they are about 23 KB/s. Writes are also paced to a budget (28 KB/s at 2M PHY, which the Mac agrees at
- * connect; half at 1M) and a frame that waited over 40 ms is dropped, so Bluetooth stays fresh or stays out of the way.
- * The link thread only copies and queues ([offer]) and reads [payload]. Dropped or out of range: [payload] goes to 0 and the
- * carrier looks again.
+ * Frames wait in an [InkSendQueue]. This carrier's thread writes twice each connection interval and packs all waiting frames
+ * that fit. With one write an interval, a write that just misses its radio slot leaves the slot empty. Writes are paced to a
+ * budget, and a frame that waited over 40 ms is dropped. The link thread only calls [offer] and reads [payload], which is 0
+ * while the Mac is out of range.
  */
 @RequiresApi(33)
 @SuppressLint("MissingPermission") // [BleInkCarriers.factory] opens one only with the permissions granted
@@ -300,8 +295,8 @@ class BleInkCarrier(
         val SUBSCRIBE: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
         /**
-         * Bytes a second the carrier allows itself. Unpaced, the air carried 26 to 40 KB/s at 2M PHY on the S23 and the owner's
-         * Mac (2026-11-27); 1M is taken as half. Compact frames gathered twice an interval need about 23 KB/s.
+         * This is how many bytes a second the carrier allows itself, because unpaced writes carried 26 to 40 KB/s at 2M PHY.
+         * 1M is taken as half.
          */
         const val RATE_1M = 14_000
         const val RATE_2M = 28_000

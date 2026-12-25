@@ -27,7 +27,7 @@ internal object StippleDebug {
     /** Asks are answered from the recording: no sign-in and no network. */
     fun answersFromRecording(context: Context): Boolean = stream && debugHooksAllowed(context)
 
-    /** The recorded answer, played to [show] as a stream of small pieces; returns the whole of it. */
+    /** Plays the recorded answer to `show` in small pieces and returns the whole of it. */
     suspend fun playRecording(show: (String) -> Unit): String {
         delay(2500) // the waiting band, as before a model's first words
         var shown = 0

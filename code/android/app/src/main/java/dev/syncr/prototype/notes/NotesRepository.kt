@@ -49,12 +49,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * The app's only door to the Rust core. Every blocking call runs on one serialized IO worker
- * ([CoreSession]); nothing is reported saved until a durable core receipt is represented in a
- * snapshot, and retained commands keep their IDs and payloads across retry and export.
- *
- * Parts: [OpenNoteEditor] stages edits to the open note, [DraftQueue] delivers and exports them,
- * [LibraryOperations] runs library tasks and thumbnails.
+ * The app's only way to the Rust core, and its blocking calls run on one serialized IO worker ([CoreSession]). Nothing is
+ * reported as saved until a durable receipt is in a snapshot, and retried or exported commands keep their IDs and payloads.
  */
 class NotesRepository(
     root: String,
@@ -142,8 +138,8 @@ class NotesRepository(
     }
 
     /**
-     * The Mac's delete. A note on screen is first saved and closed, then judged again, so that what was just written keeps it.
-     * [PeerDelete.OPEN]: it could not be saved, and stays; the Mac says it again at the next connection.
+     * The Mac's delete. A note on screen is saved and closed first, then judged again so new writing keeps it.
+     * [PeerDelete.OPEN]: unsaved, so it stays; the Mac repeats at next connection.
      */
     suspend fun applyPeerDelete(delete: GoneNote): PeerDelete {
         val first = judge(delete)
@@ -284,8 +280,8 @@ class NotesRepository(
     }
 
     /**
-     * The owner's x: the answer [itemId], words and drawing, or the drawing alone. Always the owner's change, whoever began
-     * the answer, so plain Undo brings it back.
+     * The owner's x: removes the answer (words and drawing, or drawing alone). Always the owner's change, so plain Undo brings
+     * it back.
      */
     suspend fun removeAnswer(noteId: String, itemId: String) {
         if (playing.value?.replayOf != null) playing.value = null
@@ -325,8 +321,8 @@ class NotesRepository(
     }
 
     /**
-     * Saves an answered ask under its passage. With no passage (a note without words) the question itself becomes the
-     * note's next paragraph and the answer goes under it.
+     * Saves an answered ask under its passage. With no passage, the question becomes the note's next paragraph with the answer
+     * under it.
      */
     suspend fun saveAsk(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span?, question: String,
         answer: String) {
@@ -360,14 +356,9 @@ class NotesRepository(
         check(!state.value.unsaved) { state.value.error ?: "The reply is queued but not yet saved." }
     }
 
-    suspend fun saveExplanation(draft: TextDraft, start: Int, end: Int, answer: String, agent: Boolean = false, began: Began? = null) {
-        if (editor.stageContent(draft.noteId, agent) { TextCommands.explanation(it, draft, start, end, answer, id, began) }) retry()
-        check(!state.value.unsaved) { state.value.error ?: "Response is queued but not yet saved." }
-    }
-
     /**
-     * Stores what Syncr said by itself as the companion's: under [passage] of [draft] as the note holds those words now, or
-     * over [region] of the page when the note has no words. Dropped when the passage is gone or another note is open.
+     * Stores what Syncr said by itself under [passage] (as the note holds those words now), or over [region] if wordless.
+     * Dropped if the passage is gone or another note is open.
      */
     suspend fun saveByItself(noteId: String, draft: TextDraft?, passage: dev.syncr.prototype.companion.PhoneCompanion.Span?,
         region: dev.syncr.core.AnchorTarget.Canvas?, words: String, began: dev.syncr.core.Began) {
@@ -431,10 +422,8 @@ class NotesRepository(
     class Drawing(val target: SketchTarget, val source: suspend (feed: (ByteArray) -> Unit) -> Unit, val inWords: suspend () -> String)
 
     /**
-     * Asks about [span] of [draft] with the answer arriving on the page: [source] reports the words so far and returns the
-     * whole answer, which is then stored under the passage as any ask is. A first line that names a drawing has [draw] make
-     * it beside the words; the pen waits for the last word, and both are stored on one anchor. A [reply] goes on the end of
-     * that thread instead. A stop or a failure leaves nothing in the note.
+     * Asks about [span] and shows the answer on the page as it arrives, then stores it under the passage, and [reply] adds to
+     * that thread. If the answer's first line names a drawing, [draw] makes it. A stop or a failure leaves nothing.
      */
     suspend fun askInPlace(draft: TextDraft, span: dev.syncr.prototype.companion.PhoneCompanion.Span, question: String,
         draw: (suspend (about: String) -> Drawing?)? = null, reply: String? = null,
@@ -566,8 +555,8 @@ class NotesRepository(
     @Volatile private var run: SketchRun? = null
 
     /**
-     * Plays the drawing [source] streams for [target], and stores it once it is whole and played. A drawing the core
-     * refuses is answered by [inWords]. True when it is in the note.
+     * Plays the drawing [source] streams and stores it once whole and played; a refused one goes to [inWords]. True when in
+     * the note.
      */
     internal suspend fun drawSketch(target: SketchTarget, source: suspend (feed: (ByteArray) -> Unit) -> Unit, inWords: suspend (String) -> Unit = {},
         /** The words this drawing stands under, when they are still arriving: the pen waits for them, and it is the owner's answer. */
@@ -675,10 +664,7 @@ class NotesRepository(
         if (editor.stageMetadata { base -> CommandBody.RenameNote(title, base) }) retry()
     }
 
-    /**
-     * Undoes or redoes one step. An eraser gesture is several commands, one per stretch of the sweep, so
-     * its commands are undone (or redone) together, each saved before the next is staged.
-     */
+    /** Undoes or redoes one step. An eraser gesture's several commands go together, each saved before the next is staged. */
     suspend fun history(redo: Boolean) {
         val target = editor.historyTarget(redo) ?: return
         var gesture = editor.gestureOf(target)
@@ -711,9 +697,8 @@ class NotesRepository(
     fun dismissMessage() = session.update { if (it.unsaved) it else it.copy(error = null, libraryTask = null) }
 
     /**
-     * Closes the open note durably. Unsaved work blocks this unless it was exported or the user
-     * confirmed [discard]. If the durable close fails, drafts and the handle are kept, even after a
-     * confirmed discard. Returns whether the note was closed.
+     * Closes the note durably. Unsaved work blocks it unless exported or [discard] confirmed. A failed durable close keeps
+     * drafts and handle even after discard. Returns whether closed.
      */
     suspend fun leave(discard: Boolean = false): Boolean {
         var closed = false
@@ -755,9 +740,8 @@ class NotesRepository(
     suspend fun exportRecovery(write: (RecoveryData) -> Unit) = session.work { drafts.exportRecovery(write) }
 
     /**
-     * The core's own `export_copy` of [noteId] into [path], for the Mac link. Silent (no busy flag, no user-facing error) and
-     * serialized with every other core call on the worker, so it never runs on the pen's thread. The open note is exported
-     * through its open handle, any other through a side handle. Returns the exported sequence, or null if it failed.
+     * Exports a copy of [noteId] to [path] for the Mac link, silently and on the worker (never the pen's thread). It returns
+     * the exported sequence, or null if it fails.
      */
     suspend fun exportCopy(noteId: String, path: String): Long? {
         var sequence: Long? = null
@@ -776,8 +760,8 @@ class NotesRepository(
     // ---- File types: share, save a copy, import ----
 
     /**
-     * A copy of [noteId] made by the core's own export, named `<Title>.snote` or `.scanvas` by the core's naming rule, for the
-     * share sheet or a picked file. Null (with a plain-words problem on the banner) when it could not be made.
+     * A core export named `<Title>.snote` or `.scanvas`, for share sheet or picked file. Null, with a banner message, on
+     * failure.
      */
     suspend fun stageDocument(noteId: String, staging: StagedFiles): StagedDocument? {
         var staged: StagedDocument? = null
@@ -800,9 +784,8 @@ class NotesRepository(
     }
 
     /**
-     * Puts the document in [path] (the kind inside decides, never the name) into the library through the core's
-     * install, which never replaces a document that is already there. Returns the new document's ID, or null with a
-     * plain-words problem on the banner.
+     * Imports the document at [path] (kind read from inside, not the name) via the core's install, which never replaces an
+     * existing one. Returns its ID, or null with a banner message.
      */
     suspend fun importDocument(path: String): String? {
         var imported: String? = null
@@ -839,8 +822,8 @@ class NotesRepository(
     }
 
     /**
-     * Delta sync: writes the operations a peer holding [base] lacks into [path], through the open handle or a side handle
-     * like [exportCopy]. The exported sequence, or null when no delta should be sent (no common ground, not smaller than a copy).
+     * Delta sync: writes operations a peer holding [base] lacks into [path]. Returns the sequence, or null when no delta
+     * should be sent (no common ground, or not smaller than a copy).
      */
     suspend fun exportDelta(noteId: String, base: Map<String, String>, path: String): DeltaReceipt? {
         var delta: DeltaReceipt? = null
@@ -866,9 +849,8 @@ class NotesRepository(
     }
 
     /**
-     * A read-only copy of [noteId] for a view that is not the editor (the Tablet pad): the open note's own snapshot, or the closed
-     * note read through a side handle that is closed again at once. Opens nothing for the editor and changes no state. Strokes the
-     * caller already decoded are passed in [known] and not decoded again. Null when the phone has no such note. Silent, on the worker.
+     * Returns a read-only copy of a note for a view that does not edit (the pad), without changing any state, or null if the
+     * note is absent. Strokes in [known] are not decoded again.
      */
     suspend fun peek(noteId: String, known: Map<String, dev.syncr.core.SampleChannels> = emptyMap()): NoteCopy? {
         var copy: NoteCopy? = null
@@ -906,9 +888,8 @@ class NotesRepository(
     }
 
     /**
-     * Link v1: puts the Mac's copy of [noteId], staged at [path], into the library (installs, merges, or rebases when the
-     * merge rejects operations). Waits a few seconds for the open note's own saves first; fails with a message, never
-     * silently. The library and the open note's snapshot are read back when it succeeds.
+     * Puts the Mac's copy at [path] into the library by installing, merging or rebasing on rejected operations. It waits for
+     * the open note's saves first, shows a message if it fails, and reloads if it succeeds.
      */
     suspend fun applyCopy(noteId: String, path: String): AppliedCopy {
         awaitSaved()
@@ -937,8 +918,8 @@ class NotesRepository(
         @Volatile private var shared: NotesRepository? = null
 
         /**
-         * The app's one repository, made once and kept for the app's life, with the Mac link on or off: the notes screen, the pad
-         * and the link's sync all use it. Its library is read at once, since the link answers the Mac from that list.
+         * The app's one repository, kept for its life, shared by notes screen, pad and link sync. The library is read at once
+         * since the link answers the Mac from it.
          */
         fun get(context: Context): NotesRepository = shared ?: synchronized(this) {
             shared ?: context.applicationContext.let { app ->

@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Pen event to socket write is timed in microseconds from nanosecond stamps (deepen-link-v2 H.2). */
+/** Pen event to socket write is timed in microseconds from nanosecond stamps. */
 class PenToWriteTest {
     private class NsClock(var ns: Long) : Clock {
         override fun nowMs() = ns / 1_000_000
@@ -16,7 +16,7 @@ class PenToWriteTest {
     }
 
     private val clock = NsClock(5_000_000_000L)
-    private val feed = PenFeed(clock).also { it.enabled = true }
+    private val feed = PenFeed().also { it.enabled = true }
     private val pump = FeedPump(feed, FakeOut(), clock).also { it.goOnline() }
     /** The frame body kind of a samples frame (`FeedPump`'s private BODY_SAMPLES). */
     private val SAMPLES = 2

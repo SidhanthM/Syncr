@@ -1,7 +1,6 @@
-//! SyncPlan (deepen-link P.3, P.4): who asks for what, what is announced, sent and refused. What a merge or a delta then
-//! does to a note is `library/sync_tests.rs`. Table-driven where a rule is the same on both sides: each runs once per
-//! role. Each side is a [`Dialogue`]: a supplied clock, and the peer and the platform's work (reading digests, exporting,
-//! merging) played by the test.
+//! SyncPlan: who asks for what, and what is announced, sent and refused. Merge and delta effects are in
+//! `library/sync_tests.rs`. Rules shared by both sides run once per role. Each side is a [`Dialogue`]: a supplied clock, with
+//! the peer and the platform's work played by the test.
 use crate::{
     ApplyResult, ExportResult, IncomingStep, LinkMessage, LinkRole, NoteEntry, OwnDigest,
     SyncAction, SyncMemory, encode_link_message, link::wire::MAX_NOTE_TITLE, link_timings,
@@ -11,7 +10,7 @@ use std::collections::HashMap;
 
 const ROLES: [LinkRole; 2] = [LinkRole::Phone, LinkRole::Mac];
 
-// ---------------------------------------------------------------------------------------------------------------- P.4 rows
+// The bounce guard.
 
 #[test]
 fn a_note_is_not_asked_for_more_than_three_times_a_minute_in_either_direction() {
@@ -690,7 +689,7 @@ fn a_request_names_what_this_side_holds() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------- the rest
+// The rest.
 
 #[test]
 fn a_manifest_larger_than_one_message_splits_and_is_all_asked_for() {
@@ -1058,8 +1057,7 @@ fn the_timings_come_from_the_core() {
     );
 }
 
-/// A ticket exists only once the plan has asked for work, so an answer the plan does not know is old (an earlier connection) or
-/// given twice. Both are expected, and say nothing.
+/// An answer the plan does not know is old (an earlier connection) or given twice. Both are expected and say nothing.
 #[test]
 fn an_answer_from_an_earlier_connection_or_given_twice_says_nothing() {
     for role in ROLES {
@@ -1122,7 +1120,7 @@ fn what_arrives_for_a_transfer_that_is_already_over_says_nothing() {
     }
 }
 
-// ---- deletes ----
+// Deletes.
 
 fn deleted(id: &str) -> crate::GoneNote {
     crate::GoneNote {

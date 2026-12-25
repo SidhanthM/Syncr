@@ -131,8 +131,8 @@ fun writeRecovery(output: OutputStream, data: RecoveryData) {
                 }
                 is CommandBody.Undo -> json.name("type").value("Undo").name("target_operation_id").value(body.targetOperationId)
                 is CommandBody.Redo -> json.name("type").value("Redo").name("target_operation_id").value(body.targetOperationId)
-                // Companion and image commands are written as their readable form rather than field by field. Never fail here:
-                // a throw would lose the whole export, core backup included. Image bytes go alongside, since toString() drops them.
+                // Companion and image commands are written as readable text. Never fail here: a throw loses the whole export,
+                // core backup included. Image bytes go alongside since toString() drops them.
                 is CommandBody.CompanionMarks -> json.name("type").value("CompanionMarks").name("readable").value(body.toString())
                 is CommandBody.SetCompanionSettings -> {
                     json.name("type").value("SetCompanionSettings").name("readable").value(body.settings.toString())

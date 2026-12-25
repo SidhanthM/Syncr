@@ -39,10 +39,8 @@ internal fun penModeFor(
 }
 
 /**
- * One pen contact, in canvas units under the mapping frozen at pen-down: measured ink samples, the
- * eraser's swept strokes, or lasso points. Reaching a limit rejects the rest of the gesture and input
- * stays ignored until every pointer lifts; strokes the eraser already committed stay erased. Pure, so
- * it is unit tested.
+ * Records one pen contact in canvas units, using the mapping from pen-down. A limit rejects the gesture and ignores input
+ * until all pointers lift, but strokes already erased stay erased.
  */
 internal class PenCapture(
     private val scene: CanvasScene,

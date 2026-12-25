@@ -22,8 +22,8 @@ public enum AgentWait: Sendable {
     case closed
 }
 
-/// The meeting point of the engine and the one agent that answers for it. It knows nothing of sockets or MCP: the provider offers a
-/// request and waits; whoever speaks to the agent takes it with `wait` and hands the answer back with `answer`.
+/// Where the engine meets the one agent answering for it; knows nothing of sockets or MCP. The provider offers and waits; the
+/// agent side uses `wait` and `answer`.
 public final class AgentLink: @unchecked Sendable {
     public static let noAgent = "No agent is linked. In Claude Code, run /syncr:link."
     public static let tookOver = "Another agent took over."
@@ -59,8 +59,8 @@ public final class AgentLink: @unchecked Sendable {
     /// The last requests that were withdrawn, so that a late answer can be told why it is not wanted.
     private var withdrawn: [String] = []
 
-    /// `takeSeconds`: how long a request waits for the agent to ask for it; `busySeconds`: when the agent is still on one before it.
-    /// `answerSeconds`: how long the agent has once it has it.
+    /// `takeSeconds`: wait for the agent to take a request; `busySeconds`: when it is still on an earlier one; `answerSeconds`:
+    /// time to answer.
     public init(takeSeconds: Double = 20, busySeconds: Double = 120, answerSeconds: Double = 300) {
         self.takeSeconds = takeSeconds; self.busySeconds = busySeconds; self.answerSeconds = answerSeconds
     }
@@ -125,8 +125,8 @@ public final class AgentLink: @unchecked Sendable {
         changed?()
     }
 
-    /// The next request, or `.nothing` after `seconds`. Cancelling the calling task ends the wait early. `goesOn`: more of a wait that has
-    /// already begun, not a new one.
+    /// The next request, or `.nothing` after `seconds`; cancelling the task ends the wait. `goesOn`: continues a wait already
+    /// begun.
     public func wait(connection: String, seconds: Double, goesOn: Bool = false) async -> AgentWait {
         let waiter = Waiter(connection)
         return await withTaskCancellationHandler {
@@ -153,7 +153,7 @@ public final class AgentLink: @unchecked Sendable {
         }
     }
 
-    /// The answer to a taken request. What it says goes back to the agent as it is: either the answer is taken, or why not.
+    /// Answer to a taken request. The reply goes back to the agent verbatim: accepted, or why not.
     public func answer(connection: String, id: String, text: String) -> String {
         /// Under the lock: the request this answers, or why there is none.
         func asked() -> (Pending?, String) {
@@ -179,8 +179,8 @@ public final class AgentLink: @unchecked Sendable {
 
     // MARK: The engine's side
 
-    /// Offers `request` and waits for its answer. Fails at once when no agent is linked, and when none takes it or answers in time.
-    /// `check` is told the answer first: nil to accept it, else what is wrong with it, which goes back to the agent.
+    /// Offers `request` and waits for the answer. Fails at once with no agent linked, or if none takes or answers in time.
+    /// `check` returns nil to accept, else the problem sent back.
     func offer(_ request: AgentRequest, check: @escaping @Sendable (String) -> String?) async throws -> String {
         let pending = Pending(request, check)
         return try await withTaskCancellationHandler {
@@ -231,7 +231,7 @@ public final class AgentLink: @unchecked Sendable {
         let continuation = pending.continuation; pending.continuation = nil
         out.append { continuation?.resume(with: result) }
     }
-    /// The agent did not answer `pending` as it should. The second time the request ends, so that the person is not left waiting; whether it did.
+    /// The agent did not answer `pending` properly; the second time the request ends. True when it did.
     private func missed(_ pending: Pending, _ out: inout [() -> Void]) -> Bool {
         pending.misses += 1
         guard pending.misses > 1 else { return false }
@@ -257,8 +257,8 @@ public final class AgentLink: @unchecked Sendable {
     }
 }
 
-/// The person's own agent as the companion: each request goes to the agent that is linked, which answers it whole. Everything else
-/// (prompts, parser, pen, strip, budgets, Stop, undo) is the engine's, as for any provider.
+/// The person's own agent as companion: it answers each request whole. Prompts, parser, pen, budgets, Stop and undo stay the
+/// engine's.
 public final class LinkedAgentProvider: CompanionProvider, @unchecked Sendable {
     private let link: AgentLink
     public init(link: AgentLink) { self.link = link }

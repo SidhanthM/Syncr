@@ -1,20 +1,10 @@
-//! What the link codec does today, field by field, so a change to `wire.rs` shows exactly what it changed
-//! (core-rust-v2 step 0a). The shared vectors do not cover malformed shapes field by field.
+//! The link codec's behaviour field by field, to show what a `wire.rs` change alters.
 //!
-//! Two committed tables under `corpus/`:
-//! - `encode.txt`: the bytes of every message with each optional present and absent, what those bytes read back as, what
-//!   the writer refuses, and every float position given a value that is not finite or overflows when it is rounded.
-//! - `decode.txt`: what the reader makes of good, malformed and hostile input: the decoded value of every field (option
-//!   presence included), the ignored name and skipped count, or the error with its fixed detail and retryability, and the
-//!   bytes the decoded message is written back as, with and without the length prefix.
+//! Committed tables under `corpus/`: `encode.txt` (writer output, read-back, refusals, non-finite floats) and `decode.txt`
+//! (reader results and errors for good, malformed and hostile input). Floats use `Debug` (bit-exact); long outcomes are cut and
+//! hashed.
 //!
-//! Floats are recorded through `Debug`, which for a finite `f64` is the shortest text that reads back to the same bits and
-//! keeps the sign of -0.0, so two decoded values that differ in any bit differ in the table. Maps are sorted. A line is
-//! the case's name, a tab, and the outcome; an outcome over `LINE` characters is kept as its start, its length and its
-//! SHA-256.
-//!
-//! A table that differs fails the test and names the first differing lines. Only when a change in behaviour is intended:
-//! `SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read the diff of the tables line by line.
+//! Only for an intended change: `SYNCR_BLESS=1 cargo test --locked wire_corpus`, then read the table diff line by line.
 use crate::library::sync::sha256_hex;
 use crate::link::wire::*;
 use crate::test_support::hex;
@@ -25,16 +15,14 @@ use std::path::PathBuf;
 
 const LINE: usize = 1_600;
 
-// ---------------------------------------------------------------------------------------------------------------------------
-// Recording
-// ---------------------------------------------------------------------------------------------------------------------------
+// Recording.
 
 fn sorted<V>(map: &HashMap<String, V>) -> BTreeMap<&String, &V> {
     map.iter().collect()
 }
 
-/// Every field of a decoded message. `Debug` covers a variant whole; the three that hold hash maps are destructured in
-/// full (no `..`, so a new field does not compile until it is recorded).
+/// Every field of a decoded message. The hash-map variants are destructured without `..`, so a new field fails to compile until
+/// recorded.
 fn dump(message: &LinkMessage) -> String {
     match message {
         LinkMessage::File { offer } => {
@@ -211,9 +199,7 @@ fn control(body: &str) -> Vec<u8> {
     bytes
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------
-// Messages to write
-// ---------------------------------------------------------------------------------------------------------------------------
+// Messages to write.
 
 fn s(v: &str) -> String {
     v.to_string()
@@ -958,9 +944,7 @@ fn wire_corpus_every_message_is_written_and_read_back_as_recorded() {
     table.check("encode.txt");
 }
 
-// ---------------------------------------------------------------------------------------------------------------------------
-// Input to read
-// ---------------------------------------------------------------------------------------------------------------------------
+// Input to read.
 
 /// One good message of every type with every field it reads present.
 fn bases() -> Vec<Value> {
@@ -1430,8 +1414,7 @@ fn numeric_edges(table: &mut Table) {
     table.grouped("edge ping/at whole_floats", cases);
 }
 
-/// Arrays in the order the wire writes an object's fields, and strings dressed as unit variants: what a derived reader
-/// would take and this one does not.
+/// Arrays in field order and strings dressed as unit variants: a derived reader would take them, this one does not.
 fn shape_swaps(table: &mut Table) {
     for (name, body) in [
         (

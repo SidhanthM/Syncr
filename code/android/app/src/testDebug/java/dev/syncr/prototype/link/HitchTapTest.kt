@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** hitch-hunt-v1 H.2, the phone's half: what the ring sends at a stroke's End, and H.6's write stall. Debug builds only. */
+/** What the ring sends at a stroke's End, and the write stall. Debug builds only. */
 class HitchTapTest {
     private fun decode(messages: List<ByteArray>): List<Map<String, Any?>> = messages.map {
         assertEquals(0x4A.toByte(), it[0])
@@ -51,7 +51,7 @@ class HitchTapTest {
         assertNull("a cancelled stroke sends nothing", tap.written(HitchTap.BEGIN, 0, t, t, true).also { tap.written(HitchTap.CANCEL, 1, t, t, true) })
     }
 
-    /** Bluetooth ink v1 B.2: each frame's Bluetooth offer (taken or not, and how long it took) goes with the stroke's ring. */
+    /** Each frame's Bluetooth offer (taken or not, and how long) goes with the stroke's ring. */
     @Test fun eachFramesBluetoothOfferIsSentWithTheStroke() {
         val plain = HitchTap()
         plain.written(HitchTap.BEGIN, 0, 0, 1_000, true)

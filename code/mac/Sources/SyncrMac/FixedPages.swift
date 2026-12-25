@@ -2,8 +2,8 @@ import AppKit
 import SyncrCore
 
 extension NoteSnapshot {
-    /// A note whose pages are not one auto-height sheet: any fixed size, or more than one page. Syncr no longer opens these (open pages v1).
-    /// A canvas has no pages, and a note with none is the bare page.
+    /// A note with fixed-size or more than one page, which Syncr no longer opens. A canvas has no pages; a note with none is
+    /// the bare page.
     package var hasFixedPages: Bool {
         guard kind != .canvas else { return false }
         let live = pages.filter { !$0.tombstone }

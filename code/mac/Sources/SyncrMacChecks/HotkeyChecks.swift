@@ -71,7 +71,7 @@ import SyncrMacKit
     for binding in [KeyBinding("a", []), KeyBinding("m", .shift), KeyBinding("\t", []), KeyBinding("\u{1b}", .control), KeyBinding("q"), KeyBinding("c"), KeyBinding("m"), KeyBinding(" "), KeyBinding("4", [.command, .shift])] {
         try check(binding.validationError != nil, "reserved/typing key rejected: \(binding.display)")
     }
-    // The pad's tool commands (tablet-tools-v1 B.3): bare letters by default, accepted for these five only, rebindable, never in a menu.
+    // Pad tool commands: bare letters by default, only for these five, rebindable, never in a menu.
     let tools: [(AppCommand, String)] = [(.toolPen, "p"), (.toolHighlighter, "h"), (.toolEraser, "e"), (.toolLasso, "l"), (.toolTyping, "t")]
     for (command, key) in tools {
         try check(store.binding(for: command) == KeyBinding(key, []) && command.padTool != nil, "\(command.title) defaults to bare \(key.uppercased())")

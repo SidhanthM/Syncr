@@ -71,7 +71,7 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 /** One action of the pill: a feathered glyph and what it is called. */
 private class PillAction(val art: PenArt, val label: String, val on: Boolean = false, val tint: Color? = null, val onClick: () -> Unit)
 
-/** A pill's surface: arrives and leaves behind a soft front (flow-v1 A.1), is not composed once gone, and stands still at rest. */
+/** A pill's surface: arrives and leaves behind a soft front, is not composed once gone, and stands still at rest. */
 @Composable
 private fun FrontSurface(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     val reduced = Syncr.reducedMotion
@@ -84,7 +84,7 @@ private fun FrontSurface(visible: Boolean, modifier: Modifier, content: @Composa
 }
 
 /**
- * Everything the selection puts on top of the canvas (flow-v1 S.3): the pill of actions above the box (hidden while a gesture
+ * Everything the selection puts on top of the canvas: the pill of actions above the box (hidden while a gesture
  * moves it), the Style panel, and the Paste pill offered after a tap on empty paper. Screen pixels, in the canvas's own frame.
  */
 @Composable
@@ -120,7 +120,7 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
                     maxOf(pillAt.first + pill.width, rect.right), maxOf(pillAt.second + pill.height, rect.bottom))
                 val at = PillPlacement.place(pillBox, panel.width.toFloat(), panel.height.toFloat(), frame, gap, inset)
                 Box(Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }.onSizeChanged { panel = it }) {
-                    StylePanel(dark, onChange = { view?.styleSelection(it) }, onPreview = { view?.previewThickness(it) })
+                    StylePanel(onChange = { view?.styleSelection(it) }, onPreview = { view?.previewThickness(it) })
                 }
             }
         }
@@ -152,12 +152,9 @@ private fun SelectionPill(actions: List<PillAction>, label: String? = null) {
     }
 }
 
-/**
- * The Style panel: colour (the five inks first, then the whole picker), thickness (a step thinner or thicker), pen (fountain,
- * ballpoint, fineliner, highlighter). Each tap changes only that attribute of each stroke, and text takes colour only.
- */
+/** Style panel: colour, thickness step, pen. Each changes only that attribute; text takes colour only. */
 @Composable
-private fun StylePanel(dark: Boolean, onChange: (StyleChange) -> Unit, onPreview: (Float?) -> Unit) {
+private fun StylePanel(onChange: (StyleChange) -> Unit, onPreview: (Float?) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     val ink by remember(context) { InkPreferencesStore.state(context) }.collectAsState()
@@ -238,7 +235,7 @@ private fun ThicknessSlider(onPreview: (Float?) -> Unit, onCommit: (Float) -> Un
     }
 }
 
-/** The Lasso tool's options (flow-v1 S.1): Freeform or Box, remembered. */
+/** The Lasso tool's options: Freeform or Box, remembered. */
 @Composable
 internal fun LassoOptions(box: Boolean, onBox: (Boolean) -> Unit) {
     val c = Syncr.colors

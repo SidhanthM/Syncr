@@ -103,8 +103,8 @@ fn every_language_has_keyword_string_and_comment() {
         }
         let spans = kinds(language, code);
         check_sorted(code, &highlight_code((*language).into(), (*code).into()));
-        // Which of the three each grammar can show: JSON has no keywords or comments; markup and YAML have
-        // tags/keys rather than keywords.
+        // Which of the three each grammar can show: JSON has no keywords or comments; markup and YAML have tags/keys rather
+        // than keywords.
         let string = has(&spans, CodeToken::String)
             || has(&spans, CodeToken::Attribute) && *language == "css";
         let comment = has(&spans, CodeToken::Comment);
@@ -308,7 +308,7 @@ fn rust_file(lines: usize) -> String {
 }
 
 fn p95(language: &str, code: &str) -> (f64, f64) {
-    let _ = highlight_code(language.into(), code.into()); // build the configuration first
+    let _ = highlight_code(language.into(), code.into()); // Builds the configuration first.
     let mut times: Vec<f64> = (0..50)
         .map(|_| {
             let t = std::time::Instant::now();

@@ -3,12 +3,12 @@ package dev.syncr.prototype.link
 import dev.syncr.core.LinkTimings
 import dev.syncr.core.linkTimings
 
-/** Every link timing, from the core: read once, never typed in again (deepen-link P.1). */
+/** Every link timing, from the core: read once, never typed in again. */
 val LINK_TIMINGS: LinkTimings by lazy { linkTimings() }
 
 /**
- * When the phone's link may touch the network. Plain functions so the rule is tested on the host: the link is off until the
- * user turns it on in Settings, and with it off no socket is opened, no discovery runs and no Wi-Fi lock is taken.
+ * When the phone's link may touch the network (plain functions, host-tested): off until turned on in Settings; while off no
+ * socket is opened, no discovery runs and no Wi-Fi lock is taken.
  */
 object LinkPolicy {
     const val ENABLED_BY_DEFAULT = false
@@ -17,9 +17,8 @@ object LinkPolicy {
     fun shouldRun(enabled: Boolean, startedActivities: Int) = enabled && startedActivities > 0
 
     /**
-     * How long the link keeps running after the app's last screen stopped. A screen Android makes again (the phone turned, the pad
-     * setting its orientation) stops before its new copy starts, so the count of started screens touches zero for a moment; without
-     * this the connection and Bluetooth were remade each time, and Bluetooth took 1.2 to 1.8 s to carry ink again.
+     * The link keeps running this long after the last screen stopped, because a rotation briefly leaves no screen started.
+     * Without the delay, the connection and Bluetooth would be remade.
      */
     const val STOP_GRACE_MS = 3_000L
 

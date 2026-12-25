@@ -1,5 +1,4 @@
-//! Strokes keep the look they were drawn with (look-and-ink-v1 parts 1 and 2): additive tags, and
-//! nothing about another stroke changes a mesh.
+//! Strokes keep the look they were drawn with: additive tags; nothing about another stroke changes a mesh.
 mod common;
 use common::{NewNote, base, brush, new_note, path};
 use std::sync::Arc;

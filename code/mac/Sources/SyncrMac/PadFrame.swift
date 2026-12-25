@@ -1,11 +1,10 @@
 import CoreGraphics
 import Foundation
 
-// The pad's Local mode (rework-v1 §V, as built 2026-11-16). Pure: no sockets, no views.
+// The pad's Local mode. Pure: no sockets, no views.
 
-/// The pen frame: the rectangle of the note's canvas that the phone's pad covers in Local mode. It starts as a share of
-/// the Mac's visible view and is then pinned to the canvas: scrolling or zooming on the Mac does not move it, only the
-/// phone does, asking for a rectangle in canvas units that the Mac answers with the one it settled on.
+/// The pen frame: the canvas rectangle the phone's pad covers in Local mode. Starts as a share of the visible view, then
+/// pinned: Mac scroll and zoom do not move it, only the phone, which the Mac answers with what it settled on.
 package struct PadFrame: Equatable, Sendable {
     package static let minWidth: CGFloat = 400
     static let canvasWidth: CGFloat = LinkLimits.referenceWidth
@@ -59,8 +58,8 @@ package struct PadFrame: Equatable, Sendable {
         return CGRect(x: min(max(edges.lowerBound, x), edges.upperBound - w), y: unbounded ? y : max(paper?.minY ?? 0, y), width: w, height: h)
     }
 
-    /// How far the view has to scroll, in canvas units, for `rect` to be inside it. A frame larger than the view cannot be: the view then
-    /// goes inside the frame, and once it is there nothing moves, so the two never chase each other.
+    /// Scroll (canvas units) to bring `rect` inside the view. A frame larger than the view cannot be: the view goes inside it
+    /// and then nothing moves, so they never chase.
     package static func scroll(toShow rect: CGRect, view: CGRect, unbounded: Bool = false, paper: CGRect? = nil) -> CGVector {
         let u = usable(view, unbounded: unbounded, paper: paper)
         func shift(_ lo: CGFloat, _ hi: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {

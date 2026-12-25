@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Brand-handwritten M2: the sonar grid's values (the design page's `sonarDots()`), in dp. */
+/** The sonar grid's values (the design page's `sonarDots()`), in dp. */
 class SonarTest {
     private val band = Sonar.BAND_DP; private val diag = 100f
 

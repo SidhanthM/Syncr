@@ -154,8 +154,8 @@ internal class RichText(private val shaper: Shaper) {
     }
 
     /**
-     * A row of worded buttons for the answer [id], from [x] with its top at [y] + the gap over it: drawn only when [shown],
-     * the room being the caller's either way. [said] tells TalkBack which answer they are about.
+     * Worded buttons for answer [id] from [x], below [y] plus the gap: drawn only when [shown], room taken either way. [said]
+     * tells TalkBack which answer.
      */
     fun row(id: String, actions: List<CardAction>, x: Float, y: Float, shown: Boolean, folded: Boolean = false, said: String = "",
         why: String? = null, width: Float = Float.MAX_VALUE): RichResult {
@@ -232,8 +232,8 @@ internal class RichText(private val shaper: Shaper) {
     }
 
     /**
-     * The card of the answer [id], [width] wide: [body], then [under] units kept for its drawing, then its row when it has
-     * one ([actions] empty: no room for any). Folded, it is one line. A [cursor] stands after the last letter still arriving.
+     * Answer card: [body], [under] units for its drawing, then its row if [actions] non-empty. Folded is one line; [cursor]
+     * follows the last arriving letter.
      */
     fun framed(id: String, body: RichResult, width: Float, summary: String, actions: List<CardAction>, shown: Boolean = true,
         folded: Boolean = false, under: Float = 0f, cursor: Boolean = false, why: String? = null, drawing: List<InkPreview> = emptyList()): RichResult {

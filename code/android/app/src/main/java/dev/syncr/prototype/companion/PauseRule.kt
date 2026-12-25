@@ -29,13 +29,12 @@ object PauseRule {
         val strokes: Int = 0,
         val letters: Int = 0,
         val busy: Boolean = false,
-        val unopened: Boolean = false,
         val shareUsed: Boolean = false,
     )
 
     /** What may be read for now, or null: Syncr stays silent. */
     fun due(m: Moment): Began? {
-        if (m.busy || m.unopened || m.shareUsed || (m.strokes <= 0 && m.letters <= 0)) return null
+        if (m.busy || m.shareUsed || (m.strokes <= 0 && m.letters <= 0)) return null
         if (m.sinceRead != null && m.sinceRead < BETWEEN_READS) return null
         return when (m.sign) {
             Sign.QUESTION -> Began.QUESTION.takeIf { m.still >= QUESTION_STILL }

@@ -1,10 +1,8 @@
 import AppKit
 
-/// Every duration of the Mac's motion, in one place; the phone's `Motion.kt` has the same names. Calm: nothing moves at
-/// rest, motion only answers the user, every change runs 150 to 280 ms on ease-out (no springs, no bounce), appearing and
-/// leaving is the soft front, line art is drawn on once, and only the waiting pen loops while the companion works.
+/// These are all the durations of the Mac's motion, with the same names as in the phone's `Motion.kt`. Motion only answers the
+/// user: it takes 150 to 280 ms with ease-out and no bounce, and only the waiting pen loops.
 package enum Motion {
-    // The table: three durations and one easing.
     /// A press, a hover, a menu: the quickest thing that still reads as an answer.
     package static let quick: CFTimeInterval = 0.15
     /// Things appearing or leaving in place: the sticky title, a text line that changed.
@@ -14,7 +12,6 @@ package enum Motion {
     /// Ease-out: starts fast, settles gently. The only easing.
     nonisolated(unsafe) static let easeOut = CAMediaTimingFunction(controlPoints: 0.2, 0, 0, 1)
 
-    // Names for what uses them.
     /// The soft front of what the owner's own actions bring in or send away.
     package static let dissolve: CFTimeInterval = standard
 
@@ -59,9 +56,8 @@ package enum Motion {
 
     package static let revealSeconds: CFTimeInterval = Motion.reveal
 
-    /// The soft front, from the view's top edge down (the page's `softFront`): fully shown behind the front, fading to nothing
-    /// over its last 23%. A gradient 1.3 view-heights tall hangs from the top edge inside the mask and grows with `scale(y:)`,
-    /// so at 1 the view is whole. The render server plays the growth; the main thread does nothing while ink or typing runs.
+    /// The soft front from the top edge down, which fades to nothing over its last 23%. The render server plays it, so the main
+    /// thread does nothing.
     private static func softFront(_ view: NSView, _ layer: CALayer) -> (mask: CALayer, front: CAGradientLayer) {
         let mask = CALayer()
         mask.frame = layer.bounds

@@ -1,8 +1,8 @@
 import AppKit
 import SyncrCore
 
-// Ink keeps its words (answers-v1 A). The core decides what a stroke belongs to and where it is shown; this measures the page's
-// text for it, shows the strokes there and opens the room in the text. Nothing here runs between the pen and the screen.
+// Ink keeps its words: the core decides what a stroke belongs to, and this measures the text, places the strokes and opens
+// room. Nothing here runs between the pen and the screen.
 
 /// The note's page as far as its ink is concerned.
 @MainActor package final class InkPage {
@@ -121,10 +121,8 @@ import SyncrCore
 
     // MARK: The pen's lift
 
-    /// The pen lifted. The stroke is saved first and nothing here waits for its home: what comes back runs on the writing
-    /// thread once the stroke is stored and answered, and saves the home in a command of its own, which one undo takes back with
-    /// the stroke (`NotebookController.history`). Read from the page as last laid out; when that is not the page as it stands (its
-    /// first stroke, a letter being composed), it is measured once the stroke is on screen (`homeNow`).
+    /// On pen lift, the stroke is saved first and nothing waits for its home. The returned work runs on the writing thread and
+    /// saves the home in its own command, which one undo takes back with the stroke (`NotebookController.history`).
     package func lift(_ commit: StrokeCommit) -> (@Sendable (SyncrLibrary, DrawStroke) -> Void)? {
         guard shown(), model.shownNote == commit.noteId, !model.loading, let drawing = model.drawing, commit.sheetId == drawing.sheetId,
               let block = drawing.homes.block, !drawing.homes.full else { return nil }

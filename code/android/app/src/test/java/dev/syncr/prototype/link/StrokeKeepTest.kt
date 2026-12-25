@@ -21,8 +21,8 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * Deepen-link S.2 without a socket: finished strokes live in the core's outbox (on disk) until the Mac's verdict, are sent again on
- * every new connection and when the Mac says "later", and a full pen ring, a refused preview or a bad sample never costs the stroke.
+ * Finished strokes live in the core's on-disk outbox until the Mac's verdict, resent on every new connection and on "later"; a
+ * full ring, refused preview or bad sample never costs the stroke.
  */
 class StrokeKeepTest {
     private val h = SessionHarness()
@@ -91,7 +91,7 @@ class StrokeKeepTest {
         assertEquals(2, pump.commitsQueued)
     }
 
-    /** Remaining-v1 merge: a resent kept stroke (K.4) beats a note transfer already queued on the new connection (L.5). */
+    /** A resent kept stroke beats a note transfer already queued on the new connection. */
     @Test fun aKeptStrokeResentAfterAReconnectGoesAheadOfAQueuedNoteTransferAndOnce() {
         online()
         val s1 = newId()
@@ -147,7 +147,7 @@ class StrokeKeepTest {
         assertEquals(listOf(10f, 11f, 40f, 41f, 42f).size, xs(h.out.commits.single()).size)
     }
 
-    /** Deepen-link I.4: the core collects the stroke from the same batches, across a reconnect, with no copy kept on the phone. */
+    /** The core collects the stroke from the same batches, across a reconnect, with no phone-side copy. */
     @Test fun aStrokeDrawnAcrossAReconnectIsCollectedWhole() {
         online()
         assertEquals("the queue numbers frames from this welcome", 1, h.out.welcomes)
@@ -179,7 +179,7 @@ class StrokeKeepTest {
         assertEquals(0, pump.commitsQueued)
     }
 
-    // ---- S.2.2: a full ring never costs a finished stroke
+    // A full ring never costs a finished stroke
 
     /** Every slot taken: hovers fill the ordinary ones, strokes that only begin the reserved ones. The link thread has not run. */
     private fun fillRing() {
@@ -238,7 +238,7 @@ class StrokeKeepTest {
         assertFalse(h.feed.begin(note, sheet, newId(), brush, commit = false, hasTilt = false, hasOrientation = false))
     }
 
-    // ---- S.2.3 and S.2.4: preview trouble and bad values do not cost the stroke
+    // Preview trouble and bad values do not cost the stroke
 
     @Test fun aRefusedPreviewFrameStillCommits() {
         // The core takes the batch for the commit and refuses its preview frame (a value out of range).
@@ -285,7 +285,7 @@ class StrokeKeepTest {
         assertTrue(logs.any { "no usable sample left" in it })
     }
 
-    // ---- S.2.5: verdicts
+    // Verdicts
 
     @Test fun laterIsSentAgainOnTheSameConnection() {
         online()
@@ -344,7 +344,7 @@ class StrokeKeepTest {
         assertTrue(File(dir, "refused/$id.stroke").exists())
     }
 
-    // ---- S.1 and S.2.1: the outbox outlives the app
+    // The outbox outlives the app
 
     @Test fun anOutboxReopenedOnTheSameFolderSendsItsStrokesAtTheNextWelcome() {
         online()

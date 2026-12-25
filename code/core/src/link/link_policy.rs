@@ -1,11 +1,10 @@
-//! Link policy (deepen-link P.1, P.2): every link timing in one record, and the dead-link watch.
+//! Link policy: every link timing in one record, and the dead-link watch.
 //!
-//! [`link_timings`] is read once by each platform. [`LinkWatch`] is one connection's watch: the platform tells it what happened
-//! (bytes came in, hello, welcome, a pong, a network change) and asks it, on each watchdog pass, whether to do nothing, send a
-//! ping or close. It holds no clock and no thread: every call carries `now_ms`, so tests run on a supplied clock.
+//! [`link_timings`] is read once per platform. [`LinkWatch`] watches one connection: the platform reports events and asks on
+//! each pass whether to wait, ping or close. No clock or thread: every call carries `now_ms`.
 //!
-//! Alive means any byte. "Active" (the short limit and the one-second ping) is one definition for both roles: a pad or the pointer
-//! open, the pen active, a note transfer in either direction, or file bytes received in the last [`LinkTimings::file_active_ms`].
+//! Alive means any byte. "Active" (short limit, one-second ping) is the same for both roles: pad or pointer open, pen active, a
+//! note transfer either way, or file bytes within [`LinkTimings::file_active_ms`].
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -51,17 +50,17 @@ pub struct LinkTimings {
     pub phone_hold_ms: u64,
     pub phone_open_stroke_hold_ms: u64,
     pub phone_small_transfer_bytes: u32,
-    /// The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway. The two
-    /// holds stay different on purpose: the phone sees its own pen, the Mac infers it from frames.
+    /// The Mac holds a note transfer this long after a live frame; one of at most `mac_small_transfer_bytes` goes anyway.
+    /// Differs from the phone's hold on purpose: the phone sees its pen, the Mac infers it from frames.
     pub mac_hold_ms: u64,
     pub mac_small_transfer_bytes: u64,
-    /// A trackpad packet older than this is late: on the phone, waiting since the app handed it over; on the Mac, since the socket
-    /// read or, with a clock offset, since the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
+    /// A trackpad packet older than this is late: on the phone, since the app handed it over; on the Mac, since the socket read
+    /// or, with a clock offset, the phone's `ts`. The phone then stops pointer mode; the Mac neuters the packet.
     pub pointer_max_age_ms: u64,
     /// More than this many trackpad packets waiting on the phone stops pointer mode rather than replay them.
     pub pointer_queue_max: u32,
-    /// Development builds' hitch recorder (hitch-hunt H.1): while the pen is down, no new ink presented on the Mac for longer
-    /// than this (two frames of a 60 Hz panel), although the pen made samples meanwhile, is a hitch. Microseconds.
+    /// Development builds' hitch recorder: pen down, samples made, but no new ink presented on the Mac for longer than this
+    /// (two 60 Hz frames) is a hitch. Microseconds.
     pub hitch_gap_us: u64,
 }
 
@@ -201,8 +200,8 @@ impl LinkWatch {
         s.created_ms = now_ms;
     }
 
-    /// The peer's first word arrived: the Mac got `hello`, or the Mac answered with `welcome`, a pairing request or a refusal.
-    /// What follows (a code to type) is not the watch's business until `welcome`.
+    /// The peer's first word arrived: `hello` on the Mac; `welcome`, a pairing request or a refusal on the phone. Typing a code
+    /// is not the watch's business until `welcome`.
     pub fn hello_done(&self) {
         lock(&self.state).hello_done = true;
     }
@@ -299,26 +298,24 @@ impl LinkWatch {
         WatchAction::Nothing
     }
 
-    /// Ping `id` (asked for by a pass or `welcome`) left at `at_ms` by a clock finer than whole milliseconds. Optional: without it
-    /// the pass's time counts. With it, and `pong` given the same fine clock, the round trip and the offset keep sub-millisecond
-    /// precision; on a link whose round trip is under a millisecond (loopback) whole milliseconds would bias the offset by up to one.
+    /// Ping `id` left at `at_ms` by a sub-millisecond clock. Optional. With it, and the same clock given to `pong`, round trip
+    /// and offset keep sub-ms precision; on loopback whole ms would bias the offset by up to one.
     pub fn ping_sent(&self, id: u64, at_ms: f64) {
         if let Some(sent) = lock(&self.state).pending.get_mut(&id) {
             *sent = at_ms;
         }
     }
 
-    /// A pong for ping `id` arrived at `now_ms` (whole ms, or finer as for `ping_sent`), carrying the peer's clock. The round trip in
-    /// ms, or None for an unknown ping. The sample goes into the clock window (32 samples; the lowest round trip gives the offset).
+    /// A pong for ping `id` arrived at `now_ms`, carrying the peer's clock. Returns the round trip in ms, None for an unknown
+    /// ping. The lowest round trip of the last 32 samples gives the offset.
     pub fn pong(&self, id: u64, remote_now_ms: u64, now_ms: f64) -> Option<f64> {
         let remote = remote_now_ms as f64;
         self.pong_held(id, remote, remote, now_ms)
     }
 
-    /// The same, for a peer that said when it read the ping (`remote_got_ms`) and when it wrote the pong (`remote_sent_ms`), both
-    /// on its clock and finer than whole ms (the pong's optional `got_us` and `now_us`). The time the peer held the ping is not part
-    /// of the round trip, and the offset is the mean of the two legs, so a ping that waited on a busy thread before its answer
-    /// (the first one, at welcome) no longer moves the offset by half that wait. The round trip in ms, or None for an unknown ping.
+    /// As `pong`, for a peer that said when it read the ping (`remote_got_ms`) and wrote the pong (`remote_sent_ms`), on its
+    /// clock (the pong's optional `got_us` and `now_us`). The held time is excluded from the round trip and the offset is the
+    /// mean of the two legs, so a delayed answer does not skew it. None for an unknown ping.
     pub fn pong_held(
         &self,
         id: u64,

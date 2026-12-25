@@ -35,9 +35,8 @@ import dev.syncr.prototype.ui.theme.floatingSurface
 private enum class CanvasPopup { NONE, WAYPOINTS }
 
 /**
- * The infinite canvas (P3): the same paper-and-pen note view with no edges, a quiet bar for zoom, Fit all, the minimap,
- * and waypoints, and the same tool bubble and typing as a note. The app picks this or [NoteScreen] by the note's kind.
- * It has no title band: a canvas has no masthead.
+ * The infinite canvas: the note view without edges, with zoom, Fit all, minimap, waypoints, tool bubble and typing. Chosen
+ * over [NoteScreen] by note kind. No title band.
  */
 @Composable
 fun CanvasEditorScreen(vm: NotesViewModel, state: NotesState, dark: Boolean, tools: ToolState, actions: NoteActions,

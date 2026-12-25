@@ -14,9 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Emulator-only (the gate of [debugHooksAllowed]): `DEBUG_TEXT_TRACE --es do on|off|reset|report` turns the typed-text trace
- * ([TextTrace], remaining-v1 L.2) on and off and logs its line under `SyncrText`. The typing driver itself lives in the
- * editor ([TEXT_TYPE_BURST]), which must be open.
+ * Emulator-only ([debugHooksAllowed]): `DEBUG_TEXT_TRACE --es do on|off|reset|report` controls the typed-text trace
+ * ([TextTrace]), logged under `SyncrText`. The typing driver ([TEXT_TYPE_BURST]) needs the editor open.
  */
 @Composable
 internal fun TextDebugHooks() {
@@ -49,7 +48,7 @@ internal fun EditorDebugHooks(repo: NotesRepository, canvas: NoteCanvasView?, no
             runCatching { repo.saveText(stored, stored.text + "\nedited elsewhere") }
         }
     }
-    // The latency driver (remaining-v1 L.2): bursts of keys typed into this editor at the caret, as a person would.
+    // Latency driver: types bursts of keys into this editor at the caret, as a person would.
     DebugReceiver(TEXT_TYPE_BURST, key = noteId) { i ->
         val count = i.getIntExtra("count", 15); val interval = i.getIntExtra("interval", 100).toLong()
         val bursts = i.getIntExtra("bursts", 1); val gap = i.getIntExtra("gap", 1500).toLong()

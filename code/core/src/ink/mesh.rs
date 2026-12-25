@@ -1,34 +1,18 @@
-//! Stroke mesh (`mac-api.md` §1): turns stored samples plus a [`StrokeStyle`] into triangles for
-//! hosts without an ink engine (the Mac draws them with Metal). Pure and stateless.
+//! Turns stored samples and a [`StrokeStyle`] into triangles, for hosts without an ink engine (the Mac draws them with Metal).
+//! It follows the phone's AndroidX Ink brush: a stroke is the union of the convex hulls of consecutive tip shapes along the
+//! path. Pure and stateless.
 //!
-//! Model, following the phone's AndroidX Ink brush built from the same style: the stroke is the
-//! union of the convex hulls of consecutive tip shapes along the modeled path. Steps:
+//! 1. Decode and validate like `decode_samples`, and drop repeated (x, y, time) samples.
+//! 2. Fill gaps longer than `1 / upsampling_hz`, then smooth position and pressure over `smoothing_window_ms`. The window
+//!    shrinks at the ends, so the first and last points stay.
+//! 3. Size each point by pressure x speed thinning x start and end tapers, clamped to [0, 2]. A taper depends on the distance
+//!    to the other end, so a tap is a full dot.
+//! 4. Drop points whose removal moves the outline by at most `epsilon`, in the stroke's own units before the transform.
+//! 5. Emit each pair of tips as one hull. Neighbouring hulls overlap, which is why translucent ink sets `discard_self_overlap`.
+//! 6. Transform the vertices. That may flip the winding, so renderers should not cull back faces.
 //!
-//! 1. Decode and validate exactly like `decode_samples`; drop repeated (x, y, time) samples, which
-//!    the phone's renderer also drops.
-//! 2. Upsample gaps longer than `1 / upsampling_hz` (and long spatial gaps), then smooth position and
-//!    pressure with a centred sliding time window of `smoothing_window_ms`, shrunk at the ends so the
-//!    stroke keeps its first and last points.
-//! 3. Per point size multiplier = pressure (smoothed, time-damped, eased by the phone's pressure
-//!    curve, mapped to `pressure_low..pressure_high`) x speed thinning (time-damped 18 ms like the
-//!    phone) x start/end tapers (gated by the distance to the other end, so a tap is a full dot),
-//!    clamped to [0, 2] like Ink.
-//! 4. Drop points whose removal changes the outline by at most `epsilon`.
-//! 5. The tip is a rounded rectangle (`tip_scale_x/y` x size, `corner_rounding`, rotated by
-//!    `tip_rotation_degrees`; a circle for pens, a flat chisel for the highlighter), polygonised so
-//!    arcs deviate at most `epsilon`. Each consecutive pair of tips emits its convex hull as a
-//!    triangle fan; a single point emits one tip (a dot). Round tips therefore give round joins and
-//!    caps. Triangles of neighbouring hulls overlap; that is why translucent ink sets
-//!    `discard_self_overlap`.
-//! 6. Vertices are transformed by the affine and written as f32.
-//!
-//! Determinism: all arithmetic is IEEE-754 f64 using only +, -, *, /, sqrt, floor/ceil and
-//! comparisons, which are correctly rounded on every platform; exp/sin/cos are evaluated by fixed
-//! series here instead of the platform libm, and sorting uses a total order. Rust never contracts
-//! a*b+c into an FMA implicitly.
-//!
-//! Interpretations: `epsilon` is measured in the stroke's own (pre-transform) units; the transform
-//! may flip winding, so renderers should not cull back faces.
+//! The result is the same on every platform: f64 with only basic arithmetic, and exp/sin/cos from fixed series here, not the
+//! platform libm.
 use crate::{
     Affine, Brush, BrushFamily, BrushSize, CoreResult, PenFeel, PenLook,
     error::{invalid, limit},
@@ -86,8 +70,7 @@ const SPEED_START_UNITS: f32 = 900.0;
 const SPEED_END_UNITS: f32 = 4500.0;
 const PRESSURE_CURVE: [f32; 4] = [0.25, 0.5, 0.6, 1.0];
 const SPEED_DAMPING_SECONDS: f64 = 0.018;
-// The feel the Mac has always drawn with: pressure 0.5, smoothing 0.5, taper on. Strokes without a
-// stored feel keep it, so old notes render exactly as before.
+// The default feel: pressure 0.5, smoothing 0.5, taper on. Strokes without a stored feel use it, so old notes render the same.
 const DEFAULT_PRESSURE: f32 = 0.5;
 const DEFAULT_SMOOTHING: f32 = 0.5;
 
@@ -149,7 +132,7 @@ impl Feel {
             1.0 + (p - 0.5) * 1.4
         }
     }
-    /// A stroke with no stored feel: the Mac's historical constants (20 ms window).
+    /// A stroke with no stored feel: the legacy constants (20 ms window).
     fn legacy() -> Feel {
         Feel {
             gain: DEFAULT_PRESSURE * 2.0,
@@ -200,7 +183,7 @@ pub(crate) fn brush_width(brush: &Brush) -> f32 {
     }
 }
 
-/// The numbers ink is drawn and hit-tested by, read once per app (deepen-link v2 Y.3.2): the pressure response
+/// The numbers ink is drawn and hit-tested by, read once per app: the pressure response
 /// (CSS cubic Bézier control points x1, y1, x2, y2), how long speed thinning lags, the three brush widths in canvas
 /// units, the highlighter's multiple, and the eraser's reach.
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
@@ -227,9 +210,8 @@ pub fn ink_numbers() -> InkNumbers {
     }
 }
 
-/// How a stored brush is drawn: its look and stored feel, nothing from any current setting, so a
-/// stroke looks the same every time and on every device. Strokes without a look are Fountain and
-/// without a feel use the historical Mac feel.
+/// How a stored brush is drawn, from its look and feel only, never a current setting, so it looks the same everywhere. No look
+/// means Fountain; no feel means the legacy feel.
 #[uniffi::export]
 pub fn default_stroke_style(brush: Brush) -> StrokeStyle {
     stroke_style(&brush, 0.0)
@@ -371,8 +353,7 @@ fn tessellate(blob: &[u8], style: &StrokeStyle, transform: &Affine) -> CoreResul
     tessellate_channels(&channels, style, transform)
 }
 
-/// [`tessellate_stroke`] from samples already checked by `samples::validate` (the Mac's live ink builds its pieces from what it
-/// received, with no blob in between): the same arithmetic, so the same bytes.
+/// [`tessellate_stroke`] from samples already checked by `samples::validate` (the Mac's live ink): same arithmetic, same bytes.
 pub(crate) fn tessellate_channels(
     channels: &crate::SampleChannels,
     style: &StrokeStyle,
@@ -689,9 +670,8 @@ pub(crate) fn sin_cos(x: f64) -> (f64, f64) {
     (s, c)
 }
 
-/// [`pressure_curve`]'s answers by the exact bits of the pressure asked, in a fixed table (a slot holds the newest answer that
-/// hashed there). Its 50-step bisection was most of the time a live ink drain spent in the core (deepen-link-v2 L.2): the tail is
-/// modelled again for every batch, and every pressure but the newest few was asked the drain before.
+/// [`pressure_curve`]'s answers by the pressure's exact bits, in a fixed table (a slot holds the newest answer hashed there).
+/// The 50-step bisection dominated live ink drains, which re-model the tail every batch.
 pub(crate) struct CurveMemo {
     slots: Vec<(u64, f64)>,
 }
@@ -1118,8 +1098,8 @@ mod tests {
         let second = tessellate_stroke(samples, pen(BrushSize::Medium), IDENTITY).unwrap();
         assert_eq!(first, second);
         check_well_formed(&first);
-        // Pinned output: a change here must bump MESH_RENDERER_VERSION. Other platforms running
-        // these tests check cross-platform byte identity.
+        // Pinned output: a change here must bump MESH_RENDERER_VERSION. Other platforms running these tests check
+        // cross-platform byte identity.
         assert_eq!(
             (fnv(&first.vertices), fnv(&first.indices)),
             (8_538_395_083_647_730_367, 11_389_533_359_824_591_817),

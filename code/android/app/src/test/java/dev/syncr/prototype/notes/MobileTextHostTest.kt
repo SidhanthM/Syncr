@@ -21,7 +21,7 @@ class MobileTextHostTest {
                 assertEquals("Mac café 😀!\nSecond line", note.snapshot().textBlocks.single().text)
                 assertThrows(IllegalArgumentException::class.java) { TextCommands.save(note.snapshot(), draft, "stale overwrite", ::newId) }
                 val current = TextCommands.draft(note.snapshot())
-                val command = TextCommands.explanation(note.snapshot(), current, 4, 11, "An accented word and an emoji.", ::newId)
+                val command = TextCommands.response(current.head!!, AnchorTarget.Text(current.blockId!!, 4u, 14u, false), "An accented word and an emoji.", null, ::newId)
                 note.submit(command)
                 var snapshot = note.snapshot()
                 val anchor = snapshot.companionItems.first { it.body is CompanionBody.Anchor }.body as CompanionBody.Anchor

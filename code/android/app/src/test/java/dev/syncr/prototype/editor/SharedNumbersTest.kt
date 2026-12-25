@@ -12,7 +12,7 @@ import dev.syncr.core.InkColour
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The phone reads the core's slash table, typing throttle and ink numbers (deepen-link v2 Y.2, Y.3). */
+/** The phone reads the core's slash table, typing throttle and ink numbers. */
 class SharedNumbersTest {
     @Test fun everyCommandInTheCoreTableHasAnActionHere() {
         val names = dev.syncr.core.slashCommands().map { it.name }

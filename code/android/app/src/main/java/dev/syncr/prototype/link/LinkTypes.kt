@@ -44,7 +44,7 @@ interface PairingStore {
     fun save(pairing: Pairing)
     /** Forgets the pairing, and with it what the Mac's paper was. */
     fun forget()
-    /** Whether the Mac's page was dark when it last said (themes-v1); null before it has. */
+    /** Whether the Mac's page was dark when it last said; null before it has. */
     fun paper(): Boolean?
     fun savePaper(dark: Boolean)
 }
@@ -79,9 +79,8 @@ interface NoteSource {
     fun applyCopy(id: String, file: File): CopyOutcome = CopyOutcome.Refused("not supported")
 
     /**
-     * True while the note on screen is [id] and its editor has a change staged but not yet stored: a merge then is refused.
-     * [applyCopy] and [applyDelta] wait for the editor's saves first; one still refused while this is true is tried again
-     * (remaining-v1 L.4). Cheap; any thread.
+     * True while the on-screen note is [id] and its editor has an unstored change: a merge then is refused. [applyCopy] and
+     * [applyDelta] wait for saves first; a refusal while this is true is retried. Cheap; any thread.
      */
     fun editing(id: String): Boolean = false
 
@@ -95,9 +94,8 @@ interface NoteSource {
     fun exportDelta(id: String, base: Map<String, String>, dest: File): DeltaExport? = null
 
     /**
-     * Delta sync: merges the verified delta [file] for note [id]. [CopyOutcome.Applied.how] is `delta` when it applied
-     * cleanly and left nothing missing, `delta-short` when it did not (rejected operations, or fewer operations from some
-     * author than the sender has): the caller then asks for a whole copy. Blocking; the caller deletes [file] after.
+     * Delta sync: merges the verified delta [file] into note [id]. `how` is `delta` when clean and complete, `delta-short`
+     * when operations were rejected or missing: the caller then asks for a whole copy. Blocking; the caller deletes [file].
      */
     fun applyDelta(id: String, file: File): CopyOutcome = CopyOutcome.Refused("not supported")
 }
@@ -115,10 +113,9 @@ sealed interface CopyOutcome {
 }
 
 /**
- * The core's live ink queue (`InkOut`) as the link uses it, so schedulers can be tested with a stand-in. Link thread only. Every
- * frame of a stroke names the stroke ([InkStroke]: its IDs, brush and epoch, given once at Begin); a batch of samples
- * is one byte array in the Samples body's layout ([BatchPacker]). True from a frame call means the frame was queued; false that it
- * was refused (a value out of range) or not asked for.
+ * The core's live ink queue (`InkOut`), behind an interface for test stand-ins. Link thread only. Every frame names its stroke
+ * ([InkStroke]); samples are one byte array in the [BatchPacker] layout. A frame call returns true if queued, false if refused
+ * (value out of range) or not asked for.
  */
 interface PreviewOut {
     fun begin(stroke: InkStroke, sequence: Long, sentMs: Long): Boolean
@@ -217,9 +214,8 @@ data class CanvasRect(val x: Double, val y: Double, val w: Double, val h: Double
 }
 
 /**
- * The Mac's active note, from `target`. [noteId] is null when there is none. The pad's fields (rework-v1 §V) are null
- * when the Mac sends none: [frame] is the pen frame while the pad is in Local mode, [view] the canvas the Mac's window
- * shows, [pageHeight] how far down the page goes.
+ * The Mac's active note, and [noteId] is null when there is none. The pad's fields are null when not sent: [frame] is the pen
+ * frame in Local mode, [view] is the canvas in the Mac's window, and [pageHeight] is how far down the page goes.
  */
 data class StreamTarget(
     val noteId: String? = null, val sheetId: String? = null, val writable: Boolean = false,

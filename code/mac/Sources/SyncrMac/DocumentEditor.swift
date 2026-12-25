@@ -66,7 +66,7 @@ import AppKit
     /// Checks only: how many times the whole text was styled.
     package private(set) var styles = 0
     private var pending: DispatchWorkItem?
-    /// When the oldest keystroke not yet committed arrived, and when the text was last committed (seconds, `uptime`); 0 for none.
+    /// When the oldest uncommitted keystroke arrived, and when text was last committed (seconds, `uptime`); 0 for none.
     private var dirtySince = 0.0, lastCommit = 0.0
     package var onRename: ((String) -> Void)?
     /// What the title field was filled with; ending an edit that left it so renames nothing.
@@ -399,8 +399,8 @@ import AppKit
         }
         return true
     }
-    /// macOS corrects and replaces words as the person set it up in System Settings (Keyboard). Code is not words: it stays as it was written.
-    /// Taken out here and not refused one by one as they go in: macOS counts a refused change as made, and puts the next ones in the wrong place.
+    /// macOS corrects and replaces words, but code must stay as written. Those changes are removed here and not refused one by
+    /// one, because macOS counts a refused change as made and misplaces the next ones.
     package func textView(_ view: NSTextView, didCheckTextIn range: NSRange, types: NSTextCheckingTypes, options: [NSSpellChecker.OptionKey: Any], results: [NSTextCheckingResult], orthography: NSOrthography, wordCount: Int) -> [NSTextCheckingResult] {
         let changes: NSTextCheckingResult.CheckingType = [.replacement, .correction, .quote, .dash]
         // The results count from the start of the paragraph that `range` begins in.
@@ -419,7 +419,7 @@ import AppKit
         apply(edit); return false
     }
 
-    // MARK: The command panel (editor-v2 §3.2)
+    // MARK: The command panel
 
     var menuOpen: Bool { !panel.isHidden && (menuToken != nil || menuNote != nil) }
     private func closeMenu() {
@@ -519,9 +519,8 @@ import AppKit
 }
 
 @MainActor package final class MarkdownTextView: NSTextView {
-    /// The shown text parsed, kept until the text changes: styling, both drawing passes, the slash menu, Enter, Backspace and a
-    /// click all ask for the same lines. The text is compared unit by unit (`==` on `String` calls canonically equal texts the same,
-    /// and their UTF-16 offsets differ).
+    /// The shown text parsed, kept until the text changes. Compared unit by unit: `==` on `String` calls canonically equal
+    /// texts the same, but their UTF-16 offsets differ.
     package var markdownLines: [MarkdownLine] {
         let text = string
         if let parsed, (parsed.text as NSString).isEqual(to: text) { return parsed.lines }
@@ -664,8 +663,8 @@ import AppKit
 }
 
 extension DocumentEditor {
-    /// One visual line of an editor as its layout manager has it, in canvas units: the characters it holds (UTF-16), where its first
-    /// glyph sits (`x`, and `baseline` on the line), its fragment rectangle (`top` is its minY) and the used rectangle.
+    /// One visual line as the layout manager has it, in canvas units: its characters (UTF-16), first glyph position (`x`,
+    /// `baseline`), fragment rectangle (`top` is its minY) and used rectangle.
     struct VisualLine {
         var chars: NSRange, glyphs: NSRange
         var x: CGFloat, baseline: CGFloat

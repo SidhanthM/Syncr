@@ -30,7 +30,7 @@ class InfiniteViewportTest {
         assertEquals(Xn.scaleOf(64f), CanvasGeometry.scaleRange(1f).endInclusive, 0f)
         val view = CanvasViewport().apply { setGeometry(CanvasGeometry); resize(1080, 2340, 0) }
         view.zoomTo(Xn.scaleOf(InfiniteViewport.MAX_ZOOM.toFloat()), 0f, 0f)
-        // A literal 49.6 once stood here, short of 64 / 1.290159 = 49.606: the label read 6399% at the top.
+        // 64 / 1.290159 = 49.606: a literal 49.6 would read 6399% at the top.
         assertEquals(6400, Math.round(Xn.zoomOf(view.mapping!!.scale) * 100f))
         view.zoomTo(Xn.scaleOf(1e-9f), 0f, 0f)
         assertEquals(2, Math.round(Xn.zoomOf(view.mapping!!.scale) * 100f))

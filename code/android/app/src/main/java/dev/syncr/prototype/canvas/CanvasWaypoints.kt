@@ -2,7 +2,7 @@ package dev.syncr.prototype.canvas
 
 import dev.syncr.core.Waypoint
 
-/** The waypoint list rules, as the core applies them (K3): at most 100, names 1..48 characters, same name replaces in place. */
+/** The core's waypoint rules: at most 100, names 1..48 characters, same name replaces in place. */
 internal object CanvasWaypoints {
     const val MAX = 100
     const val MAX_NAME = 48

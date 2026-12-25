@@ -42,9 +42,8 @@ object SelectionClipboard {
 data class AddPlan(val commands: List<Command>, val skipped: Int)
 
 /**
- * Builds the commands that add a [Clip]'s marks to a note, as copies with fresh ids (paste and duplicate). Strokes and text
- * go in one Marks command; strokes that were moved, scaled or turned get a second command that sets their transform (a mark
- * cannot be added and changed in one command). The caller stages both as one undo step. Pure: [encode] is the core's sample codec.
+ * Builds the commands that add a [Clip] as copies with new IDs, and the caller must stage them as one undo step. Moved, scaled
+ * or turned strokes need a second command, and [encode] is the core's sample codec.
  */
 object SelectionCommands {
     const val MAX_ITEMS = 1024

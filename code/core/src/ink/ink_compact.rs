@@ -1,21 +1,18 @@
 //! Bluetooth ink v1, compact frames: the third path's payload.
 //!
-//! A preview frame on the connection stands alone: 68 bytes of header (kind, epoch, the note, sheet and stroke IDs, sent time,
-//! sequence) before a body that, for one pen sample, is 31 bytes. A Bluetooth LE link carries far less than Wi-Fi, so its copy
-//! says what a stroke's frames share once per write, and each frame adds only what changed. Nothing is rounded: the Mac rebuilds
-//! every frame byte for byte and races it as before.
+//! A connection preview frame stands alone (68-byte header); a Bluetooth LE link carries far less than Wi-Fi, so this copy says
+//! what a stroke's frames share once per write. Nothing is rounded: the Mac rebuilds every frame byte for byte.
 //!
-//! One write: key u64 BE, first frame number u32 BE, then what the frames share (epoch u32 LE, the three IDs), then the running
+//! One write: key u64 BE, first frame number u32 BE, then the shared part (epoch u32 LE, the three IDs), then the running
 //! values before the first frame (sent ms u64, sequence u32, next sample index u32, channel mask u8, little-endian), then one
 //! item per frame, numbered on from the first. An item is a flags byte (bits 0 to 2 the body kind, [`RUN`], [`ABSOLUTE`]); the
-//! sent time as one byte of milliseconds after the running one, the sequence being the running one plus one (or, with
-//! `ABSOLUTE`, both in full); then the body: with `RUN`, a Samples frame that follows on from the running index with the
-//! running channels, as a count byte and the sample values alone; otherwise a u16 length and the body as it is.
+//! sent time as one byte of ms after the running one, the sequence being the running one plus one (with `ABSOLUTE`, both in
+//! full); then the body: with `RUN`, a Samples frame following on from the running index and channels, as a count byte and
+//! sample values alone; otherwise a u16 length and the body.
 //!
-//! The phone's core writes one frame a payload ([`Compact::payload`]), each with the running values of the frame before it, so
-//! the phone's carrier packs consecutive frames into one write by keeping the first payload whole and adding only the item of
-//! each one after it ([`HEAD`] bytes in), as long as the shared part ([`SAME`] bytes after [`KEYED`]) is the same. The apps
-//! read those sizes and the characteristic's UUID from [`bluetooth_ink_layout`].
+//! The phone's core writes one frame a payload ([`Compact::payload`]); its carrier packs consecutive ones into one write by
+//! keeping the first whole and adding only each later item ([`HEAD`] bytes in), while the shared part ([`SAME`] bytes after
+//! [`KEYED`]) matches. The apps get those sizes from [`bluetooth_ink_layout`].
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -337,10 +334,9 @@ pub struct BluetoothInkFrames {
     pub frames: Vec<Vec<u8>>,
 }
 
-/// One Bluetooth LE payload holding these preview frames (each as [`crate::encode_preview_frame`] makes it), numbered on from
-/// `first`: what the frames share once, then each frame's own part. None when there is no frame, more than 64, or they do not
-/// share their epoch, note, sheet and stroke. The phone's [`crate::InkOut`] makes the payloads it sends; this is for tools and
-/// tests.
+/// One Bluetooth LE payload of these preview frames (as [`crate::encode_preview_frame`] makes them), numbered on from `first`.
+/// None when there is no frame, more than 64, or they do not share their epoch, note, sheet and stroke. For tools and tests;
+/// the phone uses [`crate::InkOut`].
 #[uniffi::export]
 pub fn encode_bluetooth_ink(key: u64, first: u32, frames: Vec<Vec<u8>>) -> Option<Vec<u8>> {
     let refs: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();

@@ -34,9 +34,8 @@ data class TrackpadTuning(
 }
 
 /**
- * Applied only to outbound Trackpad motion, never to touch slop, trails, clicks or pen ink.
- * Velocity is logical dp/second, not distance per packet, so screen density and touch sample rate
- * do not set the acceleration. Only velocity is smoothed; positions are emitted immediately.
+ * Applied only to outbound Trackpad motion. Velocity is dp/second, so density and sample rate don't affect acceleration. Only
+ * velocity is smoothed; positions go immediately.
  */
 internal class TrackpadResponse(tuning: TrackpadTuning = TrackpadTuning()) {
     private val pointer = VelocityCurve()

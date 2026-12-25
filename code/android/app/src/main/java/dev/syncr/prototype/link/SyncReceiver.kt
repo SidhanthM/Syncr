@@ -5,18 +5,9 @@ import dev.syncr.core.SyncMemory
 import java.io.File
 
 /**
- * Mac to phone note sync (sync-v1.md): the phone's other half of the one engine ([SyncEngine], an adapter over the core's plan).
- * Link thread only, except [LinkLoop.background] blocks.
- *
- * - `notes` from the Mac: ask (`want`) for every note the phone lacks or holds a different operation set of, unless it is in
- *   what was deleted on the phone or its copy gained nothing before.
- * - `file`, chunks, `file_end`: one transfer at a time, to a temp file; size and SHA-256 are checked; then the core installs,
- *   merges or rebases (off the link thread) and the phone answers `have` with its own digest. Chunks are written and hashed
- *   on `files` (remaining-v1 L.5): the link thread only checks their order and size, so a slow disk never holds up a pen
- *   frame; [backlog] counts the bytes still to write, and the reader stops reading while it is over [MAX_BACKLOG].
- * - `have` from the Mac: if its digest differs from the phone's, ask for the note (see [SyncEngine.onHave]).
- * - The same note and operation set is fetched only so many times a minute (the core's `bounceLimit`); a held-back request
- *   is retried when a slot frees.
+ * The receiving half of note sync from Mac to phone, on the link thread except [LinkLoop.background]. It fetches one note at a
+ * time, checks the size and SHA-256, and stops the reader while [backlog] is over [MAX_BACKLOG]. The same note and set is
+ * fetched at most `bounceLimit` times a minute.
  */
 class SyncReceiver internal constructor(private val engine: SyncEngine) {
     constructor(
@@ -38,8 +29,8 @@ class SyncReceiver internal constructor(private val engine: SyncEngine) {
     val backlog get() = engine.backlog
 
     /**
-     * Bytes of an incoming note read from the socket and not yet on disk: waiting for the link thread, or for the files thread. The
-     * reader's hold and the watchdog's excuse for it go by this, so neither depends on how fast the link thread takes chunks. Any thread.
+     * These are the bytes of an incoming note that were read from the socket but are not yet on disk. Any thread may read
+     * this.
      */
     val unwritten get() = engine.posted.get() + engine.backlog.get()
 

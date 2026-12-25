@@ -6,9 +6,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * One type scale, in the system sans (design `--sans`). The design's phone mock is drawn at about 2/3 of
- * phone scale, so its sizes are multiplied by roughly 1.5 here ("Notes" 24 → 30, card name 10.5 → 15,
- * chip 10 → 14, date 9 → 13). Sizes are in sp so they follow the user's font size.
+ * One type scale, system sans. Design mock sizes are multiplied by about 1.5 for phones. In sp, following the user's font
+ * size.
  */
 @Immutable
 data class SyncrType(

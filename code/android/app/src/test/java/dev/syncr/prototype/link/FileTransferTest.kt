@@ -35,7 +35,7 @@ class FileTransferTest {
         assertEquals(5L, file.seq)
         assertEquals(150_001L, file.size)
         assertEquals(sha256Hex(data), file.sha256)
-        // Chunks of 16 KiB, so a pen frame never waits behind more than one (remaining-v1 L.5): 9 whole and 2,545 bytes.
+        // Chunks of 16 KiB, so a pen frame never waits behind more than one: 9 whole and 2,545 bytes.
         val c = SendScheduler.CHUNK_BYTES
         assertEquals(10L, file.chunks)
         assertEquals((0L until 10L).toList(), r.chunks.map { it.index })

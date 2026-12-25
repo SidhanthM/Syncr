@@ -39,7 +39,6 @@ import SyncrMacKit
     try check(MarkdownEditing.task("- item", selection: NSRange(location: 0, length: 0)).text == "- [ ] item", "task transform")
     let index = NotebookIndex(notes: [IndexedNote(id: "b", title: "Note", text: "# Start\n[[Other|shown]] #nested/tag\n```\n#hidden\n```", writable: true), IndexedNote(id: "a", title: "Other", text: "hello #nested/tag", writable: true), IndexedNote(id: "c", title: "Phone", text: "hidden", writable: false)])
     try check(index.resolve("nOtE")?.id == "b" && index.completions("ot").count == 1, "title resolution and completion")
-    try check(index.backlinks(to: "OTHER").first?.line == "[[Other|shown]] #nested/tag", "backlink with linking line")
     try check(index.tags.count == 1 && index.tags[0].1 == 2 && index.tagged("nested/tag").count == 2, "tag counts per note")
     try check(index.search("hidden").count == 1 && index.search("Phone").first?.id == "c", "phone title-only search")
     try check(NotebookIndex.outline(index.notes[0].text) == [OutlineHeading(title: "Start", level: 1, offset: 0)], "outline excludes fences")

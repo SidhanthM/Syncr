@@ -1,10 +1,9 @@
 import Foundation
 
-/// One waiting run on the main queue: a burst of requests becomes one run, which reads the state as it is by then. When to ask for
-/// how long a wait is the caller's rule.
+/// A burst of requests becomes one main-queue run, which reads current state. The caller decides how long to wait.
 @MainActor package final class Coalescer {
-    /// Runs the block on the main queue after the given milliseconds, never before the current turn is over. Replaced for a timer
-    /// that must not be late, and by checks.
+    /// Runs the block on the main queue after the milliseconds, never within the current turn. Replaceable (strict timer,
+    /// checks).
     package var schedule: (Double, @escaping @MainActor () -> Void) -> Void = { ms, block in
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { MainActor.assumeIsolated(block) }
     }

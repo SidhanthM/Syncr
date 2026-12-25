@@ -18,8 +18,8 @@ package enum StrokeAnswer: Equatable, Sendable {
     }
 }
 
-/// Main-thread glue between the live-ink engine, the open note and the library: what the target is,
-/// how a commit is written and swapped in, the status line and the debug replay. No window needed.
+/// Main-thread glue between the live-ink engine, the open note and the library: target, commit write and swap-in, status line,
+/// debug replay. No window needed.
 @MainActor package final class LiveInkCoordinator {
     package let engine: LiveInk
     let debug: Bool
@@ -42,10 +42,10 @@ package enum StrokeAnswer: Equatable, Sendable {
     var onStrokeSaved: ((_ noteId: String, _ strokeId: String) -> Void)?
     /// A stroke is in the note but its mesh could not be made; the note is read again to draw it (main thread).
     var onStrokeNotDrawn: ((_ noteId: String, _ strokeId: String, _ why: String) -> Void)?
-    /// The Mac's answer to a pad stroke (link K.4, deepen-link S.3.3): exactly one per reassembled commit, sent once the outcome is known.
+    /// The Mac's answer to a pad stroke: exactly one per reassembled commit, sent once the outcome is known.
     package var onStrokeResolved: ((_ strokeId: String, _ answer: StrokeAnswer) -> Void)?
-    /// The pad (rework-v1 §V): what the note view shows in canvas units, scrolling it by canvas units, the pen frame's
-    /// outline (nil hides it) and the page's lowest content.
+    /// The pad: what the note view shows in canvas units, scrolling it, the pen frame's outline (nil hides it) and the page's
+    /// lowest content.
     package var visibleRect: () -> CGRect = { .zero }
     package var scrollBy: (CGFloat, CGFloat) -> Void = { _, _ in }
     package var showPadFrame: (CGRect?) -> Void = { _ in }
@@ -121,9 +121,9 @@ package enum StrokeAnswer: Equatable, Sendable {
             defer { PenProbe.end("commit", committing) }
             switch result {
             case .success(let write):
-                // The note holds the stroke: it is answered saved at once. Whether it is drawn is a separate matter, settled here.
-                // One main-thread block puts it in the drawing (unless it is there) and removes the preview, so no draw can show both
-                // or neither. A note that is not on screen has nothing to insert into: opening it reads the stroke from disk.
+                // The note holds the stroke: answered saved at once. One main-thread block puts it in the drawing (unless
+                // there) and removes the preview, so no draw shows both or neither. A note off screen reads it from disk when
+                // opened.
                 var mesh: DrawStroke?
                 if case .saved(let made, let why) = write {
                     mesh = made

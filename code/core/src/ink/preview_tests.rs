@@ -597,7 +597,7 @@ fn live_previews_expire_after_5_s_idle_and_survive_a_still_pen() {
     feed(&mut r, &begin(&a, 0), 1000);
     feed(&mut r, &samples_frame(&a, 1, 0, 1), 1000);
     feed(&mut r, &begin(&b, 0), 1100);
-    // Pen held still for 1 s (and far beyond the old 250 ms): nothing expires.
+    // Pen held still for 1 s and far beyond: nothing expires.
     assert!(r.tick(2000).is_empty());
     assert!(r.tick(5999).is_empty());
     assert_eq!(r.live_count(), 2);

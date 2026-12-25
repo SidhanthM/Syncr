@@ -35,7 +35,7 @@ import AppKit
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5).fill()
         }
         super.draw(dirtyRect)
-        drawFocusRing(bounds.insetBy(dx: 1, dy: 1), radius: 5)
+        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1), radius: 5) }
     }
     @objc private func clicked() { onClick?() }
 }
@@ -98,7 +98,7 @@ import AppKit
         forwardButton.onClick = { [weak self] in self?.onForward?() }
         pin.onClick = { [weak self] in self?.onPin?() }
         phone.onClick = { [weak self] in guard let self else { return }; self.onPhone?(self.phone) }
-        // The link's state is the Tablet mark's colour, never a second indicator (tablet-tools-v1 B.7).
+        // The link's state is the Tablet mark's colour, never a second indicator.
         view = titleBarRow([backButton, forwardButton, pin, phone], width: 250, edge: .trailing)
         show(canGoBack: false, canGoForward: false)
     }
@@ -106,7 +106,7 @@ import AppKit
 
     func show(canGoBack: Bool, canGoForward: Bool) {
         steps = (canGoBack, canGoForward)
-        // Shown only when there is somewhere to go (answers-v1 D).
+        // Shown only when there is somewhere to go.
         backButton.isHidden = !canGoBack; forwardButton.isHidden = !canGoForward
         backButton.isEnabled = !inert; forwardButton.isEnabled = !inert
     }
@@ -145,8 +145,7 @@ import AppKit
     return container
 }
 
-/// The pen's mode on the shown note, one icon at the top right of the page: a pen for Draw, a caret for Type; a click
-/// switches. A note that cannot be written shows an eye and takes no click.
+/// Top-right mode icon: pen (Draw) or caret (Type), click switches. A read-only note shows an eye, no click.
 package final class ModeButton: HandView {
     package var onClick: (() -> Void)?
     var shortcut = "⌘E" { didSet { update() } }

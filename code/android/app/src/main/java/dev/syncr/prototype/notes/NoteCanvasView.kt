@@ -42,15 +42,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * One continuous note canvas. Fingers navigate; the pen draws, erases or lassos. New ink freezes the
- * canvas mapping at pen-down and goes on the note's first sheet;
- * existing ink keeps its sheet-local samples. AndroidX Ink strokes are disposable caches: canonical samples and sheet origins come from
- * the core, and new samples go out through [CanvasCallbacks.onStroke].
- *
- * This view routes input and draws; the screen sets it with [props] and [callbacks]. The work is in its collaborators:
- * [CanvasScene] (what to show), [CanvasViewport] and [PanZoomTracker] (navigation), [PenCapture] (pen gestures),
- * [CanvasSelection], [DryInkLayer] (rendering cache), [WetInkBridge] (front-buffer wet ink), [CanvasTyping] (typing on the
- * page), [CanvasStylus] (the pen's button and hover) and [ScrollBarView] (a note's scrollbar).
+ * This is one continuous note canvas where fingers navigate and the pen draws, erases or uses the lasso. Pen-down freezes the
+ * mapping, new ink goes on the first sheet, and existing ink keeps sheet-local samples. The canonical samples come from the
+ * core, and new ones leave through [CanvasCallbacks.onStroke].
  */
 class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** What the view reports to the screen and asks of it. Set it after [props], so what a new setting ends is still reported to the old ones. */
@@ -156,6 +150,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     /** Scrolls across to a new thread in the margin, which the page at its fit does not show. */
     private fun revealAsk() {
+        if (askToReveal == null) return
         val stop = text.controls().firstOrNull { it.action == CardAction.STOP } ?: return
         val m = viewport.mapping ?: return
         askToReveal = null
@@ -384,7 +379,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The minimap floats on its own surface, so it takes the theme's colours. */
     internal var minimapColours = MinimapColours(PaperPalette.paper(false), PaperPalette.hairline(false), PaperPalette.quiet(false), accent)
         set(value) { if (value != field) { field = value; invalidate() } }
-    private var dark = false
     /** Whether what is written on the paper (ink and text) uses the dark theme's colours. */
     internal var contentDark = false
         private set
@@ -510,7 +504,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         override val moving: Set<String> get() = if (selection.gesture != null) selection.ids else emptySet()
         override val movingBy: Affine? get() = selection.gesture
         override fun restyled(drawn: InkPreview): InkPreview = if (thicknessPreview.isEmpty()) drawn else thicknessPreview[drawn.id] ?: drawn
-        override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id) || sketches.hidden(id)
+        override fun hidden(id: String): Boolean = id in pen.erased || wet.isFinishing(id)
         override fun sketchHidden(id: String): Boolean = sketches.isHidden(id)
         override fun placed(id: String, affine: Affine): Affine {
             var placed = affine
@@ -660,7 +654,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (!shown.changed(state, night, title)) return
         val noteId = state.snapshot?.noteId
         if (noteId != scene.noteId) startNote(noteId)
-        dark = night
         textSnapshot = state.snapshot
         contentDark = night
         titleDisplay = title
@@ -701,9 +694,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             }
         viewport.setGeometry(next)
     }
-
-    /** Text space (the text's own coordinates) to screen. */
-    internal fun textMapping(m: SheetMapping? = viewport.mapping): SheetMapping? = m
 
     /** One zoom button (on a canvas: the canvas's own step): about the view's centre, within the geometry's range. */
     fun zoomStep(up: Boolean) {
@@ -866,7 +856,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onDraw(canvas: Canvas) {
         val mode = canvasMode
-        if (mode == null) renderer.drawDesk(canvas, dark)
+        if (mode == null) renderer.drawDesk(canvas, contentDark)
         val real = viewport.mapping ?: return
         scene.noteId?.let { callbacks.onViewportChanged(it, real) }
         if (mode != null) viewChanged(real)
@@ -883,7 +873,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         }
         val m = real
         typer.input.position(m, contentDark)
-        frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = dark
+        frame.mapping = m; frame.width = width; frame.height = height; frame.density = density; frame.dark = contentDark
         frame.columnPaper = if (mode == null) viewport.geometry.paper else emptyList(); frame.canvasMode = mode
         frame.background(textSnapshot)
         renderer.draw(canvas, frame, overlay)
@@ -990,8 +980,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * The clusters and the tagged picture of the handwriting in [box] (only the strokes [taken], when a loop took them),
-     * made now, off the main thread, before Ask or Sketch is pressed.
+     * Clusters and tagged picture of the handwriting in [box] (only [taken] after a loop), made off the main thread before Ask
+     * or Sketch.
      */
     private fun prepare(box: RectF, taken: Set<String>? = null): Deferred<TaggedCrop?>? {
         val note = textSnapshot ?: return null
@@ -1061,10 +1051,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         post { callbacks.onPill(next?.first, next?.second) }
     }
 
-    /**
-     * The bar's track is the part of this view clear of the status bar and the title band's place (so the band never covers it,
-     * and it does not jump as the band comes and goes) and of the navigation bar.
-     */
+    /** The bar's track avoids the status bar, the title band's place (so it never jumps) and the navigation bar. */
     private fun showBar(m: SheetMapping) {
         val system = ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.systemBars())
         getLocationInWindow(windowSpot)
@@ -1177,7 +1164,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
         if (props.reading || !isPenTool(event.getToolType(pointerIndex))) return super.onResolvePointerIcon(event, pointerIndex)
-        return stylus.pointerIcon(viewport.mapping?.scale, dark) ?: super.onResolvePointerIcon(event, pointerIndex)
+        return stylus.pointerIcon(viewport.mapping?.scale, contentDark) ?: super.onResolvePointerIcon(event, pointerIndex)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean = trace(TraceNames.TOUCH_INPUT) { handleTouch(event) }
@@ -1278,8 +1265,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             palmBlocked = false
             performClick()
         }
-        // The wet overlay draws a moving ink stroke, so the dry canvas has nothing new to show.
-        // Everything else (finger pan/zoom, eraser feedback, lasso, selection, down/up) redraws it.
+        // While the wet layer draws a moving ink stroke the dry canvas needn't redraw; everything else does.
         val inkMoving = action == MotionEvent.ACTION_MOVE && activePointer != -1 && pen.mode == PenMode.INK && wet.isDrawing
         if (!inkMoving) invalidate()
         return true
@@ -1394,9 +1380,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Deletes what the eraser has swept so far, without waiting for the pen to lift: at most every
-     * [ERASE_COMMIT_MS] while it moves, and once more at pen-up. Each commit is one Marks command in the
-     * gesture's group. A refused commit keeps its strokes hidden and is retried on the next one.
+     * Commits swept strokes during the erase gesture, at most every [ERASE_COMMIT_MS] and again at pen-up. A refused commit
+     * stays hidden and is retried the next time.
      */
     private fun commitErase(now: Long, force: Boolean) {
         // A sketch's record is written once per sweep: what the eraser took of one waits for the pen to lift.
@@ -1629,8 +1614,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val tap = taps.feed(event, penDown = activePointer != -1) ?: return
         if (tap.command == TapCommand.FIT) {
             if (!props.doubleTapFit) return
-            textMapping()?.toSheet(tap.x, tap.y)?.let { (x, y) -> if (text.hit(x, y) != null) return }
-            if (strokeAt(tap.x, tap.y) != null) return // design §8.4: double-tap acts on empty paper only
+            viewport.mapping?.toSheet(tap.x, tap.y)?.let { (x, y) -> if (text.hit(x, y) != null) return }
+            if (strokeAt(tap.x, tap.y) != null) return // Double-tap acts on empty paper only.
             if (viewport.mapping == null) return
             if (!viewport.zoomInFromFit(tap.x, tap.y)) fit()
             typer.doubleTapFitted()
@@ -1655,7 +1640,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (box == null || !lift(box, start.first, start.second, loop = false)) callbacks.onAnswerHeld(answer, start.first, start.second)
             return
         }
-        if (!selection.selectStroke(id, m)) return
+        if (!selection.selectStroke(id)) return
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         // Keep holding and drag: the long-pressed stroke moves.
         if (selection.beginGesture(start.first, start.second, m)) fingerMode = FingerMode.SELECTION

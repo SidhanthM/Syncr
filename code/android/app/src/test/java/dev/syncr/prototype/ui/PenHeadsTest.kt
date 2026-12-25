@@ -1,5 +1,6 @@
 package dev.syncr.prototype.ui
 
+import dev.syncr.prototype.ui.theme.Motion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,11 +8,11 @@ import org.junit.Test
 class PenHeadsTest {
     private val tools = listOf(PenArtData.FOUNTAIN, PenArtData.BALLPOINT, PenArtData.FINELINER, PenArtData.HIGHLIGHTER,
         PenArtData.ERASER, PenArtData.LASSO, PenArtData.CARET)
-    /** The home page's and the selection's glyphs (flow-v1 A.6). */
+    /** The home page's and the selection's glyphs. */
     private val home = listOf(PenArtData.SETTINGS, PenArtData.TABLET, PenArtData.NIBPLUS, PenArtData.NOTE, PenArtData.CANVAS, PenArtData.SEARCH,
         PenArtData.ARCHIVE, PenArtData.BIN, PenArtData.MOVE, PenArtData.RENAME, PenArtData.SHARE, PenArtData.IMPORT, PenArtData.BACK, PenArtData.CLOSE,
         PenArtData.CHECK, PenArtData.BOXLASSO, PenArtData.COPY, PenArtData.CUT, PenArtData.DUPLICATE, PenArtData.STYLE, PenArtData.PASTE, PenArtData.TRACKPAD, PenArtData.EYE)
-    /** The library's row glyphs (brand-handwritten L3), at row weight: heavier strands than the tool heads'. */
+    /** The library's row glyphs, at row weight: heavier strands than the tool heads'. */
     private val rows = listOf(PenArtData.INBOX, PenArtData.ROW_ARCHIVE) + NotebookGlyphs.all.map { it.second }
     private val all = tools + listOf(PenArtData.UNDO, PenArtData.REDO, PenArtData.FIT, PenArtData.MORE, PenArtData.GRIP) + home + rows
 
@@ -101,5 +102,5 @@ class PenHeadsTest {
         }
     }
 
-    @Test fun theDrawOnLastsTheDesignedTime() { assertEquals(260, PenDrawOn.MS) }
+    @Test fun theDrawOnLastsTheDesignedTime() { assertEquals(260, Motion.PEN_DRAW_MS) }
 }

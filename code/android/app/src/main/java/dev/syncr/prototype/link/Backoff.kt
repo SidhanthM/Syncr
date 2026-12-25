@@ -1,8 +1,8 @@
 package dev.syncr.prototype.link
 
 /**
- * Reconnect delays (link K.2): the first retry is at once, then 0.5, 1, 2, 4, 8 and every 10 seconds, each with up to 20% of
- * jitter either way so two phones do not knock together. Only failed attempts climb it ([afterWelcomedSession] starts it again).
+ * Reconnect delays: first retry at once, then 0.5, 1, 2, 4, 8 and every 10 s, each with up to 20% jitter either way so two
+ * phones do not knock together. Only failed attempts climb it ([afterWelcomedSession] restarts it).
  */
 class Backoff(private val random: () -> Double = { Math.random() }) {
     private var attempt = 0

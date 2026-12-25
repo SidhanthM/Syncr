@@ -11,10 +11,8 @@ import dev.syncr.prototype.ui.PenShapes
 import dev.syncr.prototype.ui.theme.PaperColours
 
 /**
- * Draws the selection box (flow-v1 S.2, R1.8): its outline is a dashed line written in ink out of feathered strands, its handles round,
- * and nothing inside it. The dashes are built
- * once for the resting box and only moved by a gesture in progress, so nothing is allocated per frame while one runs. A freeform lasso's
- * selection keeps the shape that was drawn: its own dotted line in [accent] (as the lasso was drawn) instead of the box's, handles in [accent].
+ * Draws the selection box: dashed feathered ink outline, round handles, no fill; dashes built once and only moved during
+ * gestures. A freeform selection instead keeps its drawn shape dotted in [accent].
  */
 internal class SelectionPaint(private val density: Float, var accent: Int) {
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -31,7 +29,6 @@ internal class SelectionPaint(private val density: Float, var accent: Int) {
     private val toCanvas = Matrix()
     private val gestureMatrix = Matrix()
     private val total = Matrix()
-    private val values = FloatArray(9)
 
     private var shapesKey = 0L
     private var shapes: PenShapes? = null
@@ -124,8 +121,8 @@ internal class SelectionPaint(private val density: Float, var accent: Int) {
         private const val STRETCH_DP = 90f
 
         /**
-         * The box's outline as uneven dashes of feathered strands, in pixels: each side is cut into stretches of about 90 dp, each
-         * dashed on its own (so the rhythm restarts a little, which suits a written line), seeded from the box's name so it is the same every time.
+         * Box outline as uneven feathered dashes in px, each side cut into ~90 dp stretches, seeded so it's the same every
+         * time.
          */
         fun dashedBox(w: Float, h: Float, density: Float): List<dev.syncr.prototype.ui.PenStrand> {
             val look = Strands.Look(unit = 1.4f * density)

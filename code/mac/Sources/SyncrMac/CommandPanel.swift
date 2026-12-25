@@ -10,8 +10,8 @@ struct PanelRow {
     var run: () -> Void
 }
 
-/// The slash menu's panel (editor-v2 §3.2). It lives in the unscaled layer above the canvas, so its text is the same
-/// size at every page zoom. Up to eight rows show, the rest scroll, and the chosen row is always in view.
+/// The slash menu panel, in the unscaled layer so text size ignores page zoom. Up to eight rows show; the chosen row stays
+/// visible.
 @MainActor package final class CommandPanel: NSView {
     package static let width: CGFloat = 320, rowHeight: CGFloat = 30, headerHeight: CGFloat = 24, visibleRows = 8
     /// The 150 ms fade of the app's own surfaces (never the soft front: that is the companion's).

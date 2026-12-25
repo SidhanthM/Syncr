@@ -5,8 +5,8 @@ import dev.syncr.prototype.link.PointerStatus
 import dev.syncr.prototype.link.StreamTarget
 
 /**
- * Local mode: two fingers move and resize the pen frame. Never with the pen on the glass or just after it lifts (a
- * resting hand), and only once the Mac has said where the frame is.
+ * Two fingers move/resize the pen frame: never with the pen down or just lifted (resting hand), and only once the Mac has said
+ * where the frame is.
  */
 fun tabletFrameGestureAllowed(penDown: Boolean, eventTime: Long, lastPenUp: Long, fingers: Int): Boolean =
     !penDown && fingers == 2 && eventTime - lastPenUp >= 300

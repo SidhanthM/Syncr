@@ -17,9 +17,8 @@ class LinkProtocolException(message: String) : Exception(message)
 typealias NoteMeta = NoteEntry
 
 /**
- * Control messages of wifi-link-v0 §3 are the core's [LinkMessage]: one definition, one writer and one reader for both ends
- * (deepen-link C). This is only the phone's door to it. Calls go to the core, so they belong on the link and reader threads,
- * never on the UI thread.
+ * Control messages are the core's [LinkMessage]: one definition for both ends. Calls go to the core, so only on the link and
+ * reader threads, never the UI thread.
  */
 object Messages {
     /** Every limit both ends use, read once. */

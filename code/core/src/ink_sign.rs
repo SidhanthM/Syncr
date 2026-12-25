@@ -1,5 +1,5 @@
-//! A handwritten `?` or `=`, told from the shape of the last two strokes, on the device and at no cost. In "when I
-//! pause" either one asks. A wrong guess only costs one read, so what looks like something else is passed over.
+//! A handwritten `?` or `=`, told on device from the last two strokes. In "when I pause" either one asks. A wrong guess costs a
+//! read, so look-alikes are passed over.
 use crate::decode_samples;
 
 /// What was just written.
@@ -175,9 +175,8 @@ fn question(hook: &Stroke, dot: &Stroke) -> Option<WrittenSign> {
     (small && shaped && below).then_some(WrittenSign::Question)
 }
 
-/// The sign the newest strokes end in, if they end in one. `strokes` are those just written, oldest first, as SYNS
-/// bytes where they lie on the page: the last two are read as the sign, and the ones before them tell a `=` from the
-/// bars of a letter or of a hatch.
+/// The sign the newest strokes end in, if any. `strokes` are those just written, oldest first, as SYNS bytes in page position:
+/// the last two are read as the sign; earlier ones tell a `=` from the bars of a letter or hatch.
 #[uniffi::export]
 pub fn written_sign(strokes: Vec<Vec<u8>>) -> Option<WrittenSign> {
     let mut read: Vec<Stroke> = strokes.into_iter().filter_map(Stroke::read).collect();

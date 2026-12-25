@@ -1,17 +1,8 @@
 #if SYNCR_DEBUG_CONTROL
 import Foundation
 
-/// Debug-only timing of trackpad packets through the real Mac (deepen-link-v2 H.1). With `SYNCR_MAC_DEBUG_REPLAY=1` the socket
-/// reader, the session and the injector stamp each pointer packet on the Mac's own nanosecond clock; the debug control's
-/// `pointer-report` prints the stages. In a normal run `enabled` is false: nothing is stamped and nothing is recorded. None of it is in
-/// a plain release build (`SYNCR_DEBUG_CONTROL`).
-///
-/// Stages, each measured from the socket read (`read-to-…`, the Mac's clock alone, no offset) and from the phone's `ts` (`send-to-…`,
-/// which needs the clock offset the pings give):
-///   read     the socket delivered the bytes
-///   decoded  the frame is decoded and handed to the session
-///   injector the injector has the packet in hand (after any hop to another thread)
-///   built    every event the packet makes is built (and, in the debug sink, recorded instead of posted)
+/// This is debug-only timing of trackpad packets (`SYNCR_MAC_DEBUG_REPLAY=1`), absent from plain release builds.
+/// `pointer-report` prints each stage measured from the socket read and from the phone's `ts`.
 package enum PointerTrace {
     package static let enabled: Bool = ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay")
 

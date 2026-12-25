@@ -2,10 +2,8 @@ import Foundation
 import CoreGraphics
 import SyncrCore
 
-/// Where a canvas is looked at: no edges, so only a position and a zoom. Pure maths, no views.
-///
-/// Zoom is xnotes' percentage (1.0 is 100%: one xnotes px per point), so a note unit is `1 / xn` points at 100%.
-/// `left`/`top` are the note unit at the view's top-left corner; the view's size decides how much more is visible.
+/// Where a canvas is looked at: position and zoom. Zoom 1.0 = 100% = one xnotes px per point, so a note unit is `1 / xn`
+/// points; `left`/`top` are the note unit at the view's top-left.
 package struct CanvasCamera: Equatable, Sendable {
     /// One xnotes content px in note units (1600 / 1240.157).
     package static let xn = 1600.0 / 1240.157
@@ -115,8 +113,7 @@ package struct CanvasLastViews: Codable, Equatable, Sendable {
 }
 
 extension CanvasCamera {
-    /// The `Viewport` of this camera in a view of `view` points. Its zoom is relative to the view's fit of the 4800 x 3000
-    /// reference window (what `Viewport` has always meant), so the scale is absolute and a resize does not change it.
+    /// This camera as a `Viewport`; its zoom is relative to fitting the 4800 x 3000 reference window, so resizing keeps scale.
     package func viewport(in view: CGSize) -> Viewport {
         var v = Viewport()
         v.unbounded = true

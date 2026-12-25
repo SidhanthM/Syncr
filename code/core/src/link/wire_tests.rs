@@ -1,7 +1,5 @@
-//! The link codec against the shared vectors (`code/shared/link-v0/`): `vectors.json` and `vectors-v1.json` (good messages,
-//! byte for byte as the phone's writer made them) and `vectors-bad.json` (one case per row of the bad-input rules). Then
-//! what the field-by-field tables of `wire_corpus_tests.rs` do not say: the codec's published limits and wire names, the
-//! few rules no table row reaches, and what the Mac's text layout costs in bytes.
+//! The codec against `code/shared/link-v0/`: `vectors.json`, `vectors-v1.json` (byte for byte) and `vectors-bad.json` (bad
+//! input). Plus published limits, wire names, rules no table row reaches, and Mac layout byte cost.
 use crate::link::wire::*;
 use crate::test_support::unhex;
 use crate::{BrushSize, PenLook};
@@ -414,20 +412,10 @@ fn limits_agree_with_what_the_codec_enforces() {
     );
     assert!(l.file_header + l.file_chunk_data <= l.max_message);
     assert_eq!(
-        (
-            l.max_json_depth,
-            l.max_json_nodes,
-            l.max_list_entries,
-            l.max_authors,
-            l.max_path_numbers
-        ),
-        (8, 20_000, 5_000, 64, 4_096)
-    );
-    assert_eq!(
         (l.version, l.pointer_bound, l.reference_width),
         (3, 2048.0, 4800.0)
     );
-    assert!(l.notes_batch_bytes < l.max_message && l.max_datagram < 1500);
+    assert!(l.max_datagram < 1500);
     // The pointer bound is the one the codec enforces.
     assert!(
         decode_link_message(control(
@@ -438,7 +426,7 @@ fn limits_agree_with_what_the_codec_enforces() {
     assert!(decode_link_message(control(r#"{"t":"pointer","v":1,"seq":1,"dx":2048.5,"dy":0,"sx":0,"sy":0,"buttons":0,"click":0}"#)).is_err());
 }
 
-// ---- the Mac's text layout (native pad v1 N.3) ----
+// ---- the Mac's text layout ----
 
 fn block(id: &str, starts: &[u32], tops: &[f64]) -> LayoutBlock {
     LayoutBlock {
@@ -523,8 +511,7 @@ fn a_typical_layout_is_a_few_hundred_bytes() {
 #[test]
 fn the_largest_layout_fits_the_message_limit() {
     let id = "a".repeat(64);
-    // 1,500 lines in one block spread over the largest block (every difference as long as the limits let it be), the most blocks the
-    // limit allows, and the most cards with the longest IDs and the longest numbers.
+    // 1,500 lines spread over the largest block, the most blocks, and the most cards with longest IDs and numbers.
     let lines = 1_500usize;
     let starts: Vec<u32> = (0..lines as u32).map(|i| i * 1_398).collect();
     let tops: Vec<f64> = (0..lines)

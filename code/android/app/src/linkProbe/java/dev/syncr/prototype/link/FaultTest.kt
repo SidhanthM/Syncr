@@ -15,14 +15,13 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * The fault scenarios of part K (`code/shared/link-v0/fault-table.sh` and `join-test.sh` run them): the phone's real link
- * client, a host JVM process, talks to the real Mac app through a [FaultProxy] on loopback. This class starts, stops and
- * restarts the Mac itself (it must be able to kill it), reads its log with the time each line arrived, and prints
+ * Fault scenarios (run by `code/shared/link-v0/fault-table.sh` and `join-test.sh`): the real link client on a host JVM talks
+ * to the real Mac app through a [FaultProxy]. Starts, stops and kills the Mac, reads its timed log, and prints
  *
  *   FAULT <row> | notice phone=<ms|-> mac=<ms|-> | welcomed=<ms after the path returned|kept> | lost: ...
  *
- * for the fault table of K.0, and `FAULT PASS/FAIL <name>` for the checks (K.1 to K.4). Times are loopback times with the
- * 1-minute load printed beside them: they say how fast the link's own logic reacts, never how a real Wi-Fi path behaves.
+ * and `FAULT PASS/FAIL <name>` checks. Loopback times (with 1-minute load) show how fast the link's logic reacts, never how
+ * real Wi-Fi behaves.
  */
 class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     class Options(
@@ -37,7 +36,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         val soakSeconds: Int = 90,
         val cuts: Int = 200,
         val timeoutMs: Long = 60_000,
-        /** Turns the table's rows into checks (K.1 to K.5). Off for the "before" table, which only measures. */
+        /** Turns the table's rows into checks. Off for the "before" table, which only measures. */
         val check: Boolean = true,
     )
 
@@ -170,8 +169,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
         fun connected() = status.phase == Phase.CONNECTED
         /**
-         * When the client first let go of a connection after [t]: its own `disconnect` line, or a status that is not CONNECTED (the
-         * client before the calmed status had no such line). Null when it never did.
+         * When the client first let go after [t]: its `disconnect` line or a non-CONNECTED status (older clients lack the
+         * line). Null if never.
          */
         fun noticeAfter(t: Long): Long? = listOfNotNull(
             disconnects.firstOrNull { it >= t },
@@ -187,7 +186,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
 
     private fun brush() = Brush(BrushFamily.PEN, BrushSize.MEDIUM, InkColour.INK)
 
-    // The two client calls below are new with part K; reached by name so this harness also runs against the client before K (the "before" table).
+    // New client calls, reached by name so this harness also runs against the older client (the "before" table).
     private fun networkChanged(p: Phone) { try { p.client.javaClass.getMethod("networkChanged").invoke(p.client) } catch (_: ReflectiveOperationException) { } }
     /** The pen frame a client made again has from the app's store; kept only while the pad is open, as the app keeps it. */
     private fun resumeFrame(p: Phone, frame: CanvasRect?) { frame?.let { p.client.wishes.macFrame(it) } }
@@ -261,7 +260,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         check(poll(15_000) { p.target.frame?.let { it.w == 800.0 } == true }) { "the Mac did not take the frame (${p.target.frame})" }
     }
 
-    /** The pen frame as it was just before a fault; the Mac clamps and moves frames, so "the same" is compared with that, not with what was asked for. */
+    /** Pen frame just before a fault; "the same" compares with this, not the request, as the Mac clamps and moves frames. */
     private var frameBefore: CanvasRect? = null
 
     private fun frameKept(p: Phone): String {
@@ -303,21 +302,20 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     /** A long run that only happens when asked for by name. */
     private fun explicit(name: String) = o.only.any { name.startsWith(it) }
 
-    /** The Mac let go of a session: the line the session itself writes (after K), or the controller's older one (before K; absent when the session was replaced). */
+    /** The Mac let go of a session: the session's own line, or the older controller's (absent when the session was replaced). */
     private val MAC_LET_GO = "^link: (disconnected phone=|disconnect cause=)"
 
     /**
-     * One fault. [inject] starts it (returns when it is in place), [restore] puts the path back (a pure heal, or the Mac
-     * started again). A pad stroke is drawn across the injection and a change is made on the phone during the fault; after
-     * the path is back, the row says how long the link took to be welcomed and whether anything was lost.
+     * One fault. [inject] puts it in place, [restore] heals the path or restarts the Mac. A pad stroke crosses the injection
+     * and the phone changes something during it; the row reports time to welcome and anything lost.
      */
     private fun scenario(
         name: String, outageMs: Long, inject: () -> Unit, restore: () -> Unit, waitMs: Long = 90_000,
         /** The phone is told the network changed once the path is back, as Android's callback does for a Wi-Fi that returned. */
         kick: Boolean = false,
-        /** How long after the path is back to wait for a connection that is going to be noticed as dead (the old limits were 12 and 20 s). */
+        /** Wait after the path returns for a dead connection to be noticed (the old limits were 12 and 20 s). */
         noticeWindowMs: Long = 8_000,
-        /** What the row must show (K.1 to K.5); null when it does. Only run with [Options.check]. */
+        /** What the row must show; null when it does. Only run with [Options.check]. */
         expect: (Row) -> String? = { null },
     ) {
         if (!enabled(name)) return
@@ -466,12 +464,12 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         return failed == 0
     }
 
-    // ------------------------------------------------------------------ K.2: coming back
+    // ------------------------------------------------------------------ coming back
 
     private fun pct(v: List<Long>, p: Double): Long = if (v.isEmpty()) -1 else v.sorted()[minOf(v.size - 1, (v.size * p).toInt())]
     private fun dist(v: List<Long>) = "n=${v.size} p50=${pct(v, 0.5)} p95=${pct(v, 0.95)} max=${v.maxOrNull() ?: -1} ms"
 
-    /** Welcomed again, measured from the moment the path came back, over [n] cuts (FIN and RST) and a few blackholes told by the network callback. */
+    /** Time to welcome from the path's return, over [n] cuts (FIN and RST) and a few blackholes told by the network callback. */
     private fun returnTimes(n: Int) {
         val name = "return-times"
         try {
@@ -508,8 +506,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     }
 
     /**
-     * The phone draws a pad stroke right after a reconnect: its live preview must show on the Mac (the Mac's wet layer) while the pen is
-     * still down, every time. A reconnect that comes at once must not leave the Mac in an old epoch, where it would drop every frame.
+     * A pad stroke right after a reconnect must show live on the Mac while the pen is down, every time: an instant reconnect
+     * must not leave the Mac in an old epoch, dropping every frame.
      */
     private fun wetInkAfterCuts(n: Int) {
         val name = "wet-ink"
@@ -535,7 +533,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         settle()
     }
 
-    // ------------------------------------------------------------------ K.5: calm status
+    // ------------------------------------------------------------------ calm status
 
     private fun calmStatus() {
         val name = "calm-status"
@@ -571,7 +569,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         settle()
     }
 
-    // ------------------------------------------------------------------ K.4: a stroke survives a drop, once
+    // ------------------------------------------------------------------ a stroke survives a drop, once
 
     /** One stroke of [samples] samples at row [y]; [cutAfterMs] after pen-down [cut] runs. */
     private fun strokeThroughCut(y: Float, samples: Int, cutAfterMs: Long, cut: () -> Unit): Stroke {
@@ -650,9 +648,9 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     }
 
 
-    // ------------------------------------------------------------------ deepen-link S.5: no finished stroke is lost, whatever happens
+    // ------------------------------------------------------------------ no finished stroke is lost, whatever happens
 
-    /** What the Mac stores of the first sample of a probe stroke at canvas row 1300 against the row sent: the offset every later row is judged by. */
+    /** Offset between a probe stroke's first sample as the Mac stores it and row 1300 as sent; later rows are judged by it. */
     private fun learnOffset(p: Phone): Int {
         val probe = Stroke(p, 120, 1300f); probe.play()
         check(probe.ended) { "the probe stroke did not end (${probe.skipReasons})" }
@@ -660,7 +658,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         return 1300 - macStrokes(note1).last().y
     }
 
-    /** Every row in [rows] is in the Mac's note once and only once (after [base] strokes), at its mapped place, and no ID is doubled. */
+    /** Each of [rows] is in the Mac's note exactly once (after [base] strokes), at its mapped place, with no ID doubled. */
     private fun exactlyOnce(what: String, rows: List<Int>, offset: Int, base: Int) {
         Thread.sleep(400)
         val all = macStrokes(note1)
@@ -677,8 +675,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     private fun confirmed(what: String, p: Phone = phone) = check(poll(40_000, 20) { keptStrokes(p) <= 0 }) { "$what: strokes left unconfirmed (${keptStrokes(p)})" }
 
     /**
-     * The phone process dies with finished strokes waiting: a phone made again on the same outbox folder (the app started again) sends them
-     * at its first welcome, and the Mac holds each once.
+     * The phone process dies with finished strokes waiting; a new one on the same outbox folder sends them at first welcome,
+     * and the Mac holds each once.
      */
     private fun outboxRestart() {
         val name = "outbox-restart"
@@ -714,7 +712,10 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         settle()
     }
 
-    /** The Mac shows another note when the link comes back: the stroke finished during the outage is saved into the note it was drawn for. */
+    /**
+     * The Mac shows another note when the link returns: a stroke finished during the outage is saved into the note it was
+     * drawn for.
+     */
     private fun tabChangedDuringOutage() {
         val name = "tab-change"
         try {
@@ -738,8 +739,8 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
     }
 
     /**
-     * The link thread cannot drain the pen ring (it is not woken while the stroke is drawn, as when it is blocked in a socket write): a stroke
-     * far longer than the ring is still committed whole, once. The phone's log says how much of it went through the spill.
+     * The link thread cannot drain the pen ring (not woken, as when blocked in a write): a stroke far longer than the ring is
+     * still committed whole, once. The log shows how much spilled.
      */
     private fun ringFullMidStroke() {
         val name = "ring-full"
@@ -767,7 +768,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         settle()
     }
 
-    // ------------------------------------------------------------------ K.4: 200 randomised cuts
+    // ------------------------------------------------------------------ 200 randomised cuts
 
     private fun randomCuts(n: Int) {
         val name = "random-cuts"
@@ -819,7 +820,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         settle()
     }
 
-    // ------------------------------------------------------------------ K.8: soak
+    // ------------------------------------------------------------------ soak
 
     private fun soak(seconds: Int) {
         val name = "soak"

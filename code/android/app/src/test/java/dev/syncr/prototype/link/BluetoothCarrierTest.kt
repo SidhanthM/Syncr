@@ -22,9 +22,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Bluetooth ink v1 B.2 on the host: a real LinkClient and the real core against [FakeMac], with a fake carrier in place of the
- * radio. The Mac's `bluetooth` message opens the carrier; once it says it is ready, each live frame's payload (the core's, key
- * first, that frame alone) is offered before the frame's write; a carrier that pauses turns the path off; closing ends it.
+ * A real LinkClient and core against [FakeMac], a fake carrier for the radio. `bluetooth` opens the carrier; once ready, each
+ * live frame's payload (key first) is offered before the frame's write; a paused carrier turns the path off; closing ends it.
  */
 class BluetoothCarrierTest {
     private class FakeCarrier : InkCarrier {
@@ -162,8 +161,8 @@ class BluetoothCarrierTest {
     @Test fun waitingFramesArePackedIntoOneWriteInOrderUpToTheLimit() {
         val (a, b) = newId() to newId()
         val item = one(a, 5).size - INK_PAYLOAD_HEAD
-        // These payloads are each made to stand alone, so their times do not run on from each other as the core's own do (the
-        // next test packs those and reads them back). The packer only ever copies the bytes past the head.
+        // These payloads each stand alone, so their times do not run on as the core's do (the next test covers that). The
+        // packer only copies bytes past the head.
         val queue = ArrayDeque(listOf(one(a, 5), one(a, 6), one(a, 7), one(a, 8), one(a, 10), one(a, 11), one(b, 12), one(b, 13)))
         val (first, n1) = packInkPayloads(queue, INK_PAYLOAD_HEAD + 3 * item)!!
         assertEquals("three fit", 3, n1)

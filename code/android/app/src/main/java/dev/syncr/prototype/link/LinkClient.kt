@@ -89,11 +89,9 @@ class ClientConfig(
 }
 
 /**
- * The socket of the second path for preview frames. The connection carries every frame in order and is never skipped; the same
- * frames go as datagrams as well, each with the one before it, so the Mac can draw on through a stall of the connection (a lost
- * packet holds everything behind it until it is sent again). The Mac hands each frame on once, from whichever path brings it first.
- * The core builds and numbers the datagrams ([PreviewOut.secondPath]); this only sends them. Link thread only. A failure only means
- * the connection carries on alone.
+ * The second path for preview frames, which sends each frame as a datagram together with the one before it, while the
+ * connection still carries every frame. It is used only on the link thread, and a failure only means that the connection
+ * carries on alone.
  */
 internal class DatagramPath(host: java.net.InetAddress, port: Int) {
     private val socket = java.net.DatagramSocket().apply {
@@ -121,12 +119,9 @@ internal class DatagramPath(host: java.net.InetAddress, port: Int) {
 }
 
 /**
- * One foreground period of the link: a link thread that connects to the Mac, runs a [LinkSession], and reconnects after
- * at once, 0.5, 1, 2, 4, 8 then every 10 seconds while the phone is paired, and at once whenever [kick] says the network changed. A reader thread turns bytes into messages; everything
- * else, including every write, happens on the link thread. Public calls are safe from any thread and only enqueue.
- *
- * Nothing here is reachable from the pen: strokes arrive through [PenFeed] and are written when the link thread gets to
- * them. A dead or slow Mac fills the ring, which drops preview, and local ink never notices.
+ * This is one foreground period of the link, which connects and reconnects after 0, 0.5, 1, 2, 4, 8 and then every 10 s while
+ * paired, or at once on [kick]. All writes happen on the link thread, and public calls are thread-safe and only enqueue.
+ * Nothing here can be reached from the pen, because strokes arrive through [PenFeed].
  */
 class LinkClient(
     private val cfg: ClientConfig,
@@ -237,9 +232,8 @@ class LinkClient(
     }
 
     /**
-     * The network changed under the link (Wi-Fi came back, the address or route changed), or the app came to the front. Waiting
-     * out a retry delay is then pointless: connect at once. A connection that is up is asked to prove itself: the Mac gets
-     * [ClientConfig.probeMs] to answer a ping, or the connection is closed and made again (the core's watch decides).
+     * The network changed or the app came to the front: connect at once instead of waiting out a delay. A live connection must
+     * answer a ping within [ClientConfig.probeMs] or is remade.
      */
     fun networkChanged() {
         if (welcomed) session?.watch?.networkChanged(cfg.clock.nowMs().toULong()) else kick()
@@ -272,14 +266,14 @@ class LinkClient(
 
     fun requestFrame(rect: CanvasRect) = post { session?.requestFrame(rect) }
 
-    /** tablet-tools-v1: the pad's paths and history. Dropped unless both sides carry `tools`. */
+    /** The pad's paths and history. Dropped unless both sides carry `tools`. */
     fun sendPath(path: PadPath) = post { session?.sendPath(path) }
 
     fun sendHistory(redo: Boolean) = post { session?.sendHistory(redo) }
 
     /**
-     * The trackpad's UI thread: straight into the connection's one queue, stamped now; the link thread judges its age when it writes it
-     * ([SendScheduler.queuePointer]). A packet never outlives its connection: each one has its own scheduler.
+     * This is called on the trackpad's UI thread, which stamps the packet with the time and queues it. A packet never outlives
+     * its connection.
      */
     fun pointerInput(input: PointerInput) {
         if (!cfg.wishes.now.pointer || !input.valid()) return
@@ -317,10 +311,8 @@ class LinkClient(
     private fun status(status: SessionStatus) = gate.offer(status)
 
     /**
-     * What the owner is told about the connection, calmed (link K.5): a connection that dropped and is back within
-     * [ClientConfig.statusHoldMs] shows no change at all; a longer one shows one "Reconnecting" status until it is back, however
-     * often the attempts fail and restart under it; and nothing changes more than once per [ClientConfig.statusGapMs]. A state the
-     * owner must act on (a code, a refusal, a stop) is shown at once. Link thread only.
+     * The status shown to the owner, and it hides a drop that heals within [ClientConfig.statusHoldMs]. Changes are at least
+     * [ClientConfig.statusGapMs] apart, but states that need action (code, refusal, stop) show at once. Link thread only.
      */
     private inner class StatusGate {
         private var shown: SessionStatus? = null
@@ -368,8 +360,8 @@ class LinkClient(
     }
 
     /**
-     * Every event of one connection's session (deepen-link-v2 R.4). What the client owns it decides here: the welcome edge, the
-     * calmed status, closing and the second path; the rest goes to the app as it came.
+     * Every event of one session: the client handles the welcome edge, calmed status, closing and the second path; the rest
+     * goes to the app as it came.
      */
     private fun onSessionEvent(event: LinkEvent, endpoint: Endpoint, socket: Socket) {
         when (event) {
@@ -402,7 +394,7 @@ class LinkClient(
         }
     }
 
-    // ---- The link thread ----
+    // The link thread
 
     private fun run() {
         while (running) {
@@ -419,8 +411,8 @@ class LinkClient(
             val startedAt = cfg.clock.nowMs()
             val reached = connectOnce(endpoint)
             if (!running) break
-            // A welcome proves the path works, so the ladder starts again: at once after a session that lasted, after half a second
-            // after one that dropped straight away. Only attempts that fail climb it.
+            // A welcome proves that the path works, so the retry delays start again: at once after a session that lasted, and
+            // after half a second after one that dropped at once.
             if (reached) backoff.afterWelcomedSession(cfg.clock.nowMs() - startedAt >= Backoff.STABLE_MS)
             // A paired phone keeps trying; one that was never paired waits to be told.
             val retry = cfg.store.pairing() != null && !fatal && chosen.get() == null
@@ -500,8 +492,8 @@ class LinkClient(
     }
 
     /**
-     * The transport's connect, on a thread of its own: finding the Mac by Bluetooth takes seconds, and meanwhile the pen is heard and a
-     * stop or another choice of Mac is taken at once.
+     * The connect runs on its own thread because finding the Mac by Bluetooth takes seconds. Meanwhile the pen is still heard,
+     * and a stop or a new choice of Mac takes effect at once.
      */
     private fun open(endpoint: Endpoint): Socket {
         val opened = CompletableFuture<Socket>()
@@ -551,7 +543,7 @@ class LinkClient(
         val writer = try { Writer(s.getOutputStream()) } catch (e: IOException) { closeSocket(); return false }
         // The stream's own thread: a write the Wi-Fi holds up never stops this thread pumping pen frames to the other paths.
         val stream = StreamWriter({ item -> writeItem(writer, item) }, clock = cfg.clock)
-        // The link thread asks for room before it takes a message, and the writer wakes it when room comes (improve-v1 P3).
+        // The link thread asks for room before it takes a message, and the writer wakes it when room comes.
         stream.onRoom = wake
         scheduler.room = stream::room
         currentStream = stream
@@ -668,7 +660,7 @@ class LinkClient(
         return welcomed
     }
 
-    /** The one line a lost connection leaves (K.7): why, how long it had been quiet, what was waiting, and how the radio was. No content. */
+    /** The one line a lost connection leaves: why, how long quiet, what was waiting, the radio. No content. */
     private fun logDisconnect(scheduler: SendScheduler) {
         val now = cfg.clock.nowMs()
         val why = cause.ifEmpty { if (running) "unknown" else "stopped" }
@@ -681,8 +673,8 @@ class LinkClient(
     }
 
     /**
-     * Writer thread: one message to the socket. The hitch tap's stamps are taken around the socket write itself, so its record of
-     * a long write is the stream's and no longer stops the link thread; the tap's own messages after a stroke's End go next, in order.
+     * Writer thread: one message to the socket. The hitch tap stamps around the socket write itself; the tap's own messages
+     * after a stroke's End go next, in order.
      */
     private fun writeItem(writer: Writer, item: StreamWriter.Item) {
         val tap = if (item.body != 0) LinkTaps.tap else null
@@ -719,8 +711,8 @@ class LinkClient(
                 }
                 if (decoded != null && decoded.skipped > 0u) cfg.log("skipped ${decoded.skipped} malformed list entries in ${decoded.message?.let { it::class.simpleName } ?: decoded.ignored}")
                 val control = decoded?.message ?: continue
-                // A ping is answered here, not on the link thread: a long merge or a busy queue there must not look like a dead phone.
-                // Its read time goes with it either way, so the Mac can leave a wait on the link thread out of the clock offset.
+                // A ping is answered here, so that a busy link thread does not look like a dead phone. The read time goes with
+                // it, so the Mac can leave the wait out of the clock offset.
                 val readNs = if (control is LinkMessage.Ping) cfg.clock.nowNs() else 0L
                 if (control is LinkMessage.Ping && welcomed && writer.tryWrite(pong(control, readNs, cfg.clock.nowNs()).encode())) continue
                 post {
@@ -736,10 +728,8 @@ class LinkClient(
     }
 
     /**
-     * Holds the reader while the disk is more than [SyncReceiver.MAX_BACKLOG] behind. Not reading is this phone's doing, not the
-     * Mac's: the watchdog passes the hold to the core's watch, which counts none of that stretch (up to [ClientConfig.diskForgivenMs],
-     * so a disk that never recovers still ends the link). The Mac's pings sit unread in the socket meanwhile; the phone's own pings
-     * leave from the watchdog and never wait on this disk, so the Mac sees a live phone.
+     * Holds the reader while the disk is more than [SyncReceiver.MAX_BACKLOG] behind. The watchdog does not count this time as
+     * Mac silence, up to [ClientConfig.diskForgivenMs], so a stuck disk still ends the link.
      */
     private fun waitForDisk(s: Socket, files: SyncReceiver) {
         while (files.unwritten > SyncReceiver.MAX_BACKLOG && !s.isClosed && running) LockSupport.parkNanos(2_000_000L)
@@ -752,10 +742,8 @@ class LinkClient(
     }
 
     /**
-     * Runs the core's watch (deepen-link P.2) every [LinkTimings.watchPassMs]: it says when to ping and when a connection that has
-     * gone quiet is dead. With a pad, the pointer, the pen or a note on its way (either direction) the limit is the short one;
-     * any byte received counts. A pass of this thread that came late says nothing about the Mac (the whole app was stalled), and
-     * the watch forgives that stretch.
+     * Runs the core's watch every [LinkTimings.watchPassMs] to decide when to ping and when a quiet connection is dead. The
+     * limit is short while a pad, pointer, pen or note transfer is open, and a late pass of this thread is forgiven.
      */
     private fun watchdog() {
         val passMs = LINK_TIMINGS.watchPassMs.toLong()
@@ -787,11 +775,11 @@ private const val BLUETOOTH_POINTER_GAP_NS = 11_000_000L
 /** At a stop, how long the stream's queue may take to go out before `pad` off is written. */
 private const val STOP_FLUSH_MS = 200L
 
-/** What the link asks of the socket so a pen frame never queues behind much of a note copy (remaining-v1 L.5). */
+/** What the link asks of the socket so a pen frame never queues behind much of a note copy. */
 object LinkTuning {
     /**
-     * TCP_NOTSENT_LOWAT, set on Android: a write waits while the kernel holds this much unsent, so a note copy keeps at most
-     * about this much queued ahead of the next pen frame, however large the send buffer. Bytes in flight are not limited.
+     * Android sets TCP_NOTSENT_LOWAT to this, so a write waits while the kernel holds this much unsent data. This limits what
+     * is queued ahead of the next pen frame, but not the bytes in flight.
      */
     const val NOTSENT_LOWAT = 16 * 1024
     /** The most the kernel then holds unsent ahead of a new write: the mark, plus one chunk written just under it. */

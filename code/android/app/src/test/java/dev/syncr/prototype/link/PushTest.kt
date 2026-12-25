@@ -6,12 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Latency-v1 T.3 on the phone: a changed note goes to a Mac known to hold the rest as just its new operations, unasked. */
+/** A changed note goes to a Mac known to hold the rest as just its new operations, unasked. */
 class PushTest {
     private val held = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRSZ")
     private val exported = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0")
     private val digest = NoteDigest("c".repeat(64), 4)
-    /** What the note's operation set is after the phone typed once more: a change is told when its digest differs (deepen-link P.4). */
+    /** The note's operation set after the phone typed again: a change is told when its digest differs. */
     private val typedDigest = NoteDigest("d".repeat(64), 5)
 
     private fun connected(): SessionHarness {
@@ -92,7 +92,7 @@ class PushTest {
     }
 
     @Test fun whatTheMacSentIsNotPushedBackOnceItApplied() {
-        // remaining-v1 L.4: the phone merges the Mac's delta, its note changes, and it must not send the Mac its own operations.
+        // The phone merges the Mac's delta and its note changes; it must not send the Mac its own operations.
         val h = connected()
         h.teachHeads()
         val mac = mapOf("AUTHOR1" to "01M7PEC69Z6M1T1WDDDTS8FRT0", "MACAUTHOR" to "01M7PEC69Z6M1T1WDDDTS8FRT9")

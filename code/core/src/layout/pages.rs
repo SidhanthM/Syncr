@@ -1,5 +1,4 @@
-//! Canvas-card layout (notes and canvases v1, K5). Note units; a pure function the
-//! phone and the Mac share through `code/shared/layout/canvas-cards-v1.json`.
+//! Canvas-card layout in note units; pure, shared by phone and Mac through `code/shared/layout/canvas-cards-v1.json`.
 /// The text an annotation card hangs from, as a canvas rectangle.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, uniffi::Record)]
 pub struct CardAnchor {
@@ -26,9 +25,8 @@ pub struct CardPlacement {
     pub y: f32,
 }
 
-/// Each card goes right of its anchor's box, `gap` away and level with its top, then is pushed
-/// down below any earlier card it would overlap (with `gap` between them). Cards are placed in
-/// the order given, so the result is deterministic.
+/// Each card goes `gap` right of its anchor's box, level with its top, then is pushed down below earlier cards it would
+/// overlap. Placed in the order given.
 #[uniffi::export]
 pub fn layout_canvas_cards(
     anchors: Vec<CardAnchor>,

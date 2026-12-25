@@ -1,8 +1,7 @@
 import AppKit
 
-/// The app's own sheets and dialogs (prettify-v1): one look in the window's colours, in place of stock AppKit controls.
-/// Buttons are `SheetButton` (`PenButton.swift`); the accent only marks what is chosen or focused, never text. Everything draws
-/// in `draw(_:)`, so `snapshot` pictures a sheet without putting it on screen.
+/// App-styled sheets and dialogs. The accent marks only chosen or focused, never text. Drawn in `draw(_:)`, so `snapshot` works
+/// offscreen.
 @MainActor package enum SheetKit {
     static let inset: CGFloat = 28
     static let controlHeight: CGFloat = 30
@@ -75,8 +74,7 @@ import AppKit
 
 // MARK: Text fields
 
-/// The field inside a `SheetField`: tells its box when it gains or loses focus, and gives the shared field editor the theme's
-/// caret and a rose selection in place of the system highlight.
+/// The field inside a `SheetField`: reports focus, themes the shared field editor's caret and selection.
 @MainActor final class SheetFieldText: NSTextField {
     var onFocus: ((Bool) -> Void)?
     override func becomeFirstResponder() -> Bool {
@@ -96,8 +94,7 @@ import AppKit
     }
 }
 
-/// A text field in the sheets' look: a well with a hairline that turns rose while you type in it, or, for a title, only an
-/// underline. An optional unit sits at the right in muted text.
+/// Sheet text field: a well that turns rose while typing, or (title) an underline. Optional unit at right.
 @MainActor final class SheetField: NSView {
     enum Look { case box, title }
     let look: Look
@@ -165,8 +162,7 @@ import AppKit
 
 // MARK: Dialogs
 
-/// A themed sheet in place of NSAlert: a heading, a line of explanation, an optional text field, and its buttons. Shown on
-/// `window` as a sheet, or app-modal when there is none. The sheet keeps it alive until it ends.
+/// Themed replacement for NSAlert. A sheet on `window`, else app-modal. The sheet keeps it alive until it ends.
 @MainActor package final class SheetDialog: NSObject, NSTextFieldDelegate {
     let panel: NSPanel
     private let field: SheetField?
@@ -200,9 +196,8 @@ import AppKit
         validate()
     }
 
-    /// Asks before going ahead; `done(true)` when the user agreed. `onReturn` false: a dialog the user did not ask for may open while they type,
-    /// and their next Return must not agree to it. `destructive`: it cannot be undone. `keeps`: what goes is gone for good (a note, a theme
-    /// of one's own), so Return, Esc and the pen line are all the safe button's.
+    /// `done(true)` on agreement. `onReturn` false: an unasked dialog may open mid-typing, and the next Return must not agree.
+    /// `destructive`: cannot be undone. `keeps`: gone for good, so Return, Esc and pen line are the safe button's.
     @discardableResult
     static func confirm(over window: NSWindow?, title: String, detail: String? = nil, ok: String, destructive: Bool = false,
                         keeps: Bool = false, cancel: String = "Cancel", onReturn: Bool = true, done: @escaping (Bool) -> Void) -> SheetDialog {

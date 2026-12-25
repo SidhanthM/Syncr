@@ -1,8 +1,5 @@
-//! The pen (companion ink v1 K5): a path in, stored samples out. It resamples, wanders a little, slows into corners
-//! and presses by speed, nib angle and taper. The same path and seed give the same samples on every device: only
-//! `+ - * / sqrt` are used.
-//!
-//! Ported from the prototype's `synth` with its lengths tripled into canvas units, played at the quick hand.
+//! The pen: a path in, stored samples out. It resamples, wanders a little, slows into corners and presses by speed, nib angle
+//! and taper. Same path and seed give the same samples on every device: only `+ - * / sqrt` are used. Lengths are canvas units.
 use super::geometry::{P, distance};
 use crate::SampleChannels;
 use std::collections::BTreeMap;
@@ -183,9 +180,8 @@ pub(crate) fn stroke(path: &[P], smooth: usize, lettering: bool, seed: u32) -> S
     out
 }
 
-/// The pen's time off the paper before a stroke: a base gap plus the hop from where the same hand last ended,
-/// longer at the start of a step and short between the strokes of one label. Replay needs only the stored strokes.
-#[uniffi::export]
+/// The pen's time off the paper before a stroke: a base gap plus the hop from where the same hand last ended, longer at a
+/// step's start, short between strokes of one label.
 pub fn ink_pause_ms(
     from_x: f32,
     from_y: f32,
@@ -224,9 +220,9 @@ pub struct SketchBeat {
     pub arrived_ms: u32,
 }
 
-/// When each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand
-/// (`lane % pens`) follow each other. A step's first stroke waits for every stroke before it, and the other hands for
-/// its pause too, each a little after the last. A beat added at the end never moves an earlier one.
+/// Returns when each stroke's pause begins, in ms on the playback clock, in the order given. Strokes of one hand (`lane %
+/// pens`) follow each other, and a step's first stroke waits for every earlier stroke, as do the other hands for their pause.
+/// Appending a beat never moves an earlier one.
 #[uniffi::export]
 pub fn sketch_starts(beats: Vec<SketchBeat>, pens: u32) -> Vec<u32> {
     let pens = pens.max(1);

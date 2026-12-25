@@ -44,7 +44,7 @@ import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.delay
 
-/** What the pairing screen is showing, from the link's state (remaining-v1 P.1). */
+/** What the pairing screen is showing, from the link's state. */
 internal enum class PairingStage { CONNECTING, CODE, PAIRED, FAILED, PROBLEM }
 
 internal fun pairingStage(ui: LinkUi): PairingStage? {
@@ -66,10 +66,7 @@ internal fun pairingLine(ui: LinkUi, stage: PairingStage): String = when (stage)
     PairingStage.CONNECTING -> "Connecting to ${ui.pairing?.name ?: "the Mac"}…"
 }
 
-/**
- * The pairing screen: the Mac's name, four boxes and a number pad. Opened by a scanned `syncr://pair` link or by tapping a Mac in
- * Settings; it types the four digits the Mac shows. Closes itself shortly after the pairing worked.
- */
+/** Pairing: Mac name, four code boxes, number pad. Opened by a `syncr://pair` link or tapping a Mac; closes after success. */
 @Composable
 fun PairingHost() {
     val context = LocalContext.current

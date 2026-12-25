@@ -144,7 +144,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     return value
 }
 
-/// The linked agent as the companion, on a real socket: asked in Syncr, answered by the program on the other end, and shown in the note.
+/// The linked agent as companion on a real socket: asked, answered, shown in the note.
 @MainActor private func agentEndpointChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)
@@ -224,7 +224,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try spinMainLoop("the pass ends", timeout: 10) { !companion.passInFlight }
     try check(companion.settingsProviderState == "Claude Code is linked" || { settle(1); return companion.settingsProviderState == "Claude Code is linked" }(), "Settings says who is linked (\(companion.settingsProviderState))")
 
-    // An ask on a passage: an answer the note would not show goes back with the reason, and the same request takes a right one.
+    // An answer the note would not show returns with the reason; the request then takes a right one.
     first.call(13, "wait_for_request", ["seconds": 30])
     companion.ask()
     try spinMainLoop("the ask reaches the agent", timeout: 20) { first.words(13) != nil }
@@ -261,8 +261,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     first.call(18, "answer", ["id": secondID, "text": "still nothing"])
     try spinMainLoop("the pass ends without an answer", timeout: 10) { !companion.passInFlight }
 
-    // The agent starts a drawing itself: the request comes back from start, and its answer is drawn and kept. What the person has selected
-    // stays as it is: they may be typing.
+    // An agent-started drawing comes back from start and is kept. The selection stays: the person may be typing.
     try spinMainLoop("Syncr can be asked again", timeout: 20) { companion.canBeAsked }
     let caret = NSRange(location: 3, length: 0)
     view.documentEditor.textView.setSelectedRange(caret)

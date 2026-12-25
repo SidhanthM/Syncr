@@ -20,10 +20,8 @@ internal data class UnitRect(val left: Double, val top: Double, val right: Doubl
 }
 
 /**
- * The window onto the unbounded canvas, after xnotes' `CanvasViewport`: a zoom plus the canvas point at the view's
- * top-left, with no clamp on where it goes. Zoom is the xnotes zoom (1.0 = 100% = one xnotes px per device px), so the
- * device scale is `zoom / XN` pixels per note unit. State is Double so a canvas panned a million units out still
- * lines up; [mapping] hands the view the usual float [SheetMapping]. Pure: no Android types.
+ * The window onto the unbounded canvas: a zoom and the canvas point at the view's top left, with no limits. Zoom 1.0 is 100%,
+ * one xnotes pixel per device pixel, so the device scale is `zoom / XN` pixels per note unit.
  */
 internal class InfiniteViewport {
     var widthPx = 0

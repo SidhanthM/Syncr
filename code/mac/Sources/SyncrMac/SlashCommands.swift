@@ -1,7 +1,7 @@
 import Foundation
 import SyncrCore
 
-/// The slash menu's commands and what running one does (editor-v2 §3). Pure: text and selection in, text and selection out.
+/// The slash menu's commands and their effect. Pure: text and selection in and out.
 package struct EditorCommand: Equatable {
     package enum Line: Equatable { case text, heading(Int), bullet, number, todo, quote }
     package enum Effect: Equatable {
@@ -26,7 +26,7 @@ package struct SlashToken: Equatable {
 package struct SlashOutcome: Equatable { package var edit: EditorEdit; package var action: EditorAction? }
 
 package enum SlashCatalog {
-    /// What each command does here and the glyph its row draws: the Mac's half of the table. The names, titles, groups and aliases come from the core.
+    /// The Mac's half of the command table: effect and glyph. Names, titles, groups, aliases come from the core.
     package static let actions: [String: (icon: PenArtData.Art, effect: EditorCommand.Effect)] = [
         "text": (PenArtData.lines, .line(.text)), "h1": (PenArtData.heading, .line(.heading(1))),
         "h2": (PenArtData.heading, .line(.heading(2))), "h3": (PenArtData.heading, .line(.heading(3))),
@@ -40,7 +40,7 @@ package enum SlashCatalog {
         "link": (PenArtData.link, .link), "note": (PenArtData.note, .note), "date": (PenArtData.calendar, .date), "time": (PenArtData.clock, .time),
         "ask": (PenArtData.ailasso, .ask), "sketch": (PenArtData.mode_draw, .sketch)
     ]
-    /// The core's table of editor-v2 §3.5 in menu order, read once. A command with no action here is a bug a check catches.
+    /// The core's command table in menu order, read once. A command with no action is a bug a check catches.
     package static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in
         guard let action = actions[row.name] else { fatalError("/\(row.name) has no action on the Mac") }
         return EditorCommand(name: row.name, aliases: row.aliases, title: row.title, group: row.group, icon: action.icon, effect: action.effect)
@@ -58,7 +58,7 @@ package enum SlashEngine {
     private static func allowed(_ u: unichar) -> Bool {
         (u >= 48 && u <= 57) || (u >= 65 && u <= 90) || (u >= 97 && u <= 122) || u == 45
     }
-    /// The token the caret ends, if the menu may be open for it (§3.1).
+    /// The token the caret ends, if the menu may open for it.
     package static func token(_ text: String, selection: NSRange, parsed: (() -> [MarkdownLine])? = nil) -> SlashToken? {
         guard selection.length == 0 else { return nil }
         let ns = text as NSString
@@ -80,7 +80,7 @@ package enum SlashEngine {
             switch span.kind {
             case .code: if inside { return nil }
             case .link:
-                // §3.1 shuts the menu in a link's target and a bare address; the words of `[words](target)` are text.
+                // The menu stays shut in a link target and bare address; the words of `[words](target)` are text.
                 if inside, !(span.syntax.count >= 2 && slash < span.syntax[span.syntax.count - 1].location) { return nil }
             default: break
             }

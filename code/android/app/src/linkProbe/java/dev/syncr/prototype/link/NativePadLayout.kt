@@ -24,10 +24,8 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * Native pad N.0, item 3: how far apart the Mac's layout of a note and the phone's `Typeset` / `NoteTextSceneBuilder` are, in canvas units.
- * The Mac's layout comes from its `layout-dump` (every visual line with the x of each character, and every companion card as placed);
- * the phone's from the real builder run on the host with a [Shaper] that wraps by the Mac's own glyph advances. A host has no Android
- * `StaticLayout`, so how the phone's own fonts wrap is not measured here: [AdvanceShaper.scale] stands in for a wider or narrower font.
+ * This measures, in canvas units, how far apart the Mac's layout of a note (from `layout-dump`) and the phone's layout are.
+ * The host has no `StaticLayout`, so the phone's font wrapping is not measured, and [AdvanceShaper.scale] stands in for it.
  */
 internal object NativePadLayout {
     class MacLine(val start: Int, val end: Int, val x: Double, val top: Double, val h: Double, val usedW: Double, val xs: DoubleArray, val gx: Double = Double.NaN, val baseline: Double = Double.NaN)
@@ -54,7 +52,7 @@ internal object NativePadLayout {
             o.optJSONArray("marginLines")?.let { a -> (0 until a.length()).map { val l = a.getJSONObject(it); Triple(l.getInt("start"), l.getInt("end"), l.getDouble("top")) } } ?: emptyList())
     }
 
-    // ------------------------------------------------------------------ a shaper that wraps by the Mac's glyph advances
+    // A shaper that wraps by the Mac's glyph advances
 
     /** Per-character advance of [text] as the Mac laid it out, paragraph by paragraph (by the paragraph's text), and where the Mac broke each. */
     class Metrics(val advances: Map<String, FloatArray>, val breaks: Map<String, List<Int>>, val body: Float)
@@ -131,7 +129,7 @@ internal object NativePadLayout {
         }
     }
 
-    // ------------------------------------------------------------------ the phone's scene
+    // The phone's scene
 
     fun scene(snapshot: NoteSnapshot, shaper: Shaper, policy: MarginPolicy, macHeights: Map<String, Float>? = null, mac: dev.syncr.prototype.notes.MacLayout? = null): NoteTextScene {
         val margins: (MarginInput) -> MarginLayout = { input ->
@@ -141,7 +139,7 @@ internal object NativePadLayout {
         return NoteTextSceneBuilder(shaper, margins).build(snapshot, mac = mac)
     }
 
-    // ------------------------------------------------------------------ comparing
+    // Comparing
 
     class Result(val label: String, val rows: List<String>, val summary: String, val maxLine: Double, val maxCard: Double, val brokenParagraphs: Int)
 
@@ -191,13 +189,12 @@ internal object NativePadLayout {
     }
 
 
-    // ------------------------------------------------------------------ where the glyphs land (N.3)
+    // Where the glyphs land
 
     /**
-     * What the pad draws against what the Mac draws, per Mac line: [worstBaseline] and [worstX] are the differences between the Mac's own first
-     * glyph (the layout manager's baseline and x) and the nearest text the phone draws for that line (its baseline, and its x when the text
-     * starts at the line's first character); [unmatched] counts Mac lines with visible words for which the phone draws no text within [REACH] of
-     * the Mac's baseline. Text inside a card is not a line of the document.
+     * Compares the pad with the Mac for each Mac line, where [worstBaseline] and [worstX] are against the nearest phone text
+     * (x only if that text starts the line). [unmatched] counts visible Mac lines with no phone text within [REACH] of the
+     * baseline, and text inside a card does not count.
      */
     class Glyphs(val label: String, val lines: Int, val matched: Int, val unmatched: Int, val worstBaseline: Double, val worstX: Double, val xChecked: Int, val rows: List<String>)
 
@@ -227,7 +224,7 @@ internal object NativePadLayout {
         return Glyphs(label, d.lines.size, matched, unmatched, worstB, worstX, xChecked, rows)
     }
 
-    // ------------------------------------------------------------------ fixtures (made in a temp library, never a real one)
+    // Fixtures (made in a temp library, never a real one)
 
     class Fixture(val name: String, val id: String, val cards: Int)
 
@@ -287,6 +284,11 @@ A paragraph that a second answer sits under.
 The closing paragraph.
 """
 
+    private fun marginNote(draft: dev.syncr.prototype.notes.TextDraft, start: Int, end: Int, words: String): dev.syncr.core.Command {
+        fun byte(at: Int) = draft.text.substring(0, at).toByteArray().size.toUInt()
+        return TextCommands.response(draft.head!!, dev.syncr.core.AnchorTarget.Text(draft.blockId!!, byte(start), byte(end), false), words, null, ::newId)
+    }
+
     /** Makes the three fixture notes in [lib] and returns them; the notes are plain phone notes that sync to the Mac like any other. */
     fun makeFixtures(lib: Probe.Library): List<Fixture> {
         fun text(id: String, body: String) = lib.edit(id) { note ->
@@ -295,7 +297,7 @@ The closing paragraph.
         fun explain(id: String, needle: String, length: Int, answer: String) = lib.edit(id) { note ->
             val draft = TextCommands.draft(note.snapshot())
             val at = draft.text.indexOf(needle); check(at >= 0) { "fixture text lacks $needle" }
-            note.submit(TextCommands.explanation(note.snapshot(), draft, at, at + length, answer, ::newId))
+            note.submit(marginNote(draft, at, at + length, answer))
         }
         val one = lib.create("Layout one").also { text(it, ONE) }
         val two = lib.create("Layout two").also { id ->
@@ -330,7 +332,7 @@ The closing paragraph.
             lib.edit(id) { note ->
                 val draft = TextCommands.draft(note.snapshot())
                 val at = draft.text.indexOf("closing paragraph")
-                note.submit(TextCommands.explanation(note.snapshot(), draft, maxOf(0, at), maxOf(0, at) + 17, "A margin note beside the last paragraph.", ::newId))
+                note.submit(marginNote(draft, maxOf(0, at), maxOf(0, at) + 17, "A margin note beside the last paragraph."))
             }
             lib.edit(id) { note ->
                 val sheet = note.snapshot().sheets.first()

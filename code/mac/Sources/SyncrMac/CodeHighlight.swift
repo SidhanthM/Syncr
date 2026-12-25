@@ -1,13 +1,9 @@
 import AppKit
 import SyncrCore
 
-/// Syntax colours for fenced code, from the core's tree-sitter highlighter. Colour is a display attribute
-/// only: the stored note text never changes. Results are cached by (language, code), so restyling a note
-/// re-reads every block it did not touch from memory and re-highlights only the block being edited.
-///
-/// A block under `inlineLimit` bytes is highlighted on the calling (main) thread: well under a millisecond.
-/// A larger one is highlighted off the main thread when the caller passes `onReady`; until the result lands
-/// the block draws plain, and the result is used only if the text still asks for exactly that code.
+/// Fenced code colours from the core's tree-sitter, display only; cached by (language, code). Blocks under `inlineLimit`
+/// highlight on the main thread; larger ones off it when `onReady` is passed, plain until then, used only if text still
+/// matches.
 @MainActor package enum CodeHighlight {
     package static let inlineLimit = 4096
     /// Above this, a block is left plain rather than parsed.

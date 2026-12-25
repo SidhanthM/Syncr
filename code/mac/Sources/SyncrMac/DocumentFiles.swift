@@ -2,11 +2,9 @@ import AppKit
 import SyncrCore
 import UniformTypeIdentifiers
 
-/// The two document file types. The core names them (`documentExtension`, `documentFileName`); this is
-/// what the Mac needs to recognise them in panels, drops and Finder. An extension is only a hint: the kind
+/// The two document file types, as the Mac recognises them in panels, drops and Finder. An extension is only a hint: the kind
 /// inside the file decides what a document is.
 package enum DocumentFiles {
-    /// Note and canvas.
     static let extensions = ["snote", "scanvas"]
     package static let typeIdentifiers = ["dev.syncr.note", "dev.syncr.canvas"]
 

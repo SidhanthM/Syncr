@@ -2,13 +2,13 @@
 import Foundation
 import SyncrCore
 
-// Development builds only (hitch-hunt-v1 H.2): the Mac's half of the hitch recorder. Compiled only with `SYNCR_HITCH` (set for
-// the debug configuration in Package.swift); a release build has none of this. Every call is a few stores under one lock, on a
-// thread that already handles the frame; the analysis runs on its own queue after pen-up.
+// Development builds only: the Mac's half of the hitch recorder, compiled with `SYNCR_HITCH` (debug configuration in
+// Package.swift). Each call is a few stores under one lock on a thread already handling the frame; analysis runs on its own
+// queue after pen-up.
 
 private func ms(_ ns: UInt64) -> Double { Double(ns) / 1e6 }
 
-/// The experiment switches of the Hitch hunt menu (H.5). Off at launch, never saved.
+/// The switches of the Hitch hunt menu. Off at launch, never saved.
 enum HitchSwitches {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var values: [String: Bool] = [:]
@@ -16,7 +16,7 @@ enum HitchSwitches {
     static func set(_ name: String, _ on: Bool) { lock.lock(); values[name] = on; lock.unlock() }
     static var noDatagrams: Bool { isOn("datagrams-off") }
     static var arrivalOnly: Bool { isOn("arrival-only") }
-    /// Bluetooth ink v1: no Bluetooth carrier (the next connection is not offered one; payloads already coming are dropped).
+    /// No Bluetooth carrier: the next connection is not offered one, and payloads already coming are dropped.
     static var noBluetooth: Bool { isOn("bluetooth-off") }
     static let all: [(name: String, title: String)] = [
         ("datagrams-off", "Datagram path off"), ("bluetooth-off", "Bluetooth carrier off"),
@@ -24,7 +24,7 @@ enum HitchSwitches {
     ]
 }
 
-/// H.6's stall injection: one stall of `ms` at `place`, `after` ms into the next stroke. For the joined test only (debug control).
+/// Stall injection: one stall of `ms` at `place`, `after` ms into the next stroke. Joined test only (debug control).
 package enum HitchStall {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var armed: (place: String, ms: Int, after: Int)?
@@ -51,7 +51,7 @@ package final class HitchRecorder: @unchecked Sendable {
     static let gapMs = Double(linkTimings().hitchGapUs) / 1000
     /// What each ring keeps.
     static let keepNs: UInt64 = 10_000_000_000
-    /// Main-thread work longer than this is recorded (H.2).
+    /// Main-thread work longer than this is recorded.
     static let lateNs: UInt64 = 8_000_000
 
     private let lock = NSLock()
@@ -70,7 +70,7 @@ package final class HitchRecorder: @unchecked Sendable {
     }
     // Guarded by `lock`.
     private var strokes: [String: StrokeLog] = [:]
-    /// Bluetooth ink v1: Bluetooth payloads that reached the Mac (whether or not their frames were first), for the trial summary.
+    /// Bluetooth payloads that reached the Mac (first or not), for the trial summary.
     private var bluetoothPayloads = 0
     func bluetoothPayload() { lock.lock(); bluetoothPayloads += 1; lock.unlock() }
     /// When each frame's Bluetooth copy reached the Mac (first or not), by frame number in this connection; the last 8,192.
@@ -339,7 +339,7 @@ package final class HitchRecorder: @unchecked Sendable {
     func afterAnalyses(_ work: @escaping @Sendable () -> Void) { queue.async(execute: work) }
 }
 
-/// Watches the Mac's main run loop and records every stretch of more than 8 ms between two of its activities (H.2: the main
+/// Watches the Mac's main run loop and records every stretch of more than 8 ms between two of its activities (the main
 /// thread late, with what ran).
 @MainActor enum HitchMainWatch {
     nonisolated(unsafe) private static var last: UInt64 = 0
@@ -359,8 +359,8 @@ package final class HitchRecorder: @unchecked Sendable {
     }
 }
 
-/// H.3's files: one JSON line per hitch in `~/Library/Logs/Syncr/hitches/<date>.jsonl` (or `SYNCR_HITCH_DIR`, which the joined test
-/// sets to its scratch folder), never inside a note library.
+/// One JSON line per hitch in `~/Library/Logs/Syncr/hitches/<date>.jsonl` (or `SYNCR_HITCH_DIR`, the joined test's scratch
+/// folder), never inside a note library.
 enum HitchFiles {
     static var folder: URL {
         if let dir = ProcessInfo.processInfo.environment["SYNCR_HITCH_DIR"], !dir.isEmpty { return URL(fileURLWithPath: dir) }

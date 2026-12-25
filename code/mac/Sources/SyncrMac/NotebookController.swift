@@ -59,8 +59,8 @@ import SyncrCore
             let wantedBlock = self.blockIDs[key], free = block?.role == .free
             // What the buffer last agreed with. The stored text can have moved on (a sync merged), so the edit is rebased onto it.
             let agreed = self.sessions[key]?.savedText ?? ""
-            // The phone lays the document out in the block's width less 200: this is the Mac's column, no wider than the one-page
-            // column the phone keeps its text to (a very wide window with readable line length off).
+            // The phone lays the document in the block's width less 200: this is the Mac's column, no wider than the phone's
+            // one-page column.
             let wide = min(referenceCanvas.width, Float((DocumentLayout.columnWidth() + 200).rounded()))
             let made = WorkerBox<[String]>([])
             self.model.editNote(id: note, work: { handle in
@@ -82,8 +82,8 @@ import SyncrCore
                     let command = Self.command(mark.head, .spliceText(markId: mark.id, base: Self.base(mark.head), offset: UInt32(splice.offset), delete: UInt32(splice.delete), insert: splice.insert))
                     made.set([command.operationId])
                     _ = try handle.submit(command: command)
-                    // The width travels only with a text edit made here (decision 55): the edit has moved the block's head already,
-                    // while a width written alone would have sync reject a phone edit it had not merged yet.
+                    // The width travels only with a text edit made here: the edit moved the block's head already, while a
+                    // width alone would make sync reject an unmerged phone edit.
                     if !free, abs(mark.width - wide) > 0.5, let head = try handle.snapshot().textBlocks.first(where: { $0.id == mark.id })?.head {
                         let resize = Self.command(head, .setTextWidth(markId: mark.id, base: Self.base(head), width: wide))
                         _ = try handle.submit(command: resize)
@@ -116,8 +116,8 @@ import SyncrCore
         let values = sessions.filter { $0.key.hasPrefix(note + ":") }.map(\.value)
         return values.first(where: { $0.failure != nil })?.status ?? (values.contains(where: \.saving) ? "Saving…" : values.contains(where: \.dirty) ? "Unsaved" : "Saved")
     }
-    /// Before a delete from the phone is judged, for a note on screen or with writing still to be saved: waits for the pen to
-    /// lift and gets what was typed or drawn into the file, so that newer writing keeps the note. False when it cannot be saved.
+    /// Before judging a phone delete of a note on screen or with unsaved writing: waits for pen lift and saves what was typed
+    /// or drawn, so newer writing keeps the note. False when it cannot be saved.
     package func settle(_ id: String, penDown: () -> Bool, flushShown: () -> Void) async -> Bool {
         while workspace.active == id || status(note: id) != "Saved" {
             if penDown() { try? await Task.sleep(for: .milliseconds(50)); continue }
@@ -145,8 +145,8 @@ import SyncrCore
         for id in set { gestures[id] = set }
     }
 
-    /// Undo or redo for a note whose text may sit in several boxes: the step goes to the box that made the newest change (a typing run
-    /// is taken back whole only by the session that holds it), else to the document's.
+    /// Undo or redo for a note with several text boxes: the step goes to the box with the newest change (a typing run is taken
+    /// back whole only by its session), else the document's.
     package func undoStep(note: String, redo: Bool) {
         flushAll { [weak self] ok in
             guard let self, ok else { return }
@@ -158,8 +158,8 @@ import SyncrCore
         }
     }
 
-    /// One step. With a `group` (the operations of a typing run) it takes back all of them, as long as each next target is one; a target
-    /// that went in as part of a gesture (`groupHistory`) takes the rest of that gesture with it.
+    /// One step. With a `group` (a typing run) takes back all, as long as each next target is in it; a target from a gesture
+    /// (`groupHistory`) takes the rest of it.
     package func history(note: String, redo: Bool, group: Set<String> = [], done: (@MainActor (Bool) -> Void)? = nil) {
         let matched = WorkerBox(false), paired = WorkerBox<Set<String>>([])
         let gestures = gestures
@@ -170,8 +170,8 @@ import SyncrCore
             while let target = redo ? snapshot.redoTarget : snapshot.undoTarget {
                 if first {
                     let grouped = group.contains(target); matched.set(grouped); run = grouped ? group : gestures[target] ?? []
-                    // A stroke's home is saved after it, by a command of its own: one step takes both. Read from the note, so after a
-                    // restart too. shortcut: a pair that was redone and then saw a restart takes two steps; grouping in the core would end that.
+                    // A stroke's home is saved by a later command, so one step takes both, even after a restart. shortcut: a
+                    // pair redone and then restarted takes two steps; grouping in the core would end that.
                     if !redo, run.isEmpty {
                         let tied = Set(snapshot.companionItems.filter { $0.head.operationId == target }.flatMap { item -> [MarkId] in
                             if case .ink(_, let strokes, _, _, _) = item.body { strokes } else { [] }

@@ -7,17 +7,10 @@ import dev.syncr.core.StrokeCommit
 import dev.syncr.core.StrokeVerdict
 
 /**
- * Link thread: turns [PenFeed] slots into preview frames and stroke commits on the core's live ink queue ([PreviewOut]). One frame
- * per input batch, in the order they were drawn, each batch handed to the core once, packed ([BatchPacker]); the queue pops them
- * ready for the socket.
- *
- * Mirror strokes are preview only. Stream strokes ([PenFeed.Slot.commit]) also have their samples collected by the
- * core, from the same batches, so the complete stroke goes out as a durable stroke-commit at pen-up. A full pen ring spills instead of
- * dropping ([Spill]), so the stroke is whole; a refused preview frame ends the preview only, never the stroke (deepen-link S.2).
- *
- * A finished Stream stroke is kept in the core's outbox (on disk) until the Mac's verdict, sent again on every new connection and
- * when the Mac says "later", and a stroke still being drawn when the connection drops goes on collecting samples (the pen ring is
- * drained even with no connection) and is committed when it ends; it never gets preview frames on a connection it did not begin on.
+ * Runs on the link thread and turns [PenFeed] slots into preview frames and stroke commits, one frame per input batch, in
+ * order. A full pen ring spills and never drops, and a refused preview frame ends only the preview, never the stroke.
+ * A finished Stream stroke stays in the on-disk outbox until the Mac answers, and a stroke never gets preview frames on a
+ * connection it did not begin on.
  */
 class FeedPump(
     private val feed: PenFeed,
@@ -148,7 +141,7 @@ class FeedPump(
         for (k in delivery.box.due(clock.nowMs().toULong())) queueCommit(k, kept = true, again = true)
     }
 
-    /** The Mac's verdict on a stroke. [ok]: it is in the note. Otherwise [why] says what to do (S.4.1). */
+    /** The Mac's verdict on a stroke. [ok]: it is in the note. Otherwise [why] says what to do. */
     fun onAck(id: String, ok: Boolean, why: String? = null) {
         val verdict = when {
             ok -> StrokeVerdict.Saved
@@ -220,7 +213,7 @@ class FeedPump(
         if (slot.firstIndex != s.received) s.lost = true
         val n = slot.count
         s.received = slot.firstIndex + n
-        // The durable copy is collected in the same call, first and whatever happens to the preview (S.2.3).
+        // The durable copy is collected in the same call, first and whatever happens to the preview.
         val collect = s.commit && !s.lost
         val preview = !s.previewDead && live(s)
         if (!collect && !preview) return
@@ -296,9 +289,9 @@ class FeedPump(
     }
 
     /**
-     * Strokes that ended with no ring slot for End finish here: with the open stroke they end (a Begin of the next stroke comes first
-     * in the ring only after theirs), or alone when no Begin got in. At [atEnd] (the ring is drained) one that matches no open stroke
-     * lost its start with a connection that was not kept; it is logged.
+     * Finishes strokes whose End had no ring slot, either together with the open stroke they end or alone if no Begin got in.
+     * At [atEnd] (the ring is drained), one that matches no open stroke lost its start with a dropped connection, and it is
+     * logged.
      */
     private fun finishOrphans(atEnd: Boolean = false) {
         val it = orphans.iterator()
@@ -325,8 +318,8 @@ class FeedPump(
     }
 
     private fun commit(s: Stroke) {
-        // The core builds the commit from what it collected. Bad values (a NaN from the digitiser, a pressure out of range) are
-        // dropped or clamped there and what is left is committed (S.2.4).
+        // The core builds the commit from what it collected. Bad values (NaN, pressure out of range) are dropped or clamped
+        // there and the rest is committed.
         val done = try { s.ink.finish() } catch (e: CoreException) {
             log("stroke commit not built id=${s.strokeId.take(8)} reason=${e.javaClass.simpleName}")
             return

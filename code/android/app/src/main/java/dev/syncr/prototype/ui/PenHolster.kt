@@ -28,9 +28,8 @@ object PenHolster {
 }
 
 /**
- * Listens for the holster broadcast for as long as the editor is on screen, text field open or not; [onChange] hears
- * true when the pen is put away. Every broadcast received on a candidate action is logged under `SyncrPen` (action and
- * extras), so the names Samsung really uses can be read off a real phone. The pen's presence is recorded for the tap rules.
+ * Holster listener while the editor is shown; [onChange] true when put away. Candidate broadcasts are logged under `SyncrPen`
+ * to find Samsung's real names. Records pen presence.
  */
 @Composable
 internal fun PenHolsterEffect(onChange: (Boolean) -> Unit) {

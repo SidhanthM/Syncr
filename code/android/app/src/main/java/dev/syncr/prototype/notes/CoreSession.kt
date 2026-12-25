@@ -10,9 +10,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * What the repository's parts share: the published state, the core handles and the one serialized
- * IO worker. Every core call goes through [work] or [background], so none runs on the UI thread
- * and no two run at once. Handle methods here may only be called from inside those blocks.
+ * Holds the published state, the core handles and the one serialized IO worker. All core calls, including handle methods, must
+ * go through [work] or [background], never on the UI thread and never two at once.
  */
 internal class CoreSession(
     val root: String,

@@ -207,7 +207,7 @@ import SyncrCore
         let block = drawing.textBlocks.first { $0.role == .document && !$0.tombstone }
         let debugNoDocument = LiveInkCoordinator.debugRequested && ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_NO_DOCUMENT"] == "1"
         // Only the old page has the document column; pages made since hold free text boxes.
-        let show = block != nil || (model.isWritable(id) && !debugNoDocument && drawing.geometry.isBarePage)
+        let show = block != nil || (model.isWritable(id) && !debugNoDocument && !drawing.geometry.isCanvas)
         let opening = displayedDocument != id
         displayedDocument = id
         let title = workspace.title(of: id)
@@ -386,10 +386,10 @@ import SyncrCore
         showMode()
         if let id = workspace.active {
             window.title = workspace.title(of: id)
-            detail.show(title: workspace.title(of: id), readOnly: workspace.isReadOnly(id))
+            detail.show(title: workspace.title(of: id))
         } else {
             window.title = "Syncr"
-            detail.show(title: nil, readOnly: false)
+            detail.show(title: nil)
             statusBar.show(save: "", words: nil)
         }
     }

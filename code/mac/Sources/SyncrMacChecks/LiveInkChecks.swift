@@ -4,9 +4,8 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Live-ink checks. Everything runs against disposable libraries in temp folders, through the same
-// engine, coordinator, renderer and core calls as the app, with the in-process replay as the source.
-// The main-thread callbacks (commit swap, status) are driven by spinning the main run loop.
+// Live-ink checks on temp libraries through the app's engine and renderer, replay as source; callbacks need the main run loop
+// spun.
 
 private let identity = Affine(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
 
@@ -108,8 +107,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     let full = inkPixels(try rig.render())
     try check(full > partial, "full preview has more ink than the partial one")
 
-    // Commit: observe the main thread between run-loop turns. At no turn may the stroke be in neither
-    // the drawing nor the wet layer, or in both.
+    // At no main-thread turn may the committed stroke be in neither drawing nor wet layer, or both.
     var both = 0, neither = 0, sawBoth = false
     try rig.feed([commitStep(plan)])
     try pump("commit saved") {
@@ -264,7 +262,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig.engine.currentFrame.strokes.isEmpty, "switching notes drops wet ink")
     try rig.feed(previewSteps(pen).suffix(4))
     try check(rig.engine.currentFrame.strokes.isEmpty, "samples for the first note are not drawn into the second")
-    // The commit is for the first note: it is written there although the second is shown (deepen-link S.3.1).
+    // The commit is for the first note: written there though the second is shown.
     try rig.feed([commitStep(pen)])
     try pump("commit for first note saved") { rig.engine.stats.commitsSaved == 1 }
     try rig.model.open(id: second)
@@ -273,13 +271,13 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig.model.drawing?.strokes.count == 1, "the stroke landed in the first note")
 }
 
-/// Deepen-link S.3: a pad stroke is judged against the library, written into its own note whichever tab is open, and answered once.
+/// A pad stroke is judged against the library, written to its note whichever tab is open, answered once.
 @MainActor private func liveInkDelivery() throws {
     let rig = try LiveRig()
     rig.watchAnswers()
     func count(_ id: String) -> Int { rig.answers.filter { $0.id == id }.count }
 
-    // A commit for a note in another tab is saved there and answered; the shown note is untouched; sent again it is confirmed, not doubled.
+    // Another tab's commit is saved and answered, shown note untouched; resent, confirmed not doubled.
     let first = rig.noteId, firstSheet = rig.sheetId
     let second = try rig.workspace.newNote()
     try rig.model.open(id: second); rig.live.syncTarget(); rig.engine.waitIdle()
@@ -340,7 +338,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     try check(rig.answers.last { $0.id == small.strokeId }?.answer == .saved, "and the refused stroke is saved when sent again")
 }
 
-/// C1 (improve-v1 slice 1): a stroke the note holds is answered saved and ends up drawn, whatever fails after it was stored.
+/// A stroke the note holds is answered saved and drawn, whatever fails after storing.
 @MainActor private func liveInkSavedButNotDrawn() throws {
     typealias Fail = PrepareStroke
     let failures: [(String, Fail)] = [
@@ -441,8 +439,8 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
     var wrongVersion = frames[10]; wrongVersion[1] = 9; hostile.append(wrongVersion)
     var rng = SystemRandomNumberGenerator()
     for _ in 0..<400 {
-        // Mutate preview frames anywhere, and commit chunks only in their payload: the CRC covers
-        // that, while a rewritten header can legitimately be a different, valid commit.
+        // Mutate preview frames anywhere, commit chunks only in payload: CRC covers that, a rewritten header may be a valid
+        // commit.
         var f = frames[Int.random(in: 0..<frames.count, using: &rng)]
         let low = f[0] == 0x43 ? 36 : 0
         for _ in 0..<Int.random(in: 1...4, using: &rng) { f[Int.random(in: low..<f.count, using: &rng)] = UInt8.random(in: 0...255, using: &rng) }
@@ -465,7 +463,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 @MainActor private func liveInkMargins() throws {
     let rig = try LiveRig()
     let geometry = rig.model.drawing!.geometry
-    try check(geometry.isBarePage, "a new note is one bare page")
+    try check(!geometry.isCanvas, "a new note is one bare page")
     rig.live.sheetsChanged(first: rig.model.drawing!.sheetId, geometry: geometry)
     rig.viewport = Viewport(left: -1500, top: 0, zoom: 1)
     let plan = try rig.plan(.pen)
@@ -509,8 +507,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
 @MainActor private func liveInkHighlighter() throws {
     let rig = try LiveRig()
     rig.viewport = Viewport()
-    // The same straight line drawn once, and out and back over itself: multiple wet pieces overlap at
-    // their joins and the whole second stroke overlaps itself. The stencil keeps one coverage either way.
+    // A line drawn once, then out and back (overlapping pieces and itself): stencil keeps one coverage.
     func line(_ samples: Int, back: Bool) -> SampleChannels {
         var c = SampleChannels(x: [], y: [], pressure: [], elapsedMs: [], tilt: nil, orientation: nil)
         for i in 0..<samples {
@@ -557,7 +554,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
         worst[min(9, Int(first) / 1000)] = max(worst[min(9, Int(first) / 1000)], w)
         updates += 1
     }
-    let bound = 2 * 64 + 8  // the core's tail window is 64 samples
+    let bound = 2 * 64 + 8  // MARK: - Dry-ink cache
     try check(worst.allSatisfy { $0 <= bound }, "work per update stays within a window (\(worst), bound \(bound))")
     try check(worst[8] <= worst[1] + 8, "work per update at 8000 samples is not above work at 1000 (\(worst[8]) vs \(worst[1]))")
     try check(rig.engine.currentFrame.strokes[0].pieces.count > 200, "long stroke is many pieces")
@@ -693,7 +690,7 @@ private final class DoneFlag: @unchecked Sendable {
 ]
 
 
-// MARK: - Dry-ink cache (contract mac-dry-cache-v1)
+// MARK: - Dry-ink cache
 
 /// A drawing of `count` small pen scribbles (every 11th a highlighter) spread over the canvas, as a loaded note would hold them.
 @MainActor private func dryDrawing(count: Int, samples: Int, scale: Float) throws -> Drawing {
@@ -774,8 +771,8 @@ private func compare(_ a: [UInt8], _ b: [UInt8]) -> (max: Int, over: Int) {
     try rig.feed(rig.plan(.pen).steps.prefix(3))
     _ = try pair(drawing, wet: rig.engine.currentFrame, "hover dot")
 
-    // Pen-up: the stroke's mesh joins the drawing and the wet layer drops it, in the same frame. The very next frame must
-    // show the stroke exactly once: equal to the uncached render, different from the frame before it.
+    // Pen-up: mesh joins the drawing as wet drops it. The next frame shows the stroke exactly once: equal to uncached, unlike
+    // the previous.
     rig.engine.reset(); rig.engine.waitIdle()
     let up = try rig.plan(.pen)
     try rig.feed(previewSteps(up))
@@ -807,9 +804,8 @@ private func compare(_ a: [UInt8], _ b: [UInt8]) -> (max: Int, over: Int) {
     try check(off.dryCacheBuilds == 0, "dry cache: switched off, no cache is ever built")
 }
 
-/// `swift run -c release SyncrMacChecks --dry-bench`: wet-frame GPU time, CPU encode time and received-to-GPU-complete time
-/// on a light (about 50 strokes) and a heavy (about 5,000 strokes) note, dry cache on and off. About 2,000 pen samples per
-/// run go through the real engine (ingest, tessellation, publish) and are drawn offscreen at the drawable's size, still view.
+/// `swift run -c release SyncrMacChecks --dry-bench`: wet-frame GPU, CPU and end-to-end times on ~50 and ~5,000 stroke notes,
+/// cache on/off, ~2,000 samples a run, offscreen, still view.
 @MainActor func dryCacheBench() throws {
     let width = Int(ProcessInfo.processInfo.environment["BENCH_WIDTH"] ?? "") ?? 2880, height = Int(ProcessInfo.processInfo.environment["BENCH_HEIGHT"] ?? "") ?? 1800
     let rig = try LiveRig()

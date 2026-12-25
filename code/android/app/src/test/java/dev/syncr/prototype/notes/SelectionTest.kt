@@ -6,8 +6,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SelectionTest {
-    private fun line(vararg points: Pair<Float, Float>) = SampleChannels(points.map { it.first }, points.map { it.second },
-        points.map { 1f }, points.indices.map { it.toUInt() }, null, null)
     private val square = listOf(0f to 0f, 100f to 0f, 100f to 100f, 0f to 100f)
     private fun assertAffine(expected: Affine, actual: Affine) {
         listOf(expected.a to actual.a, expected.b to actual.b, expected.c to actual.c, expected.d to actual.d,

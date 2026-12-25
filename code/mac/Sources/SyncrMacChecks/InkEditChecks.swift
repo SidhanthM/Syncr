@@ -5,10 +5,8 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// Tablet tools v1, part E: the phone's selection tests (SelectionTest, SelectionBoxTest, ThicknessTest, SelectionClipTest,
-// SheetGeometryTest, CanvasSceneTest's eraser, CanvasSelectionTest, TapRouterTest) re-expressed with the same numbers, then the same
-// rules run through the Mac's engine on a real note in a temporary library: erase live and as one undo step, lasso, move, handles,
-// restyle, delete, copy, paste, duplicate, typing taps, read mode, and the renderer showing hidden and moving ink.
+// The phone's selection, box, thickness, clip, eraser and tap-router tests with the same numbers, then the same rules through
+// the Mac engine on a temporary note, including undo steps and rendering.
 
 private let id = InkAffine.identity
 private let square: [Pt] = [Pt(0, 0), Pt(100, 0), Pt(100, 100), Pt(0, 100)]
@@ -278,7 +276,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
     let a = FixtureStroke(id: "a", points: [(20, 20), (80, 80)])
     let far = FixtureStroke(id: "b", points: [(500, 500), (510, 500)])
 
-    // E.1 erase: shown at once, one command, one undo step.
+    // Erase: shown at once, one command, one undo step.
     do {
         let r = try rig([FixtureStroke(id: "a", points: line), FixtureStroke(id: "b", points: line), FixtureStroke(id: "c", points: [(500, 500), (510, 500)])])
         r.path(.erase, .begin, [(0, 50)])
@@ -319,7 +317,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
         r.session.pad(other)
         try ok(r.hidden.isEmpty, "a path for another note does nothing")
     }
-    // E.2 select: lasso, box, the box's numbers.
+    // Select: lasso, box, the box's numbers.
     do {
         let r = try rig([a, far])
         var told: [[String]] = []
@@ -490,8 +488,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
         let pasted = afterPaste.strokes.last!
         try ok(pasted.id != "a" && !pasted.tombstone, "(a fresh id)")
         let channels = try r.samples(pasted.id)
-        // The clip's centre (a 25..85 box plus the stroke's 5 move) lands on the point; the samples are the original's and the transform
-        // carries the placement, as on the phone.
+        // The clip's centre (25..85 box plus 5 move) lands on the point; samples stay, the transform carries placement.
         try ok(channels.x == [20, 80] && channels.y == [20, 80], "a paste keeps the samples as stored")
         let placed = [InkAffine.apply(pasted.transform, 20, 20), InkAffine.apply(pasted.transform, 80, 80)]
         let cx = (placed[0].x + placed[1].x) / 2 + r.o.x, cy = (placed[0].y + placed[1].y) / 2 + r.o.y
@@ -607,7 +604,7 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
         try ok(took && same(t, InkAffine.translation(40, 20)), "a canvas move is one transform")
     }
 
-    // E.3 typing, taps and the paste offer
+    // Typing, taps and the paste offer
     do {
         InkClipboard.clip = nil
         let r = try rig([a])

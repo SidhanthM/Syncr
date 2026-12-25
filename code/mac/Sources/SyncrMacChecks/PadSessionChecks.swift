@@ -2,8 +2,7 @@ import AppKit
 import SyncrCore
 import SyncrMacKit
 
-// The Mac's side of the phone's pad, through the link controller with a welcomed session and no socket: what each of the phone's pad
-// messages does to the view, to the pen frame and to what the phone is told.
+// The pad through the link controller, no socket: each phone message's effect on view, pen frame and replies.
 
 @MainActor func padThroughControllerChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
@@ -47,7 +46,7 @@ import SyncrMacKit
     guard let frame = link.padFrame?.rect(in: view) else { throw CheckFailure(description: "pad: Local mode has a frame") }
     try check(link.padMode?.local == true && link.padMode?.aspect == 2 && abs(frame.width / frame.height - 2) < 0.01 && view.contains(frame), "pad: the frame has the pad's shape, in view")
     try check(shownFrame == frame && target?.frameRect == frame && target?.viewRect == view && target?.pageHeight == 3000 + Double(view.height), "pad: the frame, the view and the page's end go out")
-    // The first ask after the pad opens is a reconnect's, for where the frame last was: it takes the size and leaves the place and the view.
+    // The first ask after opening is a reconnect's: takes size, keeps place and view.
     did = []
     send(.frame(rect: WireRect(x: 5000, y: 9000, w: 600, h: 300)))
     let first = link.padFrame?.rect(in: view) ?? .zero
@@ -176,8 +175,8 @@ import SyncrMacKit
     try padFramePerNote()
 }
 
-/// The pen frame follows the view while a note is still opening, is kept per note once the opening view is in place, and a note
-/// that is come back to has it where it was (the repro: the frame was left 6,000 units below the view after a switch).
+/// The pen frame follows the view while a note opens, is then kept per note, and returns with it (once left 6,000 units below
+/// after a switch).
 @MainActor private func padFramePerNote() throws {
     let host = FakePadHost()
     host.padHasWritableNote = true

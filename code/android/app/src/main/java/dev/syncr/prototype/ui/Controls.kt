@@ -89,20 +89,14 @@ private val SwitchInset = 5.dp
 /** What a finger that went down on a slider is doing. */
 internal enum class SliderTouch { WAIT, TAP, SLIDE, LEAVE }
 
-/**
- * [dx], [dy] from where it went down: a finger that leaves sideways slides, one that leaves up or down is the page's to
- * scroll, and one that lifts before either is a tap.
- */
+/** From touch-down: sideways slides, up/down is the page's scroll, lifting first is a tap. */
 internal fun sliderTouch(dx: Float, dy: Float, lifted: Boolean, slop: Float): SliderTouch = when {
     hypot(dx, dy) > slop -> if (abs(dx) > abs(dy)) SliderTouch.SLIDE else SliderTouch.LEAVE
     lifted -> SliderTouch.TAP
     else -> SliderTouch.WAIT
 }
 
-/**
- * A small drawn switch: the pen's line round a knob, filled and to the right when on, hollow and to the left when off.
- * It only draws; the row that holds it owns the toggling (and the Switch role).
- */
+/** A drawn switch: filled right is on. Draws only; its row owns toggling and the Switch role. */
 @Composable
 fun SyncrSwitch(checked: Boolean, modifier: Modifier = Modifier) {
     val c = Syncr.colors
@@ -114,9 +108,8 @@ fun SyncrSwitch(checked: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * A 0..1 slider: the part behind the knob is a drawn line, the part ahead is dots. The whole 48 dp row takes a tap or
- * a sideways drag; [onFinished] runs once the finger lifts from either. [label] and [state] are spoken, and the slider can be nudged by
- * accessibility actions.
+ * 0..1 slider. The 48 dp row takes tap or sideways drag; [onFinished] on lift. [label]/[state] spoken; accessibility can nudge
+ * it.
  */
 @Composable
 fun SyncrSlider(value: Float, onChange: (Float) -> Unit, label: String, state: String, modifier: Modifier = Modifier,
@@ -166,10 +159,7 @@ fun SyncrSlider(value: Float, onChange: (Float) -> Unit, label: String, state: S
         })
 }
 
-/**
- * A text field: [surface1] ground with a hairline, an ink 1 dp line on focus, the app's type and an accent caret.
- * [label] sits above the field in the label style; [error] replaces [hint] under it.
- */
+/** Text field: hairline, ink line on focus. [label] above; [error] replaces [hint]. */
 @Composable
 fun SyncrTextField(value: TextFieldValue, onChange: (TextFieldValue) -> Unit, modifier: Modifier = Modifier,
     label: String? = null, placeholder: String? = null, hint: String? = null, error: String? = null, enabled: Boolean = true,
@@ -225,10 +215,7 @@ private class MenuPosition(private val gap: Int) : PopupPositionProvider {
     }
 }
 
-/**
- * A popover menu on [surface3]: it opens under the composable it sits in, with the slash menu's row style
- * ([MenuItem]), and comes and goes behind a soft front ([Motion.DISSOLVE_MS]). It stays composed while it leaves.
- */
+/** Popover menu under its parent composable, dissolving in and out; stays composed while leaving. */
 @Composable
 fun SyncrMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val reduced = Syncr.reducedMotion
@@ -260,7 +247,7 @@ fun MenuItem(title: String, onClick: () -> Unit, icon: PenArt? = null, enabled: 
     }
     Row(Modifier.fillMaxWidth().heightIn(min = TouchTarget).clip(Radius.s).pressSonar(Radius.s, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = Space.l), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-        if (icon != null) SyncrIcon(icon, colour, size = 20.dp)
+        if (icon != null) PenAction(icon, colour, size = 22.dp)
         Text(title, style = Syncr.type.body, color = colour, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

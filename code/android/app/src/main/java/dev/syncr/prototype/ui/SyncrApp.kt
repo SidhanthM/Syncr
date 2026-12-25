@@ -52,7 +52,7 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.export(uri)
     }
-    // Opening and closing grow from and go back to the card (flow-v1 H.8); the page keeps its scroll and find text meanwhile.
+    // Opening and closing grow from and go back to the card; the page keeps its scroll and find text meanwhile.
     val openClose = rememberOpenClose(state.snapshot?.noteId)
     val home = rememberHomeState()
     val tileCentres = remember { TileCentres() }
@@ -235,9 +235,8 @@ private fun ReleaseGesturesWhenHidden(vm: NotesViewModel, paper: () -> NoteCanva
 }
 
 /**
- * True once the library has loaded at least once, so the first frame shows placeholders rather than
- * "No notes yet". Loading starts on a worker, so the first frames can be neither busy nor loaded: anything in the
- * library, an error, having seen it busy, or a short grace period all count as ready.
+ * True once loaded: content, an error, seen busy, or a grace period. Loading is async, so early frames would flash "No notes
+ * yet".
  */
 @Composable
 private fun rememberLibraryReady(state: NotesState): Boolean {

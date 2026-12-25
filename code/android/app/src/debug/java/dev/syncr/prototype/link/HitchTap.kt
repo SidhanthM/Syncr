@@ -10,15 +10,11 @@ import android.net.wifi.WifiManager
 import java.util.concurrent.Executors
 
 /**
- * Development builds only (hitch-hunt-v1 H.2): the phone's half of the hitch recorder. The debug source set only, so a release
- * build has none of it. A ring of the last 10 s of live ink writes (frame number, write start and end, whether a datagram went),
- * the link thread's pauses over 8 ms, and the Wi-Fi once a second. At a stroke's End it hands the link thread the stroke's part of
- * the ring as `hitch_ring` control messages (the core does not know the type: a release Mac ignores them, a development Mac joins
- * them to its own record by frame number).
+ * Development builds only: the phone's half of the hitch recorder. Rings the last 10 s of live ink writes, link-thread pauses
+ * over 8 ms and Wi-Fi once a second; at a stroke's End sends its part as `hitch_ring` messages (release Macs ignore them).
  *
- * Write stamps are taken on the stream's writer thread, around the socket write; [pass] on the link thread, after the pen ring:
- * nothing is added between the touch event and the ring. The pause entries are written before [pauses] counts them, and read
- * after it, so the writer thread sees each one whole.
+ * Write stamps come from the writer thread, [pass] from the link thread after the pen ring: nothing is added between touch and
+ * ring. Pause entries are written before [pauses] counts them and read after, so the writer thread sees each whole.
  */
 class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
     private val cap = 4096
@@ -26,7 +22,7 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
     private val starts = LongArray(cap)
     private val lengths = IntArray(cap)
     private val datagrams = BooleanArray(cap)
-    /** Bluetooth ink v1: per entry, 0 no payload, 1 the carrier took it, 2 it did not; and the offer's length in µs. */
+    /** Bluetooth ink: per entry, 0 no payload, 1 the carrier took it, 2 it did not; and the offer's length in µs. */
     private val bluetooth = ByteArray(cap)
     private val bluetoothUs = IntArray(cap)
     private var nextBluetooth: Byte = 0
@@ -44,7 +40,7 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
     private var radios = 0L
     private var lastRadio = 0L
 
-    /** H.6: one stall of [stallMs] inside a Samples frame's write, [stallAfterMs] after the next stroke's Begin was written. */
+    /** One stall of [stallMs] inside a Samples frame's write, [stallAfterMs] after the next stroke's Begin was written. */
     @Volatile private var stallMs = 0
     @Volatile private var stallAfterMs = 0
     private var stallFrom = 0L
@@ -117,7 +113,7 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
                 prevN = num; prevS = st
             }
             sb.append(",\"n\":[").append(n).append("],\"s\":[").append(s).append("],\"w\":[").append(w).append("],\"d\":\"").append(d).append('"')
-            // Bluetooth ink v1, only when a payload was offered: per frame 0 none, 1 taken, 2 not taken, and the offer's µs.
+            // Bluetooth ink, only when a payload was offered: per frame 0 none, 1 taken, 2 not taken, and the offer's µs.
             if (anyBluetooth) sb.append(",\"b\":\"").append(bt).append("\",\"bw\":[").append(bw).append(']')
             if (p == 0) {
                 val t0 = starts[(first % cap).toInt()]
@@ -146,9 +142,8 @@ class HitchTap(private val radio: (() -> IntArray?)? = null) : LinkTap {
 }
 
 /**
- * Installs [HitchTap] when the debug app starts (declared in the debug manifest only). The Wi-Fi's signal, link speed and
- * frequency are read only while live ink is being written: the tap asks at most once a second, and the read (a system call,
- * kept off the link's threads, on one made at the first ask) answers the next ask. No SSID, address or location.
+ * Installs [HitchTap] at debug app start. Wi-Fi signal, speed and frequency are read only during live ink, at most once a
+ * second, off the link's threads; the read answers the next ask. No SSID, address or location.
  */
 class HitchTapInstaller : ContentProvider() {
     private class Reading(val atNs: Long, val values: IntArray)

@@ -2,8 +2,7 @@ import AppKit
 import SyncrCore
 import SyncrMacKit
 
-// Themes (themes-v1): choosing one colours what surrounds a note and leaves the page alone, a repaint reaches a layer's colour,
-// and one of a person's own is kept in its file.
+// A theme colours the note's surroundings, not the page; repaint reaches layers; custom themes persist to file.
 
 private func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap { descendants($0) } }
 @MainActor private func find<T: NSView>(_ type: T.Type, _ label: String, in root: NSView) throws -> T {
@@ -108,8 +107,7 @@ private func preset(_ id: String) -> CoreTheme { presetThemes().first { $0.id ==
     }.map { "\(type(of: $0)) \($0.accessibilityLabel() ?? "")" }
 }
 
-/// The main window with a sidebar, a title bar and a typed page: everything clickable has the hand, and, with a folder, its pictures
-/// in three pairs of themes.
+/// Main window: everything clickable has the hand; with a folder, pictures in three theme pairs.
 @MainActor private func mainWindowChecks(picturesInto folder: URL?) throws {
     let fm = FileManager.default
     let library = fm.temporaryDirectory.appendingPathComponent("syncr-theme-window-\(UUID().uuidString)")

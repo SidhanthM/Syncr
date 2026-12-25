@@ -415,8 +415,8 @@ fn agent_cannot_change_another_authors_companion_items() {
     .unwrap();
 }
 
-/// An item the user removed, by tombstone or by undoing its add, stays the user's: the companion can neither bring it
-/// back nor write over it, by either command shape, before or after a reopen.
+/// An item the user removed (tombstone or undo) stays theirs: the companion cannot revive or overwrite it, by either command
+/// shape, even after reopen.
 #[test]
 fn agent_cannot_revive_what_the_user_removed() {
     for by_undo in [false, true] {
@@ -494,8 +494,8 @@ fn agent_cannot_revive_what_the_user_removed() {
     }
 }
 
-/// A picture stored before ink: kept and readable after a reopen, and the companion can add neither one nor its embed
-/// line. The owner's `submit` stands in for the build that stored it.
+/// A pre-ink picture stays readable after reopen; the companion can add neither it nor its embed line. `submit` stands in for
+/// the old build.
 #[test]
 fn a_stored_picture_stays_readable_and_the_companion_cannot_add_one() {
     let (_root, lib, note, r, block) = setup();

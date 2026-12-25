@@ -3,7 +3,7 @@ package dev.syncr.prototype.link
 import java.io.EOFException
 import java.io.InputStream
 
-/** The stream framing of wifi-link-v0 §2.1: a 4-byte big-endian length (1..65,536), then the message; its first byte is the kind. */
+/** Stream framing: a 4-byte big-endian length (1..65,536), then the message; its first byte is the kind. */
 object Wire {
     private val limits = Messages.limits
 

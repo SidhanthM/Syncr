@@ -1,10 +1,8 @@
 package dev.syncr.prototype.notes
 
 /**
- * What [NoteCanvasView.update] last rebuilt and redrew from. The screen calls `update` on every recomposition that reaches the
- * canvas (a tool chosen, the bar folded by the pen landing, new callbacks), and none of those may redraw dry ink: only a new state
- * (by identity; hashing or comparing one walks every stroke), theme or masthead does. Anything else that makes the last build stale
- * calls [forget].
+ * Remembers the inputs of the last rebuild, so that only a new state (compared by identity), theme or masthead redraws the dry
+ * ink. Anything else that makes the build stale must call [forget].
  */
 internal class CanvasInputs {
     private var state: NotesState? = null

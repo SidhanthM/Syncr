@@ -102,7 +102,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
               "past the text, or not an anchor, quotes nothing")
 }
 
-/// A note with ink and no text: the ask goes through the engine, and the note it answers with lands on that part of the page.
+/// Ink-only note: the ask goes through the engine and its answer lands by the ink.
 @MainActor private func companionInkAskChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)
@@ -131,7 +131,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(stored.companionItems.contains { if case .anchor(let target, _) = $0.body, case .canvas = target { return true }; return false }, "the answer is anchored on the canvas")
     let margin = stored.companionItems.first { if case .marginNote(_, _, "What joins these?", _, _, _) = $0.body { return true }; return false }
     try check(margin != nil, "with its margin note")
-    // A reply in that note's card is answered in its thread, though the page has no text: the request names the thread and carries the reply.
+    // A card reply is answered in its thread despite no text: request names thread and carries reply.
     try check(companion.reply(margin!.id, text: "The arrow."), "the reply is sent")
     try spinMainLoop("the reply reaches the provider", timeout: 15) { provider.attempts == 2 }
     let wire = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -10,12 +10,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Remaining-v1 L.5: incoming chunks are written and hashed on the files thread; the link thread only checks their order. */
+/** Incoming chunks are written and hashed on the files thread; the link thread only checks order. */
 class SyncReceiverFilesTest {
     private val temp: File = Files.createTempDirectory("syncr-files-").toFile()
     private val clock = FakeClock()
     private val out = FakeOut()
-    private val feed = PenFeed(clock)
+    private val feed = PenFeed()
     private val scheduler = SendScheduler(out, FeedPump(feed, out, clock))
     private val loop = FakeLoop()
     private val notes = NotesFixture()
@@ -52,7 +52,7 @@ class SyncReceiverFilesTest {
     }
 
     @Test fun aDeltaRefusedWhileTheEditorStoresIsTriedAgainNotFetchedWhole() {
-        // remaining-v1 L.4, found on the emulator: a refusal mid-typing used to ask for the whole note, which was refused too.
+        // A refusal mid-typing must not ask for the whole note, which would be refused too.
         var attempts = 0
         var busy = 0
         val source = object : NoteSource by notes {
@@ -89,7 +89,7 @@ class SyncReceiverFilesTest {
         assertTrue(!receiver.busy)
     }
 
-    // ---- what refuses a file as it arrives (improve-v1 A3) ----
+    // What refuses a file as it arrives
 
     /** Offers 3,000 bytes as three chunks of 1,000 under transfer 5. */
     private val data = ByteArray(3000) { (it % 11).toByte() }
@@ -176,9 +176,9 @@ class SyncReceiverFilesTest {
     }
 
     /**
-     * The core refuses by name a hash given before the end (N4). The adapter cannot get there on its own, so the plan is made to
-     * disagree with it: with the hash still to come, the same transfer starts again behind the adapter's back. The error must be
-     * caught here, since the link thread catches only IO and runtime errors.
+     * A hash given before the end is refused by the core. The adapter cannot reach that alone, so the plan is made to
+     * disagree: the same transfer restarts behind its back. The error must be caught here, since the link thread catches only
+     * IO and runtime errors.
      */
     @Test fun aHashGivenOutOfOrderIsCaughtAndRefusesTheFile() {
         val logs = ArrayList<String>()

@@ -389,7 +389,7 @@ private extension NSOutlineView {
     }
 }
 
-/// Lit while the phone is writing in the note, quiet for a note that came from it; said in words to the pointer and to VoiceOver.
+/// Lit while the phone writes in the note, quiet if it came from it; also in words (tooltip, VoiceOver).
 @MainActor package func phoneMark(live: Bool, readOnly: Bool) -> NSImageView? {
     guard live || readOnly else { return nil }
     let words = live ? "Your phone is writing in this note" : "From your phone"

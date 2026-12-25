@@ -42,8 +42,8 @@ package struct LiveAnswer: Equatable {
     package init() {}
 }
 
-/// The companion's answers on the note: under their passages or in the margin, the space the document leaves for them, and the one
-/// being written. Cards are placed in canvas units; `position` puts them in the view.
+/// Companion answers on the note, under passages or in the margin, their room, and the one being written. Cards in canvas
+/// units; `position` places them.
 @MainActor package final class CompanionCardLayer {
     let documentEditor: DocumentEditor
     /// What is aside, and the answer in the hand (CompanionDrag.swift).
@@ -53,7 +53,6 @@ package struct LiveAnswer: Equatable {
     /// The two layers the cards are drawn in, in canvas coordinates: stored items below, what is being written above.
     package let overlay = CompanionOverlay()
     package let streamOverlay = CompanionOverlay()
-    private var companionOverlay: CompanionOverlay { overlay }
     var geometry: () -> NoteGeometry = { .legacy }
     /// Whether the view is in a window: with none, nothing glides.
     var inWindow: () -> Bool = { false }
@@ -119,8 +118,7 @@ package struct LiveAnswer: Equatable {
             out[start, default: 0] += ink.value
         }
     }
-    /// The words of an answer whose pass just ended: its stored card shows them until the stored reply arrives (until it has more
-    /// of the companion's messages than `before`).
+    /// Words of a just-ended answer, shown until the stored reply arrives (more companion messages than `before`).
     private var finishedAnswer: (thread: String, text: String, before: Int, at: CFTimeInterval)?
     /// Companion items already on screen for this note; nil until its first load. Only later arrivals dissolve in.
     private var knownItems: Set<String>?
@@ -201,7 +199,7 @@ package struct LiveAnswer: Equatable {
             overlayFrame = CGRect(origin: .zero, size: viewSize)
             overlayBounds = CGRect(x: CGFloat(viewport.left), y: CGFloat(viewport.top), width: CGFloat(visible.x), height: CGFloat(visible.y))
         }
-        placeView(companionOverlay, frame: overlayFrame, bounds: overlayBounds)
+        placeView(overlay, frame: overlayFrame, bounds: overlayBounds)
         placeView(streamOverlay, frame: overlayFrame, bounds: overlayBounds)
         streamText?.frame = CGRect(x: documentEditor.columnLeft - 140 - ThreadCard.marginWidth,y: 260,width: ThreadCard.marginWidth,height: 360)
         for (view,x,y,w,h) in companionCards where view !== drag.heldCard {
@@ -233,7 +231,7 @@ package struct LiveAnswer: Equatable {
         defer {
             if let typing, let window = typing.window, let caret { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
         }
-        companionOverlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
+        overlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
         defer { dissolveGone(previousIDs, previousCards, items: items) }
         let arrived = knownItems.map { Set(items.map(\.id)).subtracting($0) } ?? []
@@ -360,7 +358,7 @@ package struct LiveAnswer: Equatable {
         let replaced = live?.thread == nil && live?.record.map { byID[$0]?.tombstone == false } == true
         if replaced { liveCard?.removeFromSuperview(); liveCard = nil }
         var liveSpot: (at: Int, below: CGFloat)?
-        if !replaced, let live, let card = showLive(live, items: byID, controller: controller), let end = live.end, live.box == nil, card.frame.width != ThreadCard.marginWidth {
+        if !replaced, let live, let card = showLive(live, controller: controller), let end = live.end, live.box == nil, card.frame.width != ThreadCard.marginWidth {
             let at = max(0, end - 1), start = paragraphStart(at)
             liveSpot = (at, room[start] ?? 0); gaps[at, default: 0] += card.fittedHeight + Self.apart
         } else if live == nil { endLive() }
@@ -393,7 +391,7 @@ package struct LiveAnswer: Equatable {
                     layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
                     if on && NSMaxRange(range) <= view.string.utf16.count { layout.addTemporaryAttribute(.backgroundColor, value: colour.withAlphaComponent(0.15), forCharacterRange: range) }
                 }
-                companionOverlay.addSubview(card); cardIDs[note.id] = card
+                overlay.addSubview(card); cardIDs[note.id] = card
                 view = card; height = card.fittedHeight
             }
             marginLayout.addNote(note.id, anchor: note.anchor, height: height)
@@ -409,7 +407,7 @@ package struct LiveAnswer: Equatable {
             var content = dressed(aside)
             content.folded = false; content.movable = true
             let card = self.card(content, width: asideWidth(content.sketches), items: byID, controller: controller)
-            companionOverlay.addSubview(card); cardIDs[content.id] = card
+            overlay.addSubview(card); cardIDs[content.id] = card
             guard let answer = stored[content.anchor] else { continue }
             let box = layAside(answer, card: card, sketches: content.sketches, text: text, lines: lines) { byID[$0].map(height) ?? 0 }
             offsets.merge(drag.answers[content.anchor]?.offsets ?? [:]) { _, new in new }
@@ -439,7 +437,7 @@ package struct LiveAnswer: Equatable {
                 offsets[id] = SIMD2(Float(documentEditor.columnLeft), Float(drawn))
                 if let item = byID[id] { drawn += height(item) }
             }
-            companionOverlay.addSubview(spot.card)
+            overlay.addSubview(spot.card)
             companionCards.append((spot.card, documentEditor.columnLeft, top, documentEditor.textWidth, spot.card.fittedHeight))
             arrive(spot.card, spot.content.id, fresh: arrived.contains(spot.content.id))
             if spot.content.movable {
@@ -456,7 +454,7 @@ package struct LiveAnswer: Equatable {
             content.anchor = a; content.sketches = [item.id]; content.caption = sketchCaption(item.id)
             let width = min(documentEditor.textWidth, max(600, CGFloat(w)))
             let card = self.card(dressed(content), width: width, items: byID, controller: controller)
-            companionOverlay.addSubview(card); cardIDs[item.id] = card
+            overlay.addSubview(card); cardIDs[item.id] = card
             if card.content.folded { folds.insert(item.id) }
             companionCards.append((card, CGFloat(x), max(CGFloat(top + h), sketchBottom(item.id) ?? 0) + 16, width, card.fittedHeight))
         }
@@ -473,7 +471,7 @@ package struct LiveAnswer: Equatable {
             let paragraph = (text as NSString).paragraphRange(for: NSRange(location: min(at, max(0, (text as NSString).length - 1)), length: 0))
             let lastLine = lines.filter { NSIntersectionRange($0.range, paragraph).length > 0 || $0.range.location == paragraph.location }.map { $0.rect.maxY }.max() ?? y(at)
             let view = StoredImageView(image: controller.storedImage(image.id), seen: image.seenByCompanion)
-            companionOverlay.addSubview(view); companionCards.append((view,documentEditor.columnLeft + 70,lastLine + below + 16,CGFloat(width),CGFloat(imageHeight)))
+            overlay.addSubview(view); companionCards.append((view,documentEditor.columnLeft + 70,lastLine + below + 16,CGFloat(width),CGFloat(imageHeight)))
             arrive(view, image.id, fresh: freshImages.contains(image.id))
         }
         layHandles(companionCards.map { CGRect(x: $0.1, y: $0.2, width: $0.3, height: $0.4) }.filter { !drag.boxes.values.contains($0) }, controller: controller)
@@ -486,15 +484,14 @@ package struct LiveAnswer: Equatable {
         revealPlaced()
         arrivals.forEach { Dither.reveal($0.0, elapsed: $0.1) }
     }
-    /// A stored companion item that is no longer shown but still exists (dismissed, or undone): its old card stays where
-    /// it was and dissolves out, then goes. A card that merely moved or was rebuilt is not one of these.
+    /// Cards of items no longer shown but still existing (dismissed, undone) dissolve out in place. Moved or rebuilt cards do
+    /// not count.
     private func dissolveGone(_ before: [String: NSView], _ cards: [(NSView, CGFloat, CGFloat, CGFloat, CGFloat)], items: [CompanionItemView]) {
-        guard knownBeforeThisPass else { return }
         let existing = Set(items.map(\.id))
         // The thread being written has handed over to its live card, which stands where it did.
         for (id, view) in before where cardIDs[id] == nil && id != live?.thread && existing.contains(id) && !leaving.contains(where: { $0 === view }) {
             guard let tuple = cards.first(where: { $0.0 === view }) else { continue }
-            companionOverlay.addSubview(view); companionCards.append(tuple); leaving.append(view)
+            overlay.addSubview(view); companionCards.append(tuple); leaving.append(view)
             view.layoutSubtreeIfNeeded()
             onReposition()
             Dither.dissolveOut(view) { [weak self, weak view] in
@@ -507,7 +504,6 @@ package struct LiveAnswer: Equatable {
             }
         }
     }
-    private var knownBeforeThisPass: Bool { knownItems != nil }
     /// How long a finished answer's words stand in for the stored reply before the card says there is none.
     private static let keptAnswerSeconds: CFTimeInterval = 6
     /// Between two answers under one paragraph, and between an answer and the next words.
@@ -520,8 +516,8 @@ package struct LiveAnswer: Equatable {
         return lines.filter { NSIntersectionRange($0.range, paragraph).length > 0 || $0.range.location == paragraph.location }.map { $0.rect.maxY }.max()
             ?? lines.first(where: { NSLocationInRange(at, $0.range) })?.rect.minY ?? 260
     }
-    /// Space the document leaves under paragraphs for stored images and answers, with the answer being written.
-    /// Offsets are folded to their paragraph, which is where the layout applies the space.
+    /// Space left under paragraphs for images and answers, including the live one. Offsets fold to their paragraph, where
+    /// layout applies space.
     private func applyGaps() {
         let ns = documentEditor.textView.string as NSString
         var merged: [Int: CGFloat] = [:]
@@ -531,9 +527,8 @@ package struct LiveAnswer: Equatable {
         }
         targetGaps = withInk(merged)
         glideTargets = merged
-        // A gap whose height changes glides (an answer growing line by line, or settling into its stored card), and so
-        // does the one an answer opens as it starts. Any other gap is set at once: typing moves their offsets, and a
-        // note being opened should not slide into place.
+        // Changed or newly opening answer gaps glide. Others are set at once: typing moves offsets, and an opening note should
+        // not slide.
         let still = AppPreferences.shared.reducedMotion || !inWindow() || ns.length > 20_000
         var next: [Int: CGFloat] = [:]
         for (start, gap) in merged { next[start] = still ? gap : shownGaps[start] ?? (live == nil ? gap : 0) }
@@ -604,9 +599,8 @@ package struct LiveAnswer: Equatable {
         return path
     }
 
-    /// The answer being worked on, in the one view it keeps: its thread's words so far, then what is arriving, then the drawing's
-    /// room, then Stop. It sits where its stored card will, under the passage or in the margin.
-    private func showLive(_ live: LiveAnswer, items: [String: CompanionItemView], controller: any CompanionCardActions) -> ThreadCard? {
+    /// The live answer, one view: words so far, arriving text, drawing room, Stop. It sits where its stored card will.
+    private func showLive(_ live: LiveAnswer, controller: any CompanionCardActions) -> ThreadCard? {
         let known = live.thread.flatMap(storedThread)
         var content = known?.content ?? CompanionThreadContent(id: live.thread ?? "")
         if live.stopped || live.line != nil { content.messages = content.messages.filter { !$0.companion } }
@@ -674,8 +668,8 @@ package struct LiveAnswer: Equatable {
         }
         return rects
     }
-    /// Where a new sketch under the passage ending at UTF-16 `end` hangs from: the column's left edge, under the paragraph's words and the
-    /// sketches already under it. The same rule places stored sketches, so a sketch is laid out where it will stay.
+    /// Where a new sketch under the passage ending at UTF-16 `end` hangs: column's left edge, below words and earlier sketches.
+    /// Stored sketches use the same rule.
     package func sketchAnchor(passageEnd end: Int) -> CGPoint {
         let at = max(0, end - 1), string = documentEditor.textView.string
         var page = DocumentPage(title: "", text: string); page.imageGaps = documentEditor.imageGaps

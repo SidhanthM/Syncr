@@ -1,11 +1,9 @@
-//! Incremental sync: a per-author version vector of a note's log, a delta file holding only the operations a peer
-//! lacks, and merging one. A delta is an optimisation over a whole-note copy; the caller always
-//! compares operation-set digests afterwards and falls back to a copy when they differ.
+//! Incremental sync: a per-author version vector of a note's log, a delta file of only the operations a peer lacks, and merging
+//! one. The caller always compares operation-set digests afterwards and falls back to a whole copy when they differ.
 //!
-//! File layout (all integers big-endian): `SYDL1\n`, note ID (length-prefixed), the sender's
-//! operation count per author (u32 pairs, so the receiver can tell whether it ended up with
-//! at least as many operations from each author), operation count (u32), then per operation: ID, author, canonical bytes, payload JSON (each length-prefixed),
-//! extras count (u32) and per extra a kind byte (0 samples, 1 image), key and bytes.
+//! File layout (big-endian): `SYDL1\n`, note ID (length-prefixed), the sender's operation count per author (u32 pairs, so the
+//! receiver can check it has at least as many), operation count (u32), then per operation: ID, author, canonical bytes, payload
+//! JSON (each length-prefixed), extras count (u32) and per extra a kind byte (0 samples, 1 image), key and bytes.
 #![deny(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -75,9 +73,8 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Per author, the newest operation ID a log holds. Operation IDs are ULIDs and an author
-/// creates them in time order, so this is a compact version vector: a peer that sends it
-/// says "I have what each of these authors made up to here".
+/// Newest operation ID per author. IDs are ULIDs made in time order, so this is a compact version vector: "I have what each
+/// author made up to here".
 fn heads_of(db: &Connection) -> CoreResult<Vec<AuthorHead>> {
     let mut statement = db
         .prepare("SELECT author_id, MAX(id) FROM operations GROUP BY author_id ORDER BY author_id")
@@ -94,8 +91,8 @@ fn heads_of(db: &Connection) -> CoreResult<Vec<AuthorHead>> {
         .map_err(storage)
 }
 
-/// What a delete of this log tells another device it covers: per author, the newest operation and how many there are. The
-/// count is what finds an operation older than the newest that the deleting side never had.
+/// What a delete of this log tells another device it covers: per author, newest operation and count. The count finds an older
+/// operation the deleting side never had.
 pub(super) fn gone_heads(db: &Connection) -> CoreResult<Vec<GoneHead>> {
     let mut statement = db
         .prepare("SELECT author_id, MAX(id), COUNT(*) FROM operations GROUP BY author_id ORDER BY author_id")
@@ -133,16 +130,15 @@ fn author_counts(db: &Connection) -> CoreResult<Vec<(AuthorId, u32)>> {
         .map_err(storage)
 }
 
-/// Whether an operation may be unknown to a peer whose newest operation from the author is
-/// `newest`. Operations made in the same millisecond may sort either way, so those are sent
-/// (the peer skips one it has); the peer's own newest is not.
+/// Whether an operation may be unknown to a peer whose newest from its author is `newest`. Same-millisecond IDs may sort either
+/// way, so those are sent (the peer skips what it has), except `newest` itself.
 fn is_newer(id: &OperationId, newest: &OperationId) -> bool {
     let time = |s: &OperationId| s.as_str().get(..10).map(str::to_owned);
     id > newest || (id != newest && time(id) == time(newest))
 }
 
-/// Picks, in log order, the operations a peer with `heads` may not have. Whoever has an author's newest operation has what this log holds
-/// before it. What comes after it may still have an older ID, made ahead of its use or by a clock since set back, so its place counts as well.
+/// Picks, in log order, the operations a peer with `heads` may not have. What follows an author's newest may still have an
+/// older ID (made ahead, or clock set back), so log position counts too.
 fn unknown_to(heads: &[AuthorHead]) -> impl FnMut(&OperationId, &AuthorId) -> bool {
     let known: HashMap<&AuthorId, &OperationId> =
         heads.iter().map(|h| (&h.author_id, &h.newest_id)).collect();
@@ -159,8 +155,8 @@ fn unknown_to(heads: &[AuthorHead]) -> impl FnMut(&OperationId, &AuthorId) -> bo
     }
 }
 
-/// Where a peer that has the operations up to `heads` still shows each stroke changed since: as it was before the first change the peer lacks
-/// or, when that change made it, as it was made (the peer may be who drew it).
+/// Where a peer with operations up to `heads` still shows each stroke changed since: as before the first change it lacks or,
+/// when that change made it, as made (the peer may have drawn it).
 pub(super) fn note_stroke_places(
     library: &SyncrLibrary,
     note_id: NoteId,

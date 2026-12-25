@@ -12,8 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
 /**
- * The one decision for the debug-only broadcast hooks (`DEBUG_FOREIGN_EDIT`, `DEBUG_STIPPLE`, the recorded stream): a
- * debuggable build on an emulator. The owner's phone runs the debug build too, so debuggable alone is not enough.
+ * Debug-only broadcast hooks need a debuggable build on an emulator. The owner's phone runs the debug build too, so debuggable
+ * alone is not enough.
  */
 internal fun debugHooksAllowed(debuggable: Boolean, hardware: String, fingerprint: String): Boolean =
     debuggable && (hardware.equals("ranchu", true) || hardware.equals("goldfish", true) ||
@@ -23,8 +23,8 @@ internal fun debugHooksAllowed(context: Context): Boolean = debugHooksAllowed(
     context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, Build.HARDWARE, Build.FINGERPRINT)
 
 /**
- * The one debug broadcast receiver: while composed (registered again whenever [key] changes), and only where [debugHooksAllowed],
- * [onReceive] hears the broadcasts named by [actions]. Exported, so `adb shell am broadcast` reaches it.
+ * The debug broadcast receiver, registered while composed (again when [key] changes) and only where [debugHooksAllowed].
+ * Exported, so `adb shell am broadcast` reaches it.
  */
 @Composable
 internal fun DebugReceiver(vararg actions: String, key: Any? = Unit, onReceive: (Intent) -> Unit) {

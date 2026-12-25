@@ -3,8 +3,8 @@ import SyncrCore
 import SyncrMacKit
 import SyncrCheckKit
 
-// The note view as it behaves with no window and no events: where each way of moving it leaves the viewport, and where it puts the
-// companion's cards. The expected lines were recorded from the view before it was taken apart.
+// The note view without window or events: viewport and card placement per movement. Expected lines were recorded before the
+// view was split.
 
 @MainActor private final class ViewRig {
     let rig: InkRig
@@ -133,7 +133,7 @@ import SyncrCheckKit
     return r.lines
 }
 
-/// What a pad on Bluetooth only shows of a note: its title and every word, or the places alone while some of them are not on screen.
+/// What a Bluetooth-only pad shows: title and every word, or places alone while some are off screen.
 @MainActor func padWordsChecks() throws {
     let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-pad-words-" + UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: library) }
@@ -208,8 +208,7 @@ import SyncrCheckKit
     try check(got.count == want.count, "\(what): \(got.count) lines, was \(want.count)")
 }
 
-/// Structure and latency C2: pen frames at a viewport that does not move place no text and keep the one sticky-title timer; a frame
-/// that moved, and any other redraw, place it as before.
+/// Pen frames at a still viewport place no text and keep one sticky-title timer; moved frames and other redraws place it.
 @MainActor private func stillFrameChecks() throws {
     let rig = try InkRig(dir: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), debug: false)
     let view = NoteDetailView(model: rig.model)

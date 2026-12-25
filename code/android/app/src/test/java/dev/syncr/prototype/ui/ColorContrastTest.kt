@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
 
-/** Every preset, as the phone draws it: text keeps 4.5:1 on every level of the ladder and quiet text 3:1, as the core has it. */
+/** Every preset as the phone draws it: text keeps 4.5:1 on every ladder level, quiet text 3:1, as in the core. */
 class ColorContrastTest {
     private fun channel(v: Float): Double = if (v <= 0.03928f) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
     private fun luminance(c: Color): Double = 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)

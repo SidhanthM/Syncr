@@ -17,8 +17,8 @@ import SyncrCore
         let v = displayedViewport, size = v.visibleSize(textLayer.bounds.size)
         return CGRect(x: CGFloat(v.left), y: CGFloat(v.top), width: CGFloat(size.x), height: CGFloat(size.y))
     }
-    /// Something other than the viewport may have moved the text or the cards since they were last placed: every redraw but a
-    /// pen frame's, and an editor that laid its text out again. A frame at the same viewport places nothing unless this is set.
+    /// Something besides the viewport may have moved text or cards (any redraw but a pen frame, or a text relayout). A frame at
+    /// the same viewport places nothing unless set.
     private var textPositionsDirty = true
     /// Checks only: how many times the text was placed.
     package private(set) var textPositionings = 0
@@ -46,15 +46,15 @@ import SyncrCore
     package var stickyTimersMade: Int { sticky.timersMade }
     /// Where the paper is: a Note's one page, or nothing for a Canvas.
     package var geometry: NoteGeometry { model.drawing?.geometry ?? .legacy }
-    /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on (tablet-tools-v1 B).
+    /// The phone's tool bar, shown on the leading edge while a pad with `tools` is on.
     let padBar = PadToolBarView()
     let mode = ModeButton()
     let more = ChromeIconButton(PenArtData.page_more, label: "Note settings", points: 22)
     /// What the note area says for a note with fixed pages, and the Delete button's action (the shown note's id).
     private let fixedNotice = FixedPagesNotice()
     package var onDeleteRefused: ((String) -> Void)?
-    /// A Canvas's camera and panels; idle while a Note is open. The camera is in note units and double precision, and
-    /// `viewport` is made from it, so everything that already speaks `Viewport` (ink, text, the pad) follows it.
+    /// A Canvas's camera and panels; idle for a Note. The camera is in note units, double precision; `viewport` is made from
+    /// it, so ink, text and pad follow it.
     private let canvasSession = CanvasSession()
     private var isCanvas: Bool { geometry.isCanvas }
     package var showsCanvas: Bool { isCanvas }
@@ -82,22 +82,22 @@ import SyncrCore
     package let answers = AnswersControl()
     /// The pen is writing or hovering on the pad.
     var penNear: Bool { live?.engine.currentFrame.isEmpty == false }
-    /// The companion's pen (companion ink v1, M2): its strokes ride the live-ink layer while it draws.
+    /// The companion's pen: its strokes ride the live-ink layer while it draws.
     package let sketchPen: SketchPen
     /// Live anchor offsets for parametric sketches (`CompanionCardLayer.onSketchOffsets`), kept across reloads.
     private var sketchOffsets: [String: SIMD2<Float>] = [:]
-    /// The text lines or the cards may have moved: the link sends the pad a new `layout` (native pad v1 N.3), coalesced there.
+    /// The text lines or cards may have moved: the link sends the pad a new `layout`, coalesced there.
     package var onTextLayoutChanged: (() -> Void)?
     private let textLayer = CanvasTextLayer()
-    /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse (tablet-tools-v1 E), and what it draws over the note.
+    /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse, and what it draws over the note.
     let inkEdit: InkEditSession
-    /// Ink keeps its words (answers-v1 A).
+    /// Ink keeps its words.
     package let inkPage: InkPage
     private let inkOverlay: InkSelectionOverlay
     /// The cursor's pen, over the text while the note is in Draw mode.
     private let mouseInk = MouseInkView()
     package private(set) var drawingMode = false
-    /// The pill, the gutter ring and the AI Lasso over the note (companion ink v1, slice 7).
+    /// The pill, the gutter ring and the AI Lasso over the note.
     package let companionPage: CompanionPageOverlay
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
     private var padFrame: CGRect? { didSet { if padFrame != oldValue { positionPadFrame() } } }
@@ -273,7 +273,7 @@ import SyncrCore
         wireInkEdit()
         wireMouseInk()
         wireInkPage()
-        show(title: nil, readOnly: false)
+        show(title: nil)
     }
     private func wireInkPage() {
         inkPage.shown = { [weak self] in self?.documentVisible == true }
@@ -298,7 +298,7 @@ import SyncrCore
     package override func updateLayer() { layer?.backgroundColor = Paper.page.cgColor }
 
     /// nil title = nothing open (empty state, canvas hidden).
-    package func show(title: String?, readOnly: Bool) {
+    package func show(title: String?) {
         empty.isHidden = title != nil
         emptyArt.isHidden = title != nil
         syncRefusal()
@@ -357,7 +357,7 @@ import SyncrCore
 
     /// The old page is as tall as its content really is, which only the editor can measure.
     private func updateLegacyHeight() {
-        guard let drawing = model.drawing, drawing.geometry.isBarePage else { return }
+        guard let drawing = model.drawing, !drawing.geometry.isCanvas else { return }
         let before = drawing.geometry
         drawing.setLegacyHeight(CGFloat(max(drawing.lowestInk, documentVisible ? Float(documentEditor.textView.frame.maxY) : 0)))
         if drawing.geometry != before { requestRedraw() }
@@ -605,7 +605,7 @@ import SyncrCore
         answers.isHidden = away
     }
 
-    // MARK: Ink editing (tablet-tools-v1 E)
+    // MARK: Ink editing
 
     private func wireInkEdit() {
         let owns = inkEdit.ownsWindowPoint
@@ -682,7 +682,7 @@ import SyncrCore
 
     /// A stroke's box as drawn, in canvas units.
     private func canvasBox(_ s: DrawStroke, _ drawing: Drawing) -> CGRect {
-        let o = drawing.origin(of: s)
+        let o = s.origin
         return CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
     /// The strokes on show (the companion's sketches live outside `drawing.strokes`).
@@ -690,7 +690,7 @@ import SyncrCore
         guard let drawing = model.drawing else { return [] }
         return drawing.strokes.compactMap { s in
             guard let id = s.markId, !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
-            let o = drawing.origin(of: s)
+            let o = s.origin
             return PageStroke(id: id, box: canvasBox(s, drawing), samples: s.samples, affine: InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y))))
         }
     }
@@ -701,8 +701,8 @@ import SyncrCore
         return CGRect(x: CGFloat(cached.bounds.x + offset.x), y: CGFloat(cached.bounds.y + offset.y),
                       width: CGFloat(cached.bounds.width), height: CGFloat(cached.bounds.height))
     }
-    /// What the core's clusters and the tagged picture are made from, for handwriting chosen in `box` (canvas units): the sheet, the
-    /// chosen box on it, its strokes as the core takes them (`authors` by stroke) and as the picture draws them, and their heads.
+    /// What the core's clusters and the tagged picture use for handwriting chosen in `box` (canvas units): sheet, box on it,
+    /// strokes for the core (`authors` by stroke) and for the picture, and their heads.
     func handwriting(_ choice: CompanionInkChoice) -> (sheetID: String, chosen: CGRect, strokes: [ClusterStroke], drawn: [DrawStroke], others: [SketchRect], heads: [String: String])? {
         guard let drawing = model.drawing, let sheet = drawing.sheetId else { return nil }
         let shown = drawing.strokes.filter { $0.sheetId == sheet && $0.markId.map { !drawing.overlay.hidden.contains($0) } == true }
@@ -786,7 +786,7 @@ import SyncrCore
     /// The pad's `path`, in canvas units already or mapped by the engine.
     func padPath(_ path: PadPath) { inkEdit.pad(path) }
 
-    // MARK: The phone's pad (rework-v1 §V)
+    // MARK: The phone's pad
 
     /// What the view shows, in canvas units.
     package var visibleCanvasRect: CGRect { mover.visibleCanvasRect }
@@ -821,10 +821,8 @@ import SyncrCore
     }
     package func showStreamText(_ text: String?) { cards.showStreamText(text) }
 
-    /// What the pad needs to place the phone's text where this view has it (native pad v1 N.3): per text block (the document's, then each free
-    /// one shown) the UTF-16 start and the fragment top of every visual line, where the first glyph sits and the column's width, with a stamp
-    /// of the text laid out; and every companion card's rectangle by item ID. Lines beyond `lines` in all, and cards beyond `cards`, are left
-    /// out (the phone lays those out itself). Nil with nothing to place, unless the note has no typed text at all.
+    /// Returns what the pad needs to place the phone's text as this view has it, with positions in UTF-16 and at most `lines`
+    /// lines and `cards` cards. It is nil when there is nothing to place, unless there is no typed text.
     package func padLayout(lines budget: Int, cards cardBudget: Int) -> PadLayout? {
         guard let drawing = model.drawing else { return nil }
         var blocks: [LayoutBlock] = []
@@ -891,8 +889,8 @@ import SyncrCore
         live.viewChanged(viewport)
     }
 
-    /// Judges every frame's motion: the frame's presentation is picked by it (`arrival-adaptive`; the README has the measurements),
-    /// and the dry-ink cache is used only on frames where the view is still.
+    /// Judges every frame's motion: presentation is picked by it (`arrival-adaptive`; measurements in the README), and the
+    /// dry-ink cache is used only while the view is still.
     private var motion = PresentPolicy()
     private var inFlight = false
     private var again = false
@@ -907,9 +905,8 @@ import SyncrCore
         configured = true
     }
 
-    /// New wet frame or redraw request: draw now, with at most one frame in flight.
-    /// `nextDrawable` may wait for the compositor to release one. Prefetching it on another queue was
-    /// tried and measured no better (the frame then waits for the drawable instead), so it is taken here.
+    /// New wet frame or redraw request: draw now, at most one frame in flight. `nextDrawable` may wait; taken here, since
+    /// prefetching on another queue measured no better.
     private func wake() {
         guard let layer = canvas.layer as? CAMetalLayer, renderer != nil else { return }
         if !configured { configure(layer) }
@@ -970,7 +967,7 @@ import SyncrCore
         let band = CGRect(x: -10_000, y: at.y, width: 20_000, height: 3000)
         let obstacles = (model.drawing?.strokes ?? []).compactMap { s -> SketchRect? in
             guard let drawing = model.drawing else { return nil }
-            let o = drawing.origin(of: s)
+            let o = s.origin
             let r = CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
             guard r.intersects(band) else { return nil }
             return SketchRect(x: Float(r.minX), y: Float(r.minY), width: Float(r.width), height: Float(r.height))

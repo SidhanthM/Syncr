@@ -1,7 +1,6 @@
 import SyncrCheckKit
 
-/// Every check, in the order a full run takes them. A file with several checks of its own lists them in a `…Suite` beside them;
-/// the rest are listed here. A group is the command-line flag that runs its checks (`--link`).
+/// All checks in full-run order. Multi-check files keep a `…Suite`; the rest are listed here. A group is its flag (`--link`).
 @MainActor let allChecks: [Check] = [
     [
         Check("notebook.logic") { try notebookLogicChecks() },

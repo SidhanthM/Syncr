@@ -55,7 +55,7 @@ import SyncrCheckKit
 
 }
 
-/// Link K.3: after a drop an approved Trackpad session may be taken up again, once, by the same phone, for a short while.
+/// After a drop, the same phone may resume an approved Trackpad session once, briefly.
 func pointerResumeChecks() throws {
     var resume = PointerResume()
     try check(!resume.take(phone: "A", sealed: false, at: 0), "a phone that never dropped under an approved session asks for consent")
@@ -75,7 +75,7 @@ func pointerResumeChecks() throws {
     try check(resume.take(phone: "A", sealed: true, at: 601), "allowed over Wi-Fi, still allowed over Bluetooth")
 }
 
-/// Deepen-link-v2 H.1: the debug pointer recorder keeps the stage times, counts late and dropped packets and sequence gaps, and a normal
+/// The debug pointer recorder keeps the stage times, counts late and dropped packets and sequence gaps, and a normal
 /// run stamps nothing.
 func pointerTraceChecks() throws {
     try check(!PointerTrace.enabled || ProcessInfo.processInfo.environment["SYNCR_MAC_DEBUG_REPLAY"] == "1" || CommandLine.arguments.contains("--debug-replay"),
@@ -107,8 +107,7 @@ func pointerTraceChecks() throws {
     try check(recorder.report().contains("packets=0 events=0 late=0 dropped=0 gaps=0"), "reset clears everything")
 }
 
-/// Deepen-link-v2 T.2: the injector, off the main thread. Nothing here posts an event: every event goes to the check's sink, and the
-/// cursor, displays and clocks are the check's.
+/// The injector, off the main thread. Posts no real event: sink, cursor, displays and clocks are the check's.
 @MainActor func pointerInjectorChecks() throws {
     final class Rig {
         let injector = PointerInjector()
@@ -209,7 +208,7 @@ func pointerTraceChecks() throws {
     r.injector.disarm(a.session)
 }
 
-/// The pen in Trackpad: a packet with `ax`, `ay` puts the cursor at that place on the pen's screen. Events go to the check's sink.
+/// Trackpad pen: `ax`, `ay` place the cursor on the pen's screen. Events go to the sink.
 @MainActor func pointerPenChecks() throws {
     struct Posted: Equatable { var type: CGEventType; var at: CGPoint; var clicks: Int64 }
     final class Rig {
@@ -257,7 +256,7 @@ func pointerTraceChecks() throws {
     try check(r.take() == [Posted(type: .leftMouseDragged, at: CGPoint(x: 500, y: 200), clicks: 1)], "moving while touching drags")
     r.pen(0.75, 0.5)
     try check(r.take() == [Posted(type: .leftMouseUp, at: CGPoint(x: 750, y: 400), clicks: 1)] && !r.injector.buttonHeld, "lifting lets go at the pen's place")
-    // A tap that wobbles stays a tap: no drag until the pen has moved 2 points from where it pressed, and it lets go where it pressed.
+    // A wobbling tap stays a tap: no drag within 2 points; releases where pressed.
     r.seconds += 5
     r.pen(0.1, 0.1, down: true); _ = r.take()
     r.pen(0.1 + 1.5 / 1000, 0.1, down: true)
@@ -310,8 +309,7 @@ func pointerTraceChecks() throws {
     try check(r.take().map(\.type) == [.leftMouseUp] && !r.injector.buttonHeld, "disarm lets go of a pen touch")
 }
 
-/// The main thread blocked for 100 ms while packets arrive: each is still built within 1 ms of its read (deepen-link-v2 amendment to T).
-/// The packets go through a real session on another queue, as the connection's queue does, into the injector.
+/// Main thread blocked 100 ms: each packet is still built within 1 ms of read, through a real session on another queue.
 @MainActor private func pointerMainBlockedCheck() throws {
     final class Times: @unchecked Sendable {
         let lock = NSLock()
@@ -364,8 +362,7 @@ func pointerTraceChecks() throws {
     Check("pointer.main-blocked", "pointer") { try pointerMainBlockedCheck() },
 ]
 
-/// The consent sheet and what follows each answer, with real sheets on a window of the check's own. An app-modal dialog here would
-/// hang the check, as it would stall the app.
+/// Trackpad consent with real sheets on the check's own window. An app-modal dialog would hang it, as it would stall the app.
 @MainActor func trackpadConsentChecks() throws {
     let rig = SessionRig(), other = SessionRig()
     try rig.welcome(); try other.welcome()

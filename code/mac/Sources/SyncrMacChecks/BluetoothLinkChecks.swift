@@ -5,7 +5,7 @@ import SyncrCheckKit
 import SyncrMacKit
 import os
 
-/// Bluetooth only: the bytes of the sealed stream, pinned in `code/shared/link-v1/sealed-vectors.json`. The phone's tests run the same file.
+/// Bluetooth only: sealed stream bytes pinned in `code/shared/link-v1/sealed-vectors.json`; the phone's tests use it too.
 private func sealedVectorChecks() throws {
     let v = try sharedJSON("link-v1/sealed-vectors.json")
     func bytes(_ any: Any?) -> Data { Data(hex: any as! String)! }

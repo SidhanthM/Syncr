@@ -3,8 +3,8 @@ import Network
 import SyncrCore
 import SyncrCompanion
 
-/// What was written on this Mac in one note since Syncr last read it there: what `PauseRule` is asked with. Keys, the mouse's
-/// pen and the phone's pen on the pad count; what came by sync does not.
+/// Writing on this Mac in one note since last read, for `PauseRule`: keys, mouse pen, phone pen on the pad. Synced changes do
+/// not count.
 struct Written {
     /// The newest, and no more than one read can use.
     var strokes: [String] = []

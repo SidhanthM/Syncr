@@ -1,5 +1,4 @@
-//! The contract error identities (13 original, 3 additive text errors). Every variant carries a fixed, safe `detail`: never a
-//! path, SQL text or note content, because hosts may log or show it.
+//! The contract errors (13 original, 3 text). `detail` is safe: never path, SQL or note content, as hosts may log or show it.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
     #[error("{detail}")]

@@ -1,5 +1,5 @@
-//! The compact layout of the Bluetooth path (`ink_compact.rs`) through the exported codec: what the phone's carrier packs
-//! reads back byte for byte, and what does not read changes nothing. The layout's sizes are its own constants.
+//! The compact layout of the Bluetooth path (`ink_compact.rs`) through the exported codec: it reads back byte for byte, and
+//! what does not read changes nothing.
 use crate::{ink::ink_compact, test_support::ink::*, *};
 
 /// A pen stroke as the S Pen makes it: one sample a frame with tilt and orientation, a frame every 2 ms.
