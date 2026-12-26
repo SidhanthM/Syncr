@@ -151,7 +151,8 @@ private func scriptedHourChecks(tmp: URL) async throws {
     let feedback = LocalDecisionLog(stateFolder:tmp)
     for action in [FeedbackAction.dismiss] { try await feedback.recordFeedback(action:action,passage:"cache",itemID:"fixture") }
     let log = try String(contentsOf:tmp.appendingPathComponent("companion-decisions.jsonl"))
-    try check(log.split(separator:"\n").count >= 183 && log.contains("\"dismiss\""),"local decisions and feedback JSONL")
+    // A line for each of the 180 gates, and the one feedback.
+    try check(log.split(separator:"\n").count == 181 && log.contains("\"dismiss\""),"local decisions and feedback JSONL")
 }
 
 private func gateBudgetChecks() async throws {

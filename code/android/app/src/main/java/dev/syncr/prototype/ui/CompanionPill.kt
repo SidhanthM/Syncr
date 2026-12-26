@@ -54,6 +54,7 @@ internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, 
     val view = editor.view ?: return
     vm.run {
         if (!repo.companionEnabled()) { repo.message("Companion is off for this note."); return@run }
+        if (repo.refusedWhileWriting()) return@run
         if (editor.typingText && editor.flush?.invoke() == false) return@run
         val passage = subject.passage
         val marking = subject.ink != null && passage == null
@@ -64,7 +65,7 @@ internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, 
         val client = SubscriptionClient.get(context)
         val model = client.model
         val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-        if (model == null && (marking || !recorded)) { repo.message("To ask, sign in to ChatGPT in Settings, Companion."); return@run }
+        if (model == null && (marking || !recorded)) { repo.message("To ask, sign in to ChatGPT in Settings, Companion.", signIn = true); return@run }
         val title = repo.state.value.snapshot?.title.orEmpty()
         if (marking) {
             // Made ahead of the tap; taken before the pill closes, which would throw it away.

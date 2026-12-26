@@ -20,7 +20,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
     private val debuggable: Boolean) {
     private class Caption(val id: String, val anchorId: String, val text: String, val bounds: Bounds,
         /** Where its column starts: the row and the folded line stand there. */
-        val left: Float, val pinned: Boolean, val ink: List<InkPreview>, val gone: Boolean)
+        val left: Float, val actions: List<CardAction>, val ink: List<InkPreview>, val gone: Boolean)
 
     private var sketch: PlayingSketch? = null
     private var playback = PenPlayback()
@@ -102,7 +102,7 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
             val dy = place.second
             val box = Bounds(s.bounds.left + dx, s.bounds.top + dy, s.bounds.right + dx, s.bounds.bottom + dy)
             val text = s.captions.lastOrNull { it.isNotBlank() } ?: "Sketch"
-            Caption(s.id, s.anchorId, text, box, if (s.pinned) box.left else dx, s.pinned, s.strokes, s.anchorId in lost)
+            Caption(s.id, s.anchorId, text, box, if (s.pinned) box.left else dx, drawingActions(s.pinned), s.strokes, s.anchorId in lost)
         }
     }
 
@@ -189,14 +189,12 @@ internal class SketchLayer(private val scene: CanvasScene, private val dry: DryI
         val away = c.id in folded
         val shown = c.gone || rows?.contains(c.id) != false
         val width = maxOf(c.bounds.width, CAPTION_WIDTH)
-        // On handwriting only the caption folds; the marks stay.
-        val top = if (away && !c.pinned) c.bounds.top else c.bounds.bottom + if (away) 0f else CAPTION_ROOM
+        val top = if (away) c.bounds.top else c.bounds.bottom + CAPTION_ROOM
         if (!away) caption(canvas, c.text, c.bounds)
         val row = built.getOrPut("${c.id} $away $shown ${c.gone} ${c.text} $width") {
             if (built.size > 128) built.clear()
-            // Folded on handwriting, the marks themselves stay: no small drawing.
-            if (away) rich.foldedLine(c.id, c.text, 0f, 0f, width, if (c.pinned) emptyList() else c.ink)
-            else rich.row(c.id, listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), 0f, 0f, shown, said = "Drawing: ${c.text}", why = WORDS_GONE.takeIf { c.gone }, width = width)
+            if (away) rich.foldedLine(c.id, c.text, 0f, 0f, width, c.ink)
+            else rich.row(c.id, c.actions, 0f, 0f, shown, said = "Drawing: ${c.text}", why = WORDS_GONE.takeIf { c.gone }, width = width)
         }
         canvas.save()
         canvas.translate(c.left, top)

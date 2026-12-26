@@ -424,7 +424,7 @@ import SyncrCore
         positionText()
         stickyScrolled()
     }
-    func showFree(_ blocks: [(id: String, x: CGFloat, y: CGFloat, width: CGFloat, document: any TextDocument)]) {
+    package func showFree(_ blocks: [(id: String, x: CGFloat, y: CGFloat, width: CGFloat, document: any TextDocument)]) {
         let previous = freeEditors
         freeEditors = blocks.map { block in
             let editor = previous.first { $0.editor.represents(block.document) }?.editor ?? DocumentEditor()
@@ -701,6 +701,60 @@ import SyncrCore
         return CGRect(x: CGFloat(cached.bounds.x + offset.x), y: CGFloat(cached.bounds.y + offset.y),
                       width: CGFloat(cached.bounds.width), height: CGFloat(cached.bounds.height))
     }
+    /// Where things stand on the page as shown, in canvas units, for a drawing from the terminal.
+    package struct ShownPlaces {
+        /// Lines of typed text with something on them.
+        package var lines: [CGRect] = []
+        /// A canvas's text boxes.
+        package var boxes: [(text: String, rect: CGRect)] = []
+        /// Drawings on show, by item.
+        package var drawings: [String: CGRect] = [:]
+        /// Answers' cards and pictures, with the stored item's id where there is one.
+        package var cards: [(id: String?, rect: CGRect)] = []
+        /// The bottom of each line of the typed text.
+        package var bottoms: [CGFloat] = []
+        /// Words selected in the text or in a box.
+        package var selected: String?
+    }
+    package func shownPlaces() -> ShownPlaces {
+        var out = ShownPlaces()
+        out.cards = cards.identified.map { ($0.0, CGRect(x: $0.2, y: $0.3, width: $0.4, height: $0.5)) }
+        for id in model.drawing?.sketches.keys ?? [:].keys where !foldedSketches.contains(id) { out.drawings[id] = sketchBounds(id) }
+        func select(_ editor: DocumentEditor) {
+            let range = editor.textView.selectedRange()
+            if range.length > 0, out.selected == nil { out.selected = (editor.textView.string as NSString).substring(with: range) }
+        }
+        // Its lines, not its editor's frame, which reaches far below them.
+        out.boxes = freeEditors.map { b in (b.editor.textView.string, b.editor.visualLines(origin: CGPoint(x: b.x, y: b.y)).reduce(CGRect(x: b.x, y: b.y, width: b.width, height: 40)) { $0.union($1.rect) }) }
+        freeEditors.forEach { select($0.editor) }
+        guard documentVisible else { return out }
+        select(documentEditor)
+        let text = documentEditor.textView.string as NSString, lines = documentEditor.visualLines(origin: .zero)
+        out.lines = lines.filter { !text.substring(with: $0.chars).allSatisfy(\.isWhitespace) }.map(\.used)
+        var start = 0, next = 0, bottom: CGFloat = 0
+        for line in (text as String).split(separator: "\n", omittingEmptySubsequences: false) {
+            let end = start + line.utf16.count
+            while next < lines.count, lines[next].chars.location <= end { bottom = lines[next].rect.maxY; next += 1 }
+            out.bottoms.append(bottom)
+            start = end + 1
+        }
+        return out
+    }
+    /// The owner's strokes on the note's sheet, as shown.
+    package func ownerInk() -> [DrawStroke] {
+        guard let drawing = model.drawing, let sheet = drawing.sheetId else { return [] }
+        return drawing.strokes.filter { $0.sheetId == sheet && $0.markId.map { !drawing.overlay.hidden.contains($0) } == true }
+    }
+    /// Pans to a drawing, or its card, of which any part is out of the view: its top first when it is taller than the view.
+    package func bringIntoSight(sketch id: String) {
+        guard let drawn = sketchBounds(id) else { return }
+        let rect = cards.identified.reduce(drawn) { all, card in
+            let box = CGRect(x: card.2, y: card.3, width: card.4, height: card.5)
+            return card.0 == id || box.intersects(drawn) ? all.union(box) : all
+        }
+        guard !visibleCanvas.contains(rect) else { return }
+        mover.reveal(rect, onCanvasToo: true)
+    }
     /// What the core's clusters and the tagged picture use for handwriting chosen in `box` (canvas units): sheet, box on it,
     /// strokes for the core (`authors` by stroke) and for the picture, and their heads.
     func handwriting(_ choice: CompanionInkChoice) -> (sheetID: String, chosen: CGRect, strokes: [ClusterStroke], drawn: [DrawStroke], others: [SketchRect], heads: [String: String])? {
@@ -820,6 +874,8 @@ import SyncrCore
         cards.show(items: items, colour: colour, controller: controller, images: images)
     }
     package func showStreamText(_ text: String?) { cards.showStreamText(text) }
+    package func expect(sketch id: String, height: CGFloat) { cards.expect(sketch: id, height: height) }
+    func replySent(_ anchor: String, _ words: String) { cards.replySent(anchor, words) }
 
     /// Returns what the pad needs to place the phone's text as this view has it, with positions in UTF-16 and at most `lines`
     /// lines and `cards` cards. It is nil when there is nothing to place, unless there is no typed text.

@@ -25,6 +25,8 @@ package struct CompanionThreadContent: Equatable {
     package var typing = false
     /// Stopped by the owner: "Stopped" and Ask again, until they write on.
     package var stopped = false
+    /// Why the answer did not come, in place of "Stopped".
+    package var why: String?
     /// The stored drawings under the words, and the height they take, in canvas units.
     package var sketches: [String] = []
     package var drawing: CGFloat = 0
@@ -182,7 +184,7 @@ package struct CompanionThreadContent: Equatable {
                 meta.frame = CGRect(x: 0, y: y, width: width, height: 40); y += 48
             }
             var messages = content.messages
-            if messages.isEmpty, !content.writing, !content.stopped, content.drawing == 0, content.caption.isEmpty { messages = [.init(companion: true, text: "No answer yet.")] }
+            if messages.isEmpty, !content.writing, !content.stopped, content.drawing == 0, content.sketches.isEmpty, content.caption.isEmpty { messages = [.init(companion: true, text: "No answer yet.")] }
             while texts.count > messages.count { texts.removeLast().removeFromSuperview() }
             var h: CGFloat = 0
             for (i, message) in messages.enumerated() {
@@ -216,6 +218,12 @@ package struct CompanionThreadContent: Equatable {
                 let height = ceil(caption.sizeThatFits(NSSize(width: width, height: 10_000)).height)
                 caption.frame = CGRect(x: 0, y: y + 8, width: width, height: height); addSubview(caption); others.append(caption); y += height + 8
             }
+            if content.stopped, let why = content.why {
+                let line = NSTextField(wrappingLabelWithString: why)
+                line.font = Theme.serif(textSize); line.textColor = Paper.muted; line.preferredMaxLayoutWidth = width
+                let height = ceil(line.sizeThatFits(NSSize(width: width, height: 10_000)).height)
+                line.frame = CGRect(x: 0, y: y + 8, width: width, height: height); addSubview(line); others.append(line); y += height + 8
+            }
             if content.replying, let reply, !content.writing {
                 reply.frame = CGRect(x: 0, y: y + 12, width: width, height: reply.frame.height)
                 if reply.superview !== self { addSubview(reply) }
@@ -230,7 +238,7 @@ package struct CompanionThreadContent: Equatable {
         }
         fittedHeight = y + 8
         setFrameSize(CGSize(width: width, height: fittedHeight))
-        setAccessibilityLabel("Syncr’s answer: " + [content.words, content.caption].filter { !$0.isEmpty }.joined(separator: ". "))
+        setAccessibilityLabel("Syncr’s answer: " + [content.words, content.caption, content.why ?? ""].filter { !$0.isEmpty }.joined(separator: ". "))
         setAccessibilityCustomActions(actions().map { item in NSAccessibilityCustomAction(name: item.name) { item.run(); return true } })
         menu = actionMenu()
         showCaret(wasTyping: wasTyping)
@@ -266,7 +274,7 @@ package struct CompanionThreadContent: Equatable {
 
     private func rowItems() -> [(title: String, label: String, run: (() -> Void)?)] {
         if content.writing { return controls.stop.map { [("Stop", "Stop", $0), ("or press esc", "", nil)] } ?? [] }
-        if content.stopped { return [("Stopped", "", nil), ("Ask again", "Ask again", controls.askAgain)] }
+        if content.stopped { return (content.why == nil ? [("Stopped", "", nil)] : []) + [("Ask again", "Ask again", controls.askAgain)] }
         // A dragged answer has no buttons.
         if content.aside { return [] }
         var items: [(title: String, label: String, run: (() -> Void)?)] = []

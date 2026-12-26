@@ -91,11 +91,14 @@ package final class Drawing {
     package private(set) var geometry = NoteGeometry.legacy
     private var pages: [PageView] = []
     private var background: (pattern: PagePattern, spacing: Float) = (.none, 0)
+    /// The note's sequence when what is held here was read.
+    var sequence: UInt64 = 0
     private var kind = NoteKind.note
     /// A Canvas's saved views and waypoints, from the snapshot; nil for a Note.
     package var canvas: CanvasState?
     /// Takes the page of a snapshot.
     func adopt(_ snapshot: NoteSnapshot) {
+        sequence = snapshot.localSequence
         pages = snapshot.pages; kind = snapshot.kind
         homes = InkHomes(snapshot)
         canvas = CanvasState(snapshot: snapshot)
@@ -120,7 +123,7 @@ package final class Drawing {
     }
     package var textBlocks: [TextBlockView] = []
     /// The free text boxes that are shown: those of pages that were not deleted.
-    var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
+    package var shownFreeBlocks: [TextBlockView] { textBlocks.filter { $0.role == .free && !$0.tombstone && !geometry.hidden.contains($0.sheetId) } }
     /// Which words the ink belongs to.
     package var homes = InkHomes()
     /// Where strokes with a home are shown; one that arrives later takes its own from here.
@@ -203,13 +206,13 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     private(set) var liveIds: Set<String> = []
     /// A note was committed on this Mac (typing, ink, companion, pad, rename, menu import). Main thread. Operations merged from a
     /// phone are not reported here: the phone already holds them, so nothing is announced back.
-    var onCommit: ((String) -> Void)?
+    package var onCommit: ((String) -> Void)?
     /// A stroke made here (the mouse's pen, or the phone's on the pad) is in its note. Main thread; never for what sync brought.
     var onStroke: ((StrokeCommit) -> Void)?
     package private(set) var drawing: Drawing?
     package private(set) var loading = false
     /// A reload in place is reading the shown note: its drawing is not the note's yet and must not be remembered.
-    private var reloading = false
+    package private(set) var reloading = false
     /// Bumped whenever the shown note is (re)opened or cleared; a live commit written under an older
     /// generation is already part of whatever reload followed it.
     package private(set) var generation = 0
@@ -692,7 +695,10 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     package func publishText(_ snapshot: NoteSnapshot) {
+        // A reload that has read a later write wins: an older read takes nothing back.
+        if shownNote == snapshot.noteId, let drawing, snapshot.localSequence < drawing.sequence { return }
         if shownNote == snapshot.noteId {
+            drawing?.sequence = snapshot.localSequence
             drawing?.textBlocks = snapshot.textBlocks
             drawing?.canvas = CanvasState(snapshot: snapshot)
             drawing?.homes = InkHomes(snapshot)

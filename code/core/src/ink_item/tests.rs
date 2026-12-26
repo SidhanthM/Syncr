@@ -1498,3 +1498,235 @@ fn a_full_drawing_is_read_placed_and_penned_in_a_few_milliseconds() {
     println!("a full drawing: {:?}", times[10]);
     assert!(times[10].as_millis() < 25, "{:?}", times[10]);
 }
+
+/// The record of `lines` pinned at 300,400, headed by `pens`.
+fn pinned_at(pens: &str, lines: &str) -> CompanionBody {
+    CompanionBody::Sketch {
+        anchor_id: id(1),
+        lines: format!("{pens}{lines}"),
+        seed: 7,
+        offset_x: 300.0,
+        offset_y: 400.0,
+        pinned: true,
+        edits: vec![],
+    }
+}
+const FREE: &str = "PEN FINE\nPEN INK\n";
+
+#[test]
+fn a_pinned_drawing_in_the_pages_ink_is_not_penned_as_marks() {
+    let free = synth_at(&pinned_at(FREE, KITE), 0.0, 0.0);
+    let marks = synth_at(&pinned_at(FINE_PEN, KITE), 0.0, 0.0);
+    // The page's ink and several hands, against red and one hand.
+    assert!(free.strokes.iter().all(|s| s.brush.custom_ink.is_none()));
+    assert!(free.strokes.iter().any(|s| s.lane > 0));
+    assert!(
+        marks
+            .strokes
+            .iter()
+            .all(|s| s.brush.custom_ink == Some(ACCENT) && s.lane == 0)
+    );
+    // The same place and the same lines, wherever the column and the text are.
+    assert_eq!(free.bounds, marks.bounds);
+    assert_eq!(
+        anonymous(synth_at(&pinned_at(FREE, KITE), 100.0, 900.0).strokes),
+        anonymous(free.strokes)
+    );
+    assert!((free.bounds.x - 600.0).abs() < 1.0 && (free.bounds.y - 420.0).abs() < 1.0);
+    // SOFT stays grey.
+    let soft = synth_at(&pinned_at(FREE, "SOFT L 0 0 90 90\n"), 0.0, 0.0);
+    assert_eq!(soft.strokes[0].brush.custom_ink, Some(SOFT));
+    // A record from before either line is penned as it was: medium, red where it marks.
+    let old = synth_at(&pinned_at("", KITE), 0.0, 0.0);
+    assert!(
+        old.strokes
+            .iter()
+            .all(|s| s.brush.custom_ink == Some(ACCENT))
+    );
+
+    assert!(sketch_stands_free(pinned_at(FREE, KITE)));
+    assert!(!sketch_stands_free(pinned_at(FINE_PEN, KITE)));
+    assert!(!sketch_stands_free(pinned_at("", KITE)));
+    assert!(!sketch_stands_free(record(&run(KITE, 64))));
+}
+
+#[test]
+fn a_model_cannot_make_its_marks_the_pages_ink() {
+    let events = run_with(marking(), &format!("PEN INK\n{MARKS}"), 1 << 20);
+    let kept = record(&events);
+    assert!(!sketch_stands_free(kept.clone()));
+    let drawn = synth_at(&kept, 0.0, 0.0).strokes;
+    assert!(drawn.iter().all(|s| s.brush.custom_ink == Some(ACCENT)));
+}
+
+#[test]
+fn a_free_drawings_edits_land_on_its_strokes() {
+    let body = pinned_at(FREE, TREE);
+    let before = synth_at(&body, 0.0, 0.0).strokes;
+    let green = Brush::plain(BrushFamily::Pen, BrushSize::Large, InkColour::Green);
+    let changes = vec![
+        SketchChange::Replace {
+            index: 0,
+            piece: None,
+            pieces: vec![],
+        },
+        SketchChange::Restyle {
+            index: 1,
+            piece: None,
+            brush: green.clone(),
+        },
+        SketchChange::Transform {
+            index: 2,
+            piece: None,
+            transform: by(40.0, -30.0),
+        },
+    ];
+    let edited = edit_sketch(body, 0.0, 0.0, changes).unwrap();
+    assert!(sketch_stands_free(edited.clone()));
+    let after = synth_at(&edited, 0.0, 0.0).strokes;
+    assert_eq!(after.len(), before.len() - 1);
+    assert_eq!((after[0].index, &after[0].brush), (1, &green));
+    shifted(&before[1], &after[0], 0.0, 0.0);
+    shifted(&before[2], &after[1], 40.0, -30.0);
+    shifted(&before[3], &after[2], 0.0, 0.0);
+}
+
+#[test]
+fn a_drawings_lines_leave_out_the_pens_and_what_was_erased() {
+    assert_eq!(sketch_lines(pinned_at(FREE, KITE)), KITE);
+    assert_eq!(sketch_lines(pinned_at(FINE_PEN, KITE)), KITE);
+    assert_eq!(sketch_lines(pinned_at("", KITE)), KITE);
+    // The dot and the little oval are each one stroke, drawn last.
+    let body = pinned_at(FREE, KITE);
+    let all = synth_at(&body, 0.0, 0.0).strokes.len() as u32;
+    let erase = |index| SketchChange::Replace {
+        index,
+        piece: None,
+        pieces: vec![],
+    };
+    let body = edit_sketch(body, 0.0, 0.0, vec![erase(all - 1), erase(all - 2)]).unwrap();
+    assert_eq!(
+        sketch_lines(body),
+        "SAY A kite on its string.\nL 500 20 700 200 500 420 300 200 500 20\n\
+         L 500 20 500 420\nC 500 420 560 480 480 520 540 560 600 600 500 620 520 700\n"
+    );
+    let anchor = CompanionBody::Stand {
+        anchor_id: id(1),
+        how: Standing::Folded,
+    };
+    assert_eq!(sketch_lines(anchor), "");
+}
+
+/// Wanted centred on 700,500, in a column from 100 to 1500.
+fn spot_in(taken: Vec<SketchRect>) -> ClearSpotInput {
+    ClearSpotInput {
+        width: 0.0,
+        height: 0.0,
+        near: SketchRect {
+            x: 700.0,
+            y: 500.0,
+            width: 0.0,
+            height: 0.0,
+        },
+        taken,
+        gap: 24.0,
+        left: Some(100.0),
+        right: Some(1500.0),
+        top: None,
+    }
+}
+fn free(lines: &str, taken: Vec<SketchRect>) -> CoreResult<FreeSketch> {
+    free_sketch(id(1), lines.into(), 7, 600.0, 180.0, spot_in(taken))
+}
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.1
+}
+
+#[test]
+fn a_whole_drawing_is_pinned_at_a_clear_place_with_room_for_its_card() {
+    let drawn = free(KITE, vec![]).unwrap();
+    assert!(sketch_stands_free(drawn.record.clone()));
+    assert_eq!(sketch_lines(drawn.record.clone()), KITE);
+    crate::companion::validate(&drawn.record).unwrap();
+    let synth = synth_at(&drawn.record, 100.0, 600.0);
+    let (b, s) = (&drawn.bounds, &synth.bounds);
+    assert!(near(b.x, s.x) && near(b.y, s.y) && near(b.width, s.width) && near(b.height, s.height));
+    assert!(synth.strokes.iter().all(|s| s.brush.custom_ink.is_none()));
+    // The kite is narrower than its card: the card's box, 600 wide and as tall as both, is centred on the point.
+    assert!(b.width < 600.0 && near(b.x, 400.0) && near(b.y, 500.0 - (b.height + 180.0) / 2.0));
+
+    // Something just under where the drawing alone would end is where its card goes: the whole box keeps off it.
+    let line = SketchRect {
+        x: 100.0,
+        y: b.y + b.height + 100.0,
+        width: 1400.0,
+        height: 2.0,
+    };
+    let moved = free(KITE, vec![line.clone()]).unwrap().bounds;
+    let clear = moved.y + moved.height + 180.0 <= line.y - 24.0 || moved.y >= line.y + 2.0 + 24.0;
+    assert!(clear, "{moved:?} {line:?}");
+    assert!(moved.y != b.y);
+}
+
+#[test]
+fn a_whole_drawing_is_refused_with_what_to_do() {
+    let why = |lines: &str| match free(lines, vec![]) {
+        Err(CoreError::InvalidInput { detail, .. }) => detail,
+        other => panic!("{lines:?} {other:?}"),
+    };
+    let checked = |lines: &str| match check_drawing_lines(lines.into()) {
+        Err(CoreError::InvalidInput { detail, .. }) => detail,
+        other => panic!("{lines:?} {other:?}"),
+    };
+    for lines in ["AT 1\nL 0 0 9 9\n", "L 0 0 9 9\n  SOFT AT 2\n", "AT\nD 1 1"] {
+        let reason = "AT is for marks on handwriting. Give the lines without it.";
+        assert_eq!((why(lines), checked(lines)), (reason.into(), reason.into()));
+    }
+    for lines in [
+        "",
+        "NONE",
+        "SAY A kite.\n",
+        "Here it is:\n```\n```",
+        "L 5 5",
+    ] {
+        let reason = "None of the lines draws anything.";
+        assert_eq!((why(lines), checked(lines)), (reason.into(), reason.into()));
+    }
+    assert_eq!(
+        why(&"D 1 1\n".repeat(6000)),
+        "The drawing is longer than one may be"
+    );
+    assert!(free_sketch(id(1), KITE.into(), 7, f32::NAN, 180.0, spot_in(vec![])).is_err());
+    check_drawing_lines(TREE.into()).unwrap();
+    // A header a model wrote itself is not kept twice.
+    let kept = free(&format!("PEN INK\n{KITE}"), vec![]).unwrap().record;
+    assert_eq!(sketch_lines(kept), KITE);
+}
+
+/// The sketch prompt is cached by its bytes; the guide is it without what only a request over handwriting needs.
+#[test]
+fn the_guide_is_the_prompt_without_marks_and_earlier_drawings() {
+    let fnv = |text: &str| {
+        text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        })
+    };
+    assert_eq!(
+        (ink_prompt().len(), fnv(&ink_prompt())),
+        (3170, 0xf1d9_dd60_bdf5_11b6)
+    );
+    let guide = drawing_guide();
+    assert!(ink_prompt().starts_with(&guide));
+    for word in ["AT", "NONE", "mark", "Mark", "earlier"] {
+        assert!(!guide.contains(word), "{word}");
+    }
+    for word in [
+        "SAY sentence",
+        "T x y size text",
+        "D x y",
+        "SOFT",
+        "near y 20",
+    ] {
+        assert!(guide.contains(word), "{word}");
+    }
+}

@@ -28,26 +28,26 @@ package enum CompanionPage {
     }
     /// `tags`: each cluster's number is written in its tag square, and the picture is at most 768 px on its long side. `gaps` as for `region`:
     /// without them the text below an answer is drawn higher than it is, away from the ink beside it.
-    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)] = [],region:CanvasRegion? = nil,tags:[StrokeCluster] = [],gaps:[Int:CGFloat] = [:]) async -> Data? {
+    @MainActor package static func image(snapshot:NoteSnapshot,selection:ByteSpan?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)] = [],region:CanvasRegion? = nil,tags:[StrokeCluster] = [],gaps:[Int:CGFloat] = [:],longest:CGFloat = 768,thin:Bool = false) async -> Data? {
         var page = DocumentLayout.page(note:snapshot) ?? DocumentPage(title:snapshot.title,text:"")
         page.imageGaps = gaps
         let region = region ?? Self.region(snapshot:snapshot,selection:selection,strokes:strokes,gaps:gaps)
         let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height)
-        let scale = tags.isEmpty ? min(0.4,1280/region.width) : min(1,768/max(region.width,region.height))
+        let scale = tags.isEmpty ? min(0.4,1280/region.width) : min(1,longest/max(region.width,region.height))
         // Always the light page, whatever the app shows: the strokes below are drawn in the light palette.
         var rendered: CGImage?
         NSAppearance(named:.aqua)?.performAsCurrentDrawingAppearance {
             rendered = DocumentLayout.image(note:page,width:page.width,scale:scale,region:crop).cgImage(forProposedRect:nil,context:nil,hints:nil)
         }
         guard let cg = rendered else { return nil }
-        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,sketches:sketches,crop:crop,scale:scale,tags:tags) }.value
+        return await Task.detached(priority:.utility) { raster(base:cg,strokes:strokes,sketches:sketches,crop:crop,scale:scale,tags:tags,thin:thin) }.value
     }
     /// The tagged picture of handwriting alone: its strokes on a light page, with nothing read and nothing on the main thread.
-    static func ink(_ strokes:[DrawStroke],region:CanvasRegion,tags:[StrokeCluster]) async -> Data? {
-        let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(1,768/max(region.width,region.height))
-        return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:tags) }.value
+    static func ink(_ strokes:[DrawStroke],region:CanvasRegion,tags:[StrokeCluster],longest:CGFloat = 768,thin:Bool = false) async -> Data? {
+        let crop = CGRect(x:region.x,y:region.y,width:region.width,height:region.height), scale = min(1,longest/max(region.width,region.height))
+        return await Task.detached(priority:.userInitiated) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:tags,thin:thin) }.value
     }
-    private static func box(_ s: DrawStroke) -> CGRect {
+    static func box(_ s: DrawStroke) -> CGRect {
         CGRect(x:CGFloat(s.originX+s.mesh.minX),y:CGFloat(s.originY+s.mesh.minY),width:CGFloat(s.mesh.maxX-s.mesh.minX),height:CGFloat(s.mesh.maxY-s.mesh.minY))
     }
     /// The part of the page a read of these new strokes shows: them, with what stands above and beside.
@@ -66,7 +66,7 @@ package enum CompanionPage {
         let sheet = paper ?? Rgba(r:UInt8(truncatingIfNeeded:page >> 16),g:UInt8(truncatingIfNeeded:page >> 8),b:UInt8(truncatingIfNeeded:page),a:255)
         return await Task.detached(priority:.utility) { raster(base:nil,strokes:strokes,sketches:[],crop:crop,scale:scale,tags:[],paper:sheet) }.value
     }
-    private static func raster(base:CGImage?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)],crop:CGRect,scale:CGFloat,tags:[StrokeCluster],paper:Rgba = Rgba(r:255,g:255,b:255,a:255)) -> Data? {
+    private static func raster(base:CGImage?,strokes:[DrawStroke],sketches:[(strokes:[DrawStroke],offset:SIMD2<Float>)],crop:CGRect,scale:CGFloat,tags:[StrokeCluster],paper:Rgba = Rgba(r:255,g:255,b:255,a:255),thin:Bool = false) -> Data? {
         // Ink is drawn as it looks on that paper.
         let dark = 3*Int(paper.r)+6*Int(paper.g)+Int(paper.b) < 1280
         let width = max(1,Int(crop.width*scale)), height = max(1,Int(crop.height*scale))
@@ -78,6 +78,23 @@ package enum CompanionPage {
         func drawStroke(_ stroke: DrawStroke, shift: SIMD2<Float> = .zero) {
             let mesh = stroke.mesh, ox = stroke.originX + shift.x, oy = stroke.originY + shift.y
             guard crop.intersects(CGRect(x:CGFloat(mesh.minX+ox),y:CGFloat(mesh.minY+oy),width:CGFloat(mesh.maxX-mesh.minX),height:CGFloat(mesh.maxY-mesh.minY))) else { return }
+            let colour = NotePalette.colour(stroke.colour,dark:dark,highlighter:stroke.highlighter)
+            let ink = CGColor(red:CGFloat(colour.x),green:CGFloat(colour.y),blue:CGFloat(colour.z),alpha:CGFloat(colour.w))
+            // A mesh is a few hundred triangles, far too many to fill for a crowded page: at this size a line of one width through
+            // every point 1.5 px or more on looks the same. Past the triangle limit every stroke is such a line: none is left out.
+            if thin || triangles + mesh.indices.count/12 > 200000, let samples = stroke.samples, let brush = stroke.brush, samples.count > 0 {
+                let t = stroke.transform, least = 1.5/scale
+                let line = CGMutablePath()
+                var last = CGPoint.zero
+                for i in 0..<samples.count {
+                    let at = InkAffine.apply(t,samples.x[i],samples.y[i]), p = CGPoint(x:CGFloat(at.x+ox),y:CGFloat(at.y+oy))
+                    if i == 0 { line.move(to:p) } else if i < samples.count-1, hypot(p.x-last.x,p.y-last.y) < least { continue }
+                    line.addLine(to:p); last = p
+                }
+                context.setStrokeColor(ink); context.setLineWidth(CGFloat(defaultStrokeStyle(brush:brush).size) * CGFloat(abs(t.a*t.d - t.b*t.c).squareRoot()))
+                context.setLineCap(.round); context.setLineJoin(.round); context.addPath(line); context.strokePath()
+                return
+            }
             let path = CGMutablePath()
             mesh.vertices.withUnsafeBytes { vertices in mesh.indices.withUnsafeBytes { indices in
                 func point(_ offset:Int) -> CGPoint? {
@@ -90,20 +107,10 @@ package enum CompanionPage {
                     path.move(to:a); path.addLine(to:b); path.addLine(to:c); path.closeSubpath(); triangles += 1
                 }
             }}
-            let colour = NotePalette.colour(stroke.colour,dark:dark,highlighter:stroke.highlighter)
-            context.setFillColor(CGColor(red:CGFloat(colour.x),green:CGFloat(colour.y),blue:CGFloat(colour.z),alpha:CGFloat(colour.w))); context.addPath(path); context.fillPath()
+            context.setFillColor(ink); context.addPath(path); context.fillPath()
         }
-        for stroke in strokes {
-            drawStroke(stroke)
-            if triangles >= 200000 { break }
-        }
-        for group in sketches {
-            for stroke in group.strokes {
-                drawStroke(stroke, shift: group.offset)
-                if triangles >= 200000 { break }
-            }
-            if triangles >= 200000 { break }
-        }
+        for stroke in strokes { drawStroke(stroke) }
+        for group in sketches { for stroke in group.strokes { drawStroke(stroke, shift: group.offset) } }
         // The numbers the model names clusters by: red, in their own squares, unlike the writing.
         for tag in tags {
             let box = CGRect(x:CGFloat(tag.tag.x),y:CGFloat(tag.tag.y),width:CGFloat(tag.tag.width),height:CGFloat(tag.tag.height))

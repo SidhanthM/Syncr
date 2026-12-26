@@ -58,6 +58,10 @@ internal data class CachedSketch(
     val captions: List<String>,
 )
 
+/** The buttons under a drawing with no words. A pinned one has only ×: it does not fold, and has no words to reply about. */
+internal fun drawingActions(pinned: Boolean) =
+    if (pinned) listOf(CardAction.DISMISS) else listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS)
+
 /** What a sketch's caption takes under it. */
 internal const val CAPTION_ROOM = 160f
 

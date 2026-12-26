@@ -359,7 +359,7 @@ internal class OpenNoteEditor(
         return true
     }
 
-    fun message(text: String) = session.update { it.copy(error = text) }
+    fun message(text: String, signIn: Boolean = false) = session.update { it.copy(error = text, signIn = if (signIn) SignInOffer() else null) }
 
     private fun stageCommand(command: Command) = stage(PendingEdit(command.operationId, command))
 

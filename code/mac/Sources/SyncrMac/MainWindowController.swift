@@ -139,6 +139,7 @@ import SyncrCore
         titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
+        companion.onSay = { [weak self] text, stays in self?.statusBar.show(said: text, stays: stays) }
         sidebar.delegate = self
         detail.onError = { [weak self] in self?.fail($0) }
         detail.onDeleteRefused = { [weak self] id in self?.askToDelete(id) }
@@ -419,8 +420,9 @@ import SyncrCore
         guard target === window, window.isKeyWindow, window.attachedSheet == nil else { return false }
         if settingsWindow.isShown { return settingsKey(event) }
         if event.keyCode == 53, detail.companionPage.leaveLasso() { return true }
-        // Esc stops Syncr, after the slash menu, letters being composed and the lasso have had it.
-        if event.keyCode == 53, companion.working, !detail.documentEditor.menuOpen, (target?.firstResponder as? NSTextView)?.hasMarkedText() != true { companion.stopWriting(); return true }
+        // Esc stops Syncr, after the slash menu, letters being composed, the lasso and a field that has the keys (title, filter, reply line) have had it.
+        let typing = target?.firstResponder as? NSTextView
+        if event.keyCode == 53, companion.working, !detail.documentEditor.menuOpen, typing?.hasMarkedText() != true, typing?.isFieldEditor != true { companion.stopWriting(); return true }
         guard let command = hotkeys.command(for: event) else { return false }
         if command.padTool != nil { return phone.toolKey(command, event, in: window) }
         guard workspace.availableCommands().contains(command) else { return false }

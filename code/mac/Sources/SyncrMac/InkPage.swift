@@ -252,9 +252,15 @@ import SyncrCore
                                            paragraphs: page, held: held(drawing, boundsByStroke(drawing)), strokes: strokes, items: UInt32(drawing.homes.count)))
     }
     private func homeNow(_ stroke: String, note: String) {
-        guard shown(), model.shownNote == note, !model.loading, let drawing = model.drawing else { return }
+        guard model.shownNote == note, let drawing = model.drawing, untied(drawing).contains(where: { $0.markId == stroke }) else { return }
+        homeLoose()
+    }
+    /// Loose ink gets its home now, by the page as shown: room is about to open under a paragraph, and ink without one
+    /// would stay where it is.
+    package func homeLoose() {
+        guard shown(), !model.loading, let drawing = model.drawing else { return }
         let untied = self.untied(drawing)
-        guard untied.contains(where: { $0.markId == stroke }), let page = measure(ink: shownBoxes(drawing)) else { return }
+        guard !untied.isEmpty, let page = measure(ink: shownBoxes(drawing)) else { return }
         home(untied, text: page.text, on: page.shown, in: drawing)
         update()
     }

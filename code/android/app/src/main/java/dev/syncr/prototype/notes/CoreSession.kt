@@ -32,7 +32,10 @@ internal class CoreSession(
     /** A note opened only by a library task or thumbnail read; never shown, closed durably before anything else opens. */
     private var side: NoteAccess? = null
 
-    fun update(change: (NotesState) -> NotesState) = mutable.update(change)
+    fun update(change: (NotesState) -> NotesState) = mutable.update { old ->
+        // The offer belongs to its message: a change that writes another one, or none, takes it away.
+        change(old).let { if (it.error !== old.error && it.signIn === old.signIn) it.copy(signIn = null) else it }
+    }
 
     /** Runs [block] on the worker with the busy flag set; a failure becomes the user-facing error. */
     suspend fun work(block: () -> Unit) = withContext(io) {

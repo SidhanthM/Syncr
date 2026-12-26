@@ -107,6 +107,7 @@ extension CompanionController {
     func showAnswers() {
         guard let s = snapshot, let id = noteID, model.isWritable(id), CompanionStore.settings(s).mode != .off else { detail.answers.show(nil); return }
         let mode = CompanionStore.settings(s).mode
+        detail.answers.who = preferences.provider != "agent" ? AnswersControl.syncr : agentLink.linkedName(note: id).map { "\($0) answers" } ?? "No agent linked"
         detail.answers.show(mode, spent: mode == .thinksWithYou && shownMeter.reached(byItself: true) && !shownMeter.reached)
     }
     func choose(_ mode: SyncrCore.CompanionMode) {
@@ -119,7 +120,7 @@ extension CompanionController {
     }
 }
 
-/// "Syncr answers: When I ask", beside the note's title, and under it the one grey line of a used share.
+/// "Syncr answers: When I ask" (or the linked agent, in Syncr's place) beside the note's title, and under it the one grey line of a used share.
 @MainActor package final class AnswersControl: NSView {
     package static let spentLine = "Syncr won’t answer by itself again today. Asking still works."
     private static let choices: [(mode: SyncrCore.CompanionMode, title: String, line: String)] = [
@@ -128,12 +129,15 @@ extension CompanionController {
     ]
     package private(set) var mode: SyncrCore.CompanionMode?
     package private(set) var spent = false
+    static let syncr = "Syncr answers"
+    /// Who the choice is about.
+    package var who = AnswersControl.syncr { didSet { if who != oldValue { label.stringValue = who; speak(); onChange?() } } }
     var onChoose: ((SyncrCore.CompanionMode) -> Void)?
     var onChange: (() -> Void)?
-    private let label = NSTextField(labelWithString: "Syncr answers")
+    private let label = NSTextField(labelWithString: AnswersControl.syncr)
     private let note = NSTextField(labelWithString: AnswersControl.spentLine)
     private let button = SheetButton("When I ask", small: true)
-    /// Without "Syncr answers", where the words would run into the title.
+    /// Without the words before the choice, where they would run into the title.
     var compact = false { didSet { if compact != oldValue { label.isHidden = compact; needsLayout = true } } }
 
     init() {
@@ -153,11 +157,12 @@ extension CompanionController {
         self.mode = mode; self.spent = spent
         if let choice = Self.choices.first(where: { $0.mode == mode }) {
             button.title = choice.title
-            button.setAccessibilityLabel("Syncr answers: " + choice.title)
+            speak()
         }
         note.isHidden = !spent
         onChange?()
     }
+    private func speak() { button.setAccessibilityLabel(who + ": " + button.title) }
     /// Its own size on screen: it does not zoom with the page.
     var size: NSSize {
         let row = (compact ? 0 : labelRoom) + button.intrinsicContentSize.width + 2 * PenEdge.ring

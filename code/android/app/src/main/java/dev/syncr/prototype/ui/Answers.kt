@@ -65,6 +65,13 @@ internal fun seconds() = SystemClock.elapsedRealtime() / 1000.0
 /** The title's row on screen in px ([NoteCanvasView]'s callback). */
 internal data class TitleRow(val right: Float, val middle: Float, val wordsEnd: Float)
 
+/** What the control says and offers: every mode, so Off can be left again. */
+internal val ANSWER_CHOICES = listOf(
+    Triple(CompanionMode.WHEN_ASKED, "When I ask", "Only when you press Ask Syncr."),
+    Triple(CompanionMode.THINKS_WITH_YOU, "When I pause", "When you write a ? or an =, and sometimes when you stop for a while."),
+    Triple(CompanionMode.OFF, "Off", "No answers in this note, even when you ask."),
+)
+
 /**
  * "Syncr answers" for the open note: the choice, a used-share line, and in "when I pause" the reading, which continues while
  * the control is hidden. Sits right on the title [row], never over text; [shown] false while the row is away. No row on a
@@ -88,10 +95,10 @@ internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState
     val label = rememberTextMeasurer().measure("Syncr answers", Syncr.type.caption).size.width + with(LocalDensity.current) { Space.xs.roundToPx() }
     // The words go when they would run into the title.
     if (row != null) labelShown = row.right - row.wordsEnd >= label + buttonWidth
-    if (titled) SideEffect { editor.view?.titleRoom(if (mode == CompanionMode.OFF) 0f else controlWidth.toFloat(), if (mode == CompanionMode.OFF) null else spent) }
+    if (titled) SideEffect { editor.view?.titleRoom(controlWidth.toFloat(), spent) }
     if (titled) DisposableEffect(note.noteId) { onDispose { editor.view?.titleRoom(0f, null) } }
-    if (mode == CompanionMode.OFF || !shown) return
-    val choice = if (pauses) "When I pause" else "When I ask"
+    if (!shown) return
+    val choice = ANSWER_CHOICES.first { it.first == mode }.second
     val button: @Composable () -> Unit = {
         CompositionLocalProvider(LocalEdgeSize provides SettingsButton) {
             TextAction(choice, { choosing = true }, Modifier.onSizeChanged { buttonWidth = it.width }, description = "Syncr answers: $choice")
@@ -114,12 +121,7 @@ internal fun Answers(vm: NotesViewModel, note: NoteSnapshot, editor: EditorState
     if (choosing) SyncrDialog(onDismiss = { choosing = false }, title = "Syncr answers",
         confirm = { TextAction("Cancel", { choosing = false }) }) {
         fun pick(next: CompanionMode) { choosing = false; if (next != mode) scope.launch { vm.repository.setCompanionMode(next) } }
-        Column {
-            SettingsOption("When I ask", !pauses, "Only when you press Ask Syncr.") { pick(CompanionMode.WHEN_ASKED) }
-            SettingsOption("When I pause", pauses, "When you write a ? or an =, and sometimes when you stop for a while.") {
-                pick(CompanionMode.THINKS_WITH_YOU)
-            }
-        }
+        Column { ANSWER_CHOICES.forEach { (next, title, line) -> SettingsOption(title, next == mode, line) { pick(next) } } }
     }
 }
 

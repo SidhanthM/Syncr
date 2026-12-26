@@ -96,6 +96,9 @@ sealed interface LibraryTask {
 /** A note with fixed pages, which the app no longer opens. */
 data class RefusedNote(val noteId: String, val title: String)
 
+/** Set beside an error that signing in puts right. A new one each time, so whatever replaces the message drops it ([CoreSession.update]). */
+class SignInOffer
+
 data class NotesState(
     val notes: List<NoteSummary> = emptyList(),
     val notebooks: List<NotebookSummary> = emptyList(),
@@ -115,6 +118,7 @@ data class NotesState(
     val busy: Boolean = false,
     val closing: Boolean = false,
     val error: String? = null,
+    val signIn: SignInOffer? = null,
     val recoveryExported: Boolean = false,
 ) {
     val unsaved get() = pending.isNotEmpty() || creation != null

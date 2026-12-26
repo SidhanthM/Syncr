@@ -3,6 +3,7 @@
 //! identically, by [`synthesize_sketch`].
 mod clusters;
 mod edit;
+mod free;
 pub(crate) mod geometry;
 mod glyphs;
 mod hershey;
@@ -17,10 +18,11 @@ mod waiting;
 
 pub use clusters::{ClusterStroke, StrokeCluster, stroke_clusters};
 pub use edit::{SketchChange, edit_sketch};
+pub use free::{FreeSketch, check_drawing_lines, free_sketch};
 pub use pen::{SketchBeat, ink_pause_ms, sketch_pens, sketch_starts};
 pub use prompt::{
-    SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query, earlier_sketch,
-    ink_prompt,
+    SketchQuery, SketchQueryInput, build_sketch_prompt_text, build_sketch_query, drawing_guide,
+    earlier_sketch, ink_prompt, sketch_lines, sketch_stands_free,
 };
 pub use wait::{WaitInput, WaitWords, wait_words};
 pub use waiting::{
@@ -53,6 +55,8 @@ const SOFT: Oklch = Oklch {
 };
 /// The first line of a kept drawing made with the fine pen. One without it was made before, and is penned as it was.
 const FINE_PEN: &str = "PEN FINE\n";
+/// The line under it in a pinned drawing that stands free: the page's own ink, not marks on handwriting.
+const INK_PEN: &str = "PEN INK\n";
 /// How wide the page of a drawing is, where the column allows it.
 const PAGE: f64 = 1000.0;
 /// The margins the apps give a note's text inside the phone's column.
@@ -143,7 +147,7 @@ pub struct SynthesizedSketch {
     pub captions: Vec<String>,
 }
 
-fn rect(r: &SketchRect) -> Rect {
+pub(crate) fn rect(r: &SketchRect) -> Rect {
     Rect {
         x0: r.x.into(),
         y0: r.y.into(),
@@ -198,6 +202,21 @@ impl Page {
             width,
             height: 0.0,
             sides: (-margin, width + margin),
+        }
+    }
+}
+
+/// A kept drawing's lines: whether they ask for the fine pen and for the page's own ink, and the lines after those that
+/// say so.
+fn pens(mut lines: &str) -> (bool, bool, &str) {
+    let (mut fine, mut ink) = (false, false);
+    loop {
+        if let Some(rest) = lines.strip_prefix(FINE_PEN) {
+            (fine, lines) = (true, rest);
+        } else if let Some(rest) = lines.strip_prefix(INK_PEN) {
+            (ink, lines) = (true, rest);
+        } else {
+            return (fine, ink, lines);
         }
     }
 }
@@ -660,13 +679,14 @@ pub fn synthesize_sketch(
     };
     let origin = edit::origin(column_x, anchor_y, offset_x, offset_y);
     let corner = [origin.0, origin.1];
-    let drawing = Drawing::read(&lines);
+    let (fine, ink, text) = pens(&lines);
+    let drawing = Drawing::read(text);
     let extents = drawing.elements.iter().map(extent);
     let whole = extents
         .reduce(Rect::union)
         .ok_or_else(|| invalid("The sketch draws nothing"))?;
     let mut bounds = sketch_rect(whole.moved(corner));
-    let mut hands = Hands::new(seed, corner, pinned, lines.starts_with(FINE_PEN));
+    let mut hands = Hands::new(seed, corner, pinned && !ink, fine);
     let mut strokes = vec![];
     for (i, element) in drawing.elements.iter().enumerate() {
         strokes.extend(

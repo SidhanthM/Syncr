@@ -245,8 +245,6 @@ class ThreadsHostTest {
             val handle = library.openNote(noteId)
             val before = handle.snapshot()
             handle.submitAgent(TextCommands.draft(before).let { d -> TextCommands.response(d.head!!, AnchorTarget.Text(d.blockId!!, 0u, 8u, false), "Think.", Began.NOTICED, ::newId) })
-            val items = handle.snapshot().companionItems
-            handle.submitAgent(standCommand(items, items.single { it.body is CompanionBody.Anchor }.id, StandTo.Folded))
             handle.closeNote(); handle.close(); library.close()
 
             repo = NotesRepository(root.absolutePath)
@@ -254,7 +252,8 @@ class ThreadsHostTest {
             fun stored() = repo.state.value.snapshot!!.companionItems
             val words = stored().single { it.body is CompanionBody.MarginNote }
             val folded = stored().single { it.body is CompanionBody.Stand }
-            assertEquals(words.authorId, folded.authorId)
+            assertEquals("folded by Syncr as it arrives", words.authorId, folded.authorId)
+            assertEquals(Standing.Folded, companionAnswers(stored()).single().stand)
             repo.standAnswer(noteId, words.id) { if (it is Standing.Folded) StandTo.InText else StandTo.Folded }
             assertNull(repo.state.value.error)
             assertEquals(Standing.InText, companionAnswers(stored()).single().stand)
@@ -370,6 +369,22 @@ class ThreadsHostTest {
         repo.askInPlace(repo.textDraft(), later, PhoneCompanion.DEFAULT_QUESTION) { repo.saveText(repo.textDraft(), "other"); "Answer" }
         assertNull(repo.asking.value)
         assertTrue(repo.state.value.snapshot!!.companionItems.isEmpty())
+    }
+
+    @Test fun askingWhileAnAnswerIsComingIsRefusedAndTheAnswerStillArrives() = withNote { repo ->
+        val rest = kotlinx.coroutines.CompletableDeferred<String>()
+        suspend fun arriving(source: suspend () -> String) = launch {
+            repo.askInPlace(repo.textDraft(), later, PhoneCompanion.DEFAULT_QUESTION) { onText -> onText("Half"); source() }
+        }.also { repo.asking.filterNotNull().first { it.answer == "Half" && it.stopped == null } }
+        val first = arriving { rest.await() }
+        repo.askInPlace(repo.textDraft(), later, PhoneCompanion.DEFAULT_QUESTION) { error("a second request went out") }
+        assertEquals(STILL_WRITING, repo.state.value.error)
+        rest.complete("Half and the rest"); first.join()
+        assertEquals(1, repo.state.value.snapshot!!.companionItems.count { it.body is CompanionBody.MarginNote })
+        // A stopped answer is not one that is coming.
+        val second = arriving { kotlinx.coroutines.awaitCancellation() }
+        repo.stopAnswer(); second.join()
+        assertFalse(repo.refusedWhileWriting())
     }
 
     @Test fun anArrivingAnswerHasOnlyStopAndStandsWhereItsThreadWill() = with(fixtures) {

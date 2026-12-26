@@ -35,11 +35,13 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `layout/ink.rs` | Handwriting beside typed text: `ink_home` when the pen lifts, `ink_ties`, `layout_ink` (vectors in `code/shared/layout/ink-v1.json`) |
 | `layout/aside.rs` | Where a dragged answer stands: `aside_box`, `aside_drop` |
 | `layout/handle.rs` | The handle of a dragged answer: `answer_handle`, `handle_shape` |
+| `layout/spot.rs` | Where a drawing that stands free goes: `clear_spot`, the clear place nearest to where it is wanted, never on anything it is given |
 | `companion/mod.rs` | Anchored companion items and settings: records, limits, reducer, anchors that follow splices |
 | `companion/stand.rs` | What hangs from one anchor is one answer (`companion_answers`), and where it stands (`stand_command`) |
 | `companion/threads.rs` | Threads, once for both apps: where a thread sits (`companion_threads`), the fixed words and default settings (`companion_words`), the ask and pin commands, the 4,000-character cut |
 | `image/mod.rs` | Image marks: records, PNG/JPEG container checks, reducer |
 | `ink_item/mod.rs` | The companion's drawings: `InkSketcher`, its events, the page a drawing is made on, and `synthesize_sketch` |
+| `ink_item/free.rs` | A drawing given whole that stands free: `free_sketch`, and `check_drawing_lines` |
 | `ink_item/edit.rs` | The owner's edits to a stored sketch: `edit_sketch` writes them into the record, synthesis applies them |
 | `ink_item/lines.rs` | The drawing language: what a line means, read loosely, and the form a record keeps |
 | `ink_sign.rs` | `written_sign`: a handwritten `?` or `=`, told from the shape of the last two strokes |
@@ -49,7 +51,7 @@ Paths are under `src/`. A feature with its own folder has `mod.rs` (its types, r
 | `ink_item/clusters.rs` | `stroke_clusters`: the owner's handwriting as numbered clusters of about a word each |
 | `ink_item/glyphs.rs`, `hershey.rs` | Single-stroke lettering from the Hershey faces, with raised and lowered parts (acknowledgement in `ink_item/HERSHEY.md`) |
 | `ink_item/pen.rs` | A path to stored samples, the same on every device, the pause rule between strokes, and `sketch_starts` (when each stroke starts) |
-| `ink_item/prompt.rs` | `ink_prompt` (the text is `ink_prompt.txt`), `build_sketch_query`, the user message both apps send, and `earlier_sketch`, the drawing a request may be a change of |
+| `ink_item/prompt.rs` | `ink_prompt` (the text is `ink_prompt.txt`), `drawing_guide`, `build_sketch_query`, the user message both apps send, and `earlier_sketch`, the drawing a request may be a change of |
 | `ink/brush.rs` | A brush's bytes, shared by canonical operations, the preview, stroke commits and the outbox |
 | `ink/mesh.rs` | Deterministic stroke tessellation |
 | `ink/oklch.rs` | Custom OKLCH ink to sRGB (vectors in `code/shared/colour/oklch-v1.json`) |
@@ -93,9 +95,9 @@ In Rust each kind of ID is its own type, so one cannot be passed for another. It
 | Library and documents | `new_id`, `open_library`, `canvas_size`, `document_extension`, `document_file_name` |
 | Ink | `encode_samples`, `decode_samples`, `ink_numbers`, `default_stroke_style`, `stroke_style_min_size`, `tessellate_stroke`, `mesh_renderer_version` |
 | Custom ink (vectors in `code/shared/colour/oklch-v1.json`) | `oklch_to_srgb`, `oklch_gamut_map`, `oklch_max_chroma`, `oklch_uses_theme_ink`, `resolve_custom_ink` |
-| Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins`, `ink_home`, `ink_ties`, `layout_ink`, `aside_box`, `aside_drop`, `answer_handle`, `handle_shape` |
+| Pages and layout | `page_rules`, `layout_canvas_cards`, `layout_margins`, `ink_home`, `ink_ties`, `layout_ink`, `aside_box`, `aside_drop`, `answer_handle`, `handle_shape`, `clear_spot` |
 | Companion threads | `companion_words`, `companion_threads`, `ask_thread_command`, `margin_state_command`, `clip_ask_text`, `companion_answers`, `stand_command` |
-| Companion ink | `ink_prompt`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `sketch_starts`, `sketch_pens`, `wait_words`, `wait_pen`, `wait_hop_ms`, `written_sign`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
+| Companion ink | `ink_prompt`, `drawing_guide`, `free_sketch`, `check_drawing_lines`, `build_sketch_query`, `build_sketch_prompt_text`, `earlier_sketch`, `sketch_lines`, `sketch_stands_free`, `sketch_starts`, `sketch_pens`, `wait_words`, `wait_pen`, `wait_hop_ms`, `written_sign`, `synthesize_sketch`, `edit_sketch`, `stroke_clusters`; the `InkSketcher` object (`new`, `feed`, `finish`) |
 | Code, editor | `highlight_code`, `slash_commands`, `typing_throttle` |
 | Link | `wire_limits`, `link_timings`, `parse_pair_link`, `pair_link_url`, `pair_host_allowed`, `encode_link_message`, `encode_link_message_framed`, `decode_link_message`, `layout_text_stamp`, `encode_preview_frame`, `decode_preview_frame`, `encode_stroke_commit`, `bluetooth_ink_layout`, `encode_bluetooth_ink`, `decode_bluetooth_ink` |
 
@@ -198,7 +200,7 @@ The receiver calls `apply_peer_delete`. `Removed`: gone there too. `Open`: close
 | `D x y` | A dot |
 | `SOFT` in front of a line | It is drawn in the one quiet grey (`oklch(0.56 0.008 85)`) |
 
-Every line and letter uses the small brush, and a straight line the fineliner, so that it stays even. A record begins with `PEN FINE`; one without was kept before that pen, and `synthesize_sketch` pens it as it was (medium, swelling), so a finished drawing keeps its ink.
+Every line and letter uses the small brush, and a straight line the fineliner, so that it stays even. A record begins with `PEN FINE`; one without was kept before that pen, and `synthesize_sketch` pens it as it was (medium, swelling), so a finished drawing keeps its ink. A second line, `PEN INK`, says that a pinned drawing stands free: it is drawn as a drawing under text is, in the page's own ink and with several hands, not as marks on handwriting (`sketch_stands_free`). A build from before that line shows it red, in the same place. `sketch_lines(body)` gives a record's lines without those two and without what was erased.
 
 One unit is one canvas unit, y goes down, and the page is 1000 across, or as wide as the text column where that is narrower. `lines.rs` reads loosely (commas, quotes, a stray letter inside a line, prose around the drawing) and drops what it cannot read; nothing a model sends is an error by itself.
 
@@ -223,6 +225,8 @@ One unit is one canvas unit, y goes down, and the page is 1000 across, or as wid
 `submit_agent` takes `Marks` of `AddStroke` and `SetCompanionItem`, and `DeleteStroke` or `TransformStroke` of strokes the companion made. It changes (here or by `CompanionMarks`) only companion items the companion wrote; a new item may refer to the user's. It neither writes sketch `edits` nor changes or removes a sketch that holds any.
 
 The owner's edits stay in the record, so an edited sketch still follows the text and keeps its room. Each `SketchStroke` carries `index` (its place with no edits) and `piece` (which part of a cut stroke), which name it while the record is unchanged; `mark_id` is new at every synthesis. `edit_sketch(body, column_x, anchor_y, changes)` returns the record with one gesture written in (`Replace` with the pieces the eraser left, or none; `Transform`; `Restyle`), in the coordinates that `column_x` and `anchor_y` were synthesized at, for one owner `SetCompanionItem` with the item's head as base. A record left drawing nothing should be removed instead. `bounds` holds every edited stroke as well as the drawing, so it grows with a part dragged lower and does not shrink on erase. A `Transform` moves points and leaves the line width to the brush. A sketch record may be 1 MiB (what an operation carries); pieces' samples are base64 in its JSON, and `edit_sketch` refuses a gesture that would pass it. `submit_agent` refuses to change an item the owner removed, or to remove or retarget the anchor of a live sketch with edits.
+
+**A whole drawing that stands free.** For a drawing given all at once by someone who is not answering over handwriting. `drawing_guide()` tells them how to write it: `ink_prompt()` without its end, on an earlier drawing, marks and `NONE`. `free_sketch(anchor_id, lines, seed, card_width, card_height, spot)` reads it, measures it, asks `clear_spot` for the place of the drawing with the card under it (`spot.width` and `spot.height` are not read), and gives the pinned `PEN INK` record and the bounds of its ink. It refuses what `InkSketcher` refuses, an `AT` line and lines that draw nothing, each with a reason that says what to do. `InkSketcher` itself passes over what follows an `AT` with no such mark, so a host that gets a whole drawing to hang under text calls `check_drawing_lines(lines)` first.
 
 **Marks on handwriting:**
 

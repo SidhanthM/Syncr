@@ -18,12 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +39,7 @@ import dev.syncr.core.companionThreads
 import dev.syncr.prototype.companion.PhoneCompanion
 import dev.syncr.prototype.companion.SubscriptionClient
 import dev.syncr.prototype.notes.NotesRepository
+import dev.syncr.prototype.notes.STILL_WRITING
 import dev.syncr.prototype.notes.SketchTarget
 import dev.syncr.prototype.notes.TaggedCrop
 import dev.syncr.prototype.notes.TextCommands
@@ -127,16 +130,23 @@ internal fun CompanionAccount() {
     }
 }
 
+/** Opens Settings at the ChatGPT sign-in, over the note; closing it comes back. */
+internal val LocalOpenSignIn = staticCompositionLocalOf<() -> Unit> { error("SyncrApp is missing") }
+
 /** The ask sheet: passage, a line, Return. Nothing is sent until then. [reply]: the same sheet on an answer. */
 @Composable
-internal fun AskSheet(passage: String?, reply: Boolean, companionOn: Boolean, dismiss: () -> Unit, send: (String) -> Unit) {
+internal fun AskSheet(repo: NotesRepository, passage: String?, reply: Boolean, companionOn: Boolean, dismiss: () -> Unit, send: (String) -> Unit) {
     val c = Syncr.colors
     val context = LocalContext.current
     var question by rememberSaveable { mutableStateOf("") }
     val signedIn = remember { SubscriptionClient.get(context).model != null || StippleDebug.answersFromRecording(context) }
+    val openSignIn = LocalOpenSignIn.current
+    // Read here so that the line goes once the answer has come.
+    repo.asking.collectAsState().value; repo.sketch.collectAsState().value
     val blocked = when {
         !companionOn -> "Companion is off for this note."
         !signedIn -> "To ask, sign in to ChatGPT in Settings, Companion."
+        repo.stillWriting() -> STILL_WRITING
         else -> null
     }
     val focus = remember { FocusRequester() }
@@ -150,6 +160,7 @@ internal fun AskSheet(passage: String?, reply: Boolean, companionOn: Boolean, di
             singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (blocked == null && (question.isNotBlank() || (!reply && passage != null))) send(question) }))
         if (blocked != null) Text(blocked, style = Syncr.type.caption, color = c.attention, modifier = Modifier.padding(top = Space.s))
+        if (companionOn && !signedIn) TextAction("Open Settings", { dismiss(); openSignIn() })
         Text("Only this note's text and your question are sent to OpenAI, and only when you press Return.",
             style = Syncr.type.caption, color = c.faint, modifier = Modifier.padding(top = Space.l))
     }
@@ -167,7 +178,9 @@ internal suspend fun askOnPage(repo: NotesRepository, context: Context, view: No
     val client = SubscriptionClient.get(context)
     val model = client.model
     val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-    if (model == null && !recorded) { repo.message("To ask, sign in to ChatGPT in Settings, Companion."); return }
+    if (model == null && !recorded) { repo.message("To ask, sign in to ChatGPT in Settings, Companion.", signIn = true); return }
+    // Before the question is written into the note.
+    if (repo.refusedWhileWriting(draft.noteId)) return
     val question = typed.trim().ifEmpty { PhoneCompanion.DEFAULT_QUESTION }
     var on = draft
     var span = passage
@@ -224,7 +237,7 @@ internal fun ReplyCompanion(vm: NotesViewModel, note: NoteSnapshot, id: String, 
     }
     val (draft, span, rest) = opened
     val (thread, drawing) = rest
-    AskSheet(span?.let { draft.text.substring(it.start, it.end) }, reply = true, companionOn = repo.companionEnabled(note), dismiss = dismiss) { words ->
+    AskSheet(repo, span?.let { draft.text.substring(it.start, it.end) }, reply = true, companionOn = repo.companionEnabled(note), dismiss = dismiss) { words ->
         dismiss()
         val canvas = view ?: return@AskSheet
         vm.run {
@@ -240,8 +253,9 @@ internal suspend fun sketchOnPage(repo: NotesRepository, context: Context, view:
     val client = SubscriptionClient.get(context)
     val model = client.model
     val blockId = draft.blockId
-    if (model == null) { repo.message("To sketch, sign in to ChatGPT in Settings, Companion."); return }
+    if (model == null) { repo.message("To sketch, sign in to ChatGPT in Settings, Companion.", signIn = true); return }
     if (passage == null || blockId == null) { repo.message("Write or select a passage to sketch first."); return }
+    if (repo.refusedWhileWriting(draft.noteId)) return
     val quoted = draft.text.substring(passage.start, passage.end)
     var target = view.sketchTarget(blockId, quoted, passage.start)
     var tries = 0

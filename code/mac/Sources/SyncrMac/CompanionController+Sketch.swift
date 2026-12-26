@@ -42,15 +42,15 @@ extension CompanionController {
     package func sketch(source: (any SketchSource)? = nil) { sketch("", typed: false, over: detail.companionPage.ink, source: source) }
     /// "Sketch with Instruction…": the same, told in the owner's words what to draw.
     package func sketchWithInstruction() {
-        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { say("Companion is off for this note"); return }
         guard let id = noteID else { return }
         // A read-along pass does not stand in the way: it gives way when the sheet is answered.
-        guard pass?.reading ?? (sketchRun == nil) else { setStatus(Self.stillAnswering); return }
+        guard pass?.reading ?? (sketchRun == nil) else { say(Self.stillAnswering); return }
         // A click in the sheet puts a handwriting choice away: it is kept from here.
         let choice = detail.companionPage.ink
         prepareSketch()
         SheetDialog.prompt(over: detail.window, title: "Sketch with Instruction", initial: "", placeholder: "a sequence diagram, a side view…", ok: "Sketch") { [weak self] answer in
-            guard self?.noteID == id else { if answer != nil { self?.setStatus(Self.anotherNote) }; return }
+            guard self?.noteID == id else { if answer != nil { self?.say(Self.anotherNote) }; return }
             self?.sketch(instructed: answer, over: choice)
         }
     }
@@ -70,20 +70,21 @@ extension CompanionController {
         let why: String? = noteID != id ? Self.anotherNote
             : !model.isWritable(id) ? "This note cannot be changed now"
             : pass != nil || sketchRun != nil || detail.sketchPen.active ? Self.stillAnswering : nil
-        if typed, let why { setStatus(why) }
+        if typed, let why { say(why) }
         return why == nil
     }
     func sketch(_ instruction: String, typed: Bool, over choice: CompanionInkChoice?, under: String? = nil, source: (any SketchSource)?) {
-        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { setStatus("Companion is off for this note"); return }
+        guard let s = snapshot, CompanionStore.settings(s).mode != .off else { say("Companion is off for this note"); return }
         if let choice { sketchMarks(choice, instruction: instruction, typed: typed, source: source); return }
         guard let id = noteID, mayStart(id, typed: typed) else { return }
-        if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Settings, under Companion"); showSettings(); return }
+        if source == nil, recordedProvider == nil, !preferences.hasBothModels { say("Choose a model in Settings, under Companion"); showSettings(); return }
         if source == nil { prepareSketch() }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
             guard let self, ok, self.mayStart(id, typed: typed) else { return }
+            self.detail.inkPage.homeLoose()
             let text = self.detail.documentEditor.textView.string
-            guard !text.isEmpty, let span = self.selection(in: text, under: under), let run = self.makeSketchRun(id, text: text, span: span) else { self.setStatus("Select a passage to sketch"); return }
+            guard !text.isEmpty, let span = self.selection(in: text, under: under), let run = self.makeSketchRun(id, text: text, span: span) else { self.say("Select a passage to sketch"); return }
             run.instruction = instruction; run.source = source
             self.start(run)
         }
@@ -94,6 +95,7 @@ extension CompanionController {
         if let source = run.source { feed(source, into: run); return }
         startPass(.sketch, passage: run.crop == nil ? run.span : run.passage, sketch: run)
         if pass == nil, sketchRun === run { endSketch(run) }
+        else if let sent = redrawing, sent.words == run.instruction { redrawing = nil; detail.replySent(sent.anchor, sent.words) }
     }
     /// A canned drawing in the engine's place.
     private func feed(_ source: any SketchSource, into run: SketchRun) {
@@ -157,7 +159,7 @@ extension CompanionController {
     /// Sketch (or Ask) over handwriting: marks on the owner's strokes, from the tagged crop. `source` feeds a canned drawing instead.
     func sketchMarks(_ choice: CompanionInkChoice, instruction: String, typed: Bool = false, source: (any SketchSource)? = nil) {
         guard let id = noteID, mayStart(id, typed: typed) else { return }
-        if source == nil, recordedProvider == nil, !preferences.hasBothModels { setStatus("Choose a model in Settings, under Companion"); showSettings(); return }
+        if source == nil, recordedProvider == nil, !preferences.hasBothModels { say("Choose a model in Settings, under Companion"); showSettings(); return }
         // The pill is about to close, which throws the preparation away: take it first.
         let ready = preparedInk?.choice == choice ? preparedInk?.task : nil
         preparedInk = nil
@@ -171,7 +173,7 @@ extension CompanionController {
                 guard self.mayStart(id, typed: typed) else { return }
                 let text = self.detail.documentEditor.textView.string
                 guard let crop, let stage = try? SketchStage(request: self.detail.marksRequest(anchorID: newId(), seed: .random(in: 0 ... .max), crop: crop)) else {
-                    self.setStatus("There is no handwriting there to mark"); return
+                    self.say("There is no handwriting there to mark"); return
                 }
                 let passage = choice.text.flatMap { CompanionRequestBuilder.selection($0, in: text) }
                 let run = SketchRun(noteID: id, text: text, span: passage ?? ByteSpan(start: 0, end: 0), passageEnd: 0, stage: stage)
@@ -243,7 +245,7 @@ extension CompanionController {
     /// The drawing is refused: nothing of it is left, and the words that answer instead are waited for in its place.
     func refuse(_ run: SketchRun, wordsFollow: Bool) {
         endSketch(run)
-        if !wordsFollow { setStatus("Syncr could not sketch that") }
+        if !wordsFollow { say("Syncr could not sketch that") }
     }
     /// Traces ms since ask at the last stroke, beside when the drawing was whole. Only with tracing on.
     private func notePenDone(_ run: SketchRun) {
@@ -296,14 +298,20 @@ extension CompanionController {
 
     /// Plays a stored parametric sketch again in-memory (zero SQLite reads), hiding the cached render meanwhile.
     package func replaySketch(_ id: String) {
-        guard sketchRun == nil, !detail.sketchPen.active, !AppPreferences.shared.reducedMotion, let s = snapshot,
-              let drawing = model.drawing,
-              let item = s.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch = item.body else { return }
-        let offset = drawing.overlay.sketchOffsets[id] ?? .zero
-        let strokes = SketchReplay.strokes(item.body, at: CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y)))
-        guard let first = strokes.first else { return }
+        guard sketchRun == nil, !detail.sketchPen.active, !AppPreferences.shared.reducedMotion, let drawing = model.drawing else { return }
         drawing.setOverlay { $0.hiddenSketches.insert(id) }
         replayHidden = (drawing, id)
+        playHidden()
+    }
+    /// Plays the hidden drawing where the page shows it; one whose place is not known is shown whole.
+    func playHidden() {
+        guard let hidden = replayHidden else { return }
+        let id = hidden.sketchID
+        guard hidden.drawing === model.drawing, sketchRun == nil, !detail.sketchPen.active,
+              let item = snapshot?.companionItems.first(where: { $0.id == id && !$0.tombstone }), case .sketch(_, _, _, _, _, let pinned, _) = item.body,
+              let offset = hidden.drawing.overlay.sketchOffsets[id] ?? (pinned ? .zero : nil) else { stopReplay(); return }
+        let strokes = SketchReplay.strokes(item.body, at: CGPoint(x: CGFloat(offset.x), y: CGFloat(offset.y)))
+        guard !strokes.isEmpty else { stopReplay(); return }
         let pen = detail.sketchPen
         pen.begin()
         pen.onCaption = { _ in }; pen.onHandedOver = {}

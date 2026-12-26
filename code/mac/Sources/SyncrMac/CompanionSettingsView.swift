@@ -452,9 +452,18 @@ import SyncrCompanion
         let editor = CompanionReaderEditor(value)
         editor.onRemove = { [weak self, weak editor] in
             guard let self, let editor, self.readerEditors.count > 1 else { return }
-            self.readerEditors.removeAll { $0 === editor }
-            self.readerStack.removeArrangedSubview(editor); editor.removeFromSuperview()
-            self.updateReaderActions(); self.saveReaderChanges()
+            let remove = { [weak self, weak editor] in
+                guard let self, let editor, self.readerEditors.count > 1 else { return }
+                self.readerEditors.removeAll { $0 === editor }
+                self.readerStack.removeArrangedSubview(editor); editor.removeFromSuperview()
+                self.updateReaderActions(); self.saveReaderChanges()
+            }
+            let reader = editor.value
+            // One just added and not yet written loses nothing.
+            if reader.name == "New reader", reader.description.isEmpty { remove(); return }
+            guard let window = self.window else { return }
+            SheetDialog.confirm(over: window, title: reader.name.isEmpty ? "Remove this reader?" : "Remove the reader “\(reader.name)”?", detail: "Its instructions go for good.",
+                                ok: "Remove Reader", destructive: true, keeps: true) { if $0 { remove() } }
         }
         editor.onDone = { [weak self] in self?.saveReaderChanges() }
         readerEditors.append(editor); readerStack.addArrangedSubview(editor)

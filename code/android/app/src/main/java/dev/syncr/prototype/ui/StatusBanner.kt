@@ -33,7 +33,7 @@ import dev.syncr.prototype.ui.theme.Syncr
 
 /** What the banner says and offers, worked out from the repository state; null when nothing needs the user. */
 data class BannerContent(val message: String, val detail: String?, val raw: String?, val atRisk: Boolean,
-    val canRetry: Boolean, val canExport: Boolean)
+    val canRetry: Boolean, val canExport: Boolean, val signIn: Boolean)
 
 fun bannerContent(state: NotesState): BannerContent? {
     val error = state.error
@@ -45,26 +45,27 @@ fun bannerContent(state: NotesState): BannerContent? {
         state.recoveryExported -> "Copy exported. These changes aren't saved to the note yet."
         else -> "${setAsideHeadline(state.setAside.size)}. Export a copy to keep it."
     }
+    val signIn = error != null && state.signIn != null
     return BannerContent(message,
         detail = if (state.atRisk) "Your writing stays on screen until it's saved, exported or discarded." else null,
-        raw = error?.takeIf { it != message }, atRisk = state.atRisk, canRetry = state.unsaved || !state.atRisk,
-        canExport = state.atRisk && !state.recoveryExported)
+        raw = error?.takeIf { it != message }, atRisk = state.atRisk, canRetry = state.unsaved || (!state.atRisk && !signIn),
+        canExport = state.atRisk && !state.recoveryExported, signIn = signIn)
 }
 
 /**
  * The one problem display: failed or export-only save (Retry, Export a copy, Options), set-aside edits (Export, Options), or a
- * message (Retry, Dismiss).
+ * message (Retry, Dismiss; Open Settings in Retry's place when signing in puts it right).
  */
 @Composable
 fun StatusBanner(state: NotesState, onRetry: () -> Unit, onExport: () -> Unit, onResolve: () -> Unit,
-    onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    onDismiss: () -> Unit, onSignIn: () -> Unit, modifier: Modifier = Modifier) {
     val content = bannerContent(state)
     val reduced = Syncr.reducedMotion
     // Keep the last content while the banner animates away.
     val last = remember { LastContent() }
     if (content != null) last.value = content
     AnimatedVisibility(content != null, modifier, enter = Motion.appear(reduced), exit = Motion.disappear(reduced)) {
-        last.value?.let { BannerCard(it, state.busy, onRetry, onExport, onResolve, onDismiss) }
+        last.value?.let { BannerCard(it, state.busy, onRetry, onExport, onResolve, onDismiss, onSignIn) }
     }
 }
 
@@ -72,7 +73,7 @@ private class LastContent { var value: BannerContent? = null }
 
 @Composable
 private fun BannerCard(content: BannerContent, busy: Boolean, onRetry: () -> Unit, onExport: () -> Unit,
-    onResolve: () -> Unit, onDismiss: () -> Unit) {
+    onResolve: () -> Unit, onDismiss: () -> Unit, onSignIn: () -> Unit) {
     val c = Syncr.colors
     var details by remember(content.raw) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().raised(Level.THREE, Radius.m).background(c.attentionSoft, Radius.m)
@@ -92,6 +93,7 @@ private fun BannerCard(content: BannerContent, busy: Boolean, onRetry: () -> Uni
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
             if (content.raw != null) TextAction(if (details) "Hide details" else "Details", { details = !details })
             if (content.canRetry) TextAction("Retry", onRetry, enabled = !busy)
+            if (content.signIn) TextAction("Open Settings", onSignIn)
             if (content.atRisk) {
                 if (content.canExport) TextAction("Export a copy", onExport, enabled = !busy)
                 TextAction("Options", onResolve, enabled = !busy, description = "More options for unsaved changes")

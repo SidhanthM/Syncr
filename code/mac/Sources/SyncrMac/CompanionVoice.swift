@@ -9,7 +9,7 @@ package struct VoicePreferences: Codable {
 }
 
 /// Speech is local UI work; it never gets a core handle or a provider credential.
-@MainActor final class CompanionVoice: NSObject {
+@MainActor package final class CompanionVoice: NSObject {
     private let speaker = AVSpeechSynthesizer()
     private let audio = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -21,7 +21,7 @@ package struct VoicePreferences: Codable {
     private var generation = 0
     private weak var destination: NSTextView?
     private var insertion = NSRange(location: 0, length: 0)
-    var target: (() -> NSTextView?)?
+    package var target: (() -> NSTextView?)?
     var status: ((String) -> Void)?
     var voiceID = ""
     var rate: Float = AVSpeechUtteranceDefaultSpeechRate
@@ -121,7 +121,7 @@ package struct VoicePreferences: Codable {
     }
     func stop() {
         generation += 1; handsFree = false
-        if listening { audio.stop(); audio.inputNode.removeTap(onBus: 0) }
+        if listening { audio.stop(); audio.inputNode.removeTap(onBus: 0); status?("") }
         request?.endAudio(); recognition?.cancel(); recognition = nil; request = nil
         destination = nil; listening = false
     }

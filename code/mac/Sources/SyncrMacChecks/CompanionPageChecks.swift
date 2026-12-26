@@ -29,6 +29,12 @@ import SyncrCheckKit
     Check("page.pause-silent", "page") { try pauseSilentChecks() },
     Check("page.pause-handwriting", "page") { try pauseHandwritingChecks() },
     Check("page.pause-noticed", "page") { try noticedChecks() },
+    Check("page.refusals", "page") { try refusalChecks() },
+    Check("page.failed-answer", "page") { try failedAnswerChecks() },
+    Check("page.reply-caret", "page") { try replyCaretChecks() },
+    Check("page.reply-drafts", "page") { try replyDraftChecks() },
+    Check("page.escape", "page") { try escapeChecks() },
+    Check("page.dictation", "page") { try dictationChecks() },
 ]
 
 @MainActor private func threadChecks() throws {
@@ -69,16 +75,21 @@ import SyncrCheckKit
     layer.show(items: [anchor] + ask("q", first: "First paragraph."), colour: .systemRed, controller: actions)
     try check(try card().buttons == ["Reply", "Fold", "Remove"], "threads: the row of an answer (\(try card().buttons))")
     try check(try card().actionMenu().items.map(\.title) == ["Copy", "Read Aloud"], "threads: right-click")
-    try check(try card().accessibilityCustomActions()?.map(\.name) == ["Reply", "Fold", "Copy", "Read Aloud", "Remove"], "threads: every action has a name")
+    try check(try card().accessibilityCustomActions()?.map(\.name) == ["Reply", "Fold", "Copy", "Read Aloud", "Remove", "Move to the left side", "Move to the right side"], "threads: every action has a name")
     func place() -> CGRect { layer.identified.first { $0.0 == "q" }.map { CGRect(x: $0.2, y: $0.3, width: $0.4, height: $0.5) } ?? .zero }
     try check(place().minX == editor.columnLeft && place().width == editor.textWidth, "threads: under its paragraph, on the column (\(place()))")
     let open = try card().fittedHeight
     try press("Remove")
     try check(actions.calls == ["remove a1"], "threads: x takes the answer by its anchor (\(actions.calls))")
+    // Fold is stored in the note: the card folds once the note comes back with it.
     try press("Fold")
+    try check(actions.calls.last == "stand a1 folded", "threads: Fold is asked of the note (\(actions.calls))")
+    layer.show(items: [anchor, companionItem("s1", .stand(anchorId: "a1", how: .folded))] + ask("q", first: "First paragraph."), colour: .systemRed, controller: actions)
     try check(try card().content.folded && card().fittedHeight < open - 40 && card().buttons == ["Open"], "threads: it folds to one line")
     try check(try card().content.summary == "An answer.", "threads: the line is its first words")
     try press("Open")
+    try check(actions.calls.last == "stand a1 inText", "threads: and Open too (\(actions.calls))")
+    layer.show(items: [anchor] + ask("q", first: "First paragraph."), colour: .systemRed, controller: actions)
     try check(try !card().content.folded, "threads: and opens again")
 
     // The reply line: it opens on Reply, typed words survive the cards being rebuilt, and Return hands them over.
@@ -524,6 +535,180 @@ import SyncrCheckKit
     page.rig.model.onChange = nil
 }
 
+/// A refusal is read in the status bar for 8 seconds; progress words are not.
+@MainActor private func refusalChecks() throws {
+    let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-refusals-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: library) }
+    let model = LibraryModel(folder: library), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    func labels(_ view: NSView) -> [NSTextField] { [view as? NSTextField].compactMap { $0 } + view.subviews.flatMap(labels) }
+    func shown(_ text: String) -> Bool { labels(controller.window.contentView!).contains { $0.stringValue == text && !$0.isHiddenOrHasHiddenAncestor } }
+    _ = try workspace.newNote()
+    settle(1)
+    controller.companionCommands.ask(all: false)
+    try spinMainLoop("an ask on an empty note is answered in the status bar", timeout: 10) { shown("There is nothing to ask about yet") }
+    controller.companionCommands.toggleCompanionOff()
+    settle(1)
+    let said = Date()
+    controller.companionCommands.ask(all: false)
+    try check(shown("Companion is off for this note") && !shown("There is nothing to ask about yet"), "refusals: the next one takes its place")
+    try spinMainLoop("the line goes", timeout: 12) { !shown("Companion is off for this note") }
+    try check(Date().timeIntervalSince(said) > 7, "refusals: it stands for 8 seconds (\(Date().timeIntervalSince(said)))")
+
+    // While an answer is being written, a second ask or Challenge says so. Progress stays on the page.
+    let page = try Page("The calls form a tree.")
+    var lines: [String] = []
+    page.companion.onSay = { text, _ in lines.append(text) }
+    page.companion.debugScript(#"{"type":"reply","threadID":"{{thread}}","text":"Late."}"#, chunk: 4, delayMs: 500, askNow: false)
+    settle(0.3); page.select(); page.companion.ask()
+    try spinMainLoop("the ask is being answered", timeout: 10) { page.companion.passInFlight }
+    try check(lines.isEmpty, "refusals: progress is not a refusal (\(lines))")
+    page.companion.ask(); page.companion.challenge()
+    try check(lines == ["Syncr is still writing", "Syncr is still writing"], "refusals: busy is said (\(lines))")
+    page.companion.stopWriting()
+    try check(lines.count == 2, "refusals: nor is Stopped (\(lines))")
+    page.rig.model.onChange = nil
+}
+
+/// An answer asked for that fails says why where it would have stood, with Ask again.
+@MainActor private func failedAnswerChecks() throws {
+    for drawing in [false, true] {
+        let page = try Page("The calls form a tree.")
+        page.select()
+        if drawing { page.companion.sketch() } else { page.companion.ask() }
+        try spinMainLoop("it fails", timeout: 20) { !page.companion.passInFlight && page.view.liveAnswer?.stopped == true }
+        settle(0.5)
+        let why = page.view.liveAnswer?.why ?? "-"
+        let words = page.view.liveCard?.subviews.compactMap { ($0 as? NSTextField)?.stringValue } ?? []
+        try check(why.contains("No recorded streaming pass left") && words.contains(why) && page.view.liveCard?.buttons == ["Ask again"] && (try page.items()).isEmpty,
+                  "failed \(drawing ? "sketch" : "ask"): the reason and Ask again in its place (\(why), \(words), \(page.view.liveCard?.buttons ?? []))")
+        page.companion.debugScript(drawing ? CannedSketch.thing : #"{"type":"reply","threadID":"{{thread}}","text":"Yes."}"#, chunk: 400, delayMs: 1, askNow: false)
+        settle(0.3)
+        page.companion.askAgain()
+        try spinMainLoop("asked again and answered", timeout: 30) { ((try? page.items())?.isEmpty == false) && !page.companion.passInFlight && !page.view.sketchPen.active }
+        settle(0.5)
+        try check(page.view.liveAnswer == nil, "failed: and then it is answered")
+        page.rig.model.onChange = nil
+    }
+}
+
+/// After a reply is sent, or Esc on an empty line, the keys are back in the note's text.
+/// Dictation types into the note's text or a reply line, and into no other field.
+@MainActor private func dictationChecks() throws {
+    let page = try Page("A paragraph.")
+    let layer = CompanionCardLayer(editor: page.view.documentEditor), content = page.window.contentView!
+    content.addSubview(layer.overlay)
+    layer.show(items: [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: 12, detached: false))),
+                       companionItem("q", .marginNote(anchorId: "a1", kind: .question, text: "Question", reader: CompanionStore.words.askReader, state: .open, sources: [])),
+                       companionItem("q1", .threadMessage(marginId: "q", order: 1, who: .companion, text: "An answer.", sources: []))],
+               colour: .systemRed, controller: RecordingCompanionActions())
+    func types() -> NSTextView? { page.companion.voice.target?() }
+    page.window.makeFirstResponder(page.editor)
+    try check(types() === page.editor, "dictation: the note's text")
+    func card() -> ThreadCard { layer.identified.first { $0.0 == "q" }!.1 as! ThreadCard }
+    (card().row.subviews.first { $0.accessibilityLabel() == "Reply" } as! NSButton).performClick(nil)
+    let field = card().subviews.compactMap { $0 as? ReplyField }.first
+    try check(field?.currentEditor() != nil && types() === field?.currentEditor(), "dictation: a reply line (\(String(describing: types())))")
+    let other = NSTextField(frame: CGRect(x: 0, y: 0, width: 100, height: 24))
+    content.addSubview(other); page.window.makeFirstResponder(other)
+    try check(other.currentEditor() != nil && types() == nil, "dictation: no other field")
+    page.rig.model.onChange = nil
+}
+
+@MainActor private func replyCaretChecks() throws {
+    let editor = DocumentEditor()
+    editor.show(document: MemoryTextDocument("A paragraph."), title: "Caret", width: 1600)
+    let layer = CompanionCardLayer(editor: editor), actions = RecordingCompanionActions()
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView!.addSubview(editor); window.contentView!.addSubview(layer.overlay)
+    let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: 12, detached: false))),
+                 companionItem("q", .marginNote(anchorId: "a1", kind: .question, text: "Question", reader: CompanionStore.words.askReader, state: .open, sources: [])),
+                 companionItem("q1", .threadMessage(marginId: "q", order: 1, who: .companion, text: "An answer.", sources: []))]
+    layer.show(items: items, colour: .systemRed, controller: actions)
+    func card() -> ThreadCard { layer.identified.first { $0.0 == "q" }!.1 as! ThreadCard }
+    func open() throws -> ReplyField {
+        (card().row.subviews.first { $0.accessibilityLabel() == "Reply" } as! NSButton).performClick(nil)
+        guard let field = card().subviews.compactMap({ $0 as? ReplyField }).first, field.currentEditor() != nil else { throw CheckFailure(description: "caret: no reply line with the keys") }
+        return field
+    }
+    func press(_ key: Selector) { (window.firstResponder as? NSTextView)?.doCommand(by: key) }
+    _ = try open()
+    (window.firstResponder as? NSTextView)?.insertText("Why", replacementRange: NSRange(location: 0, length: 0))
+    press(#selector(NSResponder.insertNewline(_:)))
+    layer.refresh()
+    try check(actions.calls == ["reply q Why"] && window.firstResponder === editor.textView, "caret: sent, the text has the keys (\(actions.calls), \(String(describing: window.firstResponder)))")
+    _ = try open()
+    press(#selector(NSResponder.cancelOperation(_:)))
+    try check(card().subviews.allSatisfy { !($0 is ReplyField) } && window.firstResponder === editor.textView, "caret: Esc on an empty line, the text has the keys (\(String(describing: window.firstResponder)))")
+}
+
+/// A half-typed reply is there when the note is shown again; one under a drawing stays until the redraw starts.
+@MainActor private func replyDraftChecks() throws {
+    let editor = DocumentEditor()
+    editor.show(document: MemoryTextDocument("A paragraph."), title: "Drafts", width: 1600)
+    let layer = CompanionCardLayer(editor: editor), actions = RecordingCompanionActions()
+    let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: 12, detached: false))),
+                 companionItem("q", .marginNote(anchorId: "a1", kind: .question, text: "Question", reader: CompanionStore.words.askReader, state: .open, sources: [])),
+                 companionItem("q1", .threadMessage(marginId: "q", order: 1, who: .companion, text: "An answer.", sources: []))]
+    func card() -> ThreadCard { layer.identified.first { $0.0 == "q" }!.1 as! ThreadCard }
+    func line(_ card: ThreadCard) -> ReplyField? { card.subviews.compactMap { $0 as? ReplyField }.first }
+    func reply(_ card: ThreadCard) { (card.row.subviews.first { $0.accessibilityLabel() == "Reply" } as! NSButton).performClick(nil) }
+    layer.show(items: items, colour: .systemRed, controller: actions)
+    reply(card())
+    line(card())!.stringValue = "half typ"
+    // Another note, and back.
+    layer.forgetNote(); layer.show(items: [], colour: .systemRed, controller: actions)
+    layer.forgetNote(); layer.show(items: items, colour: .systemRed, controller: actions)
+    try check(line(card())?.stringValue == "half typ", "drafts: kept by answer (\(line(card())?.stringValue ?? "no line"))")
+
+    let page = try Page("A passage to draw.")
+    page.select()
+    page.companion.sketch(source: CannedSketchSource(CannedSketch.thing, chunk: 400, delayMs: 1))
+    try spinMainLoop("drawn", timeout: 60) { page.sketched() == 1 && !page.view.sketchPen.active }
+    settle(0.5)
+    let drawing = try page.items().first { if case .sketch = $0.body { return true }; return false }!.id
+    func field() -> ReplyField? { page.view.answerCard(drawing).flatMap(line) }
+    reply(page.view.answerCard(drawing)!)
+    // No model chosen: the redraw cannot start.
+    page.companion.debugProvider = nil
+    field()!.stringValue = "as a kite"
+    field()!.submit()
+    settle(0.5)
+    try check(field()?.stringValue == "as a kite", "drafts: not sent, so the words stay (\(field()?.stringValue ?? "no line"), \(page.companion.status))")
+    page.companion.debugScript(CannedSketch.thing, chunk: 400, delayMs: 1, askNow: false)
+    settle(0.3)
+    page.view.window!.makeFirstResponder(field()!)
+    field()!.submit()
+    try spinMainLoop("drawn again", timeout: 30) { page.sketched() == 2 && !page.view.sketchPen.active }
+    settle(0.5)
+    try check((field()?.stringValue ?? "") == "" && page.view.window?.firstResponder === page.editor, "drafts: sent, so they go and the text has the keys (\(field()?.stringValue ?? ""), \(String(describing: page.view.window?.firstResponder)))")
+    page.rig.model.onChange = nil
+}
+
+private final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true } }
+
+/// Esc stops the answer whatever has the keys, but a field that has them gets it first.
+@MainActor private func escapeChecks() throws {
+    let library = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-escape-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: library) }
+    let model = LibraryModel(folder: library), workspace = Workspace(model: model)
+    let controller = MainWindowController(model: model, workspace: workspace) { _ in NSMenu() }
+    defer { controller.quit(); controller.window.close() }
+    _ = try workspace.newNote()
+    settle(1)
+    // A check's app is never in front; `take` only acts for the key window.
+    object_setClass(controller.window, KeyWindow.self)
+    let view = controller.noteView as! NoteDetailView, text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 40)), field = NSTextField(frame: NSRect(x: 0, y: 50, width: 200, height: 24))
+    controller.window.contentView!.addSubview(text); controller.window.contentView!.addSubview(field)
+    view.liveAnswer = LiveAnswer()
+    let escape = keyPress(53, "\u{1b}", in: controller.window)
+    controller.window.makeFirstResponder(text)
+    try check(controller.take(key: escape, in: controller.window), "escape: with the text holding the keys it stops the answer")
+    controller.window.makeFirstResponder(field)
+    try check(field.currentEditor() != nil && !controller.take(key: escape, in: controller.window), "escape: a field that has the keys gets it first")
+}
+
 // MARK: Waiting, and one answer
 
 /// A canned source that says when each batch of the drawing has been handed over, and when it started over.
@@ -739,8 +924,9 @@ private let briefed = [#"{"type":"sketch","about":"How the calls branch."}"#,
             }
             // Before each output is handled: the state the one before left.
             page.companion.trace = { events.append($0); sample() }
+            // A question: a short sentence with no sign starts no read.
             page.editor.setSelectedRange(NSRange(location: page.editor.string.utf16.count, length: 0))
-            page.editor.insertText(" Each call makes two.", replacementRange: page.editor.selectedRange())
+            page.editor.insertText(" Why does each call make two?", replacementRange: page.editor.selectedRange())
             try spinMainLoop("a read comes and goes", timeout: 40) {
                 if page.companion.passInFlight { read = true }
                 sample()

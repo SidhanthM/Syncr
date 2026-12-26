@@ -1,6 +1,6 @@
 //! What the companion is told when it draws: one system prompt for every drawing, and the user message both apps send.
 
-use super::{Drawing, FINE_PEN, Page, SketchRequest, rect, synthesize_sketch};
+use super::{Drawing, Page, SketchRequest, pens, rect, synthesize_sketch};
 use crate::{AnchorTarget, CompanionBody, CompanionItemView, CoreResult, MarkId, error::invalid};
 use std::{collections::HashSet, ops::Range};
 
@@ -40,6 +40,17 @@ pub fn ink_prompt() -> String {
     include_str!("ink_prompt.txt").replace("{SIGNS}", SIGNS)
 }
 
+/// `ink_prompt()` for whoever draws from a note: without what ends it, on an earlier drawing, marks on handwriting and
+/// answering `NONE`.
+#[uniffi::export]
+pub fn drawing_guide() -> String {
+    let all = ink_prompt();
+    match all.split_once("\nIf the request gives an earlier drawing") {
+        Some((guide, _)) => guide.to_owned(),
+        None => all,
+    }
+}
+
 /// The lines of the sketch a request at byte `at` of a block may be a change of: the nearest hung there or above, newest on a
 /// tie, without what the owner erased whole. Empty when none.
 #[uniffi::export]
@@ -67,17 +78,32 @@ pub fn earlier_sketch(items: Vec<CompanionItemView>, block_id: MarkId, at: u32) 
             _ => None,
         })
         .max_by_key(|(at, id, _)| (*at, *id));
-    let Some((_, _, body @ CompanionBody::Sketch { lines, edits, .. })) = found else {
+    found.map_or_else(String::new, |(_, _, body)| sketch_lines(body.clone()))
+}
+
+/// Whether a kept drawing stands free on the canvas, in the page's own ink: neither hung under text nor marks on
+/// handwriting.
+#[uniffi::export]
+pub fn sketch_stands_free(body: CompanionBody) -> bool {
+    matches!(body, CompanionBody::Sketch { pinned: true, lines, .. } if pens(&lines).1)
+}
+
+/// What a kept drawing draws, as its lines: without those that say which pen, and without what the owner erased whole.
+/// Empty for anything but a drawing.
+#[uniffi::export]
+pub fn sketch_lines(body: CompanionBody) -> String {
+    let CompanionBody::Sketch { lines, edits, .. } = &body else {
         return String::new();
     };
+    let text = pens(lines).2;
     if edits.is_empty() {
-        return lines.strip_prefix(FINE_PEN).unwrap_or(lines).to_owned();
+        return text.to_owned();
     }
     let Ok(left) = synthesize_sketch(body.clone(), 0.0, 0.0) else {
         return String::new();
     };
     let drawn: HashSet<u32> = left.strokes.iter().map(|s| s.part).collect();
-    let (all, mut kept) = (Drawing::read(lines), Drawing::default());
+    let (all, mut kept) = (Drawing::read(text), Drawing::default());
     let mut says = all.says.into_iter().peekable();
     for (i, element) in all.elements.into_iter().enumerate() {
         while let Some((_, caption)) = says.next_if(|(at, _)| *at <= i) {

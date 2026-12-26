@@ -222,3 +222,9 @@ Changed: the handwriting-only prompt (`inkInstructions`) now offers `reply` on a
 ## Your own agent as the companion (improve-v2)
 
 Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`, `wait(connection:seconds:goesOn:)`, `answer(connection:id:text:)`, `expect(_:)`, `isAwaited`, `linkedName`, `changed`), `AgentRequest`, `AgentWait`, and `LinkedAgentProvider(link:)`, a `CompanionProvider` whose one model is "agent". `CompanionProvider.inkDeadlines` (default nil): the deadlines a route needs for a sketch; the engine starts from them, and `setInkDeadlines` still replaces them. `StreamRequest.check`: what the engine will make of a whole answer, for a provider that can ask again.
+
+## Who answers where (agent-notes v1, 2026-12-26)
+
+- `AgentLink` holds agents by reach, a note or nil for every note. `attach(connection:name:note:once:)`, `wait(connection:note:seconds:goesOn:)`, `expect(_:note:)` take the note; the old calls mean every note. Added: `isAwaited(note:)`, `linkedName(note:)`, `leave(connection:note:)`, `release(connection:note:)`, `AgentWait.moved`.
+- `LinkedAgentProvider(link:note:)`.
+- `AgentLink.noAgent` now says "to this note".

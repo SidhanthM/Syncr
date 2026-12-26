@@ -780,7 +780,8 @@ pub enum CompanionBody {
         /// one, on the canvas.
         offset_x: f32,
         offset_y: f32,
-        /// Marks on handwriting: it stays where that is, and takes no room under a paragraph.
+        /// Marks on handwriting, or a drawing that stands free (`PEN INK` in `lines`): it stays where it is on the canvas,
+        /// and takes no room under a paragraph.
         pinned: bool,
         /// The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -304,7 +304,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
     }
     if (asking) passage?.let { saved ->
         val span = remember(saved) { PhoneCompanion.passage(saved.text, askFrom, askTo) }
-        AskSheet(span?.let { saved.text.substring(it.start, it.end) }, reply = false, companionOn = repo.companionEnabled(), dismiss = { asking = false }) { question ->
+        AskSheet(repo, span?.let { saved.text.substring(it.start, it.end) }, reply = false, companionOn = repo.companionEnabled(), dismiss = { asking = false }) { question ->
             asking = false
             val view = canvas ?: return@AskSheet
             val title = repo.state.value.snapshot?.title.orEmpty()

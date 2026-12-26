@@ -280,6 +280,7 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.response-plan") { try await responsePlanChecks() },
     AsyncCheck("companion.repeated-quote") { try await repeatedQuoteChecks() },
     AsyncCheck("agent.provider") { try await agentProviderChecks() },
+    AsyncCheck("agent.reach") { try await agentReachChecks() },
     AsyncCheck("companion.readers") { try await withTempFolder { try await readerChecks(tmp: $0) } },
     AsyncCheck("companion.triggers") { try await triggerChecks() },
     AsyncCheck("companion.pause-rule") { try await pauseRuleChecks() },

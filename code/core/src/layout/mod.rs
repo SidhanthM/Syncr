@@ -19,6 +19,9 @@ mod margin_tests;
 mod pages;
 #[cfg(test)]
 mod pages_tests;
+mod spot;
+#[cfg(test)]
+mod spot_tests;
 
 pub use aside::*;
 pub use flip::*;
@@ -26,5 +29,6 @@ pub use handle::*;
 pub use ink::*;
 pub use margin::*;
 pub use pages::*;
+pub use spot::*;
 
 const PT: f32 = 3.0;

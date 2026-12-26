@@ -229,7 +229,18 @@ import SyncrMacKit
     try button("Add reader", in: view).performClick(nil)
     try check(source.readers.count == Reader.starters.count + 1 && source.readers[0].name == "Unsaved draft", "a new reader is saved with the rest")
     try find(NSButton.self, "Remove reader \(source.readers.last!.id)", in: view).performClick(nil)
-    try check(source.readers.count == Reader.starters.count, "reader removal saves at once")
+    try check(source.readers.count == Reader.starters.count && window.attachedSheet == nil, "reader removal saves at once, with no question for one not yet written")
+    try button("Add reader", in: view).performClick(nil)
+    let written = source.readers.last!.id
+    try find(NSTextView.self, "Reader instructions \(written)", in: view).string = "Read for tone."
+    for answer in ["Cancel", "Remove Reader"] {
+        try find(NSButton.self, "Remove reader \(written)", in: view).performClick(nil)
+        guard let sheet = window.attachedSheet?.contentView else { throw CheckFailure(description: "removing a reader with instructions asks first") }
+        try check(source.readers.contains { $0.id == written }, "and nothing goes until it is answered")
+        try find(NSButton.self, answer, in: sheet).performClick(nil)
+        try spinMainLoop("the question goes", timeout: 5) { window.attachedSheet == nil }
+        try check(source.readers.contains { $0.id == written } == (answer == "Cancel"), "\(answer) is obeyed")
+    }
     // Leaving the page keeps the field that had the keys.
     try type("Kept on the way out", into: name)
     try find(NSButton.self, "Back", in: settings.overlay).performClick(nil); layout()

@@ -93,8 +93,8 @@ internal fun <T> found(groups: List<Pair<String, List<T>>>, query: String, words
 
 /** Settings: one page of rows; arrows slide in subpages, Back returns. Never rewrites notes or ink. */
 @Composable
-fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, onDismiss: () -> Unit) {
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+internal fun SettingsSheet(appearance: Appearance, onAppearance: (Appearance) -> Unit, onDismiss: () -> Unit, start: SettingsPage? = null) {
+    var page by rememberSaveable { mutableStateOf(start) }
     var find by rememberSaveable { mutableStateOf<String?>(null) }
     val reduced = Syncr.reducedMotion
     // The one page keeps its place while another is open, and each of those starts at its top.

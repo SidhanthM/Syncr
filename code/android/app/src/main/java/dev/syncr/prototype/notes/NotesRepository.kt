@@ -48,6 +48,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+const val STILL_WRITING = "Syncr is still writing. Stop it first, or wait."
+
 /**
  * The app's only way to the Rust core, and its blocking calls run on one serialized IO worker ([CoreSession]). Nothing is
  * reported as saved until a durable receipt is in a snapshot, and retried or exported commands keep their IDs and payloads.
@@ -403,6 +405,14 @@ class NotesRepository(
     fun companionEnabled(snapshot: dev.syncr.core.NoteSnapshot? = state.value.snapshot): Boolean =
         snapshot?.companionSettings?.settings?.mode != dev.syncr.core.CompanionMode.OFF
 
+    /** An answer or a drawing is still coming on [noteId]: another ask would drop it. */
+    fun stillWriting(noteId: String? = state.value.snapshot?.noteId): Boolean =
+        run != null || asked.value?.let { it.stopped == null && it.noteId == noteId } == true
+
+    /** [stillWriting], and says so. */
+    fun refusedWhileWriting(noteId: String? = state.value.snapshot?.noteId): Boolean =
+        stillWriting(noteId).also { if (it) message(STILL_WRITING) }
+
     /** Stores the note's companion mode (e.g. turning the companion off or back on for this note). */
     suspend fun setCompanionMode(mode: dev.syncr.core.CompanionMode) {
         val snap = state.value.snapshot ?: return
@@ -429,6 +439,7 @@ class NotesRepository(
         draw: (suspend (about: String) -> Drawing?)? = null, reply: String? = null,
         source: suspend (onText: (String) -> Unit) -> String): Unit = coroutineScope {
         if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope }
+        if (refusedWhileWriting(draft.noteId)) return@coroutineScope
         cancelAsk()
         val live = LiveAsk(id(), draft.noteId, requireNotNull(draft.blockId), draft.text.substring(span.start, span.end), span.start, question, reply = reply)
         askRun = coroutineContext.job
@@ -563,7 +574,8 @@ class NotesRepository(
         words: Deferred<String>? = null, brief: String? = null, answer: String? = null,
         keep: (dev.syncr.core.NoteSnapshot, InkDraft) -> dev.syncr.core.Command = { note, ink -> SketchCommands.keep(note, ink, id) }): Boolean = coroutineScope {
         if (!companionEnabled()) { message("Companion is off for this note."); return@coroutineScope false }
-        cancelSketch()
+        if (run != null) { message(STILL_WRITING); return@coroutineScope false }
+        cancelSketch() // a replay
         var stored = false
         InkDraft(target, id(), id(), kotlin.random.Random.nextInt().toUInt(), core::decode).use { draft ->
             val mine = SketchRun(draft.key, coroutineContext.job)
@@ -691,7 +703,7 @@ class NotesRepository(
         drafts.submitPending()
     }
 
-    fun message(text: String) = editor.message(text)
+    fun message(text: String, signIn: Boolean = false) = editor.message(text, signIn)
 
     /** Clears a plain message. Never hides a save failure: while anything is unsaved the error stays. */
     fun dismissMessage() = session.update { if (it.unsaved) it else it.copy(error = null, libraryTask = null) }

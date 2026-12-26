@@ -4,6 +4,7 @@ import dev.syncr.core.*
 import dev.syncr.prototype.notes.InkPreview
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.notes.PendingEdit
+import dev.syncr.prototype.notes.SignInOffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -73,6 +74,16 @@ class SaveStatusTest {
         val exported = bannerContent(NotesState(pending = listOf(pending), recoveryExported = true))!!
         assertFalse(exported.canExport)
         assertFalse(bannerContent(NotesState(error = "Sample limit"))!!.atRisk)
+    }
+
+    @Test fun aSignInMessageOffersSettingsInsteadOfRetry() {
+        val asked = bannerContent(NotesState(error = "To ask, sign in.", signIn = SignInOffer()))!!
+        assertTrue(asked.signIn)
+        assertFalse(asked.canRetry)
+        val plain = bannerContent(NotesState(error = "To ask, sign in."))!!
+        assertFalse(plain.signIn)
+        assertTrue(plain.canRetry)
+        assertTrue("unsaved edits can still be retried", bannerContent(NotesState(pending = listOf(pending), error = "x", signIn = SignInOffer()))!!.canRetry)
     }
 
     @Test fun aSetAsideEditIsNotSavedAndHasNothingToRetry() {

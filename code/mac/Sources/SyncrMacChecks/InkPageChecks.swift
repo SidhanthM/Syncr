@@ -149,7 +149,14 @@ private func homed(_ s: NoteSnapshot) -> Set<String> {
     let blank = (rig.text.string as NSString).range(of: "Alpha line of words to mark\n")
     rig.text.setSelectedRange(NSRange(location: NSMaxRange(blank) + 2, length: 0))
     let caret = rig.text.selectedRange().location
-    try check(caret >= (rig.text.string as NSString).range(of: "Beta").location - 2, "the caret goes below the drawing, not to \(caret)")
+    // How far under Alpha's line a character's line starts; the drawing need not fill every blank line down to Beta.
+    func under(_ at: Int) -> CGFloat {
+        let layout = rig.text.layoutManager!
+        func top(_ i: Int) -> CGFloat { layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: i), effectiveRange: nil).minY }
+        return top(at) - top((rig.text.string as NSString).range(of: "Alpha").location)
+    }
+    let foot = try drawn.map { try rig.shown($0).maxY }.max()! - rig.line(of: "Alpha").minY
+    try check(under(caret) >= foot && under(caret - 1) < foot, "the caret goes to the first line below the drawing, not to \(caret)")
     try rig.type("\n\n", at: (rig.text.string as NSString).range(of: "Alpha").location)
     for id in drawn { try check(!rig.words.contains { try rig.shown(id).intersects($0) }, "still no words through the drawing") }
     let word = try rig.line(of: "Alpha"), line = try rig.shown(underline)

@@ -5247,6 +5247,110 @@ public func FfiConverterTypeChangeEvent_lower(_ value: ChangeEvent) -> RustBuffe
 }
 
 
+public struct ClearSpotInput: Equatable, Hashable {
+    /**
+     * The size of the box to be placed.
+     */
+    public var width: Float
+    public var height: Float
+    /**
+     * What the box belongs by: wanted directly below it, left edges level. An empty one is a point, and the box is then
+     * wanted centred on it.
+     */
+    public var near: SketchRect
+    /**
+     * What the box keeps off.
+     */
+    public var taken: [SketchRect]
+    /**
+     * The room left between the box and each of `taken`.
+     */
+    public var gap: Float
+    public var left: Float?
+    public var right: Float?
+    public var top: Float?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The size of the box to be placed.
+         */width: Float, height: Float, 
+        /**
+         * What the box belongs by: wanted directly below it, left edges level. An empty one is a point, and the box is then
+         * wanted centred on it.
+         */near: SketchRect, 
+        /**
+         * What the box keeps off.
+         */taken: [SketchRect], 
+        /**
+         * The room left between the box and each of `taken`.
+         */gap: Float, left: Float? = nil, right: Float? = nil, top: Float? = nil) {
+        self.width = width
+        self.height = height
+        self.near = near
+        self.taken = taken
+        self.gap = gap
+        self.left = left
+        self.right = right
+        self.top = top
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ClearSpotInput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeClearSpotInput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClearSpotInput {
+        return
+            try ClearSpotInput(
+                width: FfiConverterFloat.read(from: &buf), 
+                height: FfiConverterFloat.read(from: &buf), 
+                near: FfiConverterTypeSketchRect.read(from: &buf), 
+                taken: FfiConverterSequenceTypeSketchRect.read(from: &buf), 
+                gap: FfiConverterFloat.read(from: &buf), 
+                left: FfiConverterOptionFloat.read(from: &buf), 
+                right: FfiConverterOptionFloat.read(from: &buf), 
+                top: FfiConverterOptionFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ClearSpotInput, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.width, into: &buf)
+        FfiConverterFloat.write(value.height, into: &buf)
+        FfiConverterTypeSketchRect.write(value.near, into: &buf)
+        FfiConverterSequenceTypeSketchRect.write(value.taken, into: &buf)
+        FfiConverterFloat.write(value.gap, into: &buf)
+        FfiConverterOptionFloat.write(value.left, into: &buf)
+        FfiConverterOptionFloat.write(value.right, into: &buf)
+        FfiConverterOptionFloat.write(value.top, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClearSpotInput_lift(_ buf: RustBuffer) throws -> ClearSpotInput {
+    return try FfiConverterTypeClearSpotInput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClearSpotInput_lower(_ value: ClearSpotInput) -> RustBuffer {
+    return FfiConverterTypeClearSpotInput.lower(value)
+}
+
+
 /**
  * One live stroke of the sheet, as the app already holds it.
  */
@@ -6323,6 +6427,63 @@ public func FfiConverterTypeFileOffer_lift(_ buf: RustBuffer) throws -> FileOffe
 #endif
 public func FfiConverterTypeFileOffer_lower(_ value: FileOffer) -> RustBuffer {
     return FfiConverterTypeFileOffer.lower(value)
+}
+
+
+/**
+ * A free drawing: the record to keep under `anchor_id`, and where on the canvas its ink goes.
+ */
+public struct FreeSketch: Equatable, Hashable {
+    public var record: CompanionBody
+    public var bounds: SketchRect
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(record: CompanionBody, bounds: SketchRect) {
+        self.record = record
+        self.bounds = bounds
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FreeSketch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFreeSketch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FreeSketch {
+        return
+            try FreeSketch(
+                record: FfiConverterTypeCompanionBody.read(from: &buf), 
+                bounds: FfiConverterTypeSketchRect.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FreeSketch, into buf: inout [UInt8]) {
+        FfiConverterTypeCompanionBody.write(value.record, into: &buf)
+        FfiConverterTypeSketchRect.write(value.bounds, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFreeSketch_lift(_ buf: RustBuffer) throws -> FreeSketch {
+    return try FfiConverterTypeFreeSketch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFreeSketch_lower(_ value: FreeSketch) -> RustBuffer {
+    return FfiConverterTypeFreeSketch.lower(value)
 }
 
 
@@ -15562,7 +15723,8 @@ public enum CompanionBody: Equatable, Hashable {
          * one, on the canvas.
          */offsetX: Float, offsetY: Float, 
         /**
-         * Marks on handwriting: it stays where that is, and takes no room under a paragraph.
+         * Marks on handwriting, or a drawing that stands free (`PEN INK` in `lines`): it stays where it is on the canvas,
+         * and takes no room under a paragraph.
          */pinned: Bool, 
         /**
          * The owner's changes to the drawn strokes, as `edit_sketch` writes them. The last one for a stroke wins.
@@ -23816,6 +23978,36 @@ public func editSketch(body: CompanionBody, columnX: Float, anchorY: Float, chan
 })
 }
 /**
+ * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, and ones that draw
+ * nothing. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it before giving a
+ * drawing that hangs under text to `InkSketcher`, which skips what follows an `AT`.
+ */
+public func checkDrawingLines(lines: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_check_drawing_lines(
+        FfiConverterString.lower(lines),uniffiCallStatus
+    )
+}
+}
+/**
+ * Reads a whole drawing and pins it, in the page's own ink, where `clear_spot` puts it. The box it places is the drawing
+ * with the card the app hangs under it: at least `card_width` wide, and `card_height` more below. `spot.width` and
+ * `spot.height` are not read.
+ */
+public func freeSketch(anchorId: MarkId, lines: String, seed: UInt32, cardWidth: Float, cardHeight: Float, spot: ClearSpotInput)throws  -> FreeSketch  {
+    return try  FfiConverterTypeFreeSketch_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_free_sketch(
+        FfiConverterTypeMarkId_lower(anchorId),
+        FfiConverterString.lower(lines),
+        FfiConverterUInt32.lower(seed),
+        FfiConverterFloat.lower(cardWidth),
+        FfiConverterFloat.lower(cardHeight),
+        FfiConverterTypeClearSpotInput_lower(spot),uniffiCallStatus
+    )
+})
+}
+/**
  * The most hands a sketch is ever drawn with: how many pen heads a host needs.
  */
 public func sketchPens() -> UInt32  {
@@ -23864,6 +24056,17 @@ public func buildSketchQuery(input: SketchQueryInput, request: SketchRequest)thr
 })
 }
 /**
+ * `ink_prompt()` for whoever draws from a note: without what ends it, on an earlier drawing, marks on handwriting and
+ * answering `NONE`.
+ */
+public func drawingGuide() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_drawing_guide(uniffiCallStatus
+    )
+})
+}
+/**
  * The lines of the sketch a request at byte `at` of a block may be a change of: the nearest hung there or above, newest on a
  * tie, without what the owner erased whole. Empty when none.
  */
@@ -23884,6 +24087,30 @@ public func inkPrompt() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_syncr_core_fn_func_ink_prompt(uniffiCallStatus
+    )
+})
+}
+/**
+ * What a kept drawing draws, as its lines: without those that say which pen, and without what the owner erased whole.
+ * Empty for anything but a drawing.
+ */
+public func sketchLines(body: CompanionBody) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_lines(
+        FfiConverterTypeCompanionBody_lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a kept drawing stands free on the canvas, in the page's own ink: neither hung under text nor marks on
+ * handwriting.
+ */
+public func sketchStandsFree(body: CompanionBody) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_sketch_stands_free(
+        FfiConverterTypeCompanionBody_lower(body),uniffiCallStatus
     )
 })
 }
@@ -24047,6 +24274,21 @@ public func layoutCanvasCards(anchors: [CardAnchor], cards: [CanvasCard], gap: F
         FfiConverterSequenceTypeCardAnchor.lower(anchors),
         FfiConverterSequenceTypeCanvasCard.lower(cards),
         FfiConverterFloat.lower(gap),uniffiCallStatus
+    )
+})
+}
+/**
+ * The top left corner for the box. It never overlaps `taken` and keeps `gap` from it.
+ *
+ * The wanted place if it is clear; otherwise the clear place nearest to it, a step down costing less than one to the
+ * right, then to the left, then up. The box stays between `left` and `right` and not above `top`; one too wide for that
+ * goes at `left`, below everything.
+ */
+public func clearSpot(input: ClearSpotInput)throws  -> HandlePoint  {
+    return try  FfiConverterTypeHandlePoint_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_syncr_core_fn_func_clear_spot(
+        FfiConverterTypeClearSpotInput_lower(input),uniffiCallStatus
     )
 })
 }
@@ -24395,6 +24637,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_edit_sketch() != 9287) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_check_drawing_lines() != 40438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_free_sketch() != 48351) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_sketch_pens() != 64639) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -24407,10 +24655,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_build_sketch_query() != 16464) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_syncr_core_checksum_func_drawing_guide() != 40225) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_syncr_core_checksum_func_earlier_sketch() != 17119) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_ink_prompt() != 8781) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_lines() != 6462) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_sketch_stands_free() != 32692) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_wait_words() != 15146) {
@@ -24453,6 +24710,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_layout_canvas_cards() != 53617) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_syncr_core_checksum_func_clear_spot() != 31929) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_open_library() != 18191) {

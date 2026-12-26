@@ -29,7 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Which sheet or note dialog is open over the app; one at a time. */
-private enum class Overlay { NONE, SETTINGS, MORE, RENAME, MOVE, DELETE }
+private enum class Overlay { NONE, SETTINGS, SIGN_IN, MORE, RENAME, MOVE, DELETE }
 
 /**
  * Screen switching, the sheets, and the closure guard. Every path that leaves a note goes through
@@ -111,12 +111,14 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     // Card thumbnails: missing or stale ones are read on the worker while the library is showing.
     LaunchedEffect(snapshot == null, state.notes) { if (snapshot == null) repo.loadThumbnails() }
 
+    // Over a note or the home page; the message has been acted on, so it goes.
+    val openSignIn: () -> Unit = { paper?.cancelGesture(); repo.dismissMessage(); overlay = Overlay.SIGN_IN }
     val banner: @Composable () -> Unit = {
         StatusBanner(state,
             onRetry = { vm.run { if (state.unsaved || state.libraryTask != null) repo.retry() else repo.refresh() } },
             onExport = { guard.confirmExport = true },
             onResolve = guard::resolve,
-            onDismiss = { repo.dismissMessage() })
+            onDismiss = { repo.dismissMessage() }, onSignIn = openSignIn)
     }
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().trackSize(openClose)) {
     if (snapshot == null || openClose.revealing(snapshot.noteId)) {
@@ -135,8 +137,10 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
             onUndo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(false) } },
             onRedo = { paper?.cancelGesture(); paper?.deselect(); vm.run { repo.history(true) } },
             onMore = { tools = tools.folded(); overlay = Overlay.MORE })
-        if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasEditorScreen(vm, state, dark, tools, actions, banner = banner)
-        else NoteScreen(vm, state, dark, tools, actions, banner = banner, reading = reading, onReading = setReading)
+        androidx.compose.runtime.CompositionLocalProvider(LocalOpenSignIn provides openSignIn) {
+            if (snapshot.kind == dev.syncr.core.NoteKind.CANVAS) CanvasEditorScreen(vm, state, dark, tools, actions, banner = banner)
+            else NoteScreen(vm, state, dark, tools, actions, banner = banner, reading = reading, onReading = setReading)
+        }
         }
     }
     LeavingShot(openClose, closed = snapshot == null)
@@ -145,6 +149,8 @@ fun SyncrApp(vm: NotesViewModel = viewModel(), dark: Boolean, appearance: Appear
     when {
         overlay == Overlay.SETTINGS && snapshot == null -> SettingsSheet(appearance, onAppearance,
             onDismiss = { overlay = Overlay.NONE })
+        overlay == Overlay.SIGN_IN -> SettingsSheet(appearance, onAppearance, onDismiss = { overlay = Overlay.NONE },
+            start = SettingsPage.ACCOUNT)
         snapshot == null -> Unit
         overlay == Overlay.MORE -> MoreSheet(state, MoreActions(
             onDismiss = { overlay = Overlay.NONE },

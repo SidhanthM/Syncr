@@ -1,8 +1,23 @@
 package dev.syncr.prototype.notes
 
+import dev.syncr.core.AnchorTarget
+import dev.syncr.core.Base
+import dev.syncr.core.ClearSpotInput
+import dev.syncr.core.Command
+import dev.syncr.core.CommandBody
 import dev.syncr.core.CompanionBody
+import dev.syncr.core.CompanionMutation
 import dev.syncr.core.InkColour
 import dev.syncr.core.MarginState
+import dev.syncr.core.MarkMutation
+import dev.syncr.core.SketchRect
+import dev.syncr.core.StandTo
+import dev.syncr.core.companionAnswers
+import dev.syncr.core.freeSketch
+import dev.syncr.core.newId
+import dev.syncr.core.openLibrary
+import dev.syncr.core.sketchStandsFree
+import dev.syncr.core.standCommand
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -363,6 +378,75 @@ class SketchHostTest {
         assertNull(repo.sketch.value)
         assertEquals(0 to 0, repo.live())
         assertTrue(repo.state.value.error?.contains("read mode") == true)
+    }
+
+    @Test fun aDrawingThatStandsFreeIsInThePagesInkAtItsPlaceWithOnlyX() = runBlocking {
+        val root = Files.createTempDirectory("syncr-free-").toFile()
+        var repo = NotesRepository(root.absolutePath)
+        try {
+            repo.create("Free"); repo.saveText(repo.textDraft(), passage)
+            val sheet = repo.state.value.snapshot!!.sheets.single()
+            val noteId = repo.state.value.snapshot!!.noteId
+            repo.leave(discard = false); repo.releaseLibrary()
+            // As the Mac stores what a session draws where no text is.
+            val anchor = newId()
+            val free = freeSketch(anchor, "R 400 40 200 100\nT 500 90 40 kite", 1u, 600f, 196f,
+                ClearSpotInput(0f, 0f, SketchRect(300f, 900f, 1f, 1f), emptyList(), 24f, 100f, 1500f, null))
+            val library = openLibrary(root.absolutePath)
+            val handle = library.openNote(noteId)
+            val at = free.bounds
+            handle.submitAgent(Command(newId(), listOf(sheet.creationOperationId), CommandBody.Marks(listOf(
+                CompanionBody.Anchor(AnchorTarget.Canvas(sheet.id, at.x.toDouble(), at.y.toDouble(), at.width.toDouble(), at.height.toDouble()), null) to anchor,
+                free.record to newId(),
+            ).map { (body, id) -> MarkMutation.SetCompanionItem(CompanionMutation(id, Base.Absent, false, body)) })))
+            // A fold stored for it, as the Mac's button could before.
+            handle.submitAgent(standCommand(handle.snapshot().companionItems, anchor, StandTo.Folded))
+            handle.closeNote(); handle.close(); library.close()
+
+            repo = NotesRepository(root.absolutePath)
+            repo.loadLibrary(); repo.open(noteId)
+            fun note() = repo.state.value.snapshot!!
+            fun scene() = CanvasScene().also { it.load(repo.state.value); it.sketchPlaces = mapOf(anchor to (50f to 50f)) }
+            val drawn = scene().sketches.single()
+            assertTrue(drawn.pinned && sketchStandsFree(note().companionItems.single { it.id == drawn.id }.body))
+            assertTrue("the page's own ink", drawn.strokes.isNotEmpty() && drawn.strokes.all { it.brush.customInk == null })
+            // At its place: it follows no words and keeps no room under them.
+            assertEquals(0f to 0f, scene().sketchPlaceOf(drawn))
+            assertTrue(sketchRooms(note(), listOf(drawn)).isEmpty())
+            assertEquals(at.x, drawn.bounds.left, 1f); assertEquals(at.y, drawn.bounds.top, 1f)
+            // The stored fold is not obeyed: what folds is read from the answers, and none holds a pinned drawing.
+            assertTrue(note().companionItems.any { it.body is CompanionBody.Stand })
+            assertTrue(companionAnswers(note().companionItems).isEmpty())
+            assertEquals("free and marks alike", listOf(CardAction.DISMISS), drawingActions(drawn.pinned))
+            assertEquals("under words", listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), drawingActions(pinned = false))
+            repo.removeAnswer(noteId, drawn.id)
+            assertNull(repo.state.value.error); assertTrue(scene().sketches.isEmpty())
+        } finally {
+            repo.leave(discard = true); repo.releaseLibrary(); root.deleteRecursively()
+        }
+    }
+
+    @Test fun askingWhileADrawingIsComingIsRefusedAndTheDrawingStillArrives() = withNote { repo, target ->
+        val job = launch { repo.drawSketch(target, feeding(item)) }
+        val whole = repo.sketch.filterNotNull().first { it.complete }
+        var sent = 0
+        assertFalse(repo.drawSketch(target, source = { sent++ }))
+        assertEquals(STILL_WRITING, repo.state.value.error)
+        repo.askInPlace(repo.textDraft(), dev.syncr.prototype.companion.PhoneCompanion.Span(0, passage.length), "Explain") { sent++; "no" }
+        assertEquals(0, sent)
+        repo.sketchPlayed(whole.key); job.join()
+        assertEquals(0 to 2, repo.live())
+    }
+
+    @Test fun aSignInOfferGoesWithItsMessage() = withNote { repo, _ ->
+        fun offered() = repo.state.value.signIn != null
+        repo.message("Sign in.", signIn = true); assertTrue(offered())
+        repo.message("Sign in.", signIn = true); assertTrue("asked twice, still offered", offered())
+        repo.message("Something else."); assertFalse(offered())
+        repo.message("Sign in.", signIn = true); repo.dismissMessage(); assertFalse(offered())
+        // Writing clears the line without naming the offer.
+        repo.message("Sign in.", signIn = true); repo.saveText(repo.textDraft(), "$passage More.")
+        assertNull(repo.state.value.error); assertFalse(offered())
     }
 
     @Test fun companionOffBlocksAskAndSketch() = withNote { repo, target ->

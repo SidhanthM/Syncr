@@ -32,6 +32,8 @@ package struct LiveAnswer: Equatable {
     package var words = ""
     package var typing = false
     package var stopped = false
+    /// Why it did not come, in place of "Stopped".
+    package var why: String?
     /// The waiting line, until the first letter or stroke is in hand.
     package var line: WaitWords?
     /// Where the first stroke begins, from the drawing's own corner: a drawing comes, not words.
@@ -81,6 +83,8 @@ package struct LiveAnswer: Equatable {
     var sketchCaption: (String) -> String = { _ in "" }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
+    /// The height a drawing will have, told before its strokes are read back.
+    package func expect(sketch id: String, height: CGFloat) { sketchHeights[id] = height }
     /// The room stored answers take under each paragraph (by its start), as last laid out: a new one goes under them.
     private var answerRoom: [Int: CGFloat] = [:]
     private var lastShown: (items: [CompanionItemView], colour: NSColor, controller: (any CompanionCardActions)?, images: [ImageMarkView])?
@@ -101,6 +105,7 @@ package struct LiveAnswer: Equatable {
     private var isCanvas: Bool { geometry().isCanvas }
 
     /// Folded answers, those being replied to and their reply lines, by anchor: how the cards look here, not part of the note.
+    /// A line with words in it is kept for the app's run.
     private var replying: Set<String> = []
     private var fresh: Set<String> = []
     private var replies: [String: ReplyField] = [:]
@@ -178,10 +183,18 @@ package struct LiveAnswer: Equatable {
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
     /// The note's document went away: what was known about its cards goes too.
-    func forgetNote() {
-        revealing = nil; replying = []; fresh = []; replies = [:]; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil
+    package func forgetNote() {
+        revealing = nil; replying = []; fresh = []; replies = replies.filter { !$0.value.stringValue.isEmpty }; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil
         drag.forget()
         sketchHeights = [:]; answerRoom = [:]; live = nil; liveCard?.removeFromSuperview(); liveCard = nil; waiting?.removeFromSuperview(); waiting = nil
+    }
+
+    /// What was asked for under `anchor` has started: its words leave the line.
+    func replySent(_ anchor: String, _ words: String) {
+        guard let field = replies[anchor], field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return }
+        let typing = field.currentEditor() != nil
+        field.stringValue = ""; replying.remove(anchor); refresh()
+        if typing, !documentEditor.isHidden { documentEditor.textView.window?.makeFirstResponder(documentEditor.textView) }
     }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
@@ -228,8 +241,10 @@ package struct LiveAnswer: Equatable {
         let typing = replies.values.first { $0.currentEditor() != nil }
         let caret = typing?.currentEditor()?.selectedRange
         typing?.window?.makeFirstResponder(nil)
+        // A line still on its card takes the keys back; one sent or put away leaves them to the note's text.
         defer {
             if let typing, let window = typing.window, let caret { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
+            else if typing != nil, !documentEditor.isHidden { documentEditor.textView.window?.makeFirstResponder(documentEditor.textView) }
         }
         overlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
@@ -453,7 +468,8 @@ package struct LiveAnswer: Equatable {
             var content = CompanionThreadContent(id: item.id)
             content.anchor = a; content.sketches = [item.id]; content.caption = sketchCaption(item.id)
             let width = min(documentEditor.textWidth, max(600, CGFloat(w)))
-            let card = self.card(dressed(content), width: width, items: byID, controller: controller)
+            // Folding hides red marks for no room back, and a drawing on its own answers nothing that a reply could reach.
+            let card = self.card(dressed(content), width: width, items: byID, controller: controller, reply: !sketchStandsFree(body: item.body), fold: false)
             overlay.addSubview(card); cardIDs[item.id] = card
             if card.content.folded { folds.insert(item.id) }
             companionCards.append((card, CGFloat(x), max(CGFloat(top + h), sketchBottom(item.id) ?? 0) + 16, width, card.fittedHeight))
@@ -553,7 +569,7 @@ package struct LiveAnswer: Equatable {
         }
     }
     /// A stored answer's card, with its buttons and its reply line.
-    private func card(_ content: CompanionThreadContent, width: CGFloat, items: [String: CompanionItemView], controller: any CompanionCardActions) -> ThreadCard {
+    private func card(_ content: CompanionThreadContent, width: CGFloat, items: [String: CompanionItemView], controller: any CompanionCardActions, reply: Bool = true, fold: Bool = true) -> ThreadCard {
         let id = content.id, anchor = content.anchor, said = content.words
         let field = replies[anchor] ?? ReplyField(width: width, size: 42)
         replies[anchor] = field
@@ -575,6 +591,9 @@ package struct LiveAnswer: Equatable {
         } else { controls.quiet = { [weak controller] in controller?.onlyWhenAsked() } }
         let to: StandTo = content.folded ? .inText : .folded
         controls.fold = { [weak controller] in controller?.stand(anchor, to) }
+        if !reply { controls.reply = nil; controls.quiet = nil }
+        // One folded before this can still be opened.
+        if !fold, !content.folded { controls.fold = nil }
         controls.remove = { [weak controller] in controller?.removeAnswer(anchor) }
         if content.movable {
             controls.moveLeft = { [weak self, weak controller] in self?.moveAside(anchor, left: true, controller) }
@@ -606,6 +625,7 @@ package struct LiveAnswer: Equatable {
         if live.stopped || live.line != nil { content.messages = content.messages.filter { !$0.companion } }
         content.writing = !live.stopped
         content.stopped = live.stopped
+        content.why = live.why
         content.typing = live.typing
         content.sources = []
         content.drawing = live.drawing

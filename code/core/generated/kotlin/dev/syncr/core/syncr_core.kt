@@ -747,6 +747,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_edit_sketch(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_check_drawing_lines(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_free_sketch(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_pens(
     ): Int
     external fun uniffi_syncr_core_checksum_func_sketch_starts(
@@ -755,9 +759,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_syncr_core_checksum_func_build_sketch_query(
     ): Int
+    external fun uniffi_syncr_core_checksum_func_drawing_guide(
+    ): Int
     external fun uniffi_syncr_core_checksum_func_earlier_sketch(
     ): Int
     external fun uniffi_syncr_core_checksum_func_ink_prompt(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_sketch_lines(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_sketch_stands_free(
     ): Int
     external fun uniffi_syncr_core_checksum_func_wait_words(
     ): Int
@@ -786,6 +796,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_syncr_core_checksum_func_layout_margins(
     ): Int
     external fun uniffi_syncr_core_checksum_func_layout_canvas_cards(
+    ): Int
+    external fun uniffi_syncr_core_checksum_func_clear_spot(
     ): Int
     external fun uniffi_syncr_core_checksum_func_open_library(
     ): Int
@@ -1489,6 +1501,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_edit_sketch(`body`: RustBuffer.ByValue,`columnX`: Float,`anchorY`: Float,`changes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_check_drawing_lines(`lines`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_syncr_core_fn_func_free_sketch(`anchorId`: RustBuffer.ByValue,`lines`: RustBuffer.ByValue,`seed`: Int,`cardWidth`: Float,`cardHeight`: Float,`spot`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_sketch_pens(uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     external fun uniffi_syncr_core_fn_func_sketch_starts(`beats`: RustBuffer.ByValue,`pens`: Int,uniffi_out_err: UniffiRustCallStatus, 
@@ -1497,10 +1513,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_build_sketch_query(`input`: RustBuffer.ByValue,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_drawing_guide(uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_earlier_sketch(`items`: RustBuffer.ByValue,`blockId`: RustBuffer.ByValue,`at`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_ink_prompt(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_sketch_lines(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_sketch_stands_free(`body`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_syncr_core_fn_func_wait_words(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_wait_hop_ms(uniffi_out_err: UniffiRustCallStatus, 
@@ -1528,6 +1550,8 @@ internal object UniffiLib {
     external fun uniffi_syncr_core_fn_func_layout_margins(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_layout_canvas_cards(`anchors`: RustBuffer.ByValue,`cards`: RustBuffer.ByValue,`gap`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    external fun uniffi_syncr_core_fn_func_clear_spot(`input`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_syncr_core_fn_func_open_library(`rootPath`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1798,6 +1822,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_edit_sketch() and 0xFFFF) != 9287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_check_drawing_lines() and 0xFFFF) != 40438) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_free_sketch() and 0xFFFF) != 48351) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_sketch_pens() and 0xFFFF) != 64639) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1810,10 +1840,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_build_sketch_query() and 0xFFFF) != 16464) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_syncr_core_checksum_func_drawing_guide() and 0xFFFF) != 40225) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_syncr_core_checksum_func_earlier_sketch() and 0xFFFF) != 17119) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_ink_prompt() and 0xFFFF) != 8781) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_lines() and 0xFFFF) != 6462) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_sketch_stands_free() and 0xFFFF) != 32692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_wait_words() and 0xFFFF) != 15146) {
@@ -1856,6 +1895,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_layout_canvas_cards() and 0xFFFF) != 53617) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_syncr_core_checksum_func_clear_spot() and 0xFFFF) != 31929) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_open_library() and 0xFFFF) != 18191) {
@@ -8937,6 +8979,87 @@ public object FfiConverterTypeChangeEvent: FfiConverterRustBuffer<ChangeEvent> {
 
 
 
+data class ClearSpotInput (
+    /**
+     * The size of the box to be placed.
+     */
+    var `width`: kotlin.Float
+    , 
+    var `height`: kotlin.Float
+    , 
+    /**
+     * What the box belongs by: wanted directly below it, left edges level. An empty one is a point, and the box is then
+     * wanted centred on it.
+     */
+    var `near`: SketchRect
+    , 
+    /**
+     * What the box keeps off.
+     */
+    var `taken`: List<SketchRect>
+    , 
+    /**
+     * The room left between the box and each of `taken`.
+     */
+    var `gap`: kotlin.Float
+    , 
+    var `left`: kotlin.Float? = null 
+    , 
+    var `right`: kotlin.Float? = null 
+    , 
+    var `top`: kotlin.Float? = null 
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClearSpotInput: FfiConverterRustBuffer<ClearSpotInput> {
+    override fun read(buf: ByteBuffer): ClearSpotInput {
+        return ClearSpotInput(
+            FfiConverterFloat.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+            FfiConverterSequenceTypeSketchRect.read(buf),
+            FfiConverterFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+            FfiConverterOptionalFloat.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClearSpotInput) = (
+            FfiConverterFloat.allocationSize(value.`width`) +
+            FfiConverterFloat.allocationSize(value.`height`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`near`) +
+            FfiConverterSequenceTypeSketchRect.allocationSize(value.`taken`) +
+            FfiConverterFloat.allocationSize(value.`gap`) +
+            FfiConverterOptionalFloat.allocationSize(value.`left`) +
+            FfiConverterOptionalFloat.allocationSize(value.`right`) +
+            FfiConverterOptionalFloat.allocationSize(value.`top`)
+    )
+
+    override fun write(value: ClearSpotInput, buf: ByteBuffer) {
+            FfiConverterFloat.write(value.`width`, buf)
+            FfiConverterFloat.write(value.`height`, buf)
+            FfiConverterTypeSketchRect.write(value.`near`, buf)
+            FfiConverterSequenceTypeSketchRect.write(value.`taken`, buf)
+            FfiConverterFloat.write(value.`gap`, buf)
+            FfiConverterOptionalFloat.write(value.`left`, buf)
+            FfiConverterOptionalFloat.write(value.`right`, buf)
+            FfiConverterOptionalFloat.write(value.`top`, buf)
+    }
+}
+
+
+
 /**
  * One live stroke of the sheet, as the app already holds it.
  */
@@ -9750,6 +9873,47 @@ public object FfiConverterTypeFileOffer: FfiConverterRustBuffer<FileOffer> {
             FfiConverterLong.write(value.`chunks`, buf)
             FfiConverterBoolean.write(value.`delta`, buf)
             FfiConverterOptionalMapStringString.write(value.`heads`, buf)
+    }
+}
+
+
+
+/**
+ * A free drawing: the record to keep under `anchor_id`, and where on the canvas its ink goes.
+ */
+data class FreeSketch (
+    var `record`: CompanionBody
+    , 
+    var `bounds`: SketchRect
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFreeSketch: FfiConverterRustBuffer<FreeSketch> {
+    override fun read(buf: ByteBuffer): FreeSketch {
+        return FreeSketch(
+            FfiConverterTypeCompanionBody.read(buf),
+            FfiConverterTypeSketchRect.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FreeSketch) = (
+            FfiConverterTypeCompanionBody.allocationSize(value.`record`) +
+            FfiConverterTypeSketchRect.allocationSize(value.`bounds`)
+    )
+
+    override fun write(value: FreeSketch, buf: ByteBuffer) {
+            FfiConverterTypeCompanionBody.write(value.`record`, buf)
+            FfiConverterTypeSketchRect.write(value.`bounds`, buf)
     }
 }
 
@@ -17264,7 +17428,8 @@ sealed class CompanionBody {
         val `offsetX`: kotlin.Float, 
         val `offsetY`: kotlin.Float, 
         /**
-         * Marks on handwriting: it stays where that is, and takes no room under a paragraph.
+         * Marks on handwriting, or a drawing that stands free (`PEN INK` in `lines`): it stays where it is on the canvas,
+         * and takes no room under a paragraph.
          */
         val `pinned`: kotlin.Boolean, 
         /**
@@ -27112,6 +27277,44 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
+         * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, and ones that draw
+         * nothing. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it before giving a
+         * drawing that hangs under text to `InkSketcher`, which skips what follows an `AT`.
+         */
+    @Throws(CoreException::class) fun `checkDrawingLines`(`lines`: kotlin.String)
+        = 
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_check_drawing_lines(
+    
+        
+        FfiConverterString.lower(`lines`),_status)
+}
+    
+    
+
+        /**
+         * Reads a whole drawing and pins it, in the page's own ink, where `clear_spot` puts it. The box it places is the drawing
+         * with the card the app hangs under it: at least `card_width` wide, and `card_height` more below. `spot.width` and
+         * `spot.height` are not read.
+         */
+    @Throws(CoreException::class) fun `freeSketch`(`anchorId`: MarkId, `lines`: kotlin.String, `seed`: kotlin.UInt, `cardWidth`: kotlin.Float, `cardHeight`: kotlin.Float, `spot`: ClearSpotInput): FreeSketch {
+            return FfiConverterTypeFreeSketch.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_free_sketch(
+    
+        
+        FfiConverterTypeMarkId.lower(`anchorId`),
+        FfiConverterString.lower(`lines`),
+        FfiConverterUInt.lower(`seed`),
+        FfiConverterFloat.lower(`cardWidth`),
+        FfiConverterFloat.lower(`cardHeight`),
+        FfiConverterTypeClearSpotInput.lower(`spot`),_status)
+}
+    )
+    }
+    
+
+        /**
          * The most hands a sketch is ever drawn with: how many pen heads a host needs.
          */ fun `sketchPens`(): kotlin.UInt {
             return FfiConverterUInt.lift(
@@ -27174,6 +27377,20 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
+         * `ink_prompt()` for whoever draws from a note: without what ends it, on an earlier drawing, marks on handwriting and
+         * answering `NONE`.
+         */ fun `drawingGuide`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_drawing_guide(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
          * The lines of the sketch a request at byte `at` of a block may be a change of: the nearest hung there or above, newest on a
          * tie, without what the owner erased whole. Empty when none.
          */ fun `earlierSketch`(`items`: List<CompanionItemView>, `blockId`: MarkId, `at`: kotlin.UInt): kotlin.String {
@@ -27198,6 +27415,36 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     UniffiLib.uniffi_syncr_core_fn_func_ink_prompt(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * What a kept drawing draws, as its lines: without those that say which pen, and without what the owner erased whole.
+         * Empty for anything but a drawing.
+         */ fun `sketchLines`(`body`: CompanionBody): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_sketch_lines(
+    
+        
+        FfiConverterTypeCompanionBody.lower(`body`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a kept drawing stands free on the canvas, in the page's own ink: neither hung under text nor marks on
+         * handwriting.
+         */ fun `sketchStandsFree`(`body`: CompanionBody): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_sketch_stands_free(
+    
+        
+        FfiConverterTypeCompanionBody.lower(`body`),_status)
 }
     )
     }
@@ -27403,6 +27650,25 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
         FfiConverterSequenceTypeCardAnchor.lower(`anchors`),
         FfiConverterSequenceTypeCanvasCard.lower(`cards`),
         FfiConverterFloat.lower(`gap`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The top left corner for the box. It never overlaps `taken` and keeps `gap` from it.
+         *
+         * The wanted place if it is clear; otherwise the clear place nearest to it, a step down costing less than one to the
+         * right, then to the left, then up. The box stays between `left` and `right` and not above `top`; one too wide for that
+         * goes at `left`, below everything.
+         */
+    @Throws(CoreException::class) fun `clearSpot`(`input`: ClearSpotInput): HandlePoint {
+            return FfiConverterTypeHandlePoint.lift(
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_syncr_core_fn_func_clear_spot(
+    
+        
+        FfiConverterTypeClearSpotInput.lower(`input`),_status)
 }
     )
     }

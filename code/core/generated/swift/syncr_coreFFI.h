@@ -1193,6 +1193,16 @@ RustBuffer uniffi_syncr_core_fn_func_stroke_clusters(RustBuffer strokes, RustBuf
 RustBuffer uniffi_syncr_core_fn_func_edit_sketch(RustBuffer body, float column_x, float anchor_y, RustBuffer changes, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CHECK_DRAWING_LINES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CHECK_DRAWING_LINES
+void uniffi_syncr_core_fn_func_check_drawing_lines(RustBuffer lines, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FREE_SKETCH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_FREE_SKETCH
+RustBuffer uniffi_syncr_core_fn_func_free_sketch(RustBuffer anchor_id, RustBuffer lines, uint32_t seed, float card_width, float card_height, RustBuffer spot, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PENS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_PENS
 uint32_t uniffi_syncr_core_fn_func_sketch_pens(RustCallStatus *_Nonnull out_status
@@ -1214,6 +1224,12 @@ RustBuffer uniffi_syncr_core_fn_func_build_sketch_prompt_text(RustBuffer input, 
 RustBuffer uniffi_syncr_core_fn_func_build_sketch_query(RustBuffer input, RustBuffer request, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DRAWING_GUIDE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_DRAWING_GUIDE
+RustBuffer uniffi_syncr_core_fn_func_drawing_guide(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_EARLIER_SKETCH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_EARLIER_SKETCH
 RustBuffer uniffi_syncr_core_fn_func_earlier_sketch(RustBuffer items, RustBuffer block_id, uint32_t at, RustCallStatus *_Nonnull out_status
@@ -1223,6 +1239,16 @@ RustBuffer uniffi_syncr_core_fn_func_earlier_sketch(RustBuffer items, RustBuffer
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_INK_PROMPT
 RustBuffer uniffi_syncr_core_fn_func_ink_prompt(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_LINES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_LINES
+RustBuffer uniffi_syncr_core_fn_func_sketch_lines(RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_STANDS_FREE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_SKETCH_STANDS_FREE
+int8_t uniffi_syncr_core_fn_func_sketch_stands_free(RustBuffer body, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_WAIT_WORDS
@@ -1295,6 +1321,11 @@ RustBuffer uniffi_syncr_core_fn_func_layout_margins(RustBuffer input, RustCallSt
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_LAYOUT_CANVAS_CARDS
 RustBuffer uniffi_syncr_core_fn_func_layout_canvas_cards(RustBuffer anchors, RustBuffer cards, float gap, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CLEAR_SPOT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_CLEAR_SPOT
+RustBuffer uniffi_syncr_core_fn_func_clear_spot(RustBuffer input, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_FN_FUNC_OPEN_LIBRARY
@@ -1882,6 +1913,18 @@ uint16_t uniffi_syncr_core_checksum_func_edit_sketch(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CHECK_DRAWING_LINES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CHECK_DRAWING_LINES
+uint16_t uniffi_syncr_core_checksum_func_check_drawing_lines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FREE_SKETCH
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_FREE_SKETCH
+uint16_t uniffi_syncr_core_checksum_func_free_sketch(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_PENS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_PENS
 uint16_t uniffi_syncr_core_checksum_func_sketch_pens(void
@@ -1906,6 +1949,12 @@ uint16_t uniffi_syncr_core_checksum_func_build_sketch_query(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DRAWING_GUIDE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_DRAWING_GUIDE
+uint16_t uniffi_syncr_core_checksum_func_drawing_guide(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_EARLIER_SKETCH
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_EARLIER_SKETCH
 uint16_t uniffi_syncr_core_checksum_func_earlier_sketch(void
@@ -1915,6 +1964,18 @@ uint16_t uniffi_syncr_core_checksum_func_earlier_sketch(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_INK_PROMPT
 uint16_t uniffi_syncr_core_checksum_func_ink_prompt(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_LINES
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_LINES
+uint16_t uniffi_syncr_core_checksum_func_sketch_lines(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_STANDS_FREE
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_SKETCH_STANDS_FREE
+uint16_t uniffi_syncr_core_checksum_func_sketch_stands_free(void
     
 );
 #endif
@@ -1999,6 +2060,12 @@ uint16_t uniffi_syncr_core_checksum_func_layout_margins(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
 #define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_LAYOUT_CANVAS_CARDS
 uint16_t uniffi_syncr_core_checksum_func_layout_canvas_cards(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CLEAR_SPOT
+#define UNIFFI_FFIDEF_UNIFFI_SYNCR_CORE_CHECKSUM_FUNC_CLEAR_SPOT
+uint16_t uniffi_syncr_core_checksum_func_clear_spot(void
     
 );
 #endif

@@ -220,8 +220,8 @@ package struct NoteDocumentColumn: Equatable {
 
     /// Pans so `rect` (canvas units) is in view, its left and top edges first when it is bigger than the view. A rectangle already
     /// in view moves nothing.
-    package func reveal(_ rect: CGRect) {
-        guard !isCanvas else { return }
+    package func reveal(_ rect: CGRect, onCanvasToo: Bool = false) {
+        guard !isCanvas || onCanvasToo else { return }
         let view = visibleCanvasRect, pad: CGFloat = 20
         func delta(_ low: CGFloat, _ high: CGFloat, _ from: CGFloat, _ to: CGFloat) -> CGFloat {
             if low < from + pad { return low - pad - from }
