@@ -264,9 +264,12 @@ run_check() {
 
 # Build only the Mac app product (skipping SyncrMacChecks). prepare.sh is idempotent so an unchanged core
 # keeps SwiftPM's incremental build cache warm.
+# Development only: an incremental core rebuilds in about 3 s instead of 14 but makes live ink about 9% slower, so releases and
+# latency runs call prepare.sh without it. The native engine is there because the default one often recompiles unchanged modules.
+# shortcut: `--build-system native` is deprecated, drop the flag when SwiftPM removes it.
 mac_build() {
-  sh "$MAC/prepare.sh"
-  swift build --package-path "$MAC" --product SyncrMac
+  CARGO_PROFILE_RELEASE_INCREMENTAL=true sh "$MAC/prepare.sh"
+  swift build --build-system native --package-path "$MAC" --product SyncrMac
 }
 
 mac_update() {
@@ -398,7 +401,7 @@ case "$command" in
   mac_build) [[ $# -eq 0 ]] || fail 'mac_build takes no arguments'; mac_build ;;
   mac_run) mac_build; exec "$MAC/.build/debug/SyncrMac" "$@" ;;
   mac_update) [[ $# -le 1 ]] || fail 'Usage: ./syncr mac_update [APP_PATH]'; mac_update "$@" ;;
-  mac_check) sh "$MAC/prepare.sh"; swift run --package-path "$MAC" SyncrMacChecks "$@" ;;
+  mac_check) CARGO_PROFILE_RELEASE_INCREMENTAL=true sh "$MAC/prepare.sh"; swift run --package-path "$MAC" SyncrMacChecks "$@" ;;
   mac_sandbox) [[ $# -le 1 ]] || fail 'Usage: ./syncr mac_sandbox [note|themes|settings|ink|sketch|canvas|empty]'; mac_sandbox "$@" ;;
   check) run_check "$@" ;;
   status) [[ $# -eq 0 ]] || fail 'status takes no arguments'; python3 "$ROOT/scripts/status.py" ;;

@@ -34,7 +34,6 @@ import SyncrCheckKit
     Check("page.reply-caret", "page") { try replyCaretChecks() },
     Check("page.reply-drafts", "page") { try replyDraftChecks() },
     Check("page.escape", "page") { try escapeChecks() },
-    Check("page.dictation", "page") { try dictationChecks() },
 ]
 
 @MainActor private func threadChecks() throws {
@@ -74,8 +73,8 @@ import SyncrCheckKit
     }
     layer.show(items: [anchor] + ask("q", first: "First paragraph."), colour: .systemRed, controller: actions)
     try check(try card().buttons == ["Reply", "Fold", "Remove"], "threads: the row of an answer (\(try card().buttons))")
-    try check(try card().actionMenu().items.map(\.title) == ["Copy", "Read Aloud"], "threads: right-click")
-    try check(try card().accessibilityCustomActions()?.map(\.name) == ["Reply", "Fold", "Copy", "Read Aloud", "Remove", "Move to the left side", "Move to the right side"], "threads: every action has a name")
+    try check(try card().actionMenu().items.map(\.title) == ["Copy"], "threads: right-click")
+    try check(try card().accessibilityCustomActions()?.map(\.name) == ["Reply", "Fold", "Copy", "Remove", "Move to the left side", "Move to the right side"], "threads: every action has a name")
     func place() -> CGRect { layer.identified.first { $0.0 == "q" }.map { CGRect(x: $0.2, y: $0.3, width: $0.4, height: $0.5) } ?? .zero }
     try check(place().minX == editor.columnLeft && place().width == editor.textWidth, "threads: under its paragraph, on the column (\(place()))")
     let open = try card().fittedHeight
@@ -559,7 +558,7 @@ import SyncrCheckKit
     // While an answer is being written, a second ask or Challenge says so. Progress stays on the page.
     let page = try Page("The calls form a tree.")
     var lines: [String] = []
-    page.companion.onSay = { text, _ in lines.append(text) }
+    page.companion.onSay = { lines.append($0) }
     page.companion.debugScript(#"{"type":"reply","threadID":"{{thread}}","text":"Late."}"#, chunk: 4, delayMs: 500, askNow: false)
     settle(0.3); page.select(); page.companion.ask()
     try spinMainLoop("the ask is being answered", timeout: 10) { page.companion.passInFlight }
@@ -576,6 +575,8 @@ import SyncrCheckKit
     for drawing in [false, true] {
         let page = try Page("The calls form a tree.")
         page.select()
+        var lines: [String] = []
+        page.companion.onSay = { lines.append($0) }
         if drawing { page.companion.sketch() } else { page.companion.ask() }
         try spinMainLoop("it fails", timeout: 20) { !page.companion.passInFlight && page.view.liveAnswer?.stopped == true }
         settle(0.5)
@@ -583,6 +584,8 @@ import SyncrCheckKit
         let words = page.view.liveCard?.subviews.compactMap { ($0 as? NSTextField)?.stringValue } ?? []
         try check(why.contains("No recorded streaming pass left") && words.contains(why) && page.view.liveCard?.buttons == ["Ask again"] && (try page.items()).isEmpty,
                   "failed \(drawing ? "sketch" : "ask"): the reason and Ask again in its place (\(why), \(words), \(page.view.liveCard?.buttons ?? []))")
+        // The next key takes it out of the answer's place, so the status bar has it too.
+        try check(lines == [why], "failed: and it is said (\(lines))")
         page.companion.debugScript(drawing ? CannedSketch.thing : #"{"type":"reply","threadID":"{{thread}}","text":"Yes."}"#, chunk: 400, delayMs: 1, askNow: false)
         settle(0.3)
         page.companion.askAgain()
@@ -594,28 +597,6 @@ import SyncrCheckKit
 }
 
 /// After a reply is sent, or Esc on an empty line, the keys are back in the note's text.
-/// Dictation types into the note's text or a reply line, and into no other field.
-@MainActor private func dictationChecks() throws {
-    let page = try Page("A paragraph.")
-    let layer = CompanionCardLayer(editor: page.view.documentEditor), content = page.window.contentView!
-    content.addSubview(layer.overlay)
-    layer.show(items: [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: 12, detached: false))),
-                       companionItem("q", .marginNote(anchorId: "a1", kind: .question, text: "Question", reader: CompanionStore.words.askReader, state: .open, sources: [])),
-                       companionItem("q1", .threadMessage(marginId: "q", order: 1, who: .companion, text: "An answer.", sources: []))],
-               colour: .systemRed, controller: RecordingCompanionActions())
-    func types() -> NSTextView? { page.companion.voice.target?() }
-    page.window.makeFirstResponder(page.editor)
-    try check(types() === page.editor, "dictation: the note's text")
-    func card() -> ThreadCard { layer.identified.first { $0.0 == "q" }!.1 as! ThreadCard }
-    (card().row.subviews.first { $0.accessibilityLabel() == "Reply" } as! NSButton).performClick(nil)
-    let field = card().subviews.compactMap { $0 as? ReplyField }.first
-    try check(field?.currentEditor() != nil && types() === field?.currentEditor(), "dictation: a reply line (\(String(describing: types())))")
-    let other = NSTextField(frame: CGRect(x: 0, y: 0, width: 100, height: 24))
-    content.addSubview(other); page.window.makeFirstResponder(other)
-    try check(other.currentEditor() != nil && types() == nil, "dictation: no other field")
-    page.rig.model.onChange = nil
-}
-
 @MainActor private func replyCaretChecks() throws {
     let editor = DocumentEditor()
     editor.show(document: MemoryTextDocument("A paragraph."), title: "Caret", width: 1600)
@@ -641,6 +622,11 @@ import SyncrCheckKit
     _ = try open()
     press(#selector(NSResponder.cancelOperation(_:)))
     try check(card().subviews.allSatisfy { !($0 is ReplyField) } && window.firstResponder === editor.textView, "caret: Esc on an empty line, the text has the keys (\(String(describing: window.firstResponder)))")
+    // The answer goes while its reply is being typed (removed on the phone): the rest of the sentence is not the note's.
+    _ = try open()
+    (window.firstResponder as? NSTextView)?.insertText("Half a sen", replacementRange: NSRange(location: 0, length: 0))
+    layer.show(items: [], colour: .systemRed, controller: actions)
+    try check(window.firstResponder !== editor.textView, "caret: the card gone, the keys do not go into the note")
 }
 
 /// A half-typed reply is there when the note is shown again; one under a drawing stays until the redraw starts.

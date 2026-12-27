@@ -82,6 +82,7 @@ import SyncrCheckKit
         Check("art.sticky-title") { try stickyTitleChecks() },
         Check("art.scrollbar", "scrollbar") { try scrollBarChecks() },
         Check("art.code-highlight") { try codeHighlightChecks() },
+        Check("art.code-highlight.editors") { try codeHighlightEditorsChecks() },
         Check("draw-type", "draw") { try drawTypeChecks() },
         Check("draw-mode", "draw") { try drawModeChecks() },
         Check("draw-mode.cursor-ink", "draw") { try cursorInkChecks() },

@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "brag-slim": {
+      "commit": "9768adf0ed262f6459ef9e824b56534385733a5f",
+      "computedHash": "bbd0ada9c1570e6c8caa015198a3aab1d295bd8ac9e4301cd69a1783ef8ff742",
+      "skillPath": "skills/brag-slim/SKILL.md",
+      "source": "latent-spaces/brag",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

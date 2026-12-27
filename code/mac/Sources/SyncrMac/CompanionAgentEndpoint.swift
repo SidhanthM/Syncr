@@ -363,10 +363,14 @@ package final class AgentEndpoint: @unchecked Sendable {
             return .result(await waitForRequest(connection, note: note, linkedOnly: linkedOnly, seconds: min(1500, max(5, asked)), token: token))
         case "answer":
             guard let id = arguments["id"] as? String, let text = arguments["text"] as? String else { return Self.refusal("Give the request's id and the answer's text.") }
-            var said = link.answer(connection: connection.id, id: id, text: text)
+            var over = false
+            var said = link.answer(connection: connection.id, id: id, text: text) { over = true }
             let taken = said == AgentLink.taken
-            // A helper that was answering when `link` moved on has no wait to end: it is told here.
-            if taken, let note = lock.withLock({ connection.took.removeValue(forKey: id) }), note != lock.withLock({ connection.linked }) { said += " " + Self.movedOn }
+            // A helper that was answering when `link` moved on has no wait to end: it is told with its last word on the request.
+            if over, let note = lock.withLock({ connection.took.removeValue(forKey: id) }) {
+                let now = lock.withLock { connection.linked }
+                if note != now { said = said.replacingOccurrences(of: " Call wait_for_request.", with: "") + " " + (now == nil ? Self.noteGone : Self.movedOn) }
+            }
             return .result(Self.text(said, error: !taken))
         case "link":
             guard let title = Self.words(arguments["note"]) else { return Self.refusal("note is the note's title.") }

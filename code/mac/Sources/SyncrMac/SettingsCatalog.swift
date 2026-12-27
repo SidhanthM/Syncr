@@ -20,7 +20,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
 /// A row of Settings.
 package struct SettingItem: Identifiable {
     package enum ID: String {
-        case provider, model, newNotes, limits, unlimited, readers, voice, speed
+        case provider, model, newNotes, limits, unlimited, readers
         case phone, phoneLink, bluetoothInk, trackpadAccess, pairPhone
         case appearance, lightTheme, darkTheme, reduceMotion
         case textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll
@@ -46,8 +46,6 @@ package enum SettingsCatalog {
         .init(id: .limits, category: .companion, title: "Daily limit", detail: "", keywords: "AI usage budget daily tokens unmetered requests limits answers"),
         .init(id: .unlimited, category: .companion, title: "Unlimited", detail: "Never stops to ask. Every answer uses your own account.", keywords: "AI daily limit budget usage no limit"),
         .init(id: .readers, category: .companion, title: "Readers", detail: "Points of view to choose from in a note", keywords: "AI reader personas descriptions instructions name"),
-        .init(id: .voice, category: .companion, title: "Voice", detail: "", keywords: "speech audio read aloud dictation microphone"),
-        .init(id: .speed, category: .companion, title: "Speech speed", detail: "", keywords: "voice speech slower faster rate read aloud"),
         .init(id: .phone, category: .connection, title: "Your phone", detail: "", keywords: "status connected wifi wi-fi bluetooth phone link"),
         .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "", keywords: "status connected wifi wi-fi on off"),
         .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls", keywords: "for live ink ble radio hitch gap lag stall wifi wireless offline no network pen phone"),

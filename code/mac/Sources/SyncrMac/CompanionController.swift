@@ -52,11 +52,9 @@ import SyncrCompanion
     private(set) var snapshot: NoteSnapshot?
     package private(set) var readers = Reader.starters
     package private(set) var preferences = CompanionPreferences()
-    package let voice = CompanionVoice()
     /// Where the pen's own trace lines go: the engine's file, when tracing is on.
     package var penTrace = TraceSink.fromEnvironment()
     let images = NoteImageStore()
-    package private(set) var voicePreferences = VoicePreferences()
     /// One engine per shown note whose companion is on: created when the note is first used, shut down when another is shown or the
     /// note's companion is turned off.
     var engines: [String: CompanionEngine] = [:]
@@ -147,15 +145,6 @@ import SyncrCompanion
         preferences = state.preferences
         readers = state.readers
         shownMeter = state.meter
-        loadVoice()
-        voice.target = { [weak detail] in
-            // Dictation goes to the note's text, or to a thread's reply line (its field editor).
-            guard let detail, let typing = detail.window?.firstResponder as? NSTextView,
-                  typing === detail.documentEditor.textView || typing.delegate as AnyObject? is ReplyField else { return nil }
-            return typing
-        }
-        voice.status = { [weak self] in self?.say($0, stays: self?.voice.listening == true) }
-        voice.install()
         detail.onCompanionActivity = { [weak self] ink in self?.activity(ink: ink) }
         detail.onCompanionTyped = { [weak self] text in self?.typed(text) }
         detail.answers.onChoose = { [weak self] mode in self?.choose(mode) }
@@ -171,8 +160,8 @@ import SyncrCompanion
 
     /// The day's budget, for the window's status bar: text, tooltip, paused.
     var onBudget: ((String, String, Bool) -> Void)?
-    /// A refusal or failure for the status bar; `stays` while dictation listens.
-    package var onSay: ((String, Bool) -> Void)?
+    /// A refusal or failure for the status bar.
+    package var onSay: ((String) -> Void)?
 
     /// Whether the pill, the ring and the AI Lasso may offer anything now.
     package var canBeAsked: Bool {
@@ -249,9 +238,11 @@ import SyncrCompanion
             noteID = nil; snapshot = nil; revision = ""; requestGeneration += 1; written = [:]; heldAt = nil
             let state = CompanionLibraryFiles.state(model)
             preferences = state.preferences
+            // A copy of a library has the same note ids: no session stays in its note.
+            agentEndpoint?.forget(unless: { _ in false })
             updateAgentEndpoint()
             readers = state.readers; shownMeter = state.meter
-            loadVoice(); images.forget()
+            images.forget()
             savedBudget = nil; renderColour = nil
             catalog.reset()
             #if SYNCR_DEBUG_CONTROL
@@ -273,7 +264,6 @@ import SyncrCompanion
         }
         if noteID != id {
             discardPass(forceSketch: true); setReadingAlong(false)
-            voice.stop(); voice.silence()
             noteID = id; requestGeneration += 1; snapshot = nil; revision = ""
             previousPassText = detail.documentEditor.textView.string; pendingChange = false
             renderText = ""; renderItems = []; renderImages = []; renderColour = nil
@@ -719,8 +709,10 @@ import SyncrCompanion
         // Stop drops whatever is being made; a failure only its own drawing.
         if let run = sketchRun, !run.storing, why == nil || run === state?.sketch { drop(run) }
         if let state = pass { state.wait.words = ""; end(state, commit: false, cancelEngine: true) }
-        // The next reader, or another drawing, now has the place: the reason goes to the status bar.
-        if let why, pass != nil || sketchRun != nil { say(why); return }
+        // Said in the status bar too: the next key takes the reason out of the answer's place.
+        if let why { say(why) }
+        // The next reader, or another drawing, now has the place.
+        if why != nil, pass != nil || sketchRun != nil { return }
         again = ask
         detail.liveAnswer = stopped
     }
@@ -869,9 +861,9 @@ import SyncrCompanion
         updateStatus()
     }
     /// A refusal or a failure the person has to see; progress goes to `setStatus` alone, the page shows it.
-    func say(_ text: String, stays: Bool = false) {
+    func say(_ text: String) {
         setStatus(text)
-        onSay?(text, stays)
+        onSay?(text)
     }
     static let stillWriting = "Syncr is still writing"
     private func updateStatus() {
@@ -886,24 +878,6 @@ import SyncrCompanion
             case .failure(let e): self.say(e.localizedDescription); stored?(false)
             }
             done?()
-        }
-    }
-
-    // MARK: Voice
-
-    private func loadVoice() {
-        voicePreferences = CompanionLibraryFiles.voice(model)
-        voice.voiceID = voicePreferences.identifier; voice.rate = voicePreferences.rate
-    }
-    package func saveVoice(_ value: VoicePreferences) {
-        voicePreferences = value; voice.voiceID = value.identifier; voice.rate = value.rate
-        CompanionLibraryFiles.save(value, in: model)
-    }
-    package func readAloud(_ body: CompanionBody) {
-        switch body {
-        case .marginNote(_, _, let text, _, let state, _): if state != .dismissed { voice.speak(text) }
-        case .threadMessage(_, _, .companion, let text, _): voice.speak(text)
-        default: break
         }
     }
 

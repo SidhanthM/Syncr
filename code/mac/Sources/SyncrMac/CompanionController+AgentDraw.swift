@@ -87,10 +87,12 @@ extension CompanionController {
 
     /// One draw at a time in the app: the next starts when the one before it is stored and its reload is over.
     func agentDrawInTurn(_ drawing: AgentDrawing) async -> Result<String, AgentRefusal> {
-        let before = agentDraws
-        let mine = Task { () -> Result<String, AgentRefusal> in await before?.value; return await self.drawNow(drawing) }
+        // The task in turn is not the caller's: that its call was cancelled, or its connection closed, is handed on.
+        // The library it was asked in, taken before it waits its turn: a copy has the same note ids.
+        let before = agentDraws, dropped = WorkerBox(false), library = model.folder
+        let mine = Task { () -> Result<String, AgentRefusal> in await before?.value; return await self.drawNow(drawing, in: library, dropped: dropped) }
         agentDraws = Task { _ = await mine.value }
-        return await mine.value
+        return await withTaskCancellationHandler { await mine.value } onCancel: { dropped.set(true) }
     }
 
     /// What the worker is to write.
@@ -100,17 +102,25 @@ extension CompanionController {
         var column: (x: Float, width: Float, y: Float)
         /// What a free drawing keeps off; what a hung one goes below.
         var taken: [CGRect] = [], stays: [CGRect] = []
+        /// What the card under a free drawing takes.
+        var card = DrawPlace.cardHeight
         var canvas: Bool
     }
     private struct Drawn: Sendable { var id: String; var height: CGFloat? }
 
-    private func drawNow(_ asked: AgentDrawing) async -> Result<String, AgentRefusal> {
+    private func drawNow(_ asked: AgentDrawing, in library: URL, dropped: WorkerBox<Bool>) async -> Result<String, AgentRefusal> {
         let id = asked.note
+        // Nobody is left to ask for it once the call or the socket is gone, or another library is chosen.
+        func wanted() -> Bool { !dropped.get() && agentEndpoint != nil && model.folder == library }
+        let cancelled = AgentRefusal("That draw was cancelled.")
         // Before anything is written, homes included.
         do { try checkDrawingLines(lines: asked.lines) }
         catch CoreError.InvalidInput(let why, _) { return .failure(Self.refusal(why)) }
         catch { return .failure(AgentRefusal("Syncr could not read those lines.")) }
-        guard await settled(id) else { return .failure(AgentRefusal(Self.stillOpening)) }
+        let loaded = await settled(id)
+        // A dropped draw neither saves nor reads anything.
+        guard wanted() else { return .failure(cancelled) }
+        guard loaded else { return .failure(AgentRefusal(Self.stillOpening)) }
         // Typing not yet saved goes in first, as for Sketch.
         if shows(id) {
             detail.documentEditor.flush()
@@ -126,8 +136,6 @@ extension CompanionController {
 
         // From here to the write nothing waits: what the page knows is of one moment.
         let onScreen = shows(id), canvas = stored.kind == .canvas, title = AgentEndpoint.quoted(stored.title)
-        // Loose ink gets its home, so that it moves with its words when room opens.
-        if onScreen { detail.inkPage.homeLoose() }
         var changed: CompanionItemView?
         if let old = asked.insteadOf {
             guard let item = DrawRead.changeable(stored.companionItems, mine: mine, standsFree: { sketchStandsFree(body: $0) }).first(where: { $0.id == old }) else { return .failure(AgentRefusal(Self.unchangeable)) }
@@ -171,7 +179,12 @@ extension CompanionController {
             if let changed, pinned.contains(changed.id) { standing = .zero }
             if let ink = asked.ink, !live.isDisjoint(with: ink) { inkBox = .zero }
         }
-        if let ink = asked.ink { inkAt = (onScreen ? model.drawing?.homes.ties : InkHomes(stored).ties)?.first { ink.contains($0.stroke) }.map { Int($0.at) } }
+        // Ink with no home yet counts as belonging where it would be given one; working that out is slow, so only then.
+        if let ink = asked.ink {
+            let named = { (ties: [InkTie]) in ties.first { ink.contains($0.stroke) } }
+            let tie = onScreen ? model.drawing.flatMap { named($0.homes.ties) } ?? named(detail.inkPage.tiesOnceHomed()) : named(InkHomes(stored).ties)
+            inkAt = tie.map { Int($0.at) }
+        }
         write.text = facts.text
         let target: DrawPlace.Target
         if let changed { target = .change(free: pinned.contains(changed.id) ? standing : nil) }
@@ -180,21 +193,33 @@ extension CompanionController {
         else { target = .none }
         write.place = DrawPlace.of(target, facts)
         if case .refused(let why) = write.place { return .failure(AgentRefusal(why)) }
+        // The last look before anything is written.
+        guard wanted() else { return .failure(cancelled) }
+        // The end of the paragraph that makes room: the new words', or the one the drawing being changed hangs under.
+        var end: Int?
+        if case .hang(let span) = write.place { end = span.end }
+        else if case .keep = write.place, let changed, case .sketch(let a, _, _, _, _, _, _) = changed.body,
+                case .anchor(.text(_, _, let last, _), _) = stored.companionItems.first(where: { $0.id == a })?.body { end = Int(last) }
         if onScreen, let drawing = model.drawing {
+            // Room is about to open: loose ink gets its home first, so that it moves with its words. A refusal and a free
+            // drawing open none, and store nothing.
+            switch write.place { case .hang, .keep: detail.inkPage.homeLoose(); default: break }
             // Where the drawing hangs: under new words, or where the one being changed does.
-            var end: Int?
             if case .hang(let span) = write.place {
-                end = span.end
                 write.column.y = detail.sketchRequest(anchorID: "", passageEnd: CompanionRequestBuilder.passageEnd(span, in: facts.text), seed: 0).anchorY
-            } else if case .keep = write.place, let changed, case .sketch(let a, _, _, _, _, _, _) = changed.body,
-                      case .anchor(.text(_, _, let last, _), _) = stored.companionItems.first(where: { $0.id == a })?.body, let at = drawing.overlay.sketchOffsets[changed.id] {
-                end = Int(last)
+            } else if let changed, let at = drawing.overlay.sketchOffsets[changed.id] {
                 write.column.y = at.y
-            }
+            } else { end = nil }
             if let end {
                 write.stays = DrawPlace.stays(detail.ownerInk().map { ($0.markId, CompanionPage.box($0)) }, ties: drawing.homes.ties, text: facts.text, end: end)
             }
+        } else if let end, !DrawPlace.stays(stored.strokes.filter { !$0.tombstone }.map { ($0.id, .zero) }, ties: InkHomes(stored).ties, text: facts.text, end: end).isEmpty {
+            // Off screen, where the ink that would stay reaches is not known: refused, as loose ink is.
+            return .failure(AgentRefusal("Open \(title) in Syncr first."))
         }
+
+        // The card keeps the last thing said under the drawing.
+        if case .free = write.place { write.card = max(DrawPlace.cardHeight, detail.freeCardHeight(caption: Self.lastSaid(asked.lines))) }
 
         let box = WorkerBox<Drawn?>(nil), pending = write, over = WorkerBox(false)
         let result: Result<NoteSnapshot, Error> = await withCheckedContinuation { done in
@@ -221,6 +246,12 @@ extension CompanionController {
         let visible = workspace.active == id
         if !visible { say("\(asked.by) drew in \(title)") }
         return .success("Drawn in \(title), \(Self.where_(write.place, asked, facts)). Its id is \(drawn.id). It is \(visible ? "" : "not ")on screen.")
+    }
+
+    private static func lastSaid(_ lines: String) -> String {
+        let request = SketchRequest(seed: 0, anchorId: "", columnX: 0, columnWidth: Float(DocumentLayout.columnWidth()), anchorY: 0, obstacles: [], clusters: [])
+        guard let sketcher = try? InkSketcher(request: request) else { return "" }
+        return (sketcher.feed(bytes: Data(lines.utf8)) + sketcher.finish()).reduce("") { if case .say(_, let caption) = $1 { caption } else { $0 } }
     }
 
     nonisolated private static let unchangeable = "That drawing cannot be changed: it is gone, was edited, or was not drawn by this Mac. Call read_note with to_draw again."
@@ -295,7 +326,7 @@ extension CompanionController {
             let spot = ClearSpotInput(width: 0, height: 0, near: SketchRect(near), taken: write.taken.map { SketchRect($0) }, gap: Float(DrawPlace.gap),
                                       left: write.canvas ? nil : Float(DrawPlace.phone.lowerBound), right: write.canvas ? nil : Float(DrawPlace.phone.upperBound), top: top.map { Float($0) })
             // The card under the drawing, and the room between them, are part of its size.
-            let made = try freeSketch(anchorId: anchorID, lines: write.lines, seed: seed, cardWidth: Float(DrawPlace.cardWidth), cardHeight: Float(DrawPlace.cardHeight + 16), spot: spot)
+            let made = try freeSketch(anchorId: anchorID, lines: write.lines, seed: seed, cardWidth: Float(DrawPlace.cardWidth), cardHeight: Float(write.card + 16), spot: spot)
             let b = made.bounds
             let target = AnchorTarget.canvas(sheetId: sheet.id, x: Double(b.x), y: Double(b.y), width: Double(b.width), height: Double(b.height))
             if let changed, let anchor, case .anchor(_, let began) = anchor.body {

@@ -227,12 +227,6 @@ import SyncrCore
         case .readers:
             guard let companion else { return nil }
             control = opens(item, "\(companion.readerCount) \(companion.readerCount == 1 ? "reader" : "readers")")
-        case .voice:
-            guard let companion else { return nil }
-            control = companion.voice
-        case .speed:
-            guard let companion else { return nil }
-            control = companion.speedRow
         case .phone, .phoneLink, .bluetoothInk, .trackpadAccess, .pairPhone:
             return connection.row(item, open: { [weak self] in self?.open(.phone) }, pair: { [weak self] in self?.onCommand?(.pairPhone) })
         case .appearance:
@@ -552,7 +546,6 @@ import SyncrCore
         case let field as NSTextField: field.isEditable && field.isEnabled
         case let text as NSTextView: text.isEditable
         case let button as NSButton: button.isEnabled
-        case let slider as NSSlider: slider.isEnabled
         case let toggle as SettingsSwitch: toggle.isEnabled
         case let picker as SettingsPicker: picker.isEnabled
         case is SettingsSegments: true

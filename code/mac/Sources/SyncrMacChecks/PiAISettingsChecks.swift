@@ -29,7 +29,6 @@ final class FakeAccounts: PiAIAccounts, @unchecked Sendable {
 @MainActor private final class FakeSource: CompanionSettingsSource {
     var preferences = CompanionPreferences()
     var readers = Reader.starters
-    var voicePreferences = VoicePreferences()
     var settingsModels: [ProviderModel] = []
     var settingsProviderState = "Fake"
     var settingsMeter = BudgetMeter(day: BudgetMeter.dayKey())
@@ -37,7 +36,6 @@ final class FakeAccounts: PiAIAccounts, @unchecked Sendable {
     func refreshModels() { refreshes += 1 }
     func savePreferences(_ value: CompanionPreferences) { preferences = value }
     func saveReaders(_ value: [Reader]) throws {}
-    func saveVoice(_ value: VoicePreferences) {}
 }
 
 @MainActor func piAISettingsChecks() throws {

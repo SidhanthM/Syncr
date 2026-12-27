@@ -9,7 +9,7 @@ import SyncrCore
     private let live = NSTextField(labelWithString: "")
     private let budget = NSTextField(labelWithString: "")
     private let said = NSTextField(labelWithString: "")
-    private var lasting = "", saidEnds: Timer?
+    private var saidEnds: Timer?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -56,14 +56,13 @@ import SyncrCore
         live.textColor = text?.contains("could not save") == true ? Theme.needsYou : Theme.muted
         live.isHidden = text == nil
     }
-    /// What the companion refused or could not do: 8 seconds, or until the next. A line that `stays` lasts until "" takes it back.
-    func show(said text: String, stays: Bool) {
-        if stays || text.isEmpty { lasting = text }
+    /// What the companion refused or could not do: 8 seconds, or until the next.
+    func show(said text: String) {
         saidEnds?.invalidate()
         put(text)
         guard !text.isEmpty else { return }
         NSAccessibility.post(element: window ?? self, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-        if !stays { saidEnds = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self.map { $0.put($0.lasting) } } } }
+        saidEnds = Timer.scheduledTimer(withTimeInterval: 8, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.put("") } }
     }
     private func put(_ text: String) {
         said.stringValue = text

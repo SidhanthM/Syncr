@@ -6,12 +6,11 @@ import SyncrMacKit
 @MainActor private final class SettingsCompanionSource: CompanionSettingsSource {
     var preferences = CompanionPreferences()
     var readers = Reader.starters
-    var voicePreferences = VoicePreferences()
     var settingsModels: [ProviderModel] = []
     var settingsProviderState = "Signed in · recorded, no network"
     var settingsAgentSocket = "/tmp/syncr-check/agent.sock"
     var settingsMeter = BudgetMeter(day: BudgetMeter.dayKey())
-    var refreshes = 0, preferenceSaves = 0, readerSaves = 0, voiceSaves = 0
+    var refreshes = 0, preferenceSaves = 0, readerSaves = 0
     var failReaders = false
     func refreshModels() { refreshes += 1 }
     func savePreferences(_ value: CompanionPreferences) {
@@ -23,7 +22,6 @@ import SyncrMacKit
         if failReaders { throw CocoaError(.fileWriteNoPermission) }
         try Reader.validate(value); readers = value; readerSaves += 1
     }
-    func saveVoice(_ value: VoicePreferences) { voicePreferences = value; voiceSaves += 1 }
 }
 
 /// The rows of the open list under `picker`'s window or form.
@@ -81,7 +79,7 @@ import SyncrMacKit
     // Fake sign-ins too: choosing pi-ai must not reach the helper or the Keychain.
     let signIns = PiAISignInModel(accounts: FakeAccounts(), open: { _ in })
     let view = CompanionSettingsView(source: source, pi: signIns)
-    let model = view.model, voice = view.voice
+    let model = view.model
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-inline-settings-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     let preferences = AppPreferences(url: root.appendingPathComponent("preferences.json"))
@@ -151,10 +149,10 @@ import SyncrMacKit
     // Find keeps the rows that match.
     try find(NSButton.self, "Find", in: settings.overlay).performClick(nil); layout()
     let search = try find(NSSearchField.self, "Search all settings", in: settings.overlay)
-    search.stringValue = "voice"; try act(search); layout()
-    try check(voice.window === window && model.window == nil && !says("Appearance"), "Find keeps the rows that match")
+    search.stringValue = "inference"; try act(search); layout()
+    try check(model.window === window && !says("Daily limit") && !says("Appearance"), "Find keeps the rows that match")
     search.stringValue = "keychain"; try act(search); layout()
-    try check(has("Who answers: ChatGPT plan (Codex)") && voice.window == nil, "and reaches the sign-ins")
+    try check(has("Who answers: ChatGPT plan (Codex)") && model.window == nil, "and reaches the sign-ins")
     search.stringValue = "nonexistent-giraffe"; try act(search); layout()
     try check(says("No settings found"), "nothing found is said")
     settings.close(); settings.show(); layout()
@@ -203,6 +201,18 @@ import SyncrMacKit
     window.makeFirstResponder(twins); send(49, " "); send(125); send(36, "\r")
     try check(picked == "second" && twins.selectedID == "second", "two items with one title are told apart")
     twins.removeFromSuperview()
+    // At the foot of the window a list has no room below: it opens upwards and stays inside.
+    let foot = SettingsPicker(label: "Foot", plain: true)
+    foot.set((1...8).map { .init(id: "\($0)", title: "Row \($0)") }, selected: "1")
+    settings.overlay.addSubview(foot)
+    NSLayoutConstraint.activate([foot.trailingAnchor.constraint(equalTo: settings.overlay.trailingAnchor, constant: -8),
+                                 foot.bottomAnchor.constraint(equalTo: settings.overlay.bottomAnchor, constant: -8)])
+    layout()
+    _ = foot.accessibilityPerformPress()
+    let over = try placed(foot)
+    try check(against(over) && over.list.minY > over.field.maxY, "a list stays in the window (\(over))")
+    _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
+    foot.removeFromSuperview()
 
     // Readers: no Save, each field is kept as it is left.
     let name = try find(NSTextField.self, "Reader name staff-engineer", in: view)
@@ -286,20 +296,6 @@ import SyncrMacKit
     try check(source.preferences.tokenLimit == 42000 && source.preferences.requestLimit == 75, "valid limits save inline")
     settings.open(nil); layout()
     try check(try rowButton("Daily limit", in: settings.overlay).title == "About 15 answers", "the row follows the numbers")
-    let speed = try find(NSSlider.self, "Speech speed", in: settings.overlay)
-    speed.floatValue = 0.4; try act(speed)
-    try check(source.voiceSaves == 1 && abs(source.voicePreferences.rate - 0.4) < 0.001, "voice controls save inline")
-    window.setContentSize(NSSize(width: 900, height: 520)); layout()
-    window.makeFirstResponder(voice); _ = voice.scrollToVisible(voice.bounds); layout()
-    if voice.items.count > 3 {
-        // Scrolled to the foot of the window, it has no room below.
-        _ = voice.accessibilityPerformPress()
-        let at = try placed(voice)
-        try check(against(at), "a list stays in the window (\(at))")
-        _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
-    }
-    window.setContentSize(NSSize(width: 1280, height: 848)); layout()
-
     // Segments save, switches toggle with Space, Tab reaches every kind of control.
     defer { NSApp.appearance = nil }
     settings.show(page: .appearance); layout()
@@ -322,7 +318,7 @@ import SyncrMacKit
         }
     }
     let labels = tabbed(60).compactMap { ($0 as? NSView)?.accessibilityLabel() }
-    for wanted in ["Find", "Close Settings", "Model", "In new notes, answer", "Unlimited", "Voice", "Speech speed", "Phone link", "Colour mode",
+    for wanted in ["Find", "Close Settings", "Model", "In new notes, answer", "Unlimited", "Phone link", "Colour mode",
                    "Reduce motion", "Text size", "Keep lines short", "Open the last note at start", "Import notes"] {
         try check(labels.contains(wanted), "Tab reaches \(wanted): \(labels)")
     }

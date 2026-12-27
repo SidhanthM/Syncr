@@ -11,12 +11,12 @@ import SyncrCore
     private struct Key: Hashable { var language: String; var code: String }
     private static var cache: [Key: [CodeSpan]] = [:]
     private static var order: [Key] = []
-    private static var pending: Set<Key> = []
-    private static var wanted: Set<Key> = []
+    /// The blocks being highlighted, each with how to restyle every editor whose latest pass asked for it.
+    private static var waiting: [Key: [ObjectIdentifier?: @MainActor () -> Void]] = [:]
     private static let capacity = 64
 
     /// The spans for `code`, or nil when a large block is still being highlighted (or is too big to be).
-    static func spans(language: String, code: String, onReady: (@MainActor () -> Void)? = nil) -> [CodeSpan]? {
+    static func spans(language: String, code: String, editor: ObjectIdentifier? = nil, onReady: (@MainActor () -> Void)? = nil) -> [CodeSpan]? {
         let key = Key(language: language, code: code)
         if let hit = cache[key] { return hit }
         let size = code.utf8.count
@@ -26,23 +26,23 @@ import SyncrCore
             store(spans, for: key)
             return spans
         }
-        wanted.insert(key)
-        if pending.insert(key).inserted {
+        let started = waiting[key] != nil
+        waiting[key, default: [:]][editor] = onReady
+        if !started {
             Task.detached(priority: .userInitiated) {
                 let spans = highlightCode(language: language, code: code)
                 await MainActor.run {
-                    pending.remove(key)
                     store(spans, for: key)
-                    // Stale if the text has moved on since: the result stays cached but nothing restyles.
-                    if wanted.remove(key) != nil { onReady() }
+                    // None left when every text has moved on since: the result stays cached and nothing restyles.
+                    for ready in (waiting.removeValue(forKey: key) ?? [:]).values { ready() }
                 }
             }
         }
         return nil
     }
 
-    /// Forgets which large blocks the latest styling pass asked for.
-    static func beginPass() { wanted.removeAll() }
+    /// Forgets which large blocks this editor's last styling pass asked for.
+    static func beginPass(_ editor: ObjectIdentifier?) { for key in waiting.keys { waiting[key]?[editor] = nil } }
 
     private static func store(_ spans: [CodeSpan], for key: Key) {
         if cache[key] == nil { order.append(key) }
@@ -66,7 +66,7 @@ import SyncrCore
     static func isPlain(_ token: CodeToken) -> Bool { token == .variable || token == .operator || token == .punctuation }
 
     /// Colours the code lines of every fenced block in `text`, over the base ink `attributed` already set.
-    static func colourBlocks(_ lines: [MarkdownLine], text: NSString, into out: NSMutableAttributedString, onReady: (@MainActor () -> Void)? = nil) {
+    static func colourBlocks(_ lines: [MarkdownLine], text: NSString, into out: NSMutableAttributedString, editor: ObjectIdentifier? = nil, onReady: (@MainActor () -> Void)? = nil) {
         var i = 0
         while i < lines.count {
             guard case .code(let language) = lines[i].kind else { i += 1; continue }
@@ -76,7 +76,7 @@ import SyncrCore
             i = j + 1
             guard end > start, end <= text.length, !language.isEmpty else { continue }
             let code = text.substring(with: NSRange(location: start, length: end - start))
-            guard let spans = spans(language: language, code: code, onReady: onReady) else { continue }
+            guard let spans = spans(language: language, code: code, editor: editor, onReady: onReady) else { continue }
             for span in spans {
                 let range = NSRange(location: start + Int(span.start), length: Int(span.end - span.start))
                 guard NSMaxRange(range) <= out.length else { continue }

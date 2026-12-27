@@ -120,7 +120,6 @@ import SyncrCore
                 say(String(format: "pad-frame %.1f,%.1f,%.1f,%.1f view=%.1f,%.1f,%.1f,%.1f", f.minX, f.minY, f.width, f.height, v.minX, v.minY, v.width, v.height))
             }
         case "pad-whole": link.debugPad(local: false, aspect: 1.6, frame: nil); say("ack pad-whole")
-        case "dictation-status": say(CompanionVoice.dictationAvailability)
         case "image-file": if words.count == 2, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])) { detail.documentEditor.textView.onImage?(data, detail.documentEditor.textView.selectedRange().location); say("ack image-file") }
         case "ai-mode": if words.count == 2, let mode = Int(words[1]), (0...2).contains(mode) { companion.debugMode(mode); say("ack ai-mode") }
         case "ai-script", "ai-record", "ai-all":

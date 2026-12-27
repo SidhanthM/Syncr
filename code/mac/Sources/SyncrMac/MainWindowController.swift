@@ -139,7 +139,7 @@ import SyncrCore
         titleTrailing.onPhone = { [weak self] in self?.phoneMenu(at: $0) }
         detail.onLiveStatus = { [weak self] in self?.statusBar.show(live: $0) }
         companion.onBudget = { [weak self] text, tip, paused in self?.statusBar.show(budget: text, tooltip: tip, paused: paused) }
-        companion.onSay = { [weak self] text, stays in self?.statusBar.show(said: text, stays: stays) }
+        companion.onSay = { [weak self] text in self?.statusBar.show(said: text) }
         sidebar.delegate = self
         detail.onError = { [weak self] in self?.fail($0) }
         detail.onDeleteRefused = { [weak self] id in self?.askToDelete(id) }

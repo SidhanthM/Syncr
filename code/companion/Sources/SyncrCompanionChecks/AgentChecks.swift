@@ -73,7 +73,11 @@ func agentProviderChecks() async throws {
     func isGivenUp(_ error: any Error) -> Bool { String(describing: error).hasPrefix("Your agent gave no answer Syncr can show.") }
     let refusing = Task { try await collect(provider.stream(try request())) }
     guard case .request(let hard) = await link.wait(connection: "a", seconds: 5) else { throw CheckFailure("the refused request was taken") }
-    try check(link.answer(connection: "a", id: hard.id, text: "no").hasSuffix("Send the whole answer again.") && link.answer(connection: "a", id: hard.id, text: "no").hasSuffix("Call wait_for_request."), "the second refusal is the last")
+    var over = 0
+    try check(link.answer(connection: "a", id: hard.id, text: "no") { over += 1 }.hasSuffix("Send the whole answer again.") && over == 0, "the first refusal asks again")
+    try check(link.answer(connection: "a", id: hard.id, text: "no") { over += 1 }.hasSuffix("Call wait_for_request.") && over == 1, "the second refusal is the last")
+    _ = link.answer(connection: "a", id: hard.id, text: "no") { over += 1 }
+    try check(over == 2, "as is an answer to nothing")
     try await expectError("a request refused twice lived", matching: isGivenUp) { _ = try await refusing.value }
     // A program waiting again with a request open gets it once more; after that it has given up.
     let lost = Task { try await collect(provider.stream(try request())) }

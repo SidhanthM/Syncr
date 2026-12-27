@@ -258,22 +258,29 @@ import SyncrCore
     /// Loose ink gets its home now, by the page as shown: room is about to open under a paragraph, and ink without one
     /// would stay where it is.
     package func homeLoose() {
-        guard shown(), !model.loading, let drawing = model.drawing else { return }
-        let untied = self.untied(drawing)
-        guard !untied.isEmpty, let page = measure(ink: shownBoxes(drawing)) else { return }
-        home(untied, text: page.text, on: page.shown, in: drawing)
+        guard let loose = loose() else { return }
+        home(loose.strokes, text: loose.page.text, on: loose.page.shown, in: loose.drawing)
         update()
+    }
+    /// The ties as `homeLoose` would leave them, with nothing stored and nothing changed on the page.
+    package func tiesOnceHomed() -> [InkTie] {
+        guard let loose = loose() else { return model.drawing?.homes.ties ?? [] }
+        let was = loose.drawing.homes
+        defer { loose.drawing.homes = was }
+        _ = record(loose.strokes, text: loose.page.text, on: loose.page.shown, in: loose.drawing)
+        return loose.drawing.homes.ties
+    }
+    /// The ink without a home and the page it stands on; nil when there is none.
+    private func loose() -> (strokes: [DrawStroke], page: Page, drawing: Drawing)? {
+        guard shown(), !model.loading, let drawing = model.drawing else { return nil }
+        let untied = self.untied(drawing)
+        guard !untied.isEmpty, let page = measure(ink: shownBoxes(drawing)) else { return nil }
+        return (untied, page, drawing)
     }
     /// Homes for ink already stored, as their own command; `paragraphs` are the page as it showed `text`.
     private func home(_ strokes: [DrawStroke], text: String, on paragraphs: [InkParagraph], in drawing: Drawing) {
         guard let note = model.shownNote else { return }
-        let now = drawing.homes.text
-        // The records count in the text the page showed.
-        drawing.homes.follow(text)
-        defer { drawing.homes.follow(now) }
-        let drawn = strokes.compactMap { s in s.markId.map { InkDrawn(stroke: $0, bounds: Self.bounds(s.mesh), dx: s.originX, dy: s.originY) } }
-        guard let write = drawing.homes.write(homes(drawn, on: paragraphs, in: drawing)) else { drawing.homes.full = true; return }
-        drawing.homes.take(write.mutations)
+        guard let write = record(strokes, text: text, on: paragraphs, in: drawing) else { drawing.homes.full = true; return }
         model.editNote(id: note, work: { handle in
             let (records, head) = try write.against(handle)
             // One command takes 1,024 changes; an anchor comes before every record that hangs from it.
@@ -281,6 +288,17 @@ import SyncrCore
                 _ = try handle.submit(command: Command(operationId: newId(), dependencies: [head], body: .companionMarks(mutations: Array(records[from..<min(from + 1024, records.count)]))))
             }
         }) { _ in }
+    }
+    /// The records take those homes; what is to be written, or nil when the core takes no more.
+    private func record(_ strokes: [DrawStroke], text: String, on paragraphs: [InkParagraph], in drawing: Drawing) -> InkWrite? {
+        let now = drawing.homes.text
+        // The records count in the text the page showed.
+        drawing.homes.follow(text)
+        defer { drawing.homes.follow(now) }
+        let drawn = strokes.compactMap { s in s.markId.map { InkDrawn(stroke: $0, bounds: Self.bounds(s.mesh), dx: s.originX, dy: s.originY) } }
+        guard let write = drawing.homes.write(homes(drawn, on: paragraphs, in: drawing)) else { return nil }
+        drawing.homes.take(write.mutations)
+        return write
     }
 
     // MARK: The page

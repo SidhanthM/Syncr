@@ -1822,7 +1822,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_syncr_core_checksum_func_edit_sketch() and 0xFFFF) != 9287) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_syncr_core_checksum_func_check_drawing_lines() and 0xFFFF) != 40438) {
+    if ((lib.uniffi_syncr_core_checksum_func_check_drawing_lines() and 0xFFFF) != 18626) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_syncr_core_checksum_func_free_sketch() and 0xFFFF) != 48351) {
@@ -27277,9 +27277,9 @@ public typealias FfiConverterTypeStreamId = FfiConverterString
     
 
         /**
-         * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, and ones that draw
-         * nothing. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it before giving a
-         * drawing that hangs under text to `InkSketcher`, which skips what follows an `AT`.
+         * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, ones that draw nothing and
+         * ones over the limits. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it
+         * before anything is stored for a drawing that hangs under text.
          */
     @Throws(CoreException::class) fun `checkDrawingLines`(`lines`: kotlin.String)
         = 

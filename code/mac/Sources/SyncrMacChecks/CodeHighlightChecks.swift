@@ -66,3 +66,23 @@ import SyncrMacKit
     while Date() < wait { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
     try check(!stale, "a result for text that has moved on is not applied")
 }
+
+/// A large block waits for its own editor's next pass, not for a pass in a text box or another window.
+@MainActor func codeHighlightEditorsChecks() throws {
+    func block(_ name: String) -> String {
+        var big = "```python\n"
+        while big.utf8.count < CodeHighlight.inlineLimit + 600 { big += "\(name) = compute(\"text\", 42)  # note\n" }
+        return big + "```\n"
+    }
+    func coloured(_ editor: DocumentEditor) -> Bool {
+        let at = (editor.textView.string as NSString).range(of: "# note").location
+        return at != NSNotFound && editor.textView.textStorage?.attribute(.obliqueness, at: at, effectiveRange: nil) != nil
+    }
+    let first = DocumentEditor(), second = DocumentEditor()
+    func show(_ editor: DocumentEditor, _ text: String) { editor.show(document: MemoryTextDocument(text), title: "T", width: 1600) }
+    show(first, block("apart")); show(second, "words\n")
+    try check(!coloured(first), "a large block draws plain at first")
+    try spinMainLoop("the colours after a pass in another editor", timeout: 5) { coloured(first) }
+    show(first, block("shared")); show(second, block("shared"))
+    try spinMainLoop("the colours in both editors that hold one block", timeout: 5) { coloured(first) && coloured(second) }
+}

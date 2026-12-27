@@ -517,24 +517,3 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         (invalid ? Theme.needsYou : focused ? Theme.accent : Theme.hairlineStrong).setStroke(); shape.lineWidth = focused || invalid ? 1.5 : 1; shape.stroke()
     }
 }
-
-/// A slider: the part behind the knob drawn, the part ahead in dots, the same two lines as every button.
-final class SettingsSliderCell: NSSliderCell {
-    override func drawBar(inside rect: NSRect, flipped: Bool) {
-        let x = knobRect(flipped: flipped).midX, y = rect.midY
-        let drawn = NSBezierPath()
-        drawn.move(to: NSPoint(x: rect.minX + 1, y: y + 0.4))
-        drawn.curve(to: NSPoint(x: max(rect.minX + 1, x - 6), y: y), controlPoint1: NSPoint(x: rect.minX + (x - rect.minX) * 0.35, y: y - 0.7),
-                    controlPoint2: NSPoint(x: rect.minX + (x - rect.minX) * 0.65, y: y - 0.7))
-        drawn.lineWidth = 1.7; drawn.lineCapStyle = .round
-        Theme.ink.setStroke(); drawn.stroke()
-        if x + 11 < rect.maxX - 1 { PenEdge.dots([NSPoint(x: x + 11, y: y), NSPoint(x: rect.maxX - 1, y: y)], Theme.muted, loop: false) }
-    }
-    override func drawKnob(_ knobRect: NSRect) {
-        let circle = NSRect(x: knobRect.midX - 6, y: knobRect.midY - 6, width: 12, height: 12)
-        Theme.ink.setFill(); NSBezierPath(ovalIn: circle).fill()
-        guard let view = controlView, view.window?.firstResponder === view else { return }
-        let ring = NSBezierPath(ovalIn: circle.insetBy(dx: -3, dy: -3))
-        Theme.accent.setStroke(); ring.lineWidth = 2; ring.stroke()
-    }
-}

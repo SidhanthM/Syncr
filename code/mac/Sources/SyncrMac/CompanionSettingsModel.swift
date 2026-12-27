@@ -90,11 +90,7 @@ package struct DailyAnswers: Equatable {
         let readers = (try? Reader.load(at: readersFile(model))) ?? Reader.starters
         return (preferences, meter, readers)
     }
-    package static func voice(_ model: LibraryModel) -> VoicePreferences {
-        read("companion-voice.json", model) ?? VoicePreferences()
-    }
     package static func save(_ preferences: CompanionPreferences, in model: LibraryModel) { write(preferences, "companion.json", model) }
-    package static func save(_ voice: VoicePreferences, in model: LibraryModel) { write(voice, "companion-voice.json", model) }
     package static func save(_ readers: [Reader], in model: LibraryModel) throws { try Reader.save(readers, at: readersFile(model)) }
 
     private static func readersFile(_ model: LibraryModel) -> URL { model.folder.appendingPathComponent(".mac/readers.json") }
@@ -153,7 +149,6 @@ package struct DailyAnswers: Equatable {
 @MainActor package protocol CompanionSettingsSource: AnyObject {
     var preferences: CompanionPreferences { get }
     var readers: [Reader] { get }
-    var voicePreferences: VoicePreferences { get }
     var settingsModels: [ProviderModel] { get }
     var settingsProviderState: String { get }
     /// Where the linked agent's socket is, for the setup lines.
@@ -162,7 +157,6 @@ package struct DailyAnswers: Equatable {
     func refreshModels()
     func savePreferences(_ value: CompanionPreferences)
     func saveReaders(_ value: [Reader]) throws
-    func saveVoice(_ value: VoicePreferences)
 }
 
 package extension CompanionSettingsSource { var settingsAgentSocket: String { "" } }

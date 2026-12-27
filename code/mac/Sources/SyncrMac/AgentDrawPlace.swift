@@ -47,7 +47,7 @@ package enum DrawPlace: Equatable {
     case free(near: CGRect, top: CGFloat?)
     case refused(String)
 
-    /// The room left round a free drawing, and what its card takes of it at least.
+    /// The room left round a free drawing, and the least its card under it is: its width, and the height kept for it.
     package static let gap: CGFloat = 40, cardWidth: CGFloat = 600, cardHeight: CGFloat = 180
     /// A free drawing in a note stays in the phone's column, below the title.
     package static let phone: ClosedRange<CGFloat> = 100...1500, top: CGFloat = 260

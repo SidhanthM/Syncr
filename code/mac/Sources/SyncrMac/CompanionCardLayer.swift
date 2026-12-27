@@ -16,7 +16,6 @@ import SyncrCore
     func onlyWhenAsked()
     /// x: the whole answer on `anchor` goes.
     func removeAnswer(_ anchor: String)
-    func readAloud(_ body: CompanionBody)
     func storedImage(_ id: String) -> NSImage?
     func replaySketch(_ id: String)
 }
@@ -83,6 +82,12 @@ package struct LiveAnswer: Equatable {
     var sketchCaption: (String) -> String = { _ in "" }
     /// Heights the pass gave each sketch it drew, standing in until its strokes are read back.
     private var sketchHeights: [String: CGFloat] = [:]
+    /// How much a free drawing's card takes under it with `caption`, at the narrowest a card is.
+    func freeCardHeight(caption: String) -> CGFloat {
+        var content = CompanionThreadContent(id: ""), controls = ThreadCard.Controls()
+        content.sketches = [""]; content.caption = caption; controls.remove = {}
+        return ThreadCard(content, width: DrawPlace.cardWidth, controls: controls).fittedHeight
+    }
     /// The height a drawing will have, told before its strokes are read back.
     package func expect(sketch id: String, height: CGFloat) { sketchHeights[id] = height }
     /// The room stored answers take under each paragraph (by its start), as last laid out: a new one goes under them.
@@ -194,8 +199,10 @@ package struct LiveAnswer: Equatable {
         guard let field = replies[anchor], field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) == words else { return }
         let typing = field.currentEditor() != nil
         field.stringValue = ""; replying.remove(anchor); refresh()
-        if typing, !documentEditor.isHidden { documentEditor.textView.window?.makeFirstResponder(documentEditor.textView) }
+        if typing { keysToNote() }
     }
+    /// After a reply is sent or put away, and never because its card has gone.
+    private func keysToNote() { if !documentEditor.isHidden { documentEditor.textView.window?.makeFirstResponder(documentEditor.textView) } }
 
     /// Puts the layers and the cards where the view at `viewport` shows them: `visible` canvas units across a view of `viewSize`
     /// points, `scale` points to a unit.
@@ -241,10 +248,9 @@ package struct LiveAnswer: Equatable {
         let typing = replies.values.first { $0.currentEditor() != nil }
         let caret = typing?.currentEditor()?.selectedRange
         typing?.window?.makeFirstResponder(nil)
-        // A line still on its card takes the keys back; one sent or put away leaves them to the note's text.
+        // A line still on its card takes the keys back.
         defer {
             if let typing, let window = typing.window, let caret { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
-            else if typing != nil, !documentEditor.isHidden { documentEditor.textView.window?.makeFirstResponder(documentEditor.textView) }
         }
         overlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
@@ -570,16 +576,16 @@ package struct LiveAnswer: Equatable {
     }
     /// A stored answer's card, with its buttons and its reply line.
     private func card(_ content: CompanionThreadContent, width: CGFloat, items: [String: CompanionItemView], controller: any CompanionCardActions, reply: Bool = true, fold: Bool = true) -> ThreadCard {
-        let id = content.id, anchor = content.anchor, said = content.words
+        let id = content.id, anchor = content.anchor
         let field = replies[anchor] ?? ReplyField(width: width, size: 42)
         replies[anchor] = field
         // A refused write gives the words back, unless something new has been typed since.
         field.send = { [weak self, weak controller, weak field] in
             let sent = controller?.reply(id, text: $0, restore: { if field?.stringValue.isEmpty == true { field?.stringValue = $0 } }) ?? false
-            if sent { self?.replying.remove(anchor) }
+            if sent { self?.replying.remove(anchor); self?.keysToNote() }
             return sent
         }
-        field.leave = { [weak self] in self?.replying.remove(anchor); self?.refresh() }
+        field.leave = { [weak self] in self?.replying.remove(anchor); self?.refresh(); self?.keysToNote() }
         var controls = ThreadCard.Controls()
         // Where Syncr began by itself, the choice to stop that stands in Reply's place.
         if content.began == nil {
@@ -601,7 +607,6 @@ package struct LiveAnswer: Equatable {
         }
         // A dragged answer folds no more and takes no reply.
         if content.aside { controls.reply = nil; controls.fold = nil; controls.putBack = { [weak controller] in controller?.stand(anchor, .inText) } }
-        if !said.isEmpty { controls.readAloud = { [weak controller] in controller?.readAloud(.threadMessage(marginId: id, order: 0, who: .companion, text: said, sources: [])) } }
         if let drawing = content.sketches.last { controls.replay = { [weak controller] in controller?.replaySketch(drawing) } }
         return ThreadCard(content, width: width, mini: content.folded ? mini(content.sketches, items: items) : nil, reply: field, controls: controls)
     }

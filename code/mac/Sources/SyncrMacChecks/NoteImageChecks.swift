@@ -12,8 +12,5 @@ import SyncrMacKit
     try check(small.width == 1280 && small.height <= 1280, "provider copy scaled independently")
     try check(Data(SHA256.hash(data: source)) == originalHash && source != image.data, "conversion leaves original bytes untouched")
     do { _ = try NoteImages.prepare(Data("not an image".utf8)); throw CheckFailure(description: "invalid image accepted") } catch is NoteImages.ImageError {}
-    let voice = VoicePreferences(identifier: "system",rate: 0.4)
-    let decoded = try JSONDecoder().decode(VoicePreferences.self,from: JSONEncoder().encode(voice))
-    try check(decoded.identifier == voice.identifier && decoded.rate == voice.rate, "voice selection round trips")
-    print("Image/voice surface: OK (2400px/8MB import, 1280px provider copy, invalid bytes, voice persistence)")
+    print("Image surface: OK (2400px/8MB import, 1280px provider copy, invalid bytes)")
 }

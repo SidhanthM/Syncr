@@ -17,11 +17,16 @@ pub struct FreeSketch {
     pub bounds: SketchRect,
 }
 
-/// Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, and ones that draw
-/// nothing. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it before giving a
-/// drawing that hangs under text to `InkSketcher`, which skips what follows an `AT`.
+/// Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, ones that draw nothing and
+/// ones over the limits. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it
+/// before anything is stored for a drawing that hangs under text.
 #[uniffi::export]
 pub fn check_drawing_lines(lines: String) -> CoreResult<()> {
+    read_whole("".into(), lines, 0).map(|_| ())
+}
+
+/// The lines as the sketcher keeps them, or why they are refused.
+fn read_whole(anchor_id: MarkId, lines: String, seed: u32) -> CoreResult<String> {
     let marks = lines
         .lines()
         .any(|line| lines::soft(line).1.split_whitespace().next() == Some("AT"));
@@ -33,7 +38,24 @@ pub fn check_drawing_lines(lines: String) -> CoreResult<()> {
     if Drawing::read(&lines).elements.is_empty() {
         return Err(invalid(NOTHING));
     }
-    Ok(())
+    let sketcher = InkSketcher::new(SketchRequest {
+        seed,
+        anchor_id,
+        column_x: 0.0,
+        column_width: CANVAS_PHONE_COLUMN,
+        anchor_y: 0.0,
+        obstacles: vec![],
+        clusters: vec![],
+    })?;
+    let mut events = sketcher.feed(lines.into_bytes());
+    events.extend(sketcher.finish());
+    match events.pop() {
+        Some(SketchEvent::Done {
+            record: CompanionBody::Sketch { lines, .. },
+        }) => Ok(lines),
+        Some(SketchEvent::Refused { reason }) => Err(invalid(&reason)),
+        _ => Err(invalid(NOTHING)),
+    }
 }
 
 /// Reads a whole drawing and pins it, in the page's own ink, where `clear_spot` puts it. The box it places is the drawing
@@ -48,28 +70,10 @@ pub fn free_sketch(
     card_height: f32,
     spot: ClearSpotInput,
 ) -> CoreResult<FreeSketch> {
-    check_drawing_lines(lines.clone())?;
     if !card_width.is_finite() || !card_height.is_finite() {
         return Err(invalid("The card's size must be finite"));
     }
-    let sketcher = InkSketcher::new(SketchRequest {
-        seed,
-        anchor_id: anchor_id.clone(),
-        column_x: 0.0,
-        column_width: CANVAS_PHONE_COLUMN,
-        anchor_y: 0.0,
-        obstacles: vec![],
-        clusters: vec![],
-    })?;
-    let mut events = sketcher.feed(lines.into_bytes());
-    events.extend(sketcher.finish());
-    let lines = match events.pop() {
-        Some(SketchEvent::Done {
-            record: CompanionBody::Sketch { lines, .. },
-        }) => lines,
-        Some(SketchEvent::Refused { reason }) => return Err(invalid(&reason)),
-        _ => return Err(invalid(NOTHING)),
-    };
+    let lines = read_whole(anchor_id.clone(), lines, seed)?;
     let text = pens(&lines).2;
     let drawn = Drawing::read(text).elements;
     let own = drawn.iter().map(extent).reduce(Rect::union);

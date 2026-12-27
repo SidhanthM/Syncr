@@ -875,6 +875,7 @@ import SyncrCore
     }
     package func showStreamText(_ text: String?) { cards.showStreamText(text) }
     package func expect(sketch id: String, height: CGFloat) { cards.expect(sketch: id, height: height) }
+    func freeCardHeight(caption: String) -> CGFloat { cards.freeCardHeight(caption: caption) }
     func replySent(_ anchor: String, _ words: String) { cards.replySent(anchor, words) }
 
     /// Returns what the pad needs to place the phone's text as this view has it, with positions in UTF-16 and at most `lines`

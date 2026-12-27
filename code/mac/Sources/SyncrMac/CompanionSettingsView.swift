@@ -12,14 +12,6 @@ import SyncrCompanion
     private let provider = SettingsPicker(label: "Who answers")
     /// The one Model row: the model that answers and draws.
     package let model = SettingsPicker(label: "Model", plain: true)
-    package let voice = SettingsPicker(label: "Voice", plain: true)
-    private let speed = NSSlider()
-    private(set) lazy var speedRow: NSStackView = {
-        let ends = ["Slower", "Faster"].map { SettingsUI.label($0, size: 12, colour: Theme.soft) }
-        // A wrapping label stretches, and "Slower" would stand by the row's name.
-        ends.forEach { $0.setContentHuggingPriority(.required, for: .horizontal) }
-        return horizontal([ends[0], speed, ends[1]])
-    }()
     private let accountState = SettingsUI.label("", size: 12, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()
@@ -63,7 +55,7 @@ import SyncrCompanion
             stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         model.onChange = { [weak self] id in self?.save { $0.askingModel = id } }
-        buildProvider(); buildUsage(); buildVoice(); buildReaders()
+        buildProvider(); buildUsage(); buildReaders()
         reloadFromSource()
         // A sign-in finished in Terminal tells nobody; coming back to Syncr is when it is looked at again.
         active = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -103,7 +95,6 @@ import SyncrCompanion
         key.stringValue = ""
         pi.cancel()
         reloadPreferences()
-        selectVoice(source.voicePreferences)
         rebuildReaders(source.readers)
         readerState.stringValue = ""; showLimits("")
         update(models: source.settingsModels, state: source.settingsProviderState)
@@ -313,16 +304,6 @@ import SyncrCompanion
             padded([horizontal([limitRing, usage, NSView()]), limitsState])
         ])
     }
-    private func buildVoice() {
-        voice.set([.init(id: "", title: "System voice")]
-                    + CompanionVoice.voices.map { .init(id: $0.identifier, title: "\($0.name) · \($0.language)") }, selected: "")
-        voice.onChange = { [weak self] _ in self?.voiceChanged() }
-        speed.cell = SettingsSliderCell()
-        speed.minValue = 0.1; speed.maxValue = 0.7; speed.doubleValue = 0.5; speed.focusRingType = .none
-        speed.target = self; speed.action = #selector(voiceChanged); speed.isContinuous = false
-        speed.widthAnchor.constraint(equalToConstant: 130).isActive = true
-        speed.setAccessibilityLabel("Speech speed")
-    }
     private func buildReaders() {
         readerStack.orientation = .vertical; readerStack.alignment = .leading; readerStack.spacing = 12
         addReader = SheetButton("Add reader") { [weak self] in self?.appendReader() }
@@ -398,13 +379,6 @@ import SyncrCompanion
     /// There is no Save: a field is kept when it is left.
     package func controlTextDidEndEditing(_ obj: Notification) {
         if obj.object as? NSTextField === key { saveKey() } else { limitsChanged() }
-    }
-    private func selectVoice(_ value: VoicePreferences) {
-        voice.select(voice.items.contains { $0.id == value.identifier } ? value.identifier : "")
-        speed.floatValue = value.rate
-    }
-    @objc private func voiceChanged() {
-        source?.saveVoice(VoicePreferences(identifier: voice.selectedID ?? "", rate: speed.floatValue))
     }
     private func saveKey() {
         guard !key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }

@@ -228,3 +228,4 @@ Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`
 - `AgentLink` holds agents by reach, a note or nil for every note. `attach(connection:name:note:once:)`, `wait(connection:note:seconds:goesOn:)`, `expect(_:note:)` take the note; the old calls mean every note. Added: `isAwaited(note:)`, `linkedName(note:)`, `leave(connection:note:)`, `release(connection:note:)`, `AgentWait.moved`.
 - `LinkedAgentProvider(link:note:)`.
 - `AgentLink.noAgent` now says "to this note".
+- `AgentLink.answer(connection:id:text:over:)`: `over` (default nothing) is called unless the reply asks for the answer again.

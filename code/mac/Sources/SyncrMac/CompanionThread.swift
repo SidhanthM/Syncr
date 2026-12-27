@@ -133,7 +133,7 @@ package struct CompanionThreadContent: Equatable {
     /// What the card's buttons and menu ask for. One with no closure is not shown.
     struct Controls {
         var reply, fold, remove, stop, askAgain: (() -> Void)?
-        var readAloud, replay, quiet: (() -> Void)?
+        var replay, quiet: (() -> Void)?
         var moveLeft, moveRight, putBack: (() -> Void)?
     }
 
@@ -295,7 +295,6 @@ package struct CompanionThreadContent: Equatable {
         let text = content.words.isEmpty ? content.caption : content.words
         if !text.isEmpty { list.append(("Copy", { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) })) }
         if let replay = controls.replay { list.append(("Replay", replay)) }
-        if let read = controls.readAloud { list.append(("Read Aloud", read)) }
         if let remove = controls.remove { list.append(("Remove", remove)) }
         if let move = controls.moveLeft { list.append(("Move to the left side", move)) }
         if let move = controls.moveRight { list.append(("Move to the right side", move)) }
@@ -304,7 +303,7 @@ package struct CompanionThreadContent: Equatable {
     }
     package func actionMenu() -> NSMenu {
         let menu = NSMenu()
-        let names = ["Copy", "Replay", "Read Aloud"] + (content.aside ? ["Remove"] : [])
+        let names = ["Copy", "Replay"] + (content.aside ? ["Remove"] : [])
         for action in actions() where names.contains(action.name) { menu.addItem(MenuAction(action.name, action.run)) }
         return menu
     }

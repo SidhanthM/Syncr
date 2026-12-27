@@ -76,7 +76,7 @@ package struct DocumentLayoutLine: Equatable {
         return active
     }
     /// `lines` is `Markdown.lines(text)` where the caller already holds it.
-    package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, imageGaps: [Int: CGFloat] = [:], onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
+    package static func attributed(_ text: String, lines: [MarkdownLine]? = nil, caret: Int? = nil, selection: NSRange? = nil, resolving: ((String) -> Bool)? = nil, imageGaps: [Int: CGFloat] = [:], editor: ObjectIdentifier? = nil, onCodeReady: (@MainActor () -> Void)? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: bodySize), .foregroundColor: Paper.ink])
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = bodySize * AppPreferences.shared.values.lineSpacing.multiplier
@@ -162,8 +162,8 @@ package struct DocumentLayoutLine: Equatable {
                 if !active { span.syntax.forEach(hide) } else { span.syntax.forEach { if $0.length > 0 { out.addAttribute(.foregroundColor, value: Paper.muted, range: $0) } } }
             }
         }
-        if onCodeReady != nil { CodeHighlight.beginPass() }
-        CodeHighlight.colourBlocks(parsed, text: text as NSString, into: out, onReady: onCodeReady)
+        if onCodeReady != nil { CodeHighlight.beginPass(editor) }
+        CodeHighlight.colourBlocks(parsed, text: text as NSString, into: out, editor: editor, onReady: onCodeReady)
         return out
     }
     static func decorations(lines parsed: [MarkdownLine], manager: NSLayoutManager, origin: CGPoint = .zero, width: CGFloat, caret: Int? = nil, selection: NSRange? = nil) {

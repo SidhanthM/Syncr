@@ -23978,9 +23978,9 @@ public func editSketch(body: CompanionBody, columnX: Float, anchorY: Float, chan
 })
 }
 /**
- * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, and ones that draw
- * nothing. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it before giving a
- * drawing that hangs under text to `InkSketcher`, which skips what follows an `AT`.
+ * Refuses a whole drawing's lines that cannot be a drawing of its own: ones with an `AT` line, ones that draw nothing and
+ * ones over the limits. The reason says what to do, for whoever wrote them. `free_sketch` checks this itself; call it
+ * before anything is stored for a drawing that hangs under text.
  */
 public func checkDrawingLines(lines: String)throws   {try rustCallWithError(FfiConverterTypeCoreError_lift) {
         uniffiCallStatus in
@@ -24637,7 +24637,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_syncr_core_checksum_func_edit_sketch() != 9287) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_syncr_core_checksum_func_check_drawing_lines() != 40438) {
+    if (uniffi_syncr_core_checksum_func_check_drawing_lines() != 18626) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_syncr_core_checksum_func_free_sketch() != 48351) {

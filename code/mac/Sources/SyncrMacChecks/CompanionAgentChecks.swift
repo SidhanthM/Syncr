@@ -16,6 +16,9 @@ import SyncrCheckKit
     Check("agent.draw.free", "agent") { try agentDrawFreeChecks() },
     Check("agent.draw.away", "agent") { try agentDrawAwayChecks() },
     Check("agent.draw.saved", "agent") { try agentDrawSavedBetweenChecks() },
+    Check("agent.draw.dropped", "agent") { try agentDrawDroppedChecks() },
+    Check("agent.draw.library", "agent") { try agentDrawLibraryChecks() },
+    Check("agent.draw.library.queued", "agent") { try agentDrawQueuedLibraryChecks() },
     Check("agent.draw.play", "agent") { try agentDrawPlayChecks() },
     Check("agent.draw.speed", "agent") { try agentDrawSpeedChecks() },
 ]
@@ -468,6 +471,17 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     let other = try ask("elsewhere")
     try spinMainLoop("every note's wait takes the rest", timeout: 5) { client.message(id: 102) != nil }
     try check(try said("answer", ["id": try requestID(client.words(102) ?? ""), "text": "done"]) == AgentLink.taken, "and is not told to stop")
+
+    // The same when its request ends with nothing taken: cancelled here.
+    _ = try said("link", ["note": "Bike"])
+    try wait(105, linkedOnly: true)
+    let dropped = try ask("bike")
+    try spinMainLoop("the next request", timeout: 5) { client.message(id: 105) != nil }
+    _ = try said("link", ["note": "Car"])
+    dropped.cancel()
+    settle(0.3)
+    let late = try said("answer", ["id": try requestID(client.words(105) ?? ""), "text": "done"], error: true)
+    try check(late == "That request was cancelled. This session works in another note now. Stop here.", "told to stop all the same (\(late))")
 
     // A deleted note: its wait ends, and the session is in none.
     try wait(104, linkedOnly: true)

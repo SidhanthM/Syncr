@@ -266,7 +266,7 @@ import AppKit
         styling = true; styles += 1
         let selection = textView.selectedRange(), shown = canEdit ? selection : nil, lines = textView.markdownLines
         if let storage = textView.textStorage {
-            Self.restyle(storage, as: DocumentLayout.attributed(textView.string, lines: lines, selection: shown, resolving: resolve, imageGaps: imageGaps, onCodeReady: { [weak self] in self?.style() }))
+            Self.restyle(storage, as: DocumentLayout.attributed(textView.string, lines: lines, selection: shown, resolving: resolve, imageGaps: imageGaps, editor: ObjectIdentifier(self), onCodeReady: { [weak self] in self?.style() }))
         }
         styledAs = (textView.parses, DocumentLayout.activeLines(lines, selection: shown))
         textView.setSelectedRange(selection)

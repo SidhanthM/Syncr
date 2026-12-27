@@ -12,7 +12,6 @@ import SyncrMacKit
     func stand(_ anchor: String, by to: @escaping @Sendable (TextBlockView?) -> StandTo) { stand(anchor, to(nil)) }
     func onlyWhenAsked() { calls.append("only when asked") }
     func removeAnswer(_ anchor: String) { calls.append("remove \(anchor)") }
-    func readAloud(_ body: CompanionBody) { calls.append("read") }
     func storedImage(_ id: String) -> NSImage? { nil }
     func replaySketch(_ id: String) { calls.append("replay \(id)") }
 }

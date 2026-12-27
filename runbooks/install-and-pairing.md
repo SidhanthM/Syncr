@@ -80,7 +80,7 @@ Or simply run `./syncr mac_update` to build, update in place, and open `~/Applic
 
 `bundle.sh` copies the debug executable and native dylib and signs the app (run `sh code/mac/signing-identity.sh` once first, so macOS keeps its permissions across rebuilds). Without `--update`, it refuses to overwrite an existing path; with `--update` (debug builds only), it swaps the executable in place, only refreshes `libsyncr_core.dylib` when newer, and skips re-copying `companion-helper/node_modules` unless `package-lock.json` changed. Removing the wrapper does not remove the separate note library.
 
-This is a **local development wrapper**, not a notarized installer or portable distribution. Keep the checkout and its build/resource outputs in place; rebundle after rebuilding to update the executable and native library. Bundling supplies the microphone/speech usage descriptions needed for dictation; macOS will request permission when dictation is used.
+This is a **local development wrapper**, not a notarized installer or portable distribution. Keep the checkout and its build/resource outputs in place; rebundle after rebuilding to update the executable and native library.
 
 ### Library and safe test launches
 

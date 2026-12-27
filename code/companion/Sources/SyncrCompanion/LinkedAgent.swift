@@ -198,8 +198,9 @@ public final class AgentLink: @unchecked Sendable {
         }
     }
 
-    /// Answer to a taken request. The reply goes back to the agent verbatim: accepted, or why not.
-    public func answer(connection: String, id: String, text: String) -> String {
+    /// Answer to a taken request. The reply goes back to the agent verbatim: accepted, or why not. `over` is called unless the
+    /// reply asks for the answer again: there is nothing more to say about this id.
+    public func answer(connection: String, id: String, text: String, over: () -> Void = {}) -> String {
         /// Under the lock: the request this answers, or why there is none.
         func asked() -> (Pending?, String) {
             if let pending = taken[id], pending.connection == connection { agents[pending.reach]?.away = false; return (pending, "") }
@@ -210,17 +211,18 @@ public final class AgentLink: @unchecked Sendable {
             return (nil, agents.values.contains { $0.connection == connection } ? "No request is waiting with that id. Call wait_for_request." : Self.tookOver)
         }
         let (first, why) = lock.withLock { asked() }
-        guard let first else { return why }
+        guard let first else { over(); return why }
         // Reading a whole drawing takes a moment: not under the lock.
         let problem = first.check(text)
-        var out: [() -> Void] = [], said = Self.taken
+        var out: [() -> Void] = [], said = Self.taken, again = false
         lock.lock()
         let (pending, late) = asked()
-        if let pending, let problem { said = "Syncr refused that answer: \(problem). " + (missed(pending, &out) ? "The person was told that no answer came. Call wait_for_request." : "Send the whole answer again.") }
+        if let pending, let problem { again = !missed(pending, &out); said = "Syncr refused that answer: \(problem). " + (again ? "Send the whole answer again." : "The person was told that no answer came. Call wait_for_request.") }
         else if let pending { settle(pending, .success(text), &out) }
         else { said = late }
         lock.unlock()
         out.forEach { $0() }
+        if !again { over() }
         return said
     }
 
