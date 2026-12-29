@@ -47,12 +47,15 @@ jobs:
         working-directory: code/companion-helper
       - run: SYNCR_BUILD_CONFIG=release sh code/mac/bundle.sh "$RUNNER_TEMP/Syncr.app"
       - run: |
-          mkdir -p dist
-          ditto -c -k --keepParent "$RUNNER_TEMP/Syncr.app" "dist/Syncr-$VERSION-mac-arm64.zip"
+          mkdir -p dist "$RUNNER_TEMP/dmg"
+          ditto "$RUNNER_TEMP/Syncr.app" "$RUNNER_TEMP/dmg/Syncr.app"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          # shortcut: hdiutil is deprecated on macOS 27; use `diskutil image create from` when it is removed.
+          hdiutil create -volname Syncr -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "dist/Syncr-$VERSION-mac-arm64.dmg"
       - uses: actions/upload-artifact@v7
         with:
           name: mac
-          path: dist/*.zip
+          path: dist/*.dmg
           if-no-files-found: error
 
   android:
