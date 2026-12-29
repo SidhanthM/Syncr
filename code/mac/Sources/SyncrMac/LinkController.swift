@@ -117,8 +117,8 @@ package struct PadLayout {
             let shown = String(String.UnicodeScalarView(title.unicodeScalars.prefix(1_024)))
             let whole = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown, shifts: shifts)
             // The shifts are not counted: they must never cost the phone the words.
-            let words = LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown, shifts: [])
-            if let size = try? encodeLinkMessage(message: words).count, size <= Self.mostWords { return whole }
+            let measured = shifts.isEmpty ? whole : LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: blocks, cards: cards, title: shown, shifts: [])
+            if let size = try? encodeLinkMessage(message: measured).count, size <= Self.mostWords { return whole }
         }
         guard !blocks.isEmpty || !cards.isEmpty else { return nil }
         let places = blocks.map { LayoutBlock(id: $0.id, stamp: $0.stamp, x: $0.x, w: $0.w, starts: $0.starts, tops: $0.tops) }
@@ -1020,11 +1020,12 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     }
 
     private func sendLayout(_ message: LinkControl, bluetooth: Bool) {
+        let framed = message.framed()
         if case .layout(let note, _, let scale, let blocks, let cards, let title, let shifts) = message {
-            let size = (try? encodeLinkMessage(message: message).count) ?? 0
+            let size = max(0, framed.count - 4)
             log("link: layout note=\(note) scale=\(scale) blocks=\(blocks.count) lines=\(blocks.reduce(0) { $0 + $1.starts.count }) cards=\(cards.count) words=\(title != nil) shifts=\(shifts.count) bytes=\(size)")
         }
-        for s in registry.sessions where s.config.overBluetooth == bluetooth { s.onExecutor { s.send(message) } }
+        for s in registry.sessions where s.config.overBluetooth == bluetooth { s.onExecutor { s.send(framed: framed) } }
     }
 
     #if SYNCR_DEBUG_CONTROL

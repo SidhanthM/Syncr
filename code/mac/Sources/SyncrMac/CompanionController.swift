@@ -155,7 +155,7 @@ import SyncrCompanion
         detail.companionPage.onInkChoice = { [weak self] in self?.inkChosen($0) }
         detail.documentEditor.textView.onImage = { [weak self] data, offset in self?.storeImage(data, at: offset) }
         // Who is linked is shown in Settings as it changes.
-        agentLink.changed = { [weak self] in Task { @MainActor in if self?.preferences.provider == "agent" { self?.refreshModels() }; self?.showAnswers() } }
+        agentLink.changed = { [weak self] in Task { @MainActor in if self?.preferences.linkedAgent == true { self?.refreshModels() }; self?.showAnswers() } }
         updateAgentEndpoint()
     }
 
@@ -170,7 +170,7 @@ import SyncrCompanion
         return CompanionStore.settings(s).mode != .off && model.isWritable(id)
     }
     private func makeProvider(for note: String? = nil) -> any CompanionProvider {
-        recordedProvider ?? (preferences.provider == "agent" ? LinkedAgentProvider(link: agentLink, note: note) : preferences.makeProvider())
+        recordedProvider ?? (preferences.linkedAgent ? LinkedAgentProvider(link: agentLink, note: note) : preferences.makeProvider())
     }
     private var modelSettings: ModelSettings {
         recordedProvider != nil ? ModelSettings(gate: "recorded", answer: "recorded") : preferences.models
@@ -389,10 +389,10 @@ import SyncrCompanion
     /// answer appears directly under the passage. Without text to quote, or without a model chosen, a plain ask runs.
     private func startDirectAsk(challenge: Bool = false, under: String? = nil, about: String? = nil) {
         let text = detail.documentEditor.textView.string
-        let ready = recordedProvider != nil || preferences.hasBothModels
+        let ready = recordedProvider != nil || preferences.ready
         guard pass == nil, let id = noteID, model.isWritable(id), !text.isEmpty, let span = selection(in: text, under: under), ready else {
             if !challenge { startPass(.ask, askedFor: about) }
-            else if !ready { say("Choose a model in Settings, under Companion"); showSettings() }
+            else if !ready { say("Choose a model in Settings, under Agent"); showSettings() }
             else if pass == nil { say("Select a passage to be asked about") }
             return
         }
@@ -411,8 +411,10 @@ import SyncrCompanion
 
     func startPass(_ kind: CompanionPassKind, reader explicit: Reader? = nil, passage: ByteSpan? = nil, confirmed: Bool = false, askThread: String? = nil, askedFor: String? = nil, sketch: SketchRun? = nil, began: PauseRule.Began? = nil, done: ((Bool) -> Void)? = nil) {
         guard pass == nil, let s = snapshot, let id = noteID, model.isWritable(id) else { done?(confirmed); return }
-        let settings = CompanionStore.settings(s)
+        var settings = CompanionStore.settings(s)
         guard settings.mode != .off else { done?(confirmed); return }
+        // Only your own agent can search the web: a model told that it may would make its sources up.
+        if !preferences.linkedAgent { settings.web = false }
         if sketchRun == nil { stopReplay() }
         var reading = false; if case .pause = kind { reading = true }
         let text = detail.documentEditor.textView.string
@@ -424,9 +426,9 @@ import SyncrCompanion
         }
         guard !reading || text == stored else { done?(confirmed); return }
         let reader = CompanionRequestBuilder.reader(readers, active: settings.activeReader, explicit: explicit)
-        if recordedProvider == nil, !preferences.hasBothModels {
+        if recordedProvider == nil, !preferences.ready {
             guard !reading else { done?(confirmed); return }
-            say("Choose a model in Settings, under Companion"); showSettings(); done?(confirmed); return
+            say("Choose a model in Settings, under Agent"); showSettings(); done?(confirmed); return
         }
         // A pause reads, and may draw, the paragraph that changed; its drawing hangs under that.
         let about = passage ?? (reading ? CompanionRequestBuilder.changedParagraph(from: previousPassText, to: text) : nil) ?? selection(in: text)
@@ -437,6 +439,7 @@ import SyncrCompanion
                                            threads: CompanionRequestBuilder.threads(s, text: text), askThread: askThread ?? replyThread,
                                            namedReader: explicit != nil))
         input.noteTitle = s.title
+        input.mustAnswer = began == .question || began == .sum
         if reading && text.isEmpty { input.instruction = CompanionRequestBuilder.instruction(.pause) }
         // The strokes made here since the last read: the first look sees them alone.
         let new = reading ? Set(written[id]?.strokes ?? []) : []
@@ -1000,7 +1003,7 @@ import SyncrCompanion
     package func refreshModels() {
         let library = folder
         catalog.refresh(makeProvider(), current: { [self] in folder == library && model.folder == library }, offered: { [self] offered in
-            if preferences.chooseDefaults(from: offered) { persistPreferences() }
+            if !preferences.linkedAgent, preferences.chooseDefaults(from: offered) { persistPreferences() }
         }, changed: { [self] in settingsView?.update(models: catalog.models, state: catalog.state) })
     }
     package func savePreferences(_ value:CompanionPreferences) {
@@ -1008,7 +1011,7 @@ import SyncrCompanion
         let change = CompanionPreferences.Change(from: preferences, to: value)
         preferences = value
         // Only a new provider or model drops the answer being written; a limit has nothing to do with it.
-        if change.provider { preferences.forgetModels(); catalog.clear(); discardPass(); closeEngines(); requestGeneration += 1 }
+        if change.provider { catalog.clear(); discardPass(); closeEngines(); requestGeneration += 1 }
         else if change.models { let models = modelSettings; discardPass(); for engine in engines.values { inOrder { await engine.setModels(models) } }; requestGeneration += 1 }
         let limits = (preferences.tokenLimit, preferences.requestLimit, preferences.unlimited)
         // The meter every new engine starts from keeps the limits too, whether or not the shown note has an engine.
@@ -1017,7 +1020,7 @@ import SyncrCompanion
             for engine in engines.values { await engine.setLimits(tokens: limits.0, requests: limits.1, unlimited: limits.2) }
             await updateMeter()
         }
-        settingsView?.updateUsage(); updateStatus()
+        updateStatus()
         persistPreferences()
         settingsView?.reloadPreferences()
         if change.provider { updateAgentEndpoint(); refreshModels() }

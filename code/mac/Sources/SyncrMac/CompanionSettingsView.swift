@@ -1,26 +1,27 @@
 import AppKit
 import SyncrCompanion
 
-/// Companion part of Settings: rows, controls and the *Who answers*, *Daily limit* and *Readers* pages (one shown). Owns no
-/// window; never reads credentials into controls or search metadata.
+/// The Agent and Providers parts of Settings: their rows, and the *Daily limit*, *Readers* and *Your own agent* pages (one shown).
+/// Owns no window; never reads credentials into controls or search metadata.
 @MainActor package final class CompanionSettingsView: NSView, NSTextFieldDelegate {
     private weak var source: (any CompanionSettingsSource)?
     private let stack = NSStackView()
     private var sections: [SettingItem.ID: NSView] = [:]
     /// What the rows say may have changed.
     package var onChange: (() -> Void)?
-    private let provider = SettingsPicker(label: "Who answers")
-    /// The Models rows: one picker for each job.
+    /// The Models rows: a model for each job, and how hard it thinks.
     package let model = SettingsPicker(label: "Answering", plain: true, search: "Search models…")
     package let drawingModel = SettingsPicker(label: "Drawing", plain: true, search: "Search models…")
     package let readingModel = SettingsPicker(label: "Reading along", plain: true, search: "Search models…")
-    private let accountState = SettingsUI.label("", size: 12, colour: Theme.muted)
-    private let key = NSSecureTextField(string: "")
-    private let keyControls = NSStackView(), accountActions = NSStackView()
-    private let signInButton = SheetButton("Sign in with ChatGPT…")
-    private var keyBox: NSView!
-    private var removeKeyButton: SheetButton!
-    private var signedIn = false
+    package let effort = SettingsPicker(label: "Answering thinking", plain: true)
+    package let drawingEffort = SettingsPicker(label: "Drawing thinking", plain: true)
+    package let readingEffort = SettingsPicker(label: "Reading along thinking", plain: true)
+    private(set) lazy var modelRow = pair(model, effort)
+    private(set) lazy var drawingRow = pair(drawingModel, drawingEffort)
+    private(set) lazy var readingRow = pair(readingModel, readingEffort)
+    /// The Providers section.
+    package let providers: ProviderRows
+    private var state = "", signedIn = false
     private let tokens = NSTextField(), requests = NSTextField()
     private let usage = SettingsUI.label("", size: 12, colour: Theme.muted)
     private var usedToday = 0.0
@@ -33,23 +34,20 @@ import SyncrCompanion
     private var readerEditors: [CompanionReaderEditor] = []
     private var addReader: SheetButton!
     private var models: [ProviderModel] = []
-    private let pi: PiAISignInModel
-    private let piControls = NSStackView(), piAccounts = NSStackView(), piChoice = SettingsPicker(label: "Sign-in to add")
-    private let agentControls = NSStackView(), agentCommands = NSStackView()
-    private let piNote = SettingsUI.label("", size: 12, colour: Theme.muted)
-    private var piChoices: [PiAISignInModel.Choice] = []
-    private var piAdd = NSStackView()
-    /// The sheet of the sign-in under way.
-    package private(set) var signInPanel: NSPanel?
-    private var signInSheet: PiAISignInSheet?
+    private let agentCommands = NSStackView(), agentState = SettingsUI.label("", size: 12, colour: Theme.muted)
     private var active: NSObjectProtocol?
 
-    package init(source: any CompanionSettingsSource, pi: PiAISignInModel? = nil) {
+    package init(source: any CompanionSettingsSource, pi: PiAISignInModel? = nil, claudeCode: (@Sendable () async -> ClaudeCodeStatus)? = nil) {
         self.source = source
-        self.pi = pi ?? PiAISignInModel()
+        let probe: @Sendable (Bool) async -> ClaudeCodeStatus = if let claudeCode {
+            { @Sendable _ in await claudeCode() }
+        } else {
+            { @Sendable fresh in await ClaudeCodeProvider().status(fresh: fresh) }
+        }
+        providers = ProviderRows(pi: pi ?? PiAISignInModel(), claudeCode: probe)
         super.init(frame: .zero)
-        self.pi.changed = { [weak self] in self?.renderPi() }
-        self.pi.accountsChanged = { [weak self] in self?.source?.refreshModels() }
+        providers.accountsChanged = { [weak self] in self?.source?.refreshModels() }
+        providers.onClaudeCode = { [weak self] on in self?.save { $0.setClaudeCode(on, connected: self?.providers.connected ?? []) } }
         stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 24
         stack.translatesAutoresizingMaskIntoConstraints = false; addSubview(stack)
         NSLayoutConstraint.activate([
@@ -57,33 +55,36 @@ import SyncrCompanion
             stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
         model.onChange = { [weak self] id in self?.save { $0.askingModel = id }; self?.populateModels() }
-        drawingModel.onChange = { [weak self] id in self?.save { $0.drawingModel = id } }
-        readingModel.onChange = { [weak self] id in self?.save { $0.readingModel = id } }
-        buildProvider(); buildUsage(); buildReaders()
+        drawingModel.onChange = { [weak self] id in self?.save { $0.drawingModel = id }; self?.populateModels() }
+        readingModel.onChange = { [weak self] id in self?.save { $0.readingModel = id }; self?.populateModels() }
+        effort.onChange = { [weak self] level in self?.save { $0.askingEffort = level } }
+        drawingEffort.onChange = { [weak self] level in self?.save { $0.drawingEffort = level } }
+        readingEffort.onChange = { [weak self] level in self?.save { $0.readingEffort = level } }
+        buildAgent(); buildUsage(); buildReaders()
         reloadFromSource()
-        // A sign-in finished in Terminal tells nobody; coming back to Syncr is when it is looked at again.
+        // Claude Code is installed in Terminal, which tells nobody; coming back to Syncr is when it is looked at again.
         active = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { if let self, self.window != nil || self.model.window != nil, !self.signedIn { self.refresh() } }
+            MainActor.assumeIsolated { if let self, self.window != nil || self.model.window != nil || self.providers.claudeCode.window != nil, !self.signedIn { self.refresh() } }
         }
     }
     isolated deinit { if let active { NotificationCenter.default.removeObserver(active) } }
     package required init?(coder: NSCoder) { fatalError("not used") }
 
-    /// Settings came up: the provider is asked again what it offers.
+    /// Settings came up: the providers are asked again what they offer.
     func opened() { refresh() }
+    func refresh() { source?.refreshModels(); providers.refresh() }
     /// The page behind the row `page`.
     package func present(_ page: SettingItem.ID) {
+        if page == .linkedAgent { renderAgentCommands() }
         for (id, section) in sections { section.isHidden = id != page }
     }
 
     // MARK: What the rows say
 
-    var needsSignIn: Bool {
-        !usesAgent && !signedIn && !accountState.stringValue.isEmpty && accountState.stringValue != CompanionModelCatalog.checking
-    }
-    /// Your own agent has no models to choose.
-    var hasModelRow: Bool { !usesAgent }
-    var providerTitle: String { provider.selectedTitle ?? "" }
+    /// Nothing is connected yet that could answer.
+    var needsProvider: Bool { !linkedAgent && !signedIn && !state.isEmpty && state != CompanionModelCatalog.checking }
+    var linkedAgent: Bool { source?.preferences.linkedAgent ?? false }
+    func setLinkedAgent(_ on: Bool) { save { $0.setLinkedAgent(on) }; onChange?() }
     var readerCount: Int { source?.readers.count ?? 0 }
     var unlimited: Bool { source?.preferences.unlimited ?? false }
     var answers: DailyAnswers? {
@@ -96,109 +97,57 @@ import SyncrCompanion
     /// Library changes reset this form; ordinary async catalog updates do not discard drafts.
     package func reloadFromSource() {
         guard let source else { return }
-        key.stringValue = ""
-        pi.cancel()
+        providers.cancel()
         reloadPreferences()
         rebuildReaders(source.readers)
         readerState.stringValue = ""; showLimits("")
         update(models: source.settingsModels, state: source.settingsProviderState)
-        // Settings left open over another library is not presented again.
-        if usesPi, window != nil { pi.refresh() }
     }
-    func reloadPreferences() {
+    package func reloadPreferences() {
         guard let source else { return }
         let p = source.preferences
-        provider.select(Self.providers.contains { $0.id == p.provider } ? p.provider : "codex")
         tokens.stringValue = String(p.tokenLimit); requests.stringValue = String(p.requestLimit)
-        showProviderControls()
+        providers.show(claudeCode: p.claudeCode)
         populateModels()
         updateUsage()
     }
     package func update(models: [ProviderModel], state: String) {
+        let wasNeeds = needsProvider
         self.models = models
-        accountState.stringValue = state
-        applyState()
-        renderPiNote()
+        self.state = state
+        if state != CompanionModelCatalog.checking { signedIn = state.hasPrefix("Signed in") }
+        providers.show(state: linkedAgent ? "" : state)
+        agentState.stringValue = linkedAgent ? state : "Off. Claude Code under Providers needs none of this."
         populateModels()
-        onChange?()
+        if needsProvider != wasNeeds { onChange?() }
     }
-    func clearSensitiveInput() { key.stringValue = "" }
+    private var lastAnswers: (DailyAnswers?, Bool)?
     func updateUsage() {
         guard let meter = source?.settingsMeter else { return }
-        usage.stringValue = "Today: \(meter.tokens.formatted()) tokens, \(meter.requests.formatted()) requests"
+        let line = "Today: \(meter.tokens.formatted()) tokens, \(meter.requests.formatted()) requests"
             + (meter.unmeteredRequests > 0 ? ", \(meter.unmeteredRequests.formatted()) without a token count" : "")
+        if usage.stringValue != line { usage.stringValue = line }
         // The same two counts that stop the companion (`BudgetMeter.reached`).
         let limits = source?.preferences
-        usedToday = max(Double(meter.tokens) / Double(max(1, limits?.tokenLimit ?? meter.tokenLimit)),
-                        Double(meter.unmeteredRequests) / Double(max(1, limits?.requestLimit ?? meter.requestLimit)))
-        limitRing.setAccessibilityValue("\(Int((min(1, usedToday) * 100).rounded())) percent")
-        limitRing.needsDisplay = true
-        limitRing.isHidden = unlimited
-        onChange?()
-    }
-    private static let providers = [("codex", "ChatGPT plan (Codex)"), ("claude", "Claude"), ("openai", "OpenAI"), ("pi-ai", "Another sign-in"), ("agent", "Your own agent")]
-        .map { SettingsPicker.Item(id: $0.0, title: $0.1) }
-    private var selectedProvider: String { provider.selectedID ?? "codex" }
-    /// Claude and OpenAI take a key here; the other two sign in with their own tool in Terminal.
-    private var usesKey: Bool { ["claude", "openai"].contains(selectedProvider) }
-
-    private var usesPi: Bool { selectedProvider == "pi-ai" }
-    private var usesAgent: Bool { selectedProvider == "agent" }
-
-    private func refresh() {
-        source?.refreshModels()
-        if usesPi { pi.refresh() }
-    }
-    private func showProviderControls() {
-        keyControls.isHidden = !usesKey
-        accountActions.isHidden = usesKey || usesPi || usesAgent
-        piControls.isHidden = !usesPi
-        agentControls.isHidden = !usesAgent
-        if usesAgent { renderAgentCommands() }
-        applyState()
-        let hint = selectedProvider == "openai" ? "OpenAI API key" : "Claude API key"
-        key.placeholderAttributedString = NSAttributedString(string: hint, attributes: [.font: Theme.font, .foregroundColor: Theme.muted])
-    }
-
-    /// Shows the one next step for where things stand; an answer still on its way leaves it as it was.
-    private func applyState() {
-        let state = accountState.stringValue
-        if state != CompanionModelCatalog.checking { signedIn = state.hasPrefix("Signed in") }
-        signInButton.isHidden = signedIn
-        keyBox.isHidden = signedIn
-        removeKeyButton.isHidden = !signedIn
-    }
-
-    private func buildProvider() {
-        provider.set(Self.providers, selected: "codex")
-        provider.onChange = { [weak self] _ in self?.providerChanged() }
-        provider.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        let header = horizontal([provider, NSView()])
-        accountState.setAccessibilityLabel("Sign-in status")
-        accountActions.orientation = .horizontal
-        signInButton.run = { [weak self] in self?.signIn() }
-        accountActions.addArrangedSubview(signInButton)
-        key.setAccessibilityLabel("API key")
-        let keyBox = SettingsFieldBox(key)
-        keyBox.widthAnchor.constraint(greaterThanOrEqualToConstant: 160).isActive = true
-        keyControls.orientation = .vertical; keyControls.alignment = .leading; keyControls.spacing = 8
-        key.delegate = self
-        self.keyBox = keyBox
-        removeKeyButton = SheetButton("Remove key", bad: true) { [weak self] in self?.removeKey() }
-        let buttons = horizontal([keyBox, removeKeyButton, NSView()])
-        keyControls.addArrangedSubview(buttons)
-        buttons.widthAnchor.constraint(equalTo: keyControls.widthAnchor).isActive = true
-        keyControls.addArrangedSubview(SettingsUI.label("Kept in your Mac’s Keychain.", size: 11, colour: Theme.muted))
-        buildPi()
-        buildAgent()
-        addSection(.provider, rows: [padded([header, accountState, accountActions, keyControls, piControls, agentControls])])
+        let nextUsed = max(Double(meter.tokens) / Double(max(1, limits?.tokenLimit ?? meter.tokenLimit)),
+                           Double(meter.unmeteredRequests) / Double(max(1, limits?.requestLimit ?? meter.requestLimit)))
+        if nextUsed != usedToday {
+            usedToday = nextUsed
+            limitRing.setAccessibilityValue("\(Int((min(1, usedToday) * 100).rounded())) percent")
+            limitRing.needsDisplay = true
+        }
+        if limitRing.isHidden != unlimited { limitRing.isHidden = unlimited }
+        let summary = (answers, unlimited)
+        if lastAnswers?.0 != summary.0 || lastAnswers?.1 != summary.1 {
+            lastAnswers = summary
+            onChange?()
+        }
     }
     private func buildAgent() {
-        agentControls.orientation = .vertical; agentControls.alignment = .leading; agentControls.spacing = 8
         agentCommands.orientation = .vertical; agentCommands.alignment = .leading; agentCommands.spacing = 6
-        agentControls.addArrangedSubview(SettingsUI.label("The Claude Code on this Mac answers in your notes. Nothing to sign in to here.", size: 11.5, colour: Theme.muted))
-        agentControls.addArrangedSubview(agentCommands)
-        agentCommands.widthAnchor.constraint(equalTo: agentControls.widthAnchor).isActive = true
+        let words = SettingsUI.label("The Claude Code on this Mac, or another agent, answers in your notes in place of the models. Nothing to sign in to here.", size: 12, colour: Theme.muted)
+        agentState.setAccessibilityLabel("Agent status")
+        addSection(.linkedAgent, rows: [padded([words, agentState, agentCommands])])
     }
     /// The setup as lines to copy: Claude Code's plugin, then the one command any other program needs.
     private func renderAgentCommands() {
@@ -229,66 +178,6 @@ import SyncrCompanion
                 agentCommands.addArrangedSubview(line)
                 line.widthAnchor.constraint(equalTo: agentCommands.widthAnchor).isActive = true
             }
-        }
-    }
-    private func buildPi() {
-        for stack in [piControls, piAccounts] { stack.orientation = .vertical; stack.alignment = .leading; stack.spacing = 8 }
-        piAdd = horizontal([piChoice, SheetButton("Sign in…") { [weak self] in self?.piSignIn() }])
-        for view in [piAccounts, piAdd, piNote, SettingsUI.label("Sign-ins are kept in your Mac’s Keychain.", size: 11, colour: Theme.muted)] {
-            piControls.addArrangedSubview(view)
-        }
-        piAdd.widthAnchor.constraint(equalTo: piControls.widthAnchor).isActive = true
-        piAccounts.widthAnchor.constraint(equalTo: piControls.widthAnchor).isActive = true
-    }
-    private func renderPi() {
-        for view in piAccounts.arrangedSubviews { piAccounts.removeArrangedSubview(view); view.removeFromSuperview() }
-        for id in pi.signedIn {
-            let name = pi.name(id)
-            let out = SheetButton("Sign out", small: true) { [weak self] in self?.piSignOut(id) }
-            out.setAccessibilityLabel("Sign out of \(name)")
-            let row = horizontal([SettingsUI.label("\(name) · Signed in", size: 12.5), NSView(), out])
-            piAccounts.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: piAccounts.widthAnchor).isActive = true
-        }
-        piAccounts.isHidden = pi.signedIn.isEmpty
-        if piChoices != pi.choices {
-            piChoices = pi.choices
-            let items = piChoices.map { SettingsPicker.Item(id: Self.id($0), title: $0.title) }
-            piChoice.set(items, selected: items.contains { $0.id == piChoice.selectedID } ? piChoice.selectedID : items.first?.id)
-        }
-        piAdd.isHidden = piChoices.isEmpty
-        renderPiNote()
-        renderSignIn()
-    }
-    private func renderPiNote() {
-        let loading = piChoices.isEmpty && pi.problem.isEmpty ? "Loading the sign-ins…" : ""
-        // The connection line may already say it (Node missing).
-        piNote.stringValue = pi.problem == accountState.stringValue ? "" : pi.problem.isEmpty ? loading : pi.problem
-        piNote.isHidden = piNote.stringValue.isEmpty
-    }
-    private func renderSignIn() {
-        guard let flow = pi.flow else {
-            if let panel = signInPanel { panel.sheetParent?.endSheet(panel) }
-            signInPanel = nil; signInSheet = nil
-            return
-        }
-        let sheet = signInSheet ?? PiAISignInSheet(model: pi)
-        signInSheet = sheet
-        sheet.show(flow)
-        if signInPanel == nil {
-            signInPanel = sheet.panel
-            window?.beginSheet(sheet.panel)
-        }
-    }
-    private static func id(_ choice: PiAISignInModel.Choice) -> String { "\(choice.provider) \(choice.method)" }
-    private func piSignIn() {
-        if let choice = piChoices.first(where: { Self.id($0) == piChoice.selectedID }) { pi.signIn(choice) }
-    }
-    private func piSignOut(_ id: String) {
-        guard let window else { return }
-        SheetDialog.confirm(over: window, title: "Sign out of \(pi.name(id))?", detail: "Syncr removes this sign-in from your Mac.",
-                            ok: "Sign Out", destructive: true) { [weak self] ok in
-            if ok { self?.pi.signOut(id) }
         }
     }
     private func buildUsage() {
@@ -340,6 +229,12 @@ import SyncrCompanion
         for view in views where view is NSStackView { view.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true }
         return row
     }
+    private func pair(_ model: SettingsPicker, _ effort: SettingsPicker) -> NSView {
+        model.widthAnchor.constraint(equalToConstant: 236).isActive = true
+        effort.widthAnchor.constraint(equalToConstant: 112).isActive = true
+        return horizontal([model, effort])
+    }
+    private static let levels = ["off": "Off", "minimal": "Minimal", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"]
     private func populateModels() {
         guard let source else { return }
         let chosen = source.preferences
@@ -349,21 +244,18 @@ import SyncrCompanion
             if picker === drawingModel { items.insert(.init(id: "", title: "Same as Answering"), at: 0) }
             if !id.isEmpty, !models.contains(where: { $0.id == id }) { items.append(.init(id: id, title: models.isEmpty ? id : "\(id) · not offered now")) }
             picker.set(items, selected: id.isEmpty && picker !== drawingModel ? nil : id)
-            picker.placeholder = signedIn ? "None yet" : "Sign in first"
+            picker.placeholder = signedIn ? "None yet" : "Connect a provider"
             picker.isEnabled = !models.isEmpty
             picker.toolTip = picker.selectedTitle
         }
-    }
-    private func providerChanged() {
-        guard let source else { return }
-        key.stringValue = ""; models = []; accountState.stringValue = ""; signedIn = false
-        var p = source.preferences
-        p.provider = selectedProvider
-        p.forgetModels()
-        showProviderControls()
-        source.savePreferences(p)
-        reloadPreferences()
-        if usesPi { pi.refresh() } else { pi.cancel() }
+        let drawing = chosen.drawingModel.isEmpty ? chosen.askingModel : chosen.drawingModel
+        for (picker, id, level) in [(effort, chosen.askingModel, chosen.askingEffort), (drawingEffort, drawing, chosen.drawingEffort), (readingEffort, chosen.readingModel, chosen.readingEffort)] {
+            let model = models.first { $0.id == id }
+            picker.set((model?.levels ?? []).map { .init(id: $0, title: Self.levels[$0] ?? $0) }, selected: model?.level(for: level))
+            picker.placeholder = "Thinking"
+            picker.isEnabled = (model?.levels.count ?? 0) > 1
+            picker.toolTip = "How hard it thinks before it answers"
+        }
     }
     private func save(_ change: (inout CompanionPreferences) -> Void) {
         guard let source else { return }
@@ -386,43 +278,7 @@ import SyncrCompanion
     }
     /// There is no Save: a field is kept when it is left.
     package func controlTextDidEndEditing(_ obj: Notification) {
-        if obj.object as? NSTextField === key { saveKey() } else { limitsChanged() }
-    }
-    private func saveKey() {
-        guard !key.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        do {
-            if selectedProvider == "openai" { try OpenAIKeychain.set(key.stringValue) }
-            else if selectedProvider == "claude" { try ClaudeKeychain.set(key.stringValue) }
-            else { return }
-            key.stringValue = ""; source?.refreshModels()
-        } catch { accountState.stringValue = error.localizedDescription }
-    }
-    private func removeKey() {
-        guard usesKey else { return }
-        let removingOpenAI = selectedProvider == "openai"
-        guard let window else { return }
-        SheetDialog.confirm(over: window, title: "Remove the saved API key?", detail: "To use it again you paste a key again.",
-                            ok: "Remove Key", destructive: true) { [weak self] ok in
-            guard ok, let self else { return }
-            do {
-                if removingOpenAI { try OpenAIKeychain.delete() }
-                else { try ClaudeKeychain.delete() }
-                self.key.stringValue = ""; self.source?.refreshModels()
-            } catch { self.accountState.stringValue = error.localizedDescription }
-        }
-    }
-    private func signIn() {
-        // The provider tool owns its terminal login and token. No credential passes through this form.
-        let pi = FileManager.default.isExecutableFile(atPath: CodexProvider.locatePi())
-        let script = NSAppleScript(source: "tell application \"Terminal\" to do script \"\(pi ? "pi" : "codex login")\"")
-        var error: NSDictionary?
-        _ = script?.executeAndReturnError(&error)
-        accountState.stringValue = switch (error == nil, pi) {
-        case (true, true): "In Terminal, type /login and pick OpenAI Codex. Then come back here."
-        case (true, false): "Finish signing in, in Terminal. Then come back here."
-        case (false, true): "Open Terminal, run pi, type /login and pick OpenAI Codex. Then come back here."
-        case (false, false): "Open Terminal and run codex login. Then come back here."
-        }
+        limitsChanged()
     }
     private func rebuildReaders(_ values: [Reader]) {
         for view in readerStack.arrangedSubviews { readerStack.removeArrangedSubview(view); view.removeFromSuperview() }

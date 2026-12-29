@@ -69,13 +69,48 @@ import SyncrCore
         return across > 0 && across < floor ? floor / across : 1
     }
 
+    private struct PathKey: Hashable, Sendable { let name: String; let height: UInt64; let floor: UInt64 }
+    private struct CachedGlyph: @unchecked Sendable { let outlines: [[NSPoint]]; let cgPath: CGPath }
+    private nonisolated static let cacheLock = NSLock()
+    private nonisolated(unsafe) static var pathCache: [PathKey: CachedGlyph] = [:]
+    private static var imageCache: [PathKey: NSImage] = [:]
+
+    private nonisolated static func cached(_ art: PenArtData.Art, height: CGFloat, floor: CGFloat) -> CachedGlyph {
+        let key = PathKey(name: art.name, height: Double(height).bitPattern, floor: Double(floor).bitPattern)
+        if let hit = cacheLock.withLock({ pathCache[key] }) { return hit }
+        let k = height / CGFloat(PenArtData.height)
+        let widen = hairlineWiden(art, scale: k, floor: floor)
+        let outlines = art.strands.map { outline($0, scale: k, widen: widen) }
+        let cg = CGMutablePath()
+        for pts in outlines {
+            guard let first = pts.first else { continue }
+            cg.move(to: first)
+            for p in pts.dropFirst() { cg.addLine(to: p) }
+            cg.closeSubpath()
+        }
+        let made = CachedGlyph(outlines: outlines, cgPath: cg.copy() ?? cg)
+        cacheLock.withLock { pathCache[key] = made }
+        return made
+    }
+
+    private nonisolated static func fillCached(_ art: PenArtData.Art, in rect: NSRect, floor: CGFloat) {
+        let glyph = cached(art, height: rect.height, floor: floor)
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.saveGState()
+            ctx.translateBy(x: rect.minX, y: rect.minY)
+            ctx.addPath(glyph.cgPath)
+            ctx.fillPath(using: .winding)
+            ctx.restoreGState()
+        } else {
+            path(art, in: rect, floor: floor).fill()
+        }
+    }
+
     /// The glyph as one filled path, scaled to `rect`'s height with its left edge at `rect`'s (a flipped coordinate system, like the sheet).
     nonisolated static func path(_ art: PenArtData.Art, in rect: NSRect, floor: CGFloat = 0.9) -> NSBezierPath {
-        let k = rect.height / CGFloat(PenArtData.height)
-        let widen = hairlineWiden(art, scale: k, floor: floor)
+        let glyph = cached(art, height: rect.height, floor: floor)
         let all = NSBezierPath()
-        for s in art.strands {
-            let pts = outline(s, scale: k, widen: widen)
+        for pts in glyph.outlines {
             guard let first = pts.first else { continue }
             all.move(to: NSPoint(x: rect.minX + first.x, y: rect.minY + first.y))
             for p in pts.dropFirst() { all.line(to: NSPoint(x: rect.minX + p.x, y: rect.minY + p.y)) }
@@ -89,22 +124,25 @@ import SyncrCore
     /// widened to this, a list of them is even.
     nonisolated static let iconLine: CGFloat = 1.3
     /// A glyph drawn in place, in `colour`, for the controls that draw themselves.
-    static func fill(_ art: PenArtData.Art, in rect: NSRect, _ colour: NSColor) { colour.setFill(); path(art, in: rect, floor: iconLine).fill() }
+    static func fill(_ art: PenArtData.Art, in rect: NSRect, _ colour: NSColor) { colour.setFill(); fillCached(art, in: rect, floor: iconLine) }
     /// A template image of a glyph (its tint comes from the control that shows it), `points` square.
     package static func image(_ art: PenArtData.Art, points: CGFloat) -> NSImage {
+        let key = PathKey(name: art.name, height: Double(points).bitPattern, floor: Double(iconLine).bitPattern)
+        if let hit = imageCache[key] { return hit }
         let image = NSImage(size: NSSize(width: points, height: points), flipped: true) { @Sendable rect in
             NSColor.black.setFill()
-            path(art, in: rect, floor: iconLine).fill()
+            fillCached(art, in: rect, floor: iconLine)
             return true
         }
         image.isTemplate = true
+        imageCache[key] = image
         return image
     }
 
     package override func draw(_ dirtyRect: NSRect) {
         guard let art else { return }
         (tint ?? Theme.ink).setFill()
-        Self.path(art, in: bounds).fill()
+        Self.fillCached(art, in: bounds, floor: 0.9)
     }
 }
 

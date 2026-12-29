@@ -78,6 +78,7 @@ private extension CGRect {
     init() {
         super.init(frame: .zero)
         setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Move answer")
+        toolTip = "Drag to move answer"
         setAccessibilityCustomActions([("Move to the left side", { [weak self] in self?.moveLeft() }),
                                        ("Move to the right side", { [weak self] in self?.moveRight() }),
                                        ("Put back in the text", { [weak self] in self?.putBack() })].map { name, run in

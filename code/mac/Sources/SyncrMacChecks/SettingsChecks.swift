@@ -98,7 +98,7 @@ import SyncrCheckKit
     try check(SettingsCatalog.results("FONT size").map(\.id) == [.textSize], "case-insensitive font alias")
     try check(SettingsCatalog.results("natural scroll").map(\.id) == [.naturalScroll], "canvas scroll option is searchable")
     try check(SettingsCatalog.results("daily tokens").map(\.id) == [.limits], "nested companion settings are discoverable")
-    try check(SettingsCatalog.results("keychain").contains { $0.id == .provider }, "keychain routes to secure provider configuration")
+    try check(SettingsCatalog.results("keychain").map(\.id) == [.apiKeys, .subscriptions], "keychain finds the keys and the sign-ins")
     try check(SettingsCatalog.results("\n \t").count == SettingsCatalog.items.count, "whitespace query shows all settings")
     try check(SettingsCatalog.results("nonexistent-giraffe").isEmpty, "unknown query is empty")
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
@@ -114,8 +114,28 @@ import SyncrCheckKit
     jobs.drawingModel = "d"
     try check(jobs.models.ink == "d" && CompanionPreferences.Change(from: undrawn, to: jobs).models, "its own drawing model, and a change of it is one")
     try check(try JSONDecoder().decode(CompanionPreferences.self, from: JSONEncoder().encode(jobs)) == jobs, "the three models are kept")
-    jobs.forgetModels()
-    try check(jobs.drawingModel.isEmpty, "another provider forgets the drawing model too")
+    jobs.askingEffort = "high"
+    try check(jobs.models.answerEffort == "high" && jobs.models.inkEffort == "low" && jobs.models.gateEffort == "off" && CompanionPreferences.Change(from: undrawn, to: jobs).models, "how hard each thinks is its own")
+    jobs.claudeCode = true
+    try check(CompanionPreferences.Change(from: undrawn, to: jobs).provider && jobs.askingModel == "a", "Claude Code on: the same models, asked through another route")
+    jobs.linkedAgent = true
+    try check(jobs.models.answer == "agent" && jobs.ready && !CompanionPreferences().ready, "your own agent needs no model")
+    var switched = CompanionPreferences(); switched.linkedAgent = true
+    switched.setClaudeCode(true, connected: [])
+    try check(!switched.linkedAgent && switched.ready && switched.models == ModelSettings(gate: "claude-code/haiku", answer: "claude-code/sonnet"), "Claude Code on is all it takes, with no agent to link: \(switched)")
+    switched.askingModel = "xai/grok"; switched.setClaudeCode(false, connected: ["xai"])
+    try check(switched.askingModel == "xai/grok" && switched.readingModel.isEmpty, "off frees its own jobs only")
+    switched.setClaudeCode(true, connected: ["xai"])
+    try check(switched.askingModel == "xai/grok" && switched.readingModel == "claude-code/haiku", "on leaves a model that works alone")
+    func saved(_ json: String) throws -> CompanionPreferences { try JSONDecoder().decode(CompanionPreferences.self, from: Data(json.utf8)) }
+    let both = try saved(#"{"linkedAgent":true,"claudeCode":true,"askingModel":"","drawingModel":"","readingModel":""}"#)
+    try check(!both.linkedAgent && both.claudeCode && both.ready && both.models.answer == "claude-code/sonnet", "saved with both on: Claude Code answers, and no agent is waited for")
+    var own = both; own.setLinkedAgent(true)
+    try check(own.linkedAgent && !own.claudeCode, "your own agent on switches Claude Code off")
+    let codex = try saved(#"{"provider":"codex","readingModel":"gpt-6-luna","askingModel":"gpt-6.1-sol","tokenLimit":5}"#)
+    try check(!codex.linkedAgent && codex.askingModel.isEmpty && codex.readingModel.isEmpty && codex.tokenLimit == 5, "an old provider's model names go, the limits stay")
+    let plan = try saved(#"{"provider":"pi-ai","askingModel":"xai/grok"}"#), agent = try saved(#"{"provider":"agent","askingModel":"agent"}"#)
+    try check(plan.askingModel == "xai/grok" && agent.linkedAgent && agent.askingModel.isEmpty, "pi-ai's names and your own agent are kept")
     let day = BudgetMeter.dayKey()
     var meter = BudgetMeter(day: day, tokenLimit: 1000, requestLimit: 10)
     meter.record(Usage(input: 499, output: 0), day: day)

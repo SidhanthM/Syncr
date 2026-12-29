@@ -14,9 +14,9 @@ import SyncrMacKit
     var failReaders = false
     func refreshModels() { refreshes += 1 }
     func savePreferences(_ value: CompanionPreferences) {
-        let changed = preferences.provider != value.provider
+        let changed = CompanionPreferences.Change(from: preferences, to: value).provider
         preferences = value; preferenceSaves += 1
-        if changed { preferences.readingModel = ""; preferences.askingModel = ""; settingsModels = []; refreshModels() }
+        if changed { settingsModels = []; refreshModels() }
     }
     func saveReaders(_ value: [Reader]) throws {
         if failReaders { throw CocoaError(.fileWriteNoPermission) }
@@ -76,9 +76,9 @@ import SyncrMacKit
     let source = SettingsCompanionSource()
     source.preferences.readingModel = "saved-reading-model"
     source.preferences.askingModel = "saved-answer-model"
-    // Fake sign-ins too: choosing pi-ai must not reach the helper or the Keychain.
+    // Fake sign-ins too: Settings must not reach the helper, the Keychain or the Claude Code on this Mac.
     let signIns = PiAISignInModel(accounts: FakeAccounts(), open: { _ in })
-    let view = CompanionSettingsView(source: source, pi: signIns)
+    let view = CompanionSettingsView(source: source, pi: signIns, claudeCode: { .ready("2.1.357") })
     let model = view.model
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-inline-settings-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
@@ -97,15 +97,15 @@ import SyncrMacKit
     func has(_ label: String) -> Bool { descendants(settings.overlay).contains { !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == label } }
     func layout() { content.layoutSubtreeIfNeeded() }
     let windowsBefore = NSApp.windows.count
-    settings.show(page: .companion); layout()
+    settings.show(page: .agent); layout()
     try check(settings.isShown && model.window === window && created == 1 && NSApp.windows.count <= windowsBefore, "Settings is a panel in the window, not another window")
     let panel = settings.overlay.panelFrame
     try check(settings.overlay.frame == content.bounds && panel.minX >= 40 && panel.minY >= 28 && abs(panel.width - 980) < 1
               && abs(panel.midX - content.bounds.midX) < 1 && abs(panel.midY - content.bounds.midY) < 1, "the cover fills the window and the panel sits centred with a margin (\(panel))")
     window.makeFirstResponder(behind)
     try spinMainLoop("focus held", timeout: 5) { (window.firstResponder as? NSView)?.isDescendant(of: settings.overlay) == true }
-    for name in ["Companion", "Phone", "Appearance", "Writing", "Shortcuts", "Library"] { _ = try find(NSButton.self, name, in: settings.overlay) }
-    for name in ["Answers", "Models", "Daily limit", "Readers"] { try check(says(name), "the section holds the group \(name)") }
+    for name in ["Providers", "Agent", "Phone", "Appearance", "Writing", "Shortcuts", "Library"] { _ = try find(NSButton.self, name, in: settings.overlay) }
+    for name in ["Models", "Answers", "Daily limit", "Readers"] { try check(says(name), "the section holds the group \(name)") }
     try check(!says("Colour mode"), "and no other section's rows")
     try check(source.refreshes == 1, "opening asks the provider once")
 
@@ -129,21 +129,24 @@ import SyncrMacKit
     try find(SettingsSwitch.self, "Unlimited", in: settings.overlay).performClick(nil); layout()
     try check(!source.preferences.unlimited, "and back")
 
-    // Signed out, the group is one row: the way to sign in.
+    // With nothing connected, the section is its first step, or your own agent.
     view.update(models: [], state: "Not signed in"); layout()
-    let signIn = try button("Sign in", in: settings.overlay)
-    try check(says("Syncr needs a sign-in before it can answer") && signIn.keyEquivalent == "\r" && model.window == nil, "signed out: one row, and Return takes it")
-    signIn.performClick(nil); layout()
-    try check(settings.opened == .provider && view.window === window, "it opens Who answers")
-    let chatGPT = try find(NSButton.self, "Sign in with ChatGPT…", in: view)
-    try check(!chatGPT.isHiddenOrHasHiddenAncestor, "signed out: the button is there")
-    view.update(models: [], state: "Signed in")
-    try check(chatGPT.isHiddenOrHasHiddenAncestor, "signed in: nothing left to sign in to")
-    try find(NSButton.self, "Back", in: settings.overlay).performClick(nil); layout()
-    try check(settings.opened == nil && model.window === window && !says("Syncr needs a sign-in before it can answer"), "Back returns to the section")
+    let connect = try button("Open Providers", in: settings.overlay)
+    try check(says("Syncr needs a provider before it can answer") && connect.keyEquivalent == "\r" && model.window == nil && has("Your own agent"), "nothing connected: the way to connect, and Return takes it")
+    connect.performClick(nil); layout()
+    try check(settings.category == .providers && settings.opened == nil && ["Model API keys", "Subscriptions", "External CLI", "ChatGPT", "GitHub Copilot", "Grok", "Claude Code"].allSatisfy(says), "it opens Providers")
+    let cli = try find(SettingsSwitch.self, "Claude Code", in: settings.overlay)
+    cli.performClick(nil); layout()
+    try check(source.preferences.claudeCode && source.preferences.askingModel == "claude-code/sonnet" && source.preferences.readingModel == "claude-code/haiku", "Claude Code is switched on and answers, with nothing else to set")
+    try spinMainLoop("the version", timeout: 5) { says("Version 2.1.357") }
+    try find(SettingsSwitch.self, "Claude Code", in: settings.overlay).performClick(nil); layout()
+    source.preferences.askingModel = "saved-answer-model"; source.preferences.readingModel = "saved-reading-model"
+    view.reloadPreferences(); view.update(models: [], state: "Signed in")
+    settings.show(page: .agent); layout()
+    try check(model.window === window && !says("Syncr needs a provider before it can answer"), "connected: the models are there")
 
     // Fake catalogs only: never inspect real sign-in state, secrets, or provider models.
-    let catalog = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "medium", name: "Medium"), ProviderModel(id: "large", name: "Large")]
+    let catalog = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "medium", name: "Medium"), ProviderModel(id: "large", name: "Large", levels: ["low", "medium", "high"])]
     source.settingsModels = Array(catalog.prefix(2))
     view.update(models: source.settingsModels, state: source.settingsProviderState); layout()
     try choose(model, "small")
@@ -153,17 +156,26 @@ import SyncrMacKit
     try choose(view.drawingModel, "")
     try check(source.preferences.models.ink == "small", "Same as Answering follows it")
     source.preferences.readingModel = "saved-reading-model"
+    // How hard each job thinks: only the levels its model has.
+    view.update(models: catalog, state: source.settingsProviderState)
+    try check(!view.effort.isEnabled, "a model with no levels has nothing to choose")
+    try choose(model, "large")
+    try check(view.effort.isEnabled && view.effort.items.map(\.title) == ["Low", "Medium", "High"] && view.effort.selectedID == "low" && view.drawingEffort.isEnabled, "its levels, and drawing follows the answering model's")
+    try choose(view.effort, "high")
+    try check(source.preferences.askingEffort == "high" && source.preferences.drawingEffort == "low", "each job thinks as hard as told")
+    try choose(model, "small")
+    source.settingsModels = Array(catalog.prefix(2)); view.update(models: source.settingsModels, state: source.settingsProviderState)
 
     // The search shows the rows that match, from every section.
     let search = try find(NSSearchField.self, "Search all settings", in: settings.overlay)
     search.stringValue = "inference"; try act(search); layout()
     try check(model.window === window && !says("Daily limit") && !says("Colour mode"), "the search keeps the rows that match")
     search.stringValue = "keychain"; try act(search); layout()
-    try check(has("Who answers: ChatGPT plan (Codex)") && model.window == nil, "and reaches the sign-ins")
+    try check(says("ChatGPT") && model.window == nil, "and reaches the sign-ins")
     search.stringValue = "nonexistent-giraffe"; try act(search); layout()
     try check(says("No settings found"), "nothing found is said")
     search.stringValue = ""; try act(search); layout()
-    try check(settings.category == .companion && model.window === window, "emptied, the section is back")
+    try check(settings.category == .agent && model.window === window, "emptied, the section is back")
     search.stringValue = "dark"; try act(search); layout()
     settings.close(); settings.show(); layout()
     try check(search.stringValue.isEmpty && says("Models"), "a search is not kept")
@@ -171,7 +183,7 @@ import SyncrMacKit
     // The keyboard: a picker opens with Space, arrows and typing move in its list, Return picks, Escape closes only the list.
     source.settingsModels = catalog
     view.update(models: source.settingsModels, state: source.settingsProviderState)
-    settings.show(page: .companion); layout()
+    settings.show(page: .agent); layout()
     @MainActor func send(_ code: UInt16, _ characters: String = "") {
         // An arrow comes with its function key's character, which is what a text field goes by.
         let characters = code == 125 ? "\u{F701}" : characters
@@ -273,37 +285,17 @@ import SyncrMacKit
     try find(NSButton.self, "Back", in: settings.overlay).performClick(nil); layout()
     try check(source.readers[0].name == "Kept on the way out" && settings.opened == nil, "Back keeps what was typed")
 
-    // The sign-ins, and the daily limit behind its row.
-    try rowButton("Who answers", in: settings.overlay).performClick(nil); layout()
-    let key = try find(NSSecureTextField.self, "API key", in: view)
-    key.stringValue = "unsaved-key-placeholder"
-    let provider = try find(SettingsPicker.self, "Who answers", in: view)
-    try choose(provider, "openai")
-    try check(source.preferences.provider == "openai" && source.preferences.readingModel.isEmpty && source.preferences.askingModel.isEmpty, "provider change clears old model choices")
-    try check(key.stringValue.isEmpty && !key.isHiddenOrHasHiddenAncestor, "switching provider clears any unsaved key and reveals secure input")
-    view.update(models: [], state: "Signed in with your API key")
-    try check(key.isHiddenOrHasHiddenAncestor && !(try button("Remove key", in: view)).isHiddenOrHasHiddenAncestor, "a saved key: only Remove key")
-    view.update(models: [], state: "Not signed in. Paste your OpenAI API key.")
-    try check(!key.isHiddenOrHasHiddenAncestor && (try button("Remove key", in: view)).isHiddenOrHasHiddenAncestor, "no key: the field to paste it in")
-    try choose(provider, "pi-ai")
-    try check(source.preferences.provider == "pi-ai" && key.isHiddenOrHasHiddenAncestor, "pi-ai signs in with its own controls, so no key field")
-    let old = try JSONDecoder().decode(CompanionPreferences.self, from: Data(#"{"provider":"antigravity","readingModel":"a","askingModel":"b","tokenLimit":5}"#.utf8))
-    try check(old.provider == "codex" && old.makeProvider() is CodexProvider && old.readingModel.isEmpty && old.askingModel.isEmpty && old.tokenLimit == 5,
-              "a saved Antigravity route opens on the default, forgets its models and keeps the other settings")
-    // Your own agent: no key, no sign-in and no models to choose, only the line, the state and the setup to copy.
-    try choose(provider, "agent")
-    try check(source.preferences.provider == "agent" && key.isHiddenOrHasHiddenAncestor, "your own agent has no key")
+    // Your own agent: no models to choose, only the state and the setup to copy.
+    try find(SettingsSwitch.self, "Your own agent", in: settings.overlay).performClick(nil); layout()
+    try check(source.preferences.linkedAgent && model.window == nil && !says("Models"), "your own agent answers, so there are no Models")
+    try rowButton("Your own agent", in: settings.overlay).performClick(nil); layout()
     for command in ["/plugin marketplace add SidhanthM/syncr-plugin", "/plugin install syncr@syncr", "/syncr:link", "/usr/bin/nc -U \"/tmp/syncr-check/agent.sock\""] {
         try check(!(try find(NSButton.self, "Copy \(command)", in: view)).isHiddenOrHasHiddenAncestor, "the setup line \(command) can be copied")
     }
     settings.open(nil); layout()
-    try check(model.window == nil && !says("Models"), "and no Models")
-    settings.open(.provider); layout()
-    try choose(provider, "codex")
-    view.update(models: [ProviderModel(id: "small", name: "Small")], state: "Signed in")
-    try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
-    settings.open(nil); layout()
-    try check(model.window === window, "and brings the Models back")
+    try find(SettingsSwitch.self, "Your own agent", in: settings.overlay).performClick(nil); layout()
+    view.update(models: [ProviderModel(id: "large", name: "Large", levels: ["low", "high"])], state: "Signed in"); layout()
+    try check(!source.preferences.linkedAgent && model.window === window, "off brings the Models back")
     try rowButton("Daily limit", in: settings.overlay).performClick(nil); layout()
     let tokens = try find(NSTextField.self, "Daily token limit", in: view)
     let requests = try find(NSTextField.self, "Daily request limit", in: view)
@@ -334,7 +326,7 @@ import SyncrMacKit
             return (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSResponder : nil } ?? first
         }
     }
-    for (section, wanted) in [(SettingsCategory.companion, ["Search all settings", "Companion", "Library", "Close Settings", "Answering", "Drawing", "Reading along", "In new notes, answer", "Unlimited", "Who answers: ", "Daily limit: ", "Readers: "]),
+    for (section, wanted) in [(SettingsCategory.providers, ["Add a provider", "Connect Grok", "Claude Code"]), (.agent, ["Search all settings", "Agent", "Library", "Close Settings", "Answering", "Answering thinking", "Drawing", "Reading along", "In new notes, answer", "Your own agent", "Unlimited", "Your own agent: ", "Daily limit: ", "Readers: "]),
                               (.connection, ["Phone link"]), (.appearance, ["Colour mode", "Reduce motion", "Light theme: ", "Dark theme: "]),
                               (.editor, ["Text size", "Keep lines short"]), (.library, ["Open the last note at start", "Import notes", "Library folder: "])] {
         settings.show(page: section); layout()
@@ -411,7 +403,7 @@ import SyncrMacKit
     try preferences.update { $0.settingsPage = "general" }
     let fresh = SettingsWindow(store: store, preferences: preferences, host: window)
     fresh.show()
-    try check(fresh.opened == nil && fresh.category == .companion, "a stored page that is gone opens the first section")
+    try check(fresh.opened == nil && fresh.category == .providers, "a stored page that is gone opens the first section")
     fresh.close()
 
     if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
@@ -437,19 +429,22 @@ import SyncrMacKit
         content.wantsLayer = true
         // The app names the library's folder; without one the row would be a bare arrow.
         settings.libraryFolder = { URL(fileURLWithPath: "/Users/someone/Documents") }
-        source.preferences.tokenLimit = 100_000; source.preferences.requestLimit = 100; source.preferences.provider = "claude"
-        source.preferences.askingModel = "medium"
+        source.preferences.tokenLimit = 100_000; source.preferences.requestLimit = 100; source.preferences.claudeCode = true
+        source.preferences.askingModel = "claude-code/opus"; source.preferences.readingModel = "openai-codex/gpt-6-luna"
+        let catalog = [ProviderModel(id: "openai-codex/gpt-6-luna", name: "GPT-6 Luna (OpenAI Codex)", levels: ["off", "low", "medium"]), ProviderModel(id: "openai-codex/gpt-6.1-sol", name: "GPT-6.1 Sol (OpenAI Codex)", levels: ["low", "medium", "high"])]
+            + ["Opus", "Sonnet", "Haiku", "Fable"].map { ProviderModel(id: "claude-code/" + $0.lowercased(), name: "Claude \($0) (Claude Code)", levels: ["low", "medium", "high", "xhigh", "max"]) }
+        signIns.refresh()
         view.reloadFromSource()
         view.update(models: catalog, state: "Signed in")
         for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             window.appearance = NSAppearance(named: appearance)
             settings.showConnection(joined)
-            settings.show(page: .companion); window.makeFirstResponder(nil)
+            settings.show(page: .agent); window.makeFirstResponder(nil)
             for section in SettingsCategory.allCases {
                 settings.show(page: section); window.makeFirstResponder(nil)
                 try picture("settings-\(section.rawValue)-\(name)")
             }
-            settings.show(page: .companion); try whole("settings-whole-\(name)")
+            settings.show(page: .agent); try whole("settings-whole-\(name)")
             source.preferences.unlimited = true; settings.open(nil); window.makeFirstResponder(nil)
             try picture("settings-unlimited-\(name)")
             source.preferences.unlimited = false
@@ -463,7 +458,7 @@ import SyncrMacKit
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
                 try picture("page-\(page.rawValue)-\(name)")
             }
-            settings.show(page: .companion); window.makeFirstResponder(model)
+            settings.show(page: .agent); window.makeFirstResponder(model)
             _ = model.accessibilityPerformPress()
             try picture("settings-model-list-\(name)")
             _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
@@ -487,28 +482,24 @@ import SyncrMacKit
         Theme.use(dark: themePalette(theme: presets["syncr-dark"]!), light: themePalette(theme: presets["syncr-light"]!))
         window.appearance = nil
     }
-    source.preferences.provider = "openai"
     view.reloadFromSource()
-    settings.show(page: .companion); layout()
-    settings.open(.provider); layout()
+    settings.show(page: .agent); layout()
+    settings.open(.readers); layout()
     source.readers = [Reader(id: "only-reader", name: "Only reader", description: "New library instructions")]
-    key.stringValue = "unsaved-key-placeholder"
     view.reloadFromSource()
     let onlyReader = try find(NSTextField.self, "Reader name only-reader", in: view)
     let removeOnly = try find(NSButton.self, "Remove reader only-reader", in: view)
-    try check(onlyReader.stringValue == "Only reader" && key.stringValue.isEmpty && !removeOnly.isEnabled,
-              "library reload discards old drafts, clears key input and prevents removing the last reader")
+    try check(onlyReader.stringValue == "Only reader" && !removeOnly.isEnabled,
+              "library reload discards old drafts and prevents removing the last reader")
     @MainActor func click(_ at: NSPoint) {
         let event = NSEvent.mouseEvent(with: .leftMouseDown, location: settings.overlay.convert(at, to: nil), modifierFlags: [], timestamp: 0,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
         settings.overlay.mouseDown(with: event)
     }
-    key.stringValue = "unsaved-key-placeholder"
     click(NSPoint(x: settings.overlay.panelFrame.midX, y: settings.overlay.panelFrame.midY))
     try check(settings.isShown, "a click on the panel keeps it")
     click(NSPoint(x: 5, y: 5))
     try check(!settings.isShown && view.window == nil, "a click on the dimmed window closes it")
-    try check(key.stringValue.isEmpty, "closing Settings clears unsaved secure input")
     settings.show(page: .library)
     try find(NSButton.self, "Close Settings", in: content).performClick(nil)
     try check(!settings.isShown, "and so does the close button")
@@ -521,15 +512,15 @@ import SyncrMacKit
         return found
     }
     window.setContentSize(NSSize(width: 900, height: 420))
-    settings.show(page: .companion); layout()
+    settings.show(page: .agent); layout()
     let page = try scroller(settings.overlay)
     page.contentView.scroll(to: NSPoint(x: 0, y: 90)); page.reflectScrolledClipView(page.contentView)
     settings.show(page: .editor); layout()
     try check(page.contentView.bounds.minY < 1 && settings.category == .editor, "a named section opens at its top")
-    settings.show(page: .companion); layout()
+    settings.show(page: .agent); layout()
     page.contentView.scroll(to: NSPoint(x: 0, y: 90)); page.reflectScrolledClipView(page.contentView)
     settings.close(); settings.show(); layout()
-    try check(settings.opened == nil && settings.category == .companion && abs(page.contentView.bounds.minY - 90) < 1,
+    try check(settings.opened == nil && settings.category == .agent && abs(page.contentView.bounds.minY - 90) < 1,
               "with no section named: the one left, scrolled as it was (\(page.contentView.bounds.minY))")
     settings.show(page: .library); settings.close()
     let library = SettingsWindow(store: store, preferences: AppPreferences(url: root.appendingPathComponent("preferences.json")), host: window)

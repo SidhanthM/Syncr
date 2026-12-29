@@ -38,7 +38,7 @@ final class LiveLedger: @unchecked Sendable {
         let args=Array(CommandLine.arguments.dropFirst())
         func value(_ flag: String) -> String? { guard let i=args.firstIndex(of:flag), i+1 < args.count else { return nil }; return args[i+1] }
         if args.contains("--help") {
-            print("SyncrJudge [--route recorded|codex|claude|openai] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline."); return
+            print("SyncrJudge [--route recorded|live] [--live-manual] [--set folder] [--output file] [--gate-model id] [--answer-model id] [--replay result.json]\nLive runs are explicitly opted in, ledgered and bounded. Default is offline."); return
         }
         let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let folder=value("--set").map { URL(fileURLWithPath:$0) } ?? root.appendingPathComponent("Judgment")
@@ -72,7 +72,8 @@ final class LiveLedger: @unchecked Sendable {
             provider=RecordedStreamProvider(passes:passes); models=ModelSettings(gate:"recorded-gate",answer:"recorded-answer")
         } else {
             guard args.contains("--live-manual") else { throw CompanionError.unavailable("Live route requires --live-manual.") }
-            switch route { case "codex": provider=CodexProvider(); case "claude":provider=ClaudeProvider(); case "openai":provider=OpenAIProvider(); default:throw CompanionError.invalid("judge route") }
+            guard route == "live" else { throw CompanionError.invalid("judge route") }
+            provider=CompanionRouter(piAI:PiAIProvider(),claudeCode:ClaudeCodeProvider())
             let defaults=try ModelSettings.defaults(from:await provider.models())
             models=ModelSettings(gate:value("--gate-model") ?? defaults.gate,answer:value("--answer-model") ?? defaults.answer)
             ledger=LiveLedger(url:ledgerURL,prefix:"J1-judge",maximum:60)

@@ -46,7 +46,15 @@ package actor PiAIHelper {
         }
     }
 
-    package nonisolated func signedIn() throws -> [String] { try store.list().sorted() }
+    package nonisolated func signedIn() throws -> [String] { try store.list() }
+    package nonisolated func signIns() throws -> [String: PiAISignInMethod] {
+        var found: [String: PiAISignInMethod] = [:]
+        for (id, data) in try store.readAll() {
+            let credential = try JSONSerialization.jsonObject(with: data) as? Record
+            found[id] = (credential?["type"] as? String).flatMap(PiAISignInMethod.init) ?? .apiKey
+        }
+        return found
+    }
     package nonisolated var deviceID: String { get throws { try store.deviceID() } }
     package nonisolated func forget(_ provider: String) throws { try store.delete(provider) }
     package var isRunning: Bool { child?.isRunning == true }
@@ -78,7 +86,7 @@ package actor PiAIHelper {
 
     private func start() async throws -> PiAIChild {
         let node = try await PiAINode.locate(search: search)
-        guard FileManager.default.fileExists(atPath: script) else { throw CompanionError.unavailable("This copy of Syncr cannot use another sign-in. Install Syncr again.") }
+        guard FileManager.default.fileExists(atPath: script) else { throw CompanionError.unavailable("This copy of Syncr cannot use providers. Install Syncr again.") }
         let made = try PiAIChild(node: node.path, arguments: [script] + arguments, path: node.environmentPath)
         let lines = made.lines()
         made.send(["type": "hello", "protocol": 1])
@@ -118,7 +126,7 @@ package actor PiAIHelper {
             func object(_ data: Data?) throws -> Record? { try data.flatMap { try JSONSerialization.jsonObject(with: $0) as? Record } }
             switch type {
             case "cred_read": reply["credential"] = try object(store.read(provider)).map { $0 as Any } ?? NSNull()
-            case "cred_list": reply["items"] = try store.list().map { ["providerId": $0, "type": try object(store.read($0))?["type"] as? String ?? "api_key"] }
+            case "cred_list": reply["items"] = try store.readAll().map { id, data in ["providerId": id, "type": (try object(data))?["type"] as? String ?? "api_key"] }
             case "cred_modify":
                 guard let value = record["credential"] as? Record else { throw CompanionError.invalid("credential") }
                 try store.write(provider, JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]))
@@ -238,10 +246,34 @@ package final class PiAIChild: @unchecked Sendable {
 
 /// The Node the helper runs on: the login shell's, then Homebrew's and `~/.local/bin`'s.
 enum PiAINode {
-    struct Found { var path: String; var environmentPath: String }
+    struct Found: Sendable { var path: String; var environmentPath: String }
     static let minimum = (22, 19)
 
+    /// Caches the default lookup and coalesces concurrent callers so opening Settings does not spawn duplicate login shells.
+    private actor Cache {
+        var found: Found?
+        var inFlight: Task<Found, Error>?
+
+        func locate() async throws -> Found {
+            if let found, FileManager.default.isExecutableFile(atPath: found.path) { return found }
+            found = nil
+            if let inFlight { return try await inFlight.value }
+            let task = Task { try await PiAINode.probe(search: nil) }
+            inFlight = task
+            defer { inFlight = nil }
+            let result = try await task.value
+            found = result
+            return result
+        }
+    }
+    private static let cache = Cache()
+
     static func locate(search: [String]?) async throws -> Found {
+        if search == nil { return try await cache.locate() }
+        return try await probe(search: search)
+    }
+
+    private static func probe(search: [String]?) async throws -> Found {
         var folders = search ?? []
         if search == nil {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
@@ -259,7 +291,7 @@ enum PiAINode {
             if parts.count >= 2 && (parts[0], parts[1]) >= minimum { return Found(path: path, environmentPath: folders.joined(separator: ":")) }
             old = old ?? version
         }
-        let need = "Another sign-in needs Node \(minimum.0).\(minimum.1) or later, from nodejs.org"
+        let need = "Providers need Node \(minimum.0).\(minimum.1) or later, from nodejs.org"
         throw CompanionError.unavailable(old.map { "Node \($0) is too old. \(need)." } ?? "Node is not installed. \(need).")
     }
 }

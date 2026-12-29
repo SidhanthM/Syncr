@@ -78,8 +78,9 @@ import SyncrCore
     private var foldedSketches: Set<String> = []
     var onCompanionActivity: ((Bool) -> Void)?
     var onCompanionTyped: ((String) -> Void)?
-    /// "Syncr answers", beside the title.
+    /// "Syncr answers", in the corner beside the mode button.
     package let answers = AnswersControl()
+    private var answersWidth: NSLayoutConstraint?, answersHeight: NSLayoutConstraint?
     /// The pen is writing or hovering on the pad.
     var penNear: Bool { live?.engine.currentFrame.isEmpty == false }
     /// The companion's pen: its strokes ride the live-ink layer while it draws.
@@ -97,7 +98,7 @@ import SyncrCore
     /// The cursor's pen, over the text while the note is in Draw mode.
     package let mouseInk = MouseInkView()
     package private(set) var drawingMode = false
-    /// The pill, the gutter ring and the AI Lasso over the note.
+    /// Ask and Draw beside selected words.
     package let companionPage: CompanionPageOverlay
     /// The pad's pen frame (Local mode), in canvas units; nil hides the outline.
     private var padFrame: CGRect? { didSet { if padFrame != oldValue { positionPadFrame() } } }
@@ -168,6 +169,7 @@ import SyncrCore
         cards.sketchExtent = { [weak self] in self?.sketchExtent($0) }
         cards.onReveal = { [weak self] in self?.mover.reveal($0) }
         companionPage.strokes = { [weak self] in self?.ownerStrokes() ?? [] }
+        companionPage.strokesFor = { [weak self] ids in self?.ownerStrokes(matching: ids) ?? [] }
         companionPage.toView = { [weak self] rect in
             guard let self else { return rect }
             let a = self.canvasToText(rect.origin), b = self.canvasToText(CGPoint(x: rect.maxX, y: rect.maxY))
@@ -177,7 +179,7 @@ import SyncrCore
         inkEdit.onLasso = { [weak self] in self?.companionPage.lassoed($0) }
         inkOverlay.offers = { [weak self] in
             guard let self, self.companionPage.usable else { return (false, false) }
-            let writing = self.companionPage.ink != nil
+            let writing = self.hasOwnerStroke(in: self.inkEdit.selection?.strokes ?? [])
             return (writing || self.replyToHeld != nil, writing)
         }
         inkOverlay.ask = { [weak self] in
@@ -240,11 +242,11 @@ import SyncrCore
         canvasSession.loadViews = { [weak model] in model?.readState(CanvasLastViews.file) }
         canvasSession.saveViews = { [weak model] in model?.writeState(CanvasLastViews.file, $0) }
         canvasSession.controls.isHidden = true; canvasSession.minimap.isHidden = true
-        for view in [canvas, textLayer, mouseInk, inkOverlay, companionPage, answers, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
+        for view in [canvas, textLayer, mouseInk, inkOverlay, companionPage, canvasSession.controls, canvasSession.minimap, padBar, sticky.view, answers, scrollBar, mode, more, emptyArt, empty, fixedNotice, pairingCard] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        answers.translatesAutoresizingMaskIntoConstraints = true   // placed by hand, with the page
+        answersWidth = answers.widthAnchor.constraint(equalToConstant: 0); answersHeight = answers.heightAnchor.constraint(equalToConstant: 30)
         NSLayoutConstraint.activate([
             canvas.topAnchor.constraint(equalTo: topAnchor), canvas.leadingAnchor.constraint(equalTo: leadingAnchor),
             fixedNotice.topAnchor.constraint(equalTo: canvas.topAnchor), fixedNotice.leadingAnchor.constraint(equalTo: canvas.leadingAnchor),
@@ -277,6 +279,9 @@ import SyncrCore
             more.trailingAnchor.constraint(equalTo: scrollBar.leadingAnchor, constant: -6),
             more.widthAnchor.constraint(equalToConstant: 30), more.heightAnchor.constraint(equalToConstant: 28),
             mode.trailingAnchor.constraint(equalTo: more.leadingAnchor, constant: -2),
+            answers.trailingAnchor.constraint(equalTo: mode.leadingAnchor, constant: -8),
+            answers.topAnchor.constraint(equalTo: mode.topAnchor, constant: -1),   // 30 high around the button's 28
+            answersWidth!, answersHeight!,
             empty.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), empty.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 40),
             emptyArt.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), emptyArt.bottomAnchor.constraint(equalTo: empty.topAnchor, constant: -14),
             pairingCard.centerXAnchor.constraint(equalTo: canvas.centerXAnchor), pairingCard.topAnchor.constraint(equalTo: topAnchor, constant: 56),
@@ -595,28 +600,28 @@ import SyncrCore
         placeAnswers()
         if cards.takeMoved() { onTextLayoutChanged?() }
     }
-    /// At the right end of the title's own row, never over text: the title is cut before it, and it goes with its title. On a
-    /// canvas, which has no title, at the view's top left.
+    /// Its words go where they would lie over the note's column, and a title that would reach the control is cut before it.
     private func placeAnswers() {
-        guard answers.mode != nil else { answers.isHidden = true; documentEditor.titleTaken = 0; return }
-        var frame = CGRect(origin: CGPoint(x: 14, y: 10), size: answers.size), taken: CGFloat = 0, away = false
-        if documentVisible, textLayer.bounds.width > 0 {
-            let row = convert(companionPage.toView(CGRect(x: documentEditor.columnLeft, y: 70, width: documentEditor.textWidth, height: 56 * AppPreferences.shared.textScale)), from: companionPage)
-            let scale = row.width / max(1, documentEditor.textWidth)
-            answers.compact = false
-            answers.compact = documentEditor.titleWords * scale + 16 + answers.size.width > row.width
-            let size = answers.size
-            frame = CGRect(origin: CGPoint(x: row.maxX - size.width, y: row.midY - 15), size: size)
-            taken = (size.width + 16) / max(0.01, scale)
-            // Scrolled or zoomed away with its title: it must not ride over the top bar or other words.
-            away = frame.minY < 0 || row.maxX > bounds.width + 1
-        } else {
-            answers.compact = false
+        guard answers.mode != nil else {
+            if !answers.isHidden { answers.isHidden = true }
+            documentEditor.titleTaken = 0
+            return
         }
-        documentEditor.titleTaken = taken
-        answers.frame = frame
-        answers.needsLayout = true
-        answers.isHidden = away
+        var column: CGRect?
+        if documentVisible, textLayer.bounds.width > 0 {
+            column = convert(companionPage.toView(CGRect(x: documentEditor.columnLeft, y: 70, width: documentEditor.textWidth, height: 56 * AppPreferences.shared.textScale)), from: companionPage)
+        }
+        let right = mode.frame.minX - 8
+        let fullSize = answers.size(compact: false)
+        let compact = column.map { right - fullSize.width < $0.maxX + 16 } ?? false
+        let size = compact ? answers.size(compact: true) : fullSize
+        var layoutChanged = false
+        if answers.compact != compact { answers.compact = compact; layoutChanged = true }
+        if answersWidth?.constant != size.width { answersWidth?.constant = size.width; layoutChanged = true }
+        if answersHeight?.constant != size.height { answersHeight?.constant = size.height; layoutChanged = true }
+        documentEditor.titleTaken = column.map { max(0, $0.maxX + 16 - (right - size.width)) / max(0.01, $0.width / max(1, documentEditor.textWidth)) } ?? 0
+        if layoutChanged { answers.needsLayout = true }
+        if answers.isHidden { answers.isHidden = false }
     }
 
     // MARK: Ink editing
@@ -700,7 +705,6 @@ import SyncrCore
         let o = s.origin
         return CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
-    /// The strokes on show (the companion's sketches live outside `drawing.strokes`).
     /// Ask and Draw may be offered, or no longer: beside words and in the lasso's menu.
     func refreshAsk() { companionPage.refresh(); inkOverlay.refresh() }
     /// Asking about one of Syncr's own drawings, when it is all the lasso holds, is a reply to it.
@@ -710,10 +714,18 @@ import SyncrCore
         guard ids.count == 1, let id = ids.first, drawing.sketches[id] != nil else { return nil }
         return cards.reply(under: id)
     }
-    private func ownerStrokes() -> [PageStroke] {
+    private func hasOwnerStroke(in ids: Set<String>) -> Bool {
+        guard !ids.isEmpty, let drawing = model.drawing else { return false }
+        return drawing.strokes.contains { s in
+            guard let id = s.markId, ids.contains(id) else { return false }
+            return !drawing.overlay.hidden.contains(id) && !drawing.geometry.hidden.contains(s.sheetId)
+        }
+    }
+    /// The strokes on show (the companion's sketches live outside `drawing.strokes`).
+    private func ownerStrokes(matching ids: Set<String>? = nil) -> [PageStroke] {
         guard let drawing = model.drawing else { return [] }
         return drawing.strokes.compactMap { s in
-            guard let id = s.markId, !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
+            guard let id = s.markId, ids?.contains(id) != false, !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
             return PageStroke(id: id, box: canvasBox(s, drawing))
         }
     }

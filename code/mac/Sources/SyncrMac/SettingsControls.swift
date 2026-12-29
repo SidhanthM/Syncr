@@ -3,9 +3,10 @@ import AppKit
 /// The controls of the Settings panel: plain rounded shapes, and the accent only for what has the keys. Every one is
 /// reached by Tab (`SettingsWindow.moveFocus`) and draws its own ring.
 extension NSView {
-    func trackHover() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    func trackHover(_ active: NSTrackingArea.Options = .activeInKeyWindow) {
+        // Only our own: a tooltip is a tracking area too, and removing them all silently drops it.
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, active, .inVisibleRect], owner: self))
     }
 }
 
@@ -223,6 +224,7 @@ private final class SettingsSegment: HandView {
     package var selectedTitle: String? { items.first { $0.id == selectedID }?.title }
     /// What the list offers and what is chosen in it, without telling `onChange`.
     package func set(_ items: [Item], selected: String?) {
+        if items == self.items && selected == self.selectedID { return }
         if items != self.items { list?.close() }
         self.items = items; selectedID = selected
         invalidateIntrinsicContentSize(); needsDisplay = true
@@ -282,7 +284,6 @@ private final class SettingsListRow: HandView {
     let title: String, detail: String, chosen: Bool
     var lit = false { didSet { if lit != oldValue { needsDisplay = true } } }
     var run: (() -> Void)?
-    var hovered: (() -> Void)?
     init(_ item: SettingsPicker.Item, chosen: Bool) {
         title = item.title; detail = item.detail; self.chosen = chosen
         super.init(frame: .zero)
@@ -292,8 +293,6 @@ private final class SettingsListRow: HandView {
     required init?(coder: NSCoder) { fatalError("not used") }
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func updateTrackingAreas() { super.updateTrackingAreas(); trackHover() }
-    override func mouseEntered(with event: NSEvent) { hovered?() }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { run?() } }
     override func accessibilityPerformPress() -> Bool { run?(); return true }
@@ -324,7 +323,21 @@ private final class SettingsListSurface: RaisedSurface {
     override func scrollWheel(with event: NSEvent) {}
 }
 
-private final class SettingsListDocument: NSView { override var isFlipped: Bool { true } }
+private final class SettingsListDocument: NSView {
+    var rowHeight: CGFloat = 30
+    var onHoverRow: ((Int) -> Void)?
+    override var isFlipped: Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with event: NSEvent) {
+        let y = convert(event.locationInWindow, from: nil).y
+        guard y >= 0 else { return }
+        onHoverRow?(Int(y / rowHeight))
+    }
+}
 
 /// An open picker: a cover that takes the clicks and scrolls that miss the list (and closes it), and the list on it, which
 /// holds the keyboard. With a search field, the field has the keys and the arrows and Return still work the rows.
@@ -332,9 +345,11 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     fileprivate(set) weak var picker: SettingsPicker?
     private let keyboard: Bool
     private let surface = SettingsListSurface(radius: 10)
+    private let allRows: [SettingsListRow]
+    private let searchText: [String]
     private var rows: [SettingsListRow] = []
-    /// What the rows stand for: all of the picker's items, or those that match the search.
-    private var found: [SettingsPicker.Item]
+    /// Indices into `picker.items` / `allRows` currently shown.
+    private var found: [Int]
     private var lit = 0
     private let field: NSSearchField?
     private let document = SettingsListDocument()
@@ -343,7 +358,10 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     private static let rowHeight: CGFloat = 30, pad: CGFloat = 5, tallest: CGFloat = 280
 
     fileprivate init(picker: SettingsPicker, cover: NSView, keyboard: Bool) {
-        self.picker = picker; self.keyboard = keyboard; found = picker.items
+        self.picker = picker; self.keyboard = keyboard
+        allRows = picker.items.map { SettingsListRow($0, chosen: $0.id == picker.selectedID) }
+        searchText = picker.items.map { "\($0.title) \($0.detail) \($0.id)" }
+        found = Array(picker.items.indices)
         field = picker.search.map { _ in NSSearchField() }
         super.init(frame: cover.bounds)
         // The first layout of the window it sits in.
@@ -366,6 +384,8 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         addSubview(surface)
         let scroll = NSScrollView(frame: NSRect(x: Self.pad, y: Self.pad + top, width: width - Self.pad * 2, height: height - Self.pad * 2 - top))
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder
+        document.rowHeight = Self.rowHeight
+        document.onHoverRow = { [weak self] index in self?.light(index, scroll: false) }
         scroll.documentView = document
         surface.addSubview(scroll)
         if let field {
@@ -386,13 +406,12 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     private func fill() {
-        rows.forEach { $0.removeFromSuperview() }
+        for row in rows { row.lit = false; row.removeFromSuperview() }
         let width = (document.enclosingScrollView?.frame.width ?? 0)
         document.frame = NSRect(x: 0, y: 0, width: width, height: CGFloat(found.count) * Self.rowHeight)
-        rows = found.enumerated().map { index, item in
-            let row = SettingsListRow(item, chosen: item.id == picker?.selectedID)
+        rows = found.enumerated().map { index, itemIndex in
+            let row = allRows[itemIndex]
             row.frame = NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: width, height: Self.rowHeight)
-            row.hovered = { [weak self] in self?.light(index, scroll: false) }
             row.run = { [weak self] in self?.pick(index) }
             document.addSubview(row)
             return row
@@ -401,8 +420,9 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         lit = 0
     }
     func controlTextDidChange(_ obj: Notification) {
-        guard let field, let picker else { return }
-        found = picker.items.filter { SettingsCatalog.matches(field.stringValue, in: "\($0.title) \($0.detail) \($0.id)") }
+        guard let field else { return }
+        let query = field.stringValue
+        found = searchText.indices.filter { SettingsCatalog.matches(query, in: searchText[$0]) }
         fill()
         light(0, scroll: true)
     }
@@ -439,7 +459,7 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     }
     private func pick(_ index: Int) {
         guard let picker, found.indices.contains(index) else { return }
-        let id = found[index].id
+        let id = picker.items[found[index]].id
         close()
         picker.pick(id)
     }

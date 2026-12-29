@@ -18,6 +18,8 @@ import SyncrMacKit
     try check(mode.debugTitle == nil, "no note, no switch")
     mode.show(typing: false)
     try check(mode.debugTitle == "Draw", "the switch says Draw")
+    mode.updateTrackingAreas()
+    try check(mode.toolTip == "Drawing Mode (⌘E)" && mode.trackingAreas.contains { $0.owner !== mode }, "hovering names the mode: the tooltip's own tracking area survives layout")
     var clicks = 0
     mode.onClick = { clicks += 1 }
     mode.debugClick()

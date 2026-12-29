@@ -335,7 +335,7 @@ public final class LinkedAgentProvider: CompanionProvider, @unchecked Sendable {
     public func models() async throws -> [ProviderModel] { [ProviderModel(id: "agent", name: "Your agent")] }
     public let supportsConcurrentStreams = false
     /// An agent answers whole, not in tokens: no backup request, and no limit shorter than the time it has to answer.
-    public var inkDeadlines: InkDeadlines? { InkDeadlines(hedge: 1e6, firstByte: 330, stall: 330, attempts: 1) }
+    public func inkDeadlines(model: String) -> InkDeadlines? { InkDeadlines(hedge: 1e6, firstByte: 330, stall: 330, attempts: 1) }
 
     public func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
         // Reading along is never sent: the person's agent must not be woken every 20 seconds.

@@ -24,11 +24,32 @@ private final class Item: NSObject {
 
 /// Selection is a light tint of the theme's accent with ink text, never the system accent.
 private final class RowView: NSTableRowView {
+    private let group: Bool
+    init(group: Bool) { self.group = group; super.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    /// A folder's row has room above it to part it from the one before, which the face leaves out.
+    private var face: NSRect {
+        let whole = bounds.insetBy(dx: SidebarView.edge, dy: 1)
+        return group ? NSRect(x: whole.minX, y: whole.maxY - SidebarView.face, width: whole.width, height: SidebarView.face) : whole
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackHover()
+        // A scroll moves rows under a still pointer without saying it left.
+        hovering = window.map { bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        if hovering, !isSelected { Theme.highlight(face) }
+    }
     override var isEmphasized: Bool { get { false } set {} }
     override var isSelected: Bool { didSet { tint() } }
     override func drawSelection(in dirtyRect: NSRect) {
         Theme.selected.setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 8, dy: 1), xRadius: 6, yRadius: 6).fill()
+        NSBezierPath(roundedRect: face, xRadius: SheetKit.radius, yRadius: SheetKit.radius).fill()
     }
     override func didAddSubview(_ subview: NSView) { super.didAddSubview(subview); tint() }
     private func tint() {
@@ -40,6 +61,14 @@ private final class RowView: NSTableRowView {
 
 private final class Outline: NSOutlineView {
     var menuFor: ((Int) -> NSMenu?)?
+    /// Rows span the sidebar, so every left and right edge is measured from its sides.
+    override func frameOfCell(atColumn column: Int, row: Int) -> NSRect { rect(ofRow: row) }
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect {
+        var frame = super.frameOfOutlineCell(atRow: row)
+        // Level with the group's label, in the middle of its highlight.
+        if !frame.isEmpty { frame.origin = NSPoint(x: SidebarView.inner, y: rect(ofRow: row).maxY - SidebarView.middle - frame.height / 2) }
+        return frame
+    }
     /// The disclosure triangle is a drawn chevron, like every other glyph.
     override func makeView(withIdentifier identifier: NSUserInterfaceItemIdentifier, owner: Any?) -> NSView? {
         let view = super.makeView(withIdentifier: identifier, owner: owner)
@@ -47,6 +76,7 @@ private final class Outline: NSOutlineView {
             button.image = PenGlyphView.image(PenArtData.chevron, points: 13)
             button.alternateImage = PenGlyphView.image(PenArtData.page_open, points: 13)
             button.contentTintColor = Theme.muted
+            button.toolTip = "Show or hide notes"
         }
         return view
     }
@@ -63,6 +93,10 @@ private final class Outline: NSOutlineView {
 /// File tree: title filter, Inbox, notebooks as groups with their notes, tags, Deleted. Notes from the phone,
 /// and the note the phone is writing in, carry a small tablet glyph.
 @MainActor package final class SidebarView: ThemedView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
+    /// From the sidebar's sides: boxes and highlights start at `edge`, what stands inside them at `inner`, titles at `title`.
+    static let edge: CGFloat = 10, inner: CGFloat = 18, title: CGFloat = 38
+    /// The height of a highlighted row, and how far its middle is from the row's bottom.
+    static let face: CGFloat = 24, middle: CGFloat = 1 + face / 2
     package weak var delegate: SidebarDelegate?
     private let outline = Outline()
     private let search = NSSearchField()
@@ -89,15 +123,19 @@ private final class Outline: NSOutlineView {
         search.target = self
         search.action = #selector(filterChanged)
         search.controlSize = .small
-        let filter = SettingsFieldBox(search, height: 24, side: 7)
-        let newNote = HandButton(image: PenGlyphView.image(PenArtData.nibplus, points: 22), target: self, action: #selector(newNote))
-        let newNotebook = HandButton(image: PenGlyphView.image(PenArtData.folderplus, points: 20), target: self, action: #selector(newNotebook))
-        newNote.setAccessibilityLabel("New note"); newNotebook.setAccessibilityLabel("New notebook")
-        for button in [newNote, newNotebook] { button.isBordered = false; button.contentTintColor = Theme.muted }
+        let filter = SettingsFieldBox(search, height: 28, side: Self.inner - Self.edge)
+        let newNote = ChromeIconButton(PenArtData.nibplus, label: "New note", points: 22)
+        let newNotebook = ChromeIconButton(PenArtData.folderplus, label: "New notebook")
+        newNote.onClick = { [weak self] in self?.delegate?.sidebarNewNote() }
+        newNotebook.onClick = { [weak self] in self?.delegate?.sidebarNewNotebook() }
+        for button in [newNote, newNotebook] {
+            button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        }
         newNoteButton = newNote; newNotebookButton = newNotebook
         let header = NSStackView(views: [filter, newNote, newNotebook])
-        header.spacing = 6
-        header.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 10)
+        header.spacing = 2
+        header.edgeInsets = NSEdgeInsets(top: 0, left: Self.edge, bottom: 0, right: Self.edge)
         header.translatesAutoresizingMaskIntoConstraints = false
 
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tree"))
@@ -125,8 +163,8 @@ private final class Outline: NSOutlineView {
         emptyArt.tint = Theme.muted; emptyArt.show(PenArtData.book)
         for view in [emptyArt, emptyCaption] { view.translatesAutoresizingMaskIntoConstraints = false; view.isHidden = true; addSubview(view) }
         NSLayoutConstraint.activate([
-            wordmark.topAnchor.constraint(equalTo: topAnchor, constant: 12), wordmark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            header.topAnchor.constraint(equalTo: wordmark.bottomAnchor, constant: 10), header.heightAnchor.constraint(equalToConstant: 24),
+            wordmark.topAnchor.constraint(equalTo: topAnchor, constant: 12), wordmark.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inner),
+            header.topAnchor.constraint(equalTo: wordmark.bottomAnchor, constant: 10), header.heightAnchor.constraint(equalToConstant: 28),
             header.leadingAnchor.constraint(equalTo: leadingAnchor), header.trailingAnchor.constraint(equalTo: trailingAnchor),
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -198,15 +236,44 @@ private final class Outline: NSOutlineView {
     }
     package func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? Item)?.note == nil }
 
-    package func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { RowView() }
+    package func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { RowView(group: (item as? Item)?.note == nil) }
 
     package func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         guard let note = (item as? Item)?.note else { return 30 }
         return note.kept ? Self.keptRowHeight : 24
     }
 
+    private static let groupCellID = NSUserInterfaceItemIdentifier("group")
+    private static let noteCellID = NSUserInterfaceItemIdentifier("note-reusable")
+
     package func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = item as? Item else { return nil }
+        guard let note = item.note else {
+            let cell: NSTableCellView
+            let field: NSTextField
+            if let reused = outlineView.makeView(withIdentifier: Self.groupCellID, owner: self) as? NSTableCellView, let existing = reused.textField {
+                cell = reused; field = existing
+                field.isEditable = false
+            } else {
+                cell = NSTableCellView()
+                cell.identifier = Self.groupCellID
+                field = NSTextField(labelWithString: "")
+                field.lineBreakMode = .byTruncatingTail
+                field.delegate = self
+                field.translatesAutoresizingMaskIntoConstraints = false
+                cell.addSubview(field)
+                cell.textField = field
+                NSLayoutConstraint.activate([
+                    field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.title),
+                    field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+                    field.centerYAnchor.constraint(equalTo: cell.bottomAnchor, constant: -Self.middle)
+                ])
+            }
+            // Group label: small caps style, aligned with the notes' titles, its chevron with their glyphs.
+            field.attributedStringValue = Theme.groupLabel(item.section.title)
+            field.identifier = NSUserInterfaceItemIdentifier("")
+            return cell
+        }
         let cell = NSTableCellView()
         let field = NSTextField(labelWithString: "")
         field.lineBreakMode = .byTruncatingTail
@@ -214,33 +281,23 @@ private final class Outline: NSOutlineView {
         field.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(field)
         cell.textField = field
-        guard let note = item.note else {
-            // Group label: small caps style, aligned with the notes' text.
-            field.attributedStringValue = Theme.groupLabel(item.section.title)
-            field.identifier = NSUserInterfaceItemIdentifier("")
-            NSLayoutConstraint.activate([
-                field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18),
-                field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
-                field.bottomAnchor.constraint(equalTo: cell.bottomAnchor, constant: -3)
-            ])
-            return cell
-        }
         cell.identifier = NSUserInterfaceItemIdentifier("note")
         field.stringValue = note.title
         field.font = Theme.font
         // A small note or canvas glyph before the title (the kind comes from the library, never from the file name).
-        var titleLeading: CGFloat = 18
+        var titleLeading = Self.inner
         if let kind = note.kind {
             let glyph = NSImageView(image: PenGlyphView.image(kind == .canvas ? PenArtData.canvas : PenArtData.note, points: 15))
-            glyph.setAccessibilityLabel(kind == .canvas ? "Canvas" : "Note")
+            glyph.toolTip = kind == .canvas ? "Canvas" : "Note"
+            glyph.setAccessibilityLabel(glyph.toolTip)
             glyph.contentTintColor = Theme.soft
             glyph.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(glyph)
             NSLayoutConstraint.activate([
-                glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 18), glyph.centerYAnchor.constraint(equalTo: field.centerYAnchor),
+                glyph.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: Self.inner), glyph.centerYAnchor.constraint(equalTo: field.centerYAnchor),
                 glyph.widthAnchor.constraint(equalToConstant: 15)
             ])
-            titleLeading = 36
+            titleLeading = Self.title
         }
         field.textColor = Theme.soft
         field.identifier = NSUserInterfaceItemIdentifier(note.id)
@@ -256,7 +313,7 @@ private final class Outline: NSOutlineView {
             field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: titleLeading),
             note.kept ? field.topAnchor.constraint(equalTo: cell.topAnchor, constant: 4) : field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             mark.leadingAnchor.constraint(greaterThanOrEqualTo: field.trailingAnchor, constant: 6),
-            mark.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),
+            mark.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Self.inner),
             mark.centerYAnchor.constraint(equalTo: field.centerYAnchor)
         ])
         if note.kept { addKeptLine(to: cell, under: field, note: note) }
@@ -274,7 +331,7 @@ private final class Outline: NSOutlineView {
         for view in [line, away] { view.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(view) }
         NSLayoutConstraint.activate([
             line.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 2),
-            line.leadingAnchor.constraint(equalTo: title.leadingAnchor), line.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -16),
+            line.leadingAnchor.constraint(equalTo: title.leadingAnchor), line.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -Self.inner),
             away.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 2), away.leadingAnchor.constraint(equalTo: title.leadingAnchor),
         ])
     }
@@ -303,8 +360,6 @@ private final class Outline: NSOutlineView {
     }
 
     @objc private func filterChanged() { delegate?.sidebarFilterChanged(search.stringValue) }
-    @objc private func newNote() { delegate?.sidebarNewNote() }
-    @objc private func newNotebook() { delegate?.sidebarNewNotebook() }
 
     // MARK: Inline rename
 

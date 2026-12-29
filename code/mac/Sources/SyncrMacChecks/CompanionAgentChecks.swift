@@ -182,10 +182,10 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     defer { try? FileManager.default.removeItem(at: folder) }
     companion.agentFolder = folder
     try check(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("agent.sock").path), "off by default: there is no socket")
-    var chosen = companion.preferences; chosen.provider = "agent"
+    var chosen = companion.preferences; chosen.linkedAgent = true
     companion.savePreferences(chosen)
     let socketPath = folder.appendingPathComponent("agent.sock").path
-    try spinMainLoop("the models are filled in", timeout: 10) { companion.preferences.hasBothModels }
+    try spinMainLoop("the models are filled in", timeout: 10) { companion.preferences.ready }
     try check(FileManager.default.fileExists(atPath: socketPath) && mode(socketPath) == 0o600, "choosing Your own agent opens the socket")
     try companion.saveReaders([Reader.starters[0]])
 
@@ -205,7 +205,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     companion.observe()
     try spinMainLoop("the companion is on", timeout: 10) { companion.engineCount == 1 }
     settle(0.3)
-    defer { rig.model.onChange = nil; var other = companion.preferences; other.provider = "codex"; companion.savePreferences(other) }
+    defer { rig.model.onChange = nil; var other = companion.preferences; other.linkedAgent = false; companion.savePreferences(other) }
     func stored() throws -> [CompanionItemView] { try editAndWait(rig.model, id) { _ in }.companionItems.filter { !$0.tombstone } }
 
     // The handshake.
@@ -353,7 +353,7 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try spinMainLoop("the second still answers", timeout: 5) { newer.message(id: 3) != nil }
 
     // Choosing another provider closes every connection and takes the socket away.
-    var other = companion.preferences; other.provider = "codex"
+    var other = companion.preferences; other.linkedAgent = false
     companion.savePreferences(other)
     try spinMainLoop("every connection is closed", timeout: 5) { newer.closed }
     try check(!FileManager.default.fileExists(atPath: socketPath), "and the socket is gone")
@@ -505,9 +505,9 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     let folder = shortFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     companion.agentFolder = folder
-    var chosen = companion.preferences; chosen.provider = "agent"
+    var chosen = companion.preferences; chosen.linkedAgent = true
     companion.savePreferences(chosen)
-    defer { rig.model.onChange = nil; var other = companion.preferences; other.provider = "codex"; companion.savePreferences(other) }
+    defer { rig.model.onChange = nil; var other = companion.preferences; other.linkedAgent = false; companion.savePreferences(other) }
 
     let car = try rig.workspace.newNote(), bike = try rig.model.createNote(title: "Bike", notebook: nil)
     try rig.model.renameNote(id: car, title: "Car")
@@ -536,10 +536,10 @@ private func require<T>(_ value: T?, _ what: String) throws -> T {
     try check(view.answers.who == "No agent linked", "nobody linked is said (\(view.answers.who))")
     client.call(90, "wait_for_request", ["seconds": 60])
     try spinMainLoop("the agent's name beside the title", timeout: 10) { view.answers.who == "Your agent answers" }
-    var other = companion.preferences; other.provider = "codex"
+    var other = companion.preferences; other.linkedAgent = false
     companion.savePreferences(other)
     try check(view.answers.who == "Syncr answers", "another provider: Syncr answers (\(view.answers.who))")
-    other.provider = "agent"; companion.savePreferences(other)
+    other.linkedAgent = true; companion.savePreferences(other)
     try check(view.answers.who == "No agent linked", "chosen again, nobody yet")
     client = try require(AgentClient(path: folder.appendingPathComponent("agent.sock").path), "a program connects again")
 

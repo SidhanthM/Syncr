@@ -1,5 +1,13 @@
 import AppKit
 
+extension Theme {
+    /// A button or row under the pointer, or held down: the same face everywhere.
+    static func highlight(_ rect: NSRect, pressed: Bool = false) {
+        (pressed ? self.pressed : hover).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: SheetKit.radius, yRadius: SheetKit.radius).fill()
+    }
+}
+
 /// A quiet, comfortably sized icon target shared by the title-bar controls and Settings.
 @MainActor final class ChromeIconButton: HandButton {
     var onClick: (() -> Void)?
@@ -23,19 +31,17 @@ import AppKit
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        trackHover(.activeAlways)
     }
     override func mouseEntered(with event: NSEvent) { hovering = true; needsDisplay = true }
     override func mouseExited(with event: NSEvent) { hovering = false; needsDisplay = true }
     override var isEnabled: Bool { didSet { alphaValue = isEnabled ? 1 : 0.35 } }
     override func draw(_ dirtyRect: NSRect) {
         if isEnabled && (hovering || isHighlighted) {
-            Theme.hover.setFill()
-            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5).fill()
+            Theme.highlight(bounds.insetBy(dx: 1, dy: 1), pressed: isHighlighted)
         }
         super.draw(dirtyRect)
-        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1), radius: 5) }
+        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1), radius: SheetKit.radius) }
     }
     @objc private func clicked() { onClick?() }
 }
@@ -151,7 +157,8 @@ package final class ModeButton: HandView {
     var shortcut = "⌘E" { didSet { update() } }
     var inert = false { didSet { alphaValue = inert ? 0.35 : 1; hover = false } }
     private let icon = NSImageView()
-    private var hover = false { didSet { needsDisplay = true; update() } }
+    private var hover = false { didSet { if hover != oldValue { needsDisplay = true } } }
+    private var pressed = false { didSet { needsDisplay = true } }
     private var typing = false
     private var readOnly = false
     package override var clickable: Bool { !readOnly && !inert }
@@ -184,22 +191,21 @@ package final class ModeButton: HandView {
 
     private func update() {
         icon.image = PenGlyphView.image(readOnly ? PenArtData.eye : typing ? PenArtData.mode_type : PenArtData.mode_draw, points: 26)
-        icon.contentTintColor = hover && !readOnly ? Theme.ink : Theme.muted
+        icon.contentTintColor = Theme.muted
         let hint = shortcut.isEmpty ? "" : " (\(shortcut))"
         window?.invalidateCursorRects(for: self)
-        toolTip = readOnly ? "This note is from your phone and can only be read here"
-            : "\(typing ? "Typing" : "Drawing"). Click to \(typing ? "draw" : "type")." + hint
+        let tip = readOnly ? "This note is from your phone and can only be read here" : "\(typing ? "Typing" : "Drawing") Mode" + hint
+        if toolTip != tip { toolTip = tip }
         setAccessibilityLabel(debugTitle)
         setAccessibilityEnabled(!readOnly && !inert)
     }
     package override func draw(_ dirtyRect: NSRect) {
         guard hover && !readOnly else { return }
-        Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+        Theme.highlight(bounds.insetBy(dx: 1, dy: 1), pressed: pressed)
     }
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        trackHover()
     }
     package override func mouseEntered(with event: NSEvent) { hover = !inert }
     package override func mouseExited(with event: NSEvent) { hover = false }
@@ -207,7 +213,7 @@ package final class ModeButton: HandView {
         guard !readOnly, !inert else { return }
         onClick?()
     }
-    package override func mouseDown(with event: NSEvent) {}
-    package override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { click() } }
+    package override func mouseDown(with event: NSEvent) { pressed = true }
+    package override func mouseUp(with event: NSEvent) { pressed = false; if bounds.contains(convert(event.locationInWindow, from: nil)) { click() } }
     package override func accessibilityPerformPress() -> Bool { click(); return clickable }
 }

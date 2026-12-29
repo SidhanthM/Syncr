@@ -652,6 +652,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         contentDark = night
         titleDisplay = title
         scene.load(state)
+        dropPreparedSelection()
         selection.dropIfStale()
         refreshGeometry()
         text.penBusy = { activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS }
@@ -744,6 +745,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     }
 
     fun deselect() {
+        dropPreparedSelection()
         selection.clear()
         invalidate()
     }
@@ -901,17 +903,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         chosen?.let { canvas.drawPath(screenPath(it.loop, m, close = true), dottedPaint) }
     }
 
-    /** The owner's strokes on show, each with its box in canvas units. */
-    private fun ownerInk(): Map<String, Bounds> {
-        val ink = scene.inkRects(DoubleArray(0))
-        // Parametric sketches live outside s.strokes, so all strokes in scene.previews are owner strokes.
-        return buildMap {
-            scene.previews.forEachIndexed { i, p ->
-                if (!ink[4 * i].isNaN()) put(p.id, Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()))
-            }
-        }
-    }
-
     /** The handwriting in [box] (canvas units) with the sheet's strokes, copied for the companion. Copies no samples. */
     private fun handInk(box: RectF): HandInk? {
         val note = textSnapshot ?: return null
@@ -970,24 +961,66 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** The box round the strokes [ids], in canvas units; null when none is the owner's. */
-    private fun inkAround(ids: Set<String>): RectF? = ownerInk().filterKeys { it in ids }.values.reduceOrNull(::union)
-        ?.let { RectF(it.left, it.top, it.right, it.bottom) }
+    /** The box round the owner strokes in [ids], in canvas units; null when none is the owner's. */
+    private fun inkAround(ids: Set<String>): RectF? {
+        if (ids.isEmpty()) return null
+        val ink = scene.inkRects(DoubleArray(0))
+        var left = Float.POSITIVE_INFINITY
+        var top = Float.POSITIVE_INFINITY
+        var right = Float.NEGATIVE_INFINITY
+        var bottom = Float.NEGATIVE_INFINITY
+        var found = false
+        scene.previews.forEachIndexed { i, p ->
+            if (p.id in ids && !ink[4 * i].isNaN()) {
+                val l = ink[4 * i].toFloat()
+                val t = ink[4 * i + 1].toFloat()
+                val r = ink[4 * i + 2].toFloat()
+                val b = ink[4 * i + 3].toFloat()
+                if (l < left) left = l
+                if (t < top) top = t
+                if (r > right) right = r
+                if (b > bottom) bottom = b
+                found = true
+            }
+        }
+        return if (found) RectF(left, top, right, bottom) else null
+    }
+
+    /** Handwriting crop prepared ahead of tapping Ask or Draw on a lasso selection. */
+    private var preparedSelection: Pair<Set<String>, Deferred<TaggedCrop?>>? = null
+
+    private fun dropPreparedSelection() {
+        preparedSelection?.second?.cancel()
+        preparedSelection = null
+    }
 
     /** What the selection's Ask and Draw are about; null when nothing in it can be asked about, or while it is being dragged. */
     internal fun selectionTarget(): SelectionTarget? {
-        if (props.reading || selection.gesture != null) return null
-        return selectionTarget(selection.ids, { scene.text(it)?.text }, scene.sketchStrokeIds) {
+        if (props.reading || selection.gesture != null) { dropPreparedSelection(); return null }
+        val target = selectionTarget(selection.ids, { scene.text(it)?.text }, scene.sketchStrokeIds) {
             // Only a drawing under words takes a reply: a pinned one has no words to reply about.
             val id = scene.sketchesTouched(selection.ids).keys.singleOrNull()
             id.takeIf { scene.sketches.any { s -> s.id == id && !s.pinned } }
         }
+        if (target is SelectionTarget.Writing) {
+            if (preparedSelection?.first != target.strokes) {
+                dropPreparedSelection()
+                inkAround(target.strokes)?.let { prepare(it, target.strokes) }?.let { preparedSelection = target.strokes to it }
+            }
+        } else {
+            dropPreparedSelection()
+        }
+        return target
     }
 
-    /** [target] as an ask. Handwriting's picture is started here and outlives the selection. */
+    /** [target] as an ask. Handwriting's picture is started ahead of the tap and outlives the selection. */
     internal fun subjectOf(target: SelectionTarget): PillSubject? = when (target) {
         is SelectionTarget.Words -> PillSubject(target.passage)
-        is SelectionTarget.Writing -> inkAround(target.strokes)?.let { prepare(it, target.strokes) }?.let { PillSubject(null, it) }
+        is SelectionTarget.Writing -> {
+            val ready = preparedSelection?.takeIf { it.first == target.strokes }?.second
+            if (ready != null) { preparedSelection = null; PillSubject(null, ready) }
+            else inkAround(target.strokes)?.let { prepare(it, target.strokes) }?.let { PillSubject(null, it) }
+        }
         is SelectionTarget.Drawing -> null
     }
 
@@ -996,6 +1029,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** Lets go of what was chosen or selected, so its pill goes. */
     internal fun dismissChosen() {
         forgetChosen()
+        dropPreparedSelection()
         selection.clear()
         typer.input.collapse()
         invalidate()

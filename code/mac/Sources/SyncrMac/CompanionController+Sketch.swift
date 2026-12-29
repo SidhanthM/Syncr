@@ -77,7 +77,7 @@ extension CompanionController {
         guard let s = snapshot, CompanionStore.settings(s).mode != .off else { say("Companion is off for this note"); return }
         if let choice { sketchMarks(choice, instruction: instruction, typed: typed, source: source); return }
         guard let id = noteID, mayStart(id, typed: typed) else { return }
-        if source == nil, recordedProvider == nil, !preferences.hasBothModels { say("Choose a model in Settings, under Companion"); showSettings(); return }
+        if source == nil, recordedProvider == nil, !preferences.ready { say("Choose a model in Settings, under Agent"); showSettings(); return }
         if source == nil { prepareSketch() }
         detail.documentEditor.flush()
         notebook.flushAll { [weak self] ok in
@@ -159,7 +159,7 @@ extension CompanionController {
     /// Sketch (or Ask) over handwriting: marks on the owner's strokes, from the tagged crop. `source` feeds a canned drawing instead.
     func sketchMarks(_ choice: CompanionInkChoice, instruction: String, typed: Bool = false, source: (any SketchSource)? = nil) {
         guard let id = noteID, mayStart(id, typed: typed) else { return }
-        if source == nil, recordedProvider == nil, !preferences.hasBothModels { say("Choose a model in Settings, under Companion"); showSettings(); return }
+        if source == nil, recordedProvider == nil, !preferences.ready { say("Choose a model in Settings, under Agent"); showSettings(); return }
         // Storing anything throws the preparation away: take it first.
         let ready = preparedInk?.choice == choice ? preparedInk?.task : nil
         preparedInk = nil

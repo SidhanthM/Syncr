@@ -272,12 +272,6 @@ import SyncrCore
         else if let found = model.notes.sorted(by: { $0.id < $1.id }).first(where: { $0.title.caseInsensitiveCompare(title) == .orderedSame }) { workspace.open(found.id) }
         else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook)) }
     }
-    /// Today's note (New Note): the live note titled with today's date, else a new one in the selected notebook.
-    package func openToday() throws {
-        let title = NotebookIndex.dailyTitle()
-        if let note = model.notes.first(where: { $0.title == title && $0.kind == .note }) { workspace.open(note.id) }
-        else { workspace.open(try model.createNote(title: title, notebook: workspace.selectedNotebook)) }
-    }
     /// Metadata rename remains the workspace's operation. Every rewritten document is a normal core edit.
     package func rename(_ id: String, to title: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         let old = workspace.title(of: id)

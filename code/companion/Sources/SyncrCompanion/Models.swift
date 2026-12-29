@@ -7,7 +7,7 @@ public enum CompanionError: Error, CustomStringConvertible, LocalizedError {
         switch self {
         case .invalid(let s): return "The answer could not be used (\(s)). Ask again."
         case .unavailable(let s): return s
-        case .transport(401), .transport(403): return "The sign-in or API key was refused. Check it in Settings, under Companion."
+        case .transport(401), .transport(403): return "The sign-in or API key was refused. Check it in Settings, under Providers."
         case .transport(429): return "Too many requests just now. Try again in a minute."
         case .transport(let n): return "The service had a problem (\(n)). Try again."
         case .budget: return "Today’s limit is used up. Ask again to send this one anyway."
@@ -114,6 +114,8 @@ public struct RequestInput: Codable, Sendable {
     /// For a pause: one picture of what was newly written by hand, at most `writingSide` across. Only the first look gets it.
     public var writingPNG: Data? = nil
     public static let writingSide = 768
+    /// For a pause: a `?` or `=` was left open, so the first look may not decide to stay quiet.
+    public var mustAnswer = false
     /// For a sketch: note title and the lines of the drawing being changed, or empty. Only the host's query builder reads them.
     public var noteTitle: String = ""
     public var earlier: String = ""
@@ -172,7 +174,17 @@ public struct Usage: Codable, Equatable, Sendable {
 public struct ProviderModel: Codable, Equatable, Identifiable, Sendable {
     public var id: String; public var name: String
     public var inputCost: Double?; public var outputCost: Double?
-    public init(id: String, name: String, inputCost: Double? = nil, outputCost: Double? = nil) { self.id = id; self.name = name; self.inputCost = inputCost; self.outputCost = outputCost }
+    /// The thinking levels it takes, least first; empty when it has none or none are known.
+    public var levels: [String]
+    public init(id: String, name: String, inputCost: Double? = nil, outputCost: Double? = nil, levels: [String] = []) {
+        self.id = id; self.name = name; self.inputCost = inputCost; self.outputCost = outputCost; self.levels = levels
+    }
+    /// The level this model uses when `wanted` is asked for: that one, else the next above it, else its highest. pi-ai's rule.
+    public func level(for wanted: String) -> String? {
+        let order = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        guard let at = order.firstIndex(of: wanted) else { return levels.first }
+        return order[at...].first(where: levels.contains) ?? order[..<at].last(where: levels.contains)
+    }
 }
 public protocol CompanionProvider: Sendable {
     func signInState() async -> String
@@ -182,10 +194,8 @@ public protocol CompanionProvider: Sendable {
     func cancelStream() async
     func warmUp(model: String)
     func shutdown() async
-    /// Whether this route may be sent this request for an ink item. Native Codex may not.
-    func carriesInk(_ request: StreamRequest) -> Bool
     /// Whether this route can stream a follow-up sketch concurrently with an active answer stream.
     var supportsConcurrentStreams: Bool { get }
     /// How long a sketch waits on this route, when it is not the usual: an agent answers whole, not in tokens.
-    var inkDeadlines: InkDeadlines? { get }
+    func inkDeadlines(model: String) -> InkDeadlines?
 }

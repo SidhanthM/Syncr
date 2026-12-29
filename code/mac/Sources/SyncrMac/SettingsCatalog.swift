@@ -3,11 +3,12 @@ import SyncrCore
 
 /// The sections of Settings, in the sidebar's order. The raw values are what a preferences file and the debug control hold.
 package enum SettingsCategory: String, CaseIterable, Identifiable {
-    case companion, connection, appearance, editor, hotkeys, library
+    case providers, agent, connection, appearance, editor, hotkeys, library
     package var id: String { rawValue }
     package var title: String {
         switch self {
-        case .companion: "Companion"
+        case .providers: "Providers"
+        case .agent: "Agent"
         case .connection: "Phone"
         case .appearance: "Appearance"
         case .editor: "Writing"
@@ -17,7 +18,8 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
     }
     var art: PenArtData.Art {
         switch self {
-        case .companion: PenArtData.companion
+        case .providers: PenArtData.plug
+        case .agent: PenArtData.companion
         case .connection: PenArtData.phone
         case .appearance: PenArtData.palette
         case .editor: PenArtData.mode_draw
@@ -30,7 +32,7 @@ package enum SettingsCategory: String, CaseIterable, Identifiable {
 /// A row of Settings.
 package struct SettingItem: Identifiable {
     package enum ID: String {
-        case provider, model, drawingModel, readingModel, newNotes, limits, unlimited, readers
+        case apiKeys, subscriptions, claudeCode, model, drawingModel, readingModel, modelCatalog, newNotes, linkedAgent, limits, unlimited, readers
         case phone, phoneLink, bluetoothInk, trackpadAccess, pairPhone
         case appearance, lightTheme, darkTheme, reduceMotion
         case textSize, lineSpacing, readableLineLength, inkInMargins, spellCheck, naturalScroll
@@ -38,8 +40,11 @@ package struct SettingItem: Identifiable {
         /// The small heading the row stands under. Rows of one group are next to each other in `items`.
         package var group: String {
             switch self {
-            case .provider, .newNotes: "Answers"
-            case .model, .drawingModel, .readingModel: "Models"
+            case .apiKeys: "Model API keys"
+            case .subscriptions: "Subscriptions"
+            case .claudeCode: "External CLI"
+            case .model, .drawingModel, .readingModel, .modelCatalog: "Models"
+            case .newNotes, .linkedAgent: "Answers"
             case .limits, .unlimited: "Daily limit"
             case .readers: "Readers"
             case .phone, .phoneLink, .bluetoothInk: "Connection"
@@ -69,14 +74,18 @@ package struct SettingItem: Identifiable {
 package enum SettingsCatalog {
     private static let themeNames = presetThemes().map(\.name).joined(separator: " ")
     package static let items: [SettingItem] = [
-        .init(id: .provider, category: .companion, title: "Who answers", detail: "", keywords: "& AI provider sign-in authentication account API keychain credentials subscription codex copilot chatgpt claude openai xai pi-ai agent"),
-        .init(id: .newNotes, category: .companion, title: "In new notes, answer", detail: "", keywords: "AI when I ask pause never automatically reading along companion off"),
-        .init(id: .model, category: .companion, title: "Answering", detail: "Writes what you ask for", keywords: "& AI model models asking inference"),
-        .init(id: .drawingModel, category: .companion, title: "Drawing", detail: "Sketches, and marks on your handwriting", keywords: "& AI model models sketching inference draw"),
-        .init(id: .readingModel, category: .companion, title: "Reading along", detail: "Decides, when you pause, whether to say something. A quick one will do.", keywords: "& AI model models gate pause inference"),
-        .init(id: .limits, category: .companion, title: "Daily limit", detail: "", keywords: "AI usage budget daily tokens unmetered requests limits answers"),
-        .init(id: .unlimited, category: .companion, title: "Unlimited", detail: "Never stops to ask. Every answer uses your own account.", keywords: "AI daily limit budget usage no limit"),
-        .init(id: .readers, category: .companion, title: "Readers", detail: "Points of view to choose from in a note", keywords: "AI reader personas descriptions instructions name"),
+        .init(id: .apiKeys, category: .providers, title: "API keys", detail: "", keywords: "& AI provider authentication account keychain credentials claude anthropic openai gemini google openrouter pi-ai add key"),
+        .init(id: .subscriptions, category: .providers, title: "Subscriptions", detail: "", keywords: "& AI provider sign-in signin connect account keychain credentials plan codex chatgpt github copilot grok xai"),
+        .init(id: .claudeCode, category: .providers, title: "Claude Code", detail: "", keywords: "& AI provider external cli terminal claude plan subscription anthropic"),
+        .init(id: .model, category: .agent, title: "Answering", detail: "Writes what you ask for", keywords: "& AI model models asking inference thinking effort companion"),
+        .init(id: .drawingModel, category: .agent, title: "Drawing", detail: "Sketches, and marks on your handwriting", keywords: "& AI model models sketching inference draw thinking effort companion"),
+        .init(id: .readingModel, category: .agent, title: "Reading along", detail: "Decides, when you pause, whether to say something", keywords: "& AI model models gate pause inference thinking effort companion"),
+        .init(id: .modelCatalog, category: .agent, title: "Model list", detail: "Ask your providers for new models", keywords: "AI models catalog refresh check update companion"),
+        .init(id: .newNotes, category: .agent, title: "In new notes, answer", detail: "", keywords: "AI when I ask pause never automatically reading along companion off"),
+        .init(id: .linkedAgent, category: .agent, title: "Your own agent", detail: "A terminal session you link yourself answers in place of the models", keywords: "& AI link claude code codex mcp plugin socket companion"),
+        .init(id: .limits, category: .agent, title: "Daily limit", detail: "", keywords: "companion AI usage budget daily tokens unmetered requests limits answers"),
+        .init(id: .unlimited, category: .agent, title: "Unlimited", detail: "Never stops to ask. Every answer uses your own account.", keywords: "AI daily limit budget usage no limit"),
+        .init(id: .readers, category: .agent, title: "Readers", detail: "Points of view to choose from in a note", keywords: "AI reader personas descriptions instructions name"),
         .init(id: .phone, category: .connection, title: "Your phone", detail: "", keywords: "status connected wifi wi-fi bluetooth phone link"),
         .init(id: .phoneLink, category: .connection, title: "Phone link", detail: "", keywords: "status connected wifi wi-fi on off"),
         .init(id: .bluetoothInk, category: .connection, title: "Bluetooth", detail: "Keeps ink moving when Wi-Fi stalls", keywords: "for live ink ble radio hitch gap lag stall wifi wireless offline no network pen phone"),

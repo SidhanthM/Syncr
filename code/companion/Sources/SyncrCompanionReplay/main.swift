@@ -1,32 +1,31 @@
 import Foundation
 import SyncrCompanion
 
-// Replay harness: the real engine and the real pi transport (PersistentCodexRPC) against a fake `pi` that replays
+// Replay harness: the real engine and the real pi-ai transport against a fake helper that replays
 // recorded answers with recorded timing. It separates the engine's own time from the provider's:
 //   engine time = (ask to first thing shown) - (recorded provider time on the way there).
 // With --provider-scale 0 (default) the provider answers instantly, so the whole total is engine time.
-// pi's own boot and session-reset costs are modelled from measurements of the real pi (see --pi-cold / --pi-session).
+// The helper's own start is modelled from a measurement of the real one (see --cold).
 //
-//   swift run SyncrCompanionReplay [--runs N] [--gaps 0,2] [--pi-cold S] [--pi-session S] [--provider-scale X]
+//   swift run SyncrCompanionReplay [--runs N] [--gaps 0,2] [--cold S] [--provider-scale X]
 //                                  [--only name] [--json out.json]
 //   swift run SyncrCompanionReplay --live N --ledger <live-calls.jsonl>               (real provider, at most 20 calls; see Live.swift)
 //   SYNCR_COMPANION_TRACE=<file> swift run SyncrCompanionReplay --asks --ledger <file> --max-calls N [--fake]
-//                                  [--route pi-ai] [--model id] [--only kinds or case ids, comma-separated]                          (the latency sheet; see Live.swift)
+//                                  [--model id] [--only kinds or case ids, comma-separated]                          (the latency sheet; see Live.swift)
 //                                  [--reader <ink_read> [--ink-model id] [--ink-only] [--as-ask]]    (adds the draw cases as Sketch, and lets asks draw)
 
 
 struct Scenario: Decodable { var name, kind, markdown, tell, response, gateText: String; var firstTokenSeconds, gateSeconds: Double }
 struct Fixtures: Decodable { var charsPerSecond: Double; var chunkChars: Int; var scenarios: [Scenario] }
 struct Options {
-    var runs = 5, gaps = [0.0, 2.0]; var piCold = 1.26, piSession = 0.053, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var route = "codex"; var model: String?; var reader: String?; var inkModel: String?; var inkOnly = false, asAsk = false;
+    var runs = 5, gaps = [0.0, 2.0]; var cold = 0.22, scale = 0.0; var only: String?; var json: String?; var live = 0; var ledger: String?; var asks = false, fake = false; var maxCalls = 0; var model: String?; var reader: String?; var inkModel: String?; var inkOnly = false, asAsk = false;
     init() {
         var it = CommandLine.arguments.dropFirst().makeIterator()
         while let a = it.next() {
             switch a {
             case "--runs": runs = Int(it.next() ?? "") ?? runs
             case "--gaps": gaps = (it.next() ?? "").split(separator: ",").compactMap { Double($0) }
-            case "--pi-cold": piCold = Double(it.next() ?? "") ?? piCold
-            case "--pi-session": piSession = Double(it.next() ?? "") ?? piSession
+            case "--cold": cold = Double(it.next() ?? "") ?? cold
             case "--provider-scale": scale = Double(it.next() ?? "") ?? scale
             case "--only": only = it.next()
             case "--json": json = it.next()
@@ -35,7 +34,6 @@ struct Options {
             case "--asks": asks = true
             case "--fake": fake = true
             case "--max-calls": maxCalls = Int(it.next() ?? "") ?? 0
-            case "--route": route = it.next() ?? ""
             case "--model": model = it.next()
             case "--reader": reader = it.next()
             case "--ink-model": inkModel = it.next()
@@ -77,22 +75,22 @@ func engineEvents(_ s: Scenario) -> EngineEvent {
 }
 
 actor Runner {
-    let options: Options, fixtures: Fixtures, script: URL, work: URL
+    let options: Options, fixtures: Fixtures, work: URL
     var counter = 0, clock = 1000.0   // simulated seconds: a read-along needs 20 s between passes, which the replay should not wait for
-    init(_ o: Options, _ f: Fixtures, _ script: URL, _ work: URL) { options = o; fixtures = f; self.script = script; self.work = work }
+    init(_ o: Options, _ f: Fixtures, _ work: URL) { options = o; fixtures = f; self.work = work }
 
     var configFile: URL?; var traceFile: URL?
-    /// Before an engine is made: its fake-pi config file and trace file (the engine reads the trace path when it is created).
+    /// Before an engine is made: its fake helper's config file and trace file (the engine reads the trace path when it is created).
     func beginEngine() {
         counter += 1
         configFile = work.appendingPathComponent("config-\(counter).json"); traceFile = work.appendingPathComponent("trace-\(counter).jsonl")
-        setenv("FAKE_PI_CONFIG", configFile!.path, 1); setenv("SYNCR_COMPANION_TRACE", traceFile!.path, 1)
+        setenv("SYNCR_COMPANION_TRACE", traceFile!.path, 1)
     }
-    /// Per ask: point the fake pi at a fresh event log and this scenario's recording.
+    /// Per ask: point the fake helper at a fresh event log and this scenario's recording.
     func configure(_ s: Scenario) throws -> (log: URL, trace: URL) {
         counter += 1
-        let log = work.appendingPathComponent("pi-\(counter).log"), scale = options.scale
-        let config: [String: Any] = ["log": log.path, "coldSeconds": options.piCold, "sessionSeconds": options.piSession, "response": s.response, "gateText": s.gateText,
+        let log = work.appendingPathComponent("helper-\(counter).log"), scale = options.scale
+        let config: [String: Any] = ["log": log.path, "coldSeconds": options.cold, "response": s.response, "gateText": s.gateText,
             "firstTokenSeconds": s.firstTokenSeconds * scale, "gateSeconds": s.gateSeconds * scale, "chunkChars": fixtures.chunkChars, "charsPerSecond": fixtures.charsPerSecond, "providerScale": scale]
         try JSONSerialization.data(withJSONObject: config).write(to: configFile!, options: .atomic)
         return (log, traceFile!)
@@ -137,33 +135,24 @@ actor Runner {
 struct Row { var scenario, condition: String; var gap: Double; var text: [Sample] }
 let options = Options()
 guard let fixtureURL = Bundle.module.url(forResource: "scenarios", withExtension: "json", subdirectory: "Fixtures"),
-      let scriptURL = Bundle.module.url(forResource: "fake-pi", withExtension: "py", subdirectory: "Fixtures") else { fatalError("fixtures missing") }
+      let scriptURL = Bundle.module.url(forResource: "fake-helper", withExtension: "mjs", subdirectory: "Fixtures") else { fatalError("fixtures missing") }
 let fixtures = try JSONDecoder().decode(Fixtures.self, from: Data(contentsOf: fixtureURL))
 let work = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-replay-" + UUID().uuidString)
 try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
 defer { if ProcessInfo.processInfo.environment["REPLAY_KEEP"] == nil { try? FileManager.default.removeItem(at: work) } else { print("kept \(work.path)") } }
-let script = work.appendingPathComponent("fake-pi.py"); try FileManager.default.copyItem(at: scriptURL, to: script)
-try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-let runner = Runner(options, fixtures, script, work)
+let runner = Runner(options, fixtures, work)
 if options.live > 0 { await liveRun(options, fixtures) }
 if options.asks {
-    if options.fake {
-        let config = work.appendingPathComponent("config-fake.json")
-        try JSONSerialization.data(withJSONObject: ["log": work.appendingPathComponent("pi.log").path, "coldSeconds": 0, "sessionSeconds": 0, "response": "", "gateText": "",
-            "firstTokenSeconds": 0.05, "gateSeconds": 0, "chunkChars": fixtures.chunkChars, "charsPerSecond": fixtures.charsPerSecond, "providerScale": 0]).write(to: config)
-        setenv("FAKE_PI_CONFIG", config.path, 1)
-    }
-    guard ["codex", "pi-ai"].contains(options.route) else { print("--route is codex or pi-ai"); exit(2) }
-    let executable = options.fake ? script.path : CodexProvider.locatePi()
-    await asksRun(options, executable: executable)
+    await asksRun(options)
 }
-func makeEngine() -> CompanionEngine {
-    CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "gate-model", answer: "answer-model"), stateFolder: nil)
+func makeEngine(config: URL) -> CompanionEngine {
+    let helper = PiAIHelper(store: PiAIMemoryStore(), script: scriptURL.path, arguments: [config.path])
+    return CompanionEngine(provider: PiAIProvider(helper: helper), models: ModelSettings(gate: "fake/gate", answer: "fake/answer"), stateFolder: nil)
 }
 func ms(_ v: Double?) -> String { v.map { String(format: "%.0f", $0 * 1000) } ?? "-" }
 func summary(_ v: [Double]) -> String { v.isEmpty ? "-" : "\(ms(median(v)))/\(ms(v.max()))" }
 
-print("replay: runs=\(options.runs) pi-cold=\(options.piCold)s pi-session=\(options.piSession)s provider-scale=\(options.scale)")
+print("replay: runs=\(options.runs) cold=\(options.cold)s provider-scale=\(options.scale)")
 print("columns are p50/max in ms. total = ask to first thing shown; engine = total minus recorded provider time; before = ask to prompt on the wire")
 var rows: [Row] = []; var providers: [String: [String: Double]] = [:]
 let conditions = ["cold", "warm", "after-cancel"]
@@ -179,7 +168,7 @@ for scenario in fixtures.scenarios where options.only == nil || options.only == 
             var texts: [Sample] = []
             for _ in 0..<options.runs {
                 await runner.beginEngine(); _ = try? await runner.configure(scenario)
-                let engine = makeEngine()
+                let engine = makeEngine(config: await runner.configFile!)
                 await engine.configure(mode: scenario.kind == "read" ? .thinksWithYou : .whenAsked, unpinnedNotes: 0)
                 await engine.activity(at: 0)      // the host reports typing before an ask
                 let sample: Sample
@@ -212,5 +201,5 @@ if let path = options.json {
         ["scenario": r.scenario, "condition": r.condition, "gap": r.gap, "textTotal": r.text.compactMap(\.total), "textEngine": r.text.compactMap(\.engine), "before": r.text.compactMap(\.before),
          "traceMedianMs": Dictionary(uniqueKeysWithValues: Set(r.text.flatMap { $0.trace.keys }.map { $0 }).compactMap { k in median(r.text.compactMap { $0.trace[k] }).map { (k, $0) } })]
     }
-    try JSONSerialization.data(withJSONObject: ["options": ["runs": options.runs, "piCold": options.piCold, "piSession": options.piSession, "providerScale": options.scale], "providerSeconds": providers, "rows": out], options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
+    try JSONSerialization.data(withJSONObject: ["options": ["runs": options.runs, "cold": options.cold, "providerScale": options.scale], "providerSeconds": providers, "rows": out], options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: path))
 }

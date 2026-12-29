@@ -38,6 +38,7 @@ extension TextDocument { package func adoptHeld() {} }
                 if window?.firstResponder === textView || title.currentEditor() != nil { window?.makeFirstResponder(nil) }
             }
             textView.isEditable = canType; title.isEditable = canType && !isFree
+            textView.covered = locked
             if document != nil { style() }
         }
     }
@@ -45,8 +46,6 @@ extension TextDocument { package func adoptHeld() {} }
     /// What the person typed or pasted, before `onActivity`; a deletion is empty.
     var onWritten: ((String) -> Void)?
     /// The room at the right of the title that the answers control takes, in page units.
-    /// How wide the title's words are at full length, in page units.
-    var titleWords: CGFloat { (title.stringValue as NSString).size(withAttributes: [.font: title.font ?? DocumentLayout.titleFont]).width }
     var titleTaken: CGFloat = 0 { didSet { if titleTaken != oldValue, !isFree { title.frame.size.width = max(0, textWidth - titleTaken) } } }
     /// A passage was selected (not a bare caret): a sketch may be asked for next.
     var onSelected: (() -> Void)?
@@ -561,6 +560,9 @@ extension TextDocument { package func adoptHeld() {} }
         return lines
     }
     private var parsed: (text: String, lines: [MarkdownLine])?
+    /// Draw mode's pen lies over the text, which must then claim no pointer: AppKit's I-beam area would override the pen's ring.
+    var covered = false { didSet { window?.invalidateCursorRects(for: self) } }
+    package override func resetCursorRects() { if !covered { super.resetCursorRects() } }
     /// Whether `range` meets code: a fenced block with its fences, or a span in a line.
     func isCode(_ range: NSRange) -> Bool {
         func met(_ other: NSRange) -> Bool { NSIntersectionRange(other, range).length > 0 }
@@ -663,11 +665,12 @@ extension TextDocument { package func adoptHeld() {} }
         let indent = CGFloat(line.text.prefix(while: { $0 == " " || $0 == "\t" }).count) * 12
         return p.x >= indent && p.x <= indent + 50 ? line.range.location : nil
     }
-    /// The text view sets its own pointer wherever the mouse is within it, also under a pill, a card or Settings: those keep theirs.
     private func pointer(_ event: NSEvent, otherwise: () -> Void) {
-        guard let window, let root = window.contentView?.superview ?? window.contentView, root.hitTest(event.locationInWindow)?.isDescendant(of: self) == true else { return }
+        guard !covered, ownsPointer(event) else { return }
         if isEditable, task(at: convert(event.locationInWindow, from: nil)) != nil { NSCursor.pointingHand.set() } else { otherwise() }
     }
+    // All three of AppKit's ways in to its I-beam.
+    package override func mouseEntered(with event: NSEvent) { if !covered, ownsPointer(event) { super.mouseEntered(with: event) } }
     package override func mouseMoved(with event: NSEvent) { pointer(event) { super.mouseMoved(with: event) } }
     package override func cursorUpdate(with event: NSEvent) { pointer(event) { super.cursorUpdate(with: event) } }
 

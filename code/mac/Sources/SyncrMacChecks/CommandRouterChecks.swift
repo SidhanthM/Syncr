@@ -136,10 +136,10 @@ private final class UndoTextView: NSTextView {
         try workspace.delete(second); try workspace.delete(first)
         try check(workspace.active == nil && model.notes.isEmpty, "and takes the notes away")
         router.run(.newNote)
-        let today = workspace.active
-        try check(today.map { workspace.title(of: $0) } == NotebookIndex.dailyTitle() && host.take() == ["focus-body"], "New Note opens today's note, cursor in the text")
+        let made = workspace.active
+        try check(made != nil && host.take() == ["focus-body"], "New Note opens a note, cursor in the text")
         router.run(.newNote)
-        try check(workspace.active == today && host.take() == ["focus-body"], "and again opens the same one")
+        try check(workspace.active != made && model.notes.count == 2 && host.take() == ["focus-body"], "and again makes another")
     }
 }
 

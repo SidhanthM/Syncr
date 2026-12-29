@@ -24,11 +24,6 @@ func withTempFolder(_ body: (URL) async throws -> Void) async throws {
     defer { try? FileManager.default.removeItem(at: tmp) }
     try await body(tmp)
 }
-actor Capture {
-    var requests: [URLRequest] = []
-    func record(_ r: URLRequest) { requests.append(r) }
-    func count() -> Int { requests.count }
-}
 
 private func passageAnchorChecks() async throws {
     try check(PassageFinder.find("cache is", in: "é cache is fresh") == ByteSpan(start: 3, end: 11), "UTF8 exact anchor")
@@ -179,14 +174,10 @@ private func budgetMeterChecks() async throws {
     try check(!old.unlimited && old.tokens == 70 && old.requests == 3 && old.unmeteredRequests == 1 && old.selfTokens == 0, "a saved meter keeps today's count")
 }
 
-private func claudeCaptureChecks() async throws {
-    // Acceptance 1: injected transport records EVERY attempt, with 10 minutes of typing.
-    func sse(_ json: String) -> String { "data: " + json + "\n\n" }
-    let reply = sse("{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":8,\"cache_read_input_tokens\":3,\"cache_creation_input_tokens\":1}}}")
-        + sse("{\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\"type\\\":\\\"quiet\\\"}\\n\"}}")
-        + sse("{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":2}}") + sse("{\"type\":\"message_stop\"}")
-    let capture = Capture(); let claude = ClaudeProvider(transport: StreamHTTPFixture(chunks: [Data(reply.utf8)], capture: capture), key: { "test-placeholder-not-a-credential" })
-    let engine = CompanionEngine(provider: claude, models: ModelSettings(gate: "g", answer: "a"))
+private func offChecks() async throws {
+    // Acceptance 1: every request is recorded, with 10 minutes of typing.
+    let provider = RecordedStreamProvider(passes: [RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
+    let engine = CompanionEngine(provider: provider, models: ModelSettings(gate: "g", answer: "a"))
     let input = RequestInput(markdown: "A cache is always fresh.")
     await engine.configure(mode: .off, unpinnedNotes: 0)
     for tick in 0...600 {
@@ -194,63 +185,29 @@ private func claudeCaptureChecks() async throws {
         for await _ in try await engine.events(for: .pause(input), at: Double(tick)) {}
         try await expectError("Off ask accepted", matching: isOff) { _ = try await engine.events(for: .ask(input), at: Double(tick)) }
     }
-    let offCount = await capture.count(); try check(offCount == 0, "Off: zero injected transport attempts in 600 seconds")
+    try check(provider.attempts == 0, "Off: no request in 600 seconds")
     await engine.configure(mode: .whenAsked, unpinnedNotes: 0)
-    var total = 0
-    for await output in try await engine.events(for: .ask(input), at: 601) { if case .usage(let usage) = output { total = usage.total } }
-    try check(total == 14, "Claude reported all token categories")
-    let onCount = await capture.count(); try check(onCount == 1, "transport capture actually records enabled attempts")
-}
-
-/// Answers each request with the next reply, the last one for good, and keeps what was asked.
-private final class Replies: HTTPTransport, @unchecked Sendable {
-    private let lock = NSLock(); private let replies: [String]; private var asked: [Data] = []
-    init(_ replies: [String]) { self.replies = replies }
-    var bodies: [Data] { lock.withLock { asked } }
-    func send(_ request: URLRequest) async throws -> (Data, Int) {
-        lock.withLock { asked.append(request.httpBody ?? Data()); return (Data(replies[min(asked.count, replies.count) - 1].utf8), 200) }
-    }
-}
-
-/// A refusal and a cut-off answer each say which they are, and a paused Web search is carried on.
-private func claudeStopChecks() async throws {
-    func sse(_ events: [String]) -> String { events.map { "data: " + $0 + "\n\n" }.joined() }
-    func end(_ reason: String) -> [String] { ["{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"\(reason)\"},\"usage\":{\"output_tokens\":2}}", "{\"type\":\"message_stop\"}"] }
-    func start(_ block: String) -> String { "{\"type\":\"content_block_start\",\"content_block\":\(block)}" }
-    func delta(_ delta: String) -> String { "{\"type\":\"content_block_delta\",\"delta\":\(delta)}" }
-    let stop = "{\"type\":\"content_block_stop\"}", usage = "{\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":8}}}"
-    var input = RequestInput(markdown: "cache"); input.web = true
-    let request = try StreamRequest(model: "claude-sonnet-5-5", input: input)
-    func run(_ replies: Replies) async throws -> (text: String, usage: [Usage]) {
-        var text = "", usage: [Usage] = []
-        for try await event in ClaudeProvider(transport: replies, key: { "test-placeholder-not-a-credential" }).stream(request) {
-            switch event { case .text(let more): text += more; case .usage(let used): usage.append(used) }
-        }
-        return (text, usage)
-    }
-    for (reason, words) in [("refusal", "refused"), ("max_tokens", "cut off"), ("model_context_window_exceeded", "cut off")] {
-        try await expectError("\(reason) is not named", matching: { String(describing: $0).contains(words) }) { _ = try await run(Replies([sse([usage] + end(reason))])) }
-    }
-    let paused = sse([usage,
-        start("{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}"), delta("{\"type\":\"signature_delta\",\"signature\":\"sig\"}"), stop,
-        start("{\"type\":\"text\",\"text\":\"\"}"), delta("{\"type\":\"text_delta\",\"text\":\"half \"}"), stop,
-        start("{\"type\":\"server_tool_use\",\"id\":\"s1\",\"name\":\"web_search\",\"input\":{}}"),
-        delta("{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"query\\\":\"}"), delta("{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"lru\\\"}\"}"), stop,
-        "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"pause_turn\",\"container\":{\"id\":\"box\"}},\"usage\":{\"output_tokens\":5}}", "{\"type\":\"message_stop\"}"])
-    let replies = Replies([paused, sse([usage, delta("{\"type\":\"text_delta\",\"text\":\"whole\"}")] + end("end_turn"))])
-    let answered = try await run(replies)
-    try check(answered.text == "half whole" && answered.usage == [Usage(input: 16, output: 7)], "one answer and one usage across the pause: \(answered)")
-    let bodies = try replies.bodies.map { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-    let messages = bodies.last??["messages"] as? [[String: Any]], blocks = messages?.last?["content"] as? [[String: Any]]
-    try check(bodies.count == 2 && messages?.count == 2 && messages?.last?["role"] as? String == "assistant" && bodies[1]?["container"] as? String == "box" && bodies[1]?["tools"] != nil, "the same request with the turn so far")
-    try check(blocks?.map { $0["type"] as? String } == ["thinking", "text", "server_tool_use"] && blocks?[0]["signature"] as? String == "sig" && blocks?[1]["text"] as? String == "half " && blocks?[2]["input"] as? [String: String] == ["query": "lru"], "its blocks, whole")
-    let stuck = Replies([paused])
-    try await expectError("a search that never ends", matching: { String(describing: $0).contains("paused too many times") }) { _ = try await run(stuck) }
-    try check(stuck.bodies.count == 6, "five continuations: \(stuck.bodies.count)")
+    for await _ in try await engine.events(for: .ask(input), at: 601) {}
+    try check(provider.attempts == 1, "and one once it is on")
+    // A sign left open is answered even when the first look says quiet, and skips the first look altogether when no drawing can be made.
+    let quiet = #"{"decision":"quiet","reason":"r","kind":"question"}"#
+    var open = RequestInput(markdown: "What is 2+2?"); open.mustAnswer = true
+    let direct = RecordedStreamProvider(passes: [RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
+    let askedNoInk = CompanionEngine(provider: direct, models: ModelSettings(gate: "g", answer: "a"))
+    await askedNoInk.configure(mode: .thinksWithYou, unpinnedNotes: 0)
+    await askedNoInk.activity(at: 0)
+    for await _ in try await askedNoInk.events(for: .pause(open), at: 10) {}
+    try check(direct.attempts == 1 && direct.requestedModels == ["a"], "without ink, a question left open skips the gate (\(direct.attempts) requests, \(direct.requestedModels))")
+    let signed = RecordedStreamProvider(passes: [RecordedStreamPass(text: quiet), RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
+    let asked = CompanionEngine(provider: signed, models: ModelSettings(gate: "g", answer: "a"))
+    await asked.configure(mode: .thinksWithYou, unpinnedNotes: 0)
+    await asked.activity(at: 0)
+    for await _ in try await asked.events(for: .pause(open), at: 10, ink: fakeInk()) {}
+    try check(signed.attempts == 2, "with ink, a question left open is answered past a quiet first look (\(signed.attempts) requests)")
 }
 
 /// Sonnet answers and draws, Haiku gates, and a dearer tier is never filled in.
-private func claudeDefaultChecks() async throws {
+private func defaultModelChecks() async throws {
     let offered = ["claude-fable-5-2", "claude-mythos-5-2", "claude-opus-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5", "claude-haiku-4-5-20251001", "claude-haiku-5-5"].map { ProviderModel(id: $0, name: $0) }
     try check(try ModelSettings.defaults(from: offered) == ModelSettings(gate: "claude-haiku-5-5", answer: "claude-sonnet-5-5", ink: "claude-sonnet-5-5"), "Sonnet and Haiku by default")
     let unnamed = try JSONDecoder().decode(ModelSettings.self, from: Data(#"{"gate":"g","answer":"a"}"#.utf8))
@@ -268,15 +225,6 @@ private func claudeDefaultChecks() async throws {
     try check(try ModelSettings.defaults(from: sonnets).answer == "anthropic/claude-sonnet-5-5", "newest compares model id before provider name")
 }
 
-private func codexCatalogChecks(tmp: URL) async throws {
-    try check(CodexProvider.newestSol([ProviderModel(id: "gpt-6-sol", name: ""), ProviderModel(id: "gpt-6.1-sol", name: ""), ProviderModel(id: "gpt-5.6-sol", name: "")]) == "gpt-6.1-sol", "newest discovered Sol")
-    let script = tmp.appendingPathComponent("pi-rpc.py")
-    try FileManager.default.copyItem(at: Bundle.module.url(forResource: "pi-rpc", withExtension: "py", subdirectory: "Fixtures")!, to: script)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-    let discovered = try await CodexProvider(executable: script.path).models()
-    try check(discovered.count == 1 && discovered[0].id == "gpt-6.1-sol", "RPC provider model filtering")
-}
-
 /// Finder starts an app with a `PATH` that has no `node` (R11): a `#!/usr/bin/env node` script must still start.
 private func childPathChecks(tmp: URL) async throws {
     let finder = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -285,7 +233,7 @@ private func childPathChecks(tmp: URL) async throws {
     let nvm = ChildProcess.searchFolders(["PATH": finder, "SHELL": "/bin/fake"], hasNode: { _ in false }, loginPath: { "/nvm/bin:/usr/bin:" + $0 })
     try check(nvm.suffix(2) == ["/nvm/bin", "/bin/fake"] && nvm.filter { $0 == "/usr/bin" }.count == 1, "the login shell's PATH when node is nowhere else: \(nvm)")
 
-    // The interpreter `env` is asked for sits beside the script, as `node` does beside an npm install of `pi`.
+    // The interpreter `env` is asked for sits beside the script, as `node` does beside an npm install of `claude`.
     for (name, text) in [("tool", "#!/usr/bin/env syncr-check-interpreter\n"), ("syncr-check-interpreter", "#!/bin/sh\nprintf found\n")] {
         let file = tmp.appendingPathComponent(name)
         try text.write(to: file, atomically: true, encoding: .utf8)
@@ -313,17 +261,13 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("companion.triggers") { try await triggerChecks() },
     AsyncCheck("companion.pause-rule") { try await pauseRuleChecks() },
     AsyncCheck("companion.budget-meter") { try await budgetMeterChecks() },
-    AsyncCheck("companion.claude-off") { try await claudeCaptureChecks() },
-    AsyncCheck("companion.claude-stop") { try await claudeStopChecks() },
-    AsyncCheck("companion.claude-defaults") { try await claudeDefaultChecks() },
+    AsyncCheck("companion.off") { try await offChecks() },
+    AsyncCheck("companion.defaults") { try await defaultModelChecks() },
     AsyncCheck("companion.child-path") { try await withTempFolder { try await childPathChecks(tmp: $0) } },
-    AsyncCheck("companion.codex-catalog") { try await withTempFolder { try await codexCatalogChecks(tmp: $0) } },
 ]
 
 /// Every check, in the order a full run takes them. A group is the command-line flag that runs its checks.
-private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + inkSuite + piAISuite + [
-    AsyncCheck("codex-idle", "codex-idle") { try await withTempFolder { try await codexIdleChecks(tmp: $0) } },
-]
+private let allChecks: [AsyncCheck] = companionSuite + v2Suite + speedSuite + inkSuite + piAISuite + claudeCodeSuite
 
 @main struct Checks {
     static func main() async {

@@ -796,6 +796,11 @@ package final class LinkSession: @unchecked Sendable {
         io.send(control.framed())
     }
 
+    package func send(framed data: Data) {
+        guard phase != .closed else { return }
+        io.send(data)
+    }
+
     /// Closes, telling the phone why when `bye` is given ("link off", "unpaired"). Call on the executor.
     package func close(bye: String?) { cause = bye.map { "closed:\($0)" } ?? "closed"; shutdown(bye: bye) }
 

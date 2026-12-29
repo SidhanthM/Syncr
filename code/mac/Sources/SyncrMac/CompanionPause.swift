@@ -107,7 +107,7 @@ extension CompanionController {
     func showAnswers() {
         guard let s = snapshot, let id = noteID, model.isWritable(id), CompanionStore.settings(s).mode != .off else { detail.answers.show(nil); return }
         let mode = CompanionStore.settings(s).mode
-        detail.answers.who = preferences.provider != "agent" ? AnswersControl.syncr : agentLink.linkedName(note: id).map { "\($0) answers" } ?? "No agent linked"
+        detail.answers.who = !preferences.linkedAgent ? AnswersControl.syncr : agentLink.linkedName(note: id).map { "\($0) answers" } ?? "No agent linked"
         detail.answers.show(mode, spent: mode == .thinksWithYou && shownMeter.reached(byItself: true) && !shownMeter.reached)
     }
     func choose(_ mode: SyncrCore.CompanionMode) {
@@ -164,7 +164,8 @@ extension CompanionController {
     }
     private func speak() { button.setAccessibilityLabel(who + ": " + button.title) }
     /// Its own size on screen: it does not zoom with the page.
-    var size: NSSize {
+    var size: NSSize { size(compact: compact) }
+    func size(compact: Bool) -> NSSize {
         let row = (compact ? 0 : labelRoom) + button.intrinsicContentSize.width + 2 * PenEdge.ring
         return NSSize(width: ceil(max(row, spent ? note.intrinsicContentSize.width : 0)), height: spent ? 48 : 30)
     }

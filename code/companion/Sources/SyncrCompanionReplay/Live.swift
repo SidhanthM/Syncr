@@ -3,14 +3,16 @@ import SyncrCompanion
 import SyncrJudgment
 
 /// Live run: real provider and engine, at most 20 calls, each in the ledger before it is made. Stops before any call without a
-/// signed-in pi.
+/// sign-in.
 func liveRun(_ options: Options, _ fixtures: Fixtures) async -> Never {
     func stop(_ message: String, _ code: Int32) -> Never { print(message); exit(code) }
     guard (1...20).contains(options.live), let ledger = options.ledger else { stop("--live needs 1...20 and --ledger <live-calls.jsonl>", 2) }
-    let provider = CodexProvider()
+    let provider = CompanionRouter(piAI: PiAIProvider(), claudeCode: ClaudeCodeProvider())
     let state = await provider.signInState()
-    guard state == "Signed in" else { stop("not signed in (\(state)); no call made. Run `pi auth login openai-codex`.", 3) }
-    guard let model = CodexProvider.newestSol((try? await provider.models()) ?? []) else { stop("pi offers no Sol model; no call made.", 3) }
+    guard state == "Signed in" else { stop("not signed in (\(state)); no call made. Connect a provider in the Mac app.", 3) }
+    var offered: [ProviderModel] = []
+    if options.model == nil { offered = (try? await provider.models()) ?? [] }
+    guard let model = options.model ?? (try? ModelSettings.defaults(from: offered).answer) else { stop("no model is offered; no call made.", 3) }
     let scenario = fixtures.scenarios.first { $0.name == "ask-text" }!
     let trace = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-live-trace-" + UUID().uuidString + ".jsonl")
     defer { try? FileManager.default.removeItem(at: trace) }
@@ -66,16 +68,14 @@ func appendLedger(_ path: String, model: String, purpose: String) throws {
 /// The latency sheet: the authored ask and explain cases through the engine, worded as the Mac words an ask, one at a time. With
 /// `--reader`, the draw cases too, as Sketch, and the asks may end with a brief for a drawing. Every provider request is written to the ledger before it is
 /// made, and the ledger's lines never pass --max-calls. The trace is kept.
-func asksRun(_ options: Options, executable: String) async -> Never {
+func asksRun(_ options: Options) async -> Never {
     func stop(_ message: String, _ code: Int32) -> Never { print(message); exit(code) }
     guard let ledger = options.ledger, options.maxCalls > 0, let tracePath = ProcessInfo.processInfo.environment["SYNCR_COMPANION_TRACE"], !tracePath.isEmpty
     else { stop("--asks needs --ledger <file>, --max-calls N and SYNCR_COMPANION_TRACE=<file>", 2) }
     func lines(_ path: String) -> [Substring] { ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(separator: "\n") }
-    let piAI = options.route == "pi-ai", tool = piAI ? "pi-ai" : "pi"
-    guard piAI || FileManager.default.isExecutableFile(atPath: executable) else { stop("\(tool) not found; no call made.", 3) }
     // pi-ai reads the sign-ins the Mac app stored (macOS asks before letting this tool read them). Faked, it is pi-ai's own fake provider.
-    let provider: any CompanionProvider = !piAI ? CodexProvider(executable: executable)
-        : !options.fake ? PiAIProvider() : PiAIProvider(helper: PiAIHelper(store: PiAIMemoryStore(["faux": "{\"type\":\"api_key\",\"key\":\"fake\"}"]), arguments: ["--faux"]))
+    let faux = PiAIHelper(store: PiAIMemoryStore(["faux": "{\"type\":\"api_key\",\"key\":\"fake\"}"]), arguments: ["--faux"])
+    let provider = options.fake ? CompanionRouter(piAI: PiAIProvider(helper: faux), claudeCode: nil) : CompanionRouter(piAI: PiAIProvider(), claudeCode: ClaudeCodeProvider())
     let state = await provider.signInState()
     guard state == "Signed in" else { stop("not signed in (\(state)); no call made.", 3) }
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
@@ -139,8 +139,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
         return String(format: "%.0f (%.0f–%.0f) n=%d", middle, v[0], v[v.count - 1], v.count)
     }
     let levels = Dictionary(grouping: rows, by: { $0.facts["answer.thinking"] ?? $0.facts["ink.thinking"] ?? "unknown" }).map { "\($0.key) on \($0.value.count)" }.sorted().joined(separator: ", ")
-    let asked = piAI ? "low for words, the lowest for ink" : ProcessInfo.processInfo.environment["SYNCR_CODEX_THINKING"] ?? "low (default)"
-    print("\nanswer model \(models.answer), ink model \(models.ink); thinking requested \(asked); \(tool) reports in effect: \(levels)")
+    print("\nanswer model \(models.answer), ink model \(models.ink); thinking in effect: \(levels)")
     print("ms since ask, median (range). Successful passes only. \(lines(ledger).count) calls in the ledger. Trace kept at \(tracePath)\n")
     print("| Kind | ok/run | cold/warm | first token | first text | strokes | item done | done | prompt bytes | input tokens | cached tokens |\n|---|---|---|---|---|---|---|---|---|---|---|")
     for kind in kinds {
@@ -173,7 +172,6 @@ final class Ledgered: CompanionProvider, @unchecked Sendable {
     func cancelStream() async { await inner.cancelStream() }
     func warmUp(model: String) { inner.warmUp(model: model) }
     func shutdown() async { await inner.shutdown() }
-    func carriesInk(_ request: StreamRequest) -> Bool { inner.carriesInk(request) }
 }
 
 /// The items one pass's readers were fed, and how each ended. Only authored cases are ever run, so they are printed.

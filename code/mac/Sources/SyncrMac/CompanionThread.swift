@@ -364,8 +364,7 @@ package struct CompanionThreadContent: Equatable {
     }
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self))
+        trackHover()
     }
     package override func mouseEntered(with event: NSEvent) { hovering = true; hover?(true) }
     package override func mouseExited(with event: NSEvent) { hovering = false; hover?(false) }

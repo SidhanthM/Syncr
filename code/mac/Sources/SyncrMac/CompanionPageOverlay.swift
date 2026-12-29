@@ -16,6 +16,8 @@ package struct CompanionInkChoice: Equatable {
     var ask: () -> Void = {}, draw: () -> Void = {}
     /// The owner's strokes, and from canvas units to this view's points.
     package var strokes: () -> [PageStroke] = { [] }
+    /// Fast lookup for only the selected stroke IDs; falls back to filtering `strokes()`.
+    var strokesFor: ((Set<String>) -> [PageStroke])?
     package var toView: (CGRect) -> CGRect = { $0 }
     /// The strokes the lasso holds.
     package var selected: () -> Set<String> = { [] }
@@ -76,7 +78,7 @@ package struct CompanionInkChoice: Equatable {
     package var ink: CompanionInkChoice? {
         let ids = selected()
         guard !ids.isEmpty else { return nil }
-        let taken = strokes().filter { ids.contains($0.id) }
+        let taken = strokesFor?(ids) ?? strokes().filter { ids.contains($0.id) }
         guard let first = taken.first else { return nil }
         return CompanionInkChoice(box: taken.dropFirst().reduce(first.box) { $0.union($1.box) }, strokes: Set(taken.map(\.id)), text: caught)
     }

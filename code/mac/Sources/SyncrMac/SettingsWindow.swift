@@ -5,7 +5,7 @@ import SyncrCore
 @MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     package typealias Page = SettingsCategory
     /// The rows that open a page of their own.
-    package static let pages: Set<SettingItem.ID> = [.provider, .limits, .readers, .phone, .lightTheme, .darkTheme, .hotkeys, .libraryFolder]
+    package static let pages: Set<SettingItem.ID> = [.linkedAgent, .limits, .readers, .phone, .lightTheme, .darkTheme, .hotkeys, .libraryFolder]
     private enum Filter: String, CaseIterable { case all = "All", assigned = "With keys", customized = "Changed", unassigned = "No keys" }
     private let store: HotkeyStore
     private unowned let host: NSWindow
@@ -15,7 +15,7 @@ import SyncrCore
     var onVisibility: ((Bool) -> Void)?
     private var focusWatch: NSKeyValueObservation?
     private weak var returnFocus: NSResponder?
-    package private(set) var category: Page = .companion
+    package private(set) var category: Page = .providers
     /// The page behind a row that is open; nil for the section's own rows. Shortcuts is always its page.
     package private(set) var opened: SettingItem.ID?
     private let heading = NSTextField(labelWithString: "Settings")
@@ -55,6 +55,8 @@ import SyncrCore
     package var libraryFolder: (() -> URL)?
     package var companionContent: (() -> CompanionSettingsView?)?
     private var companionPage: CompanionSettingsView?
+    /// Whether `companionPage?.opened()` has already run during this Settings session.
+    private var companionOpened = false
     /// The phone link, for the Phone rows.
     var link: (() -> LinkController?)?
     private lazy var connection = ConnectionRows { [weak self] in self?.link?() }
@@ -165,9 +167,14 @@ import SyncrCore
         guard companionPage == nil, let view = companionContent?() else { return }
         companionPage = view
         view.onChange = { [weak self] in
-            guard let self, isShown, opened == nil else { return }
+            guard let self, isShown, opened == nil, category == .agent || searching else { return }
             renderKeeping()
         }
+    }
+    private func ensureCompanionOpened() {
+        guard isShown, !companionOpened, category == .providers || category == .agent || searching else { return }
+        companionOpened = true
+        companionPage?.opened()
     }
     private func renderList() {
         let phone = connection.state
@@ -181,9 +188,11 @@ import SyncrCore
             if contentStack.arrangedSubviews.count == before {
                 addContent(SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “keys” or “model”. To search your notes, close Settings.", control: NSView()))
             }
-        } else if category == .companion, companionPage?.needsSignIn == true {
-            // Before there is anything to set up, a section is its one first step. Search still reaches every row.
-            addGroup("Sign in", [signInRow()])
+        } else if category == .agent, companionPage?.needsProvider == true {
+            // Before there is anything to set up, a section is its first step. Search still reaches every row.
+            let button = SheetButton("Open Providers", key: "\r") { [weak self] in self?.go(to: .providers, nil) }
+            addGroup("Models", [SettingsUI.row(title: "Syncr needs a provider before it can answer", control: button)])
+            addGroup("Or", SettingsCatalog.items.filter { $0.id == .linkedAgent }.compactMap(row))
         } else if category == .connection, phone.needsPairing {
             addGroup("Pairing", [SettingsUI.row(title: "No phone yet", control: connection.pairButton { [weak self] in self?.onCommand?(.pairPhone) })])
         } else {
@@ -208,11 +217,6 @@ import SyncrCore
         ])
         addContent(view)
     }
-    private func signInRow() -> NSView {
-        let button = SheetButton("Sign in", key: "\r") { [weak self] in self?.open(.provider) }
-        button.identifier = NSUserInterfaceItemIdentifier(SettingItem.ID.provider.rawValue)
-        return SettingsUI.row(title: "Syncr needs a sign-in before it can answer", control: button)
-    }
     /// The words and arrow at the end of a row that opens a page.
     private func opens(_ item: SettingItem, _ value: String) -> SheetButton {
         let button = SheetButton(value, opens: true) { [weak self] in self?.open(item.id) }
@@ -224,18 +228,26 @@ import SyncrCore
         let values = preferences.values, companion = companionPage
         let control: NSView
         switch item.id {
-        case .provider:
+        case .apiKeys: return companion?.providers.apiKeys
+        case .subscriptions: return companion?.providers.subscriptions
+        case .claudeCode: return companion?.providers.claudeCode
+        case .modelCatalog:
+            guard let companion, !companion.linkedAgent else { return nil }
+            control = SheetButton("Refresh") { [weak companion] in companion?.refresh() }
+        case .linkedAgent:
             guard let companion else { return nil }
-            control = opens(item, companion.providerTitle)
+            let own = SettingsSwitch(value: companion.linkedAgent, label: item.title) { [weak companion] in companion?.setLinkedAgent($0) }
+            let both = NSStackView(views: [opens(item, "Set up"), own]); both.spacing = 12
+            control = both
         case .model:
-            guard let companion, companion.hasModelRow else { return nil }
-            control = companion.model
+            guard let companion, !companion.linkedAgent else { return nil }
+            control = companion.modelRow
         case .drawingModel:
-            guard let companion, companion.hasModelRow else { return nil }
-            control = companion.drawingModel
+            guard let companion, !companion.linkedAgent else { return nil }
+            control = companion.drawingRow
         case .readingModel:
-            guard let companion, companion.hasModelRow else { return nil }
-            control = companion.readingModel
+            guard let companion, !companion.linkedAgent else { return nil }
+            control = companion.readingRow
         case .newNotes:
             control = segments(item, AppPreferenceValues.NewNoteAnswers.allCases, values.newNoteAnswers, \.title) { $0.newNoteAnswers = $1 }
         case .limits:
@@ -297,7 +309,7 @@ import SyncrCore
         case .lightTheme, .darkTheme:
             if let theme = themes.own.first(where: { $0.id == editingTheme }) { addContent(editor(theme)) }
             else { addThemeGrid(dark: page == .darkTheme) }
-        case .provider, .limits, .readers:
+        case .linkedAgent, .limits, .readers:
             guard let companionPage else { return }
             companionPage.present(page)
             addContent(companionPage)
@@ -418,10 +430,11 @@ import SyncrCore
     @objc private func globalSearchChanged() {
         // The field also calls when it is left, with nothing typed.
         guard searching || !query.isEmpty else { return }
-        if !searching { companionPage?.clearSensitiveInput(); editingTheme = nil; pasteFailure = nil }
+        if !searching { editingTheme = nil; pasteFailure = nil }
         searching = !query.isEmpty
         opened = !searching && category == .hotkeys ? .hotkeys : nil
         render(); scroll(to: .zero)
+        ensureCompanionOpened()
     }
     private func back() {
         guard editingTheme != nil else { open(nil); return }
@@ -439,7 +452,6 @@ import SyncrCore
         closeList()
         // A field that has the keys is left, which keeps what is in it; then nothing typed goes along.
         if isShown { host.makeFirstResponder(overlay) }
-        companionPage?.clearSensitiveInput()
         if from == nil, page != nil { listAt = same ? contentScroll.contentView.bounds.origin : .zero }
         if page != from { editingTheme = nil; pasteFailure = nil }
         dropGhosts()
@@ -449,6 +461,7 @@ import SyncrCore
         // Going to a page must not write over a preferences file that could not be read.
         if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page?.rawValue ?? section.rawValue } }
         render()
+        ensureCompanionOpened()
         scroll(to: page == nil && from != nil && same ? listAt : .zero)
         if page == .hotkeys { reload(); if isShown { host.makeFirstResponder(search) } }
         else if page == nil, same, let from, isShown, let row = control(from.rawValue) { host.makeFirstResponder(row) }
@@ -484,7 +497,7 @@ import SyncrCore
         } else if opening {
             let left = leftAt, saved = preferences.values.settingsPage ?? ""
             let behind = SettingItem.ID(rawValue: saved).flatMap { id in SettingsCatalog.items.first { $0.id == id && Self.pages.contains(id) } }
-            go(to: left?.category ?? Page(rawValue: saved) ?? behind?.category ?? .companion, left.map(\.page) ?? behind?.id, animated: false)
+            go(to: left?.category ?? Page(rawValue: saved) ?? behind?.category ?? .providers, left.map(\.page) ?? behind?.id, animated: false)
             if let left {
                 let scroll = scroll(of: left.page)
                 scroll.contentView.scroll(to: left.at); scroll.reflectScrolledClipView(scroll.contentView)
@@ -499,7 +512,7 @@ import SyncrCore
                 DispatchQueue.main.async { MainActor.assumeIsolated { self?.holdFocus() } }
             }
             onVisibility?(true)
-            companionPage?.opened()
+            ensureCompanionOpened()
             host.resetCursorRects() // what the panel covers gives the hand up
             // The scrim fades in and the panel rises a little onto it.
             Dither.fade(overlay)
@@ -512,6 +525,7 @@ import SyncrCore
     package func close() {
         guard isShown else { return }
         focusWatch = nil
+        companionOpened = false
         closeList()
         recorder?.finish()
         // A field that has the keys is left, which keeps what is in it.
@@ -521,7 +535,6 @@ import SyncrCore
         searching = false; globalSearch.stringValue = ""
         editingTheme = nil; pasteFailure = nil
         // Before the picture that fades out is taken.
-        companionPage?.clearSensitiveInput()
         dropGhosts()
         let leaving = AppPreferences.shared.reducedMotion ? nil : picture(of: overlay)
         overlay.removeFromSuperview()

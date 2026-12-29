@@ -4,16 +4,23 @@ public struct ModelSettings: Codable, Equatable, Sendable {
     public var gate: String; public var answer: String
     /// Draws. Its default is Gemini Carbon where offered, else the model that answers.
     public var ink: String
-    public init(gate: String, answer: String, ink: String? = nil) { self.gate = gate; self.answer = answer; self.ink = ink ?? answer }
+    /// How hard each is told to think.
+    public var gateEffort: String; public var answerEffort: String; public var inkEffort: String
+    public init(gate: String, answer: String, ink: String? = nil, gateEffort: String = "off", answerEffort: String = "low", inkEffort: String = "low") {
+        self.gate = gate; self.answer = answer; self.ink = ink ?? answer
+        self.gateEffort = gateEffort; self.answerEffort = answerEffort; self.inkEffort = inkEffort
+    }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        try self.init(gate: c.decode(String.self, forKey: .gate), answer: c.decode(String.self, forKey: .answer), ink: c.decodeIfPresent(String.self, forKey: .ink))
+        try self.init(gate: c.decode(String.self, forKey: .gate), answer: c.decode(String.self, forKey: .answer), ink: c.decodeIfPresent(String.self, forKey: .ink),
+                      gateEffort: c.decodeIfPresent(String.self, forKey: .gateEffort) ?? "off", answerEffort: c.decodeIfPresent(String.self, forKey: .answerEffort) ?? "low",
+                      inkEffort: c.decodeIfPresent(String.self, forKey: .inkEffort) ?? "low")
     }
     public static func defaults(from models: [ProviderModel]) throws -> ModelSettings {
         let ids = models.map(\.id).filter { !$0.contains("embedding") && !$0.contains("audio") && !$0.contains("realtime") && !$0.contains("image") && !$0.contains("tts") && !$0.contains("transcribe") && !$0.contains("moderation") && !$0.contains("search")
             // The dearest Claude tiers are only ever the person's own pick.
             && !$0.contains("opus") && !$0.contains("fable") && !$0.contains("mythos") }
-        guard !ids.isEmpty else { throw CompanionError.unavailable("This sign-in offers no model that can write. Choose another in Settings, under Companion.") }
+        guard !ids.isEmpty else { throw CompanionError.unavailable("What you are connected to offers no model that can write. Connect another in Settings, under Providers.") }
         func modelName(_ id: String) -> String { id.split(separator: "/").last.map(String.init) ?? id }
         func tokens(_ id: String) -> [String] { modelName(id).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
         func newest(_ values: [String]) -> String? {

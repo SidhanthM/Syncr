@@ -3,21 +3,6 @@ import SyncrCompanion
 import SyncrJudgment
 import SyncrCheckKit
 
-struct StreamHTTPFixture: HTTPTransport {
-    let chunks: [Data]; let capture: Capture
-    func send(_ r: URLRequest) async throws -> (Data, Int) { await capture.record(r); return (chunks.reduce(Data(), +), 200) }
-    func stream(_ r: URLRequest) -> AsyncThrowingStream<HTTPStreamChunk, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                await capture.record(r); continuation.yield(.status(200))
-                for chunk in chunks { try? await Task.sleep(nanoseconds: 1_000_000); if Task.isCancelled { break }; continuation.yield(.data(chunk)) }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-    }
-}
-
 // What several of these checks replay.
 private let input = RequestInput(markdown: "cache", changed: ByteSpan(start: 0, end: 5), instruction: "Explain cache")
 private let margin = "{\"type\":\"margin\",\"quote\":\"cache\",\"kind\":\"question\",\"text\":\"When is it invalidated?\"}\n"
@@ -75,32 +60,12 @@ private func requestShapeChecks() async throws {
     try check(modelDefaults.gate == "gpt-6.1-terra" && modelDefaults.answer == "gpt-6.1-sol", "defaults only from catalog")
 }
 
-private func sseRouteChecks() async throws {
-    let style = try StreamRequest(model: "test", input: input)
-    // Recorded provider SSE, byte boundaries split arbitrarily, including UTF-8 and CRLF.
-    func sse(_ value: [String: Any]) throws -> String { "data: " + String(decoding: try JSONSerialization.data(withJSONObject:value),as:UTF8.self) + "\r\n\r\n" }
-    let claudeSSE = try sse(["type":"message_start","message":["usage":["input_tokens":10,"cache_read_input_tokens":3,"cache_creation_input_tokens":2]]]) + sse(["type":"content_block_delta","delta":["type":"text_delta","text":margin]]) + sse(["type":"message_delta","delta":["stop_reason":"end_turn"],"usage":["output_tokens":5]]) + sse(["type":"message_stop"])
-    let openSSE = try sse(["type":"response.output_text.delta","delta":margin]) + sse(["type":"response.completed","response":["status":"completed","usage":["input_tokens":13,"output_tokens":5,"input_tokens_details":["cached_tokens":3]]]])
-    for (route, text) in [(SSEProviderRoute.claude,claudeSSE),(.openAI,openSSE)] {
-        let capture = Capture(); let http = StreamHTTPFixture(chunks: Data(text.utf8).map { Data([$0]) },capture:capture)
-        let provider: CompanionProvider = route == .claude ? ClaudeProvider(transport:http,key:{"fixture-not-a-key"}) : OpenAIProvider(transport:http,key:{"fixture-not-a-key"})
-        var output = ""; var usage = Usage()
-        for try await e in provider.stream(style) { switch e { case .text(let t): output += t; case .usage(let u): usage = u } }
-        try check(output == margin && usage.cacheRead == 3 && usage.output == 5, "\(route) streaming text/usage")
-        try check(await capture.count() == 1, "one HTTP stream request")
-        let broken = StreamHTTPFixture(chunks:[Data(text.prefix(text.count/2).utf8)],capture:capture)
-        try await expectError("truncated SSE accepted") { for try await _ in ProviderSSE.stream(transport:broken,request:URLRequest(url:URL(string:"http://127.0.0.1")!),route:route) {} }
-    }
-}
-
 private func imagePreviewChecks() async throws {
-    var imageInput = input; imageInput.images = [NoteImage(id:"fixture",data:Data([1,2,3]))]
-    let imageRequest = try StreamRequest(model:"test",input:imageInput)
-    let imagePreview = try ClaudeProvider(key:{nil}).streamPreview(imageRequest)
-    try check(imagePreview.contains("sha256=") && !imagePreview.contains("AQID"), "image preview hash without bytes")
-    try check(!(try OpenAIProvider(key:{nil}).streamPreview(imageRequest)).contains("AQID"),"OpenAI preview omits image bytes")
-    try check(!(try CodexProvider().streamPreview(imageRequest)).contains("AQID"),"pi preview omits image bytes")
-    try check(!(try CodexCLIProvider().streamPreview(imageRequest)).contains("AQID"),"native Codex preview omits image bytes")
+    var imageInput = input; imageInput.images = [NoteImage(id: "fixture", data: Data([1, 2, 3]))]
+    for provider in [PiAIProvider(helper: PiAIHelper(store: PiAIMemoryStore())), ClaudeCodeProvider()] as [any CompanionProvider] {
+        let preview = try provider.streamPreview(try StreamRequest(model: "claude-code/opus", input: imageInput))
+        try check(preview.contains("sha256=") && !preview.contains("AQID"), "a preview has a picture's hash, not its bytes")
+    }
 }
 
 private func engineDeathAndCancelChecks(tmp: URL) async throws {
@@ -276,79 +241,9 @@ private func judgmentChecks(tmp: URL) async throws {
     try scored.write(to:tmp.appendingPathComponent("score.json"))
 }
 
-private func piSmokeReplayChecks() async throws {
-    let rpcData=try String(contentsOf:Bundle.module.url(forResource:"codex-smoke-rpc",withExtension:"jsonl",subdirectory:"Fixtures")!)
-    let smokeInput=RequestInput(markdown:"A cache is always fresh even after its source changes.")
-    var realParser=ItemStreamParser(input:smokeInput); var realItems:[StreamItem]=[]
-    for line in rpcData.split(separator:"\n") {
-        let row=try JSONSerialization.jsonObject(with:Data(line.utf8)) as! [String:Any]
-        if let e=row["assistantMessageEvent"] as? [String:Any], e["type"] as? String == "text_delta", let text=e["delta"] as? String {
-            try await Task.sleep(nanoseconds:100_000)
-            try realParser.append(text) { if case .item(let item) = $0 { realItems.append(item) } }
-        }
-    }
-    try realParser.finish { if case .item(let item) = $0 { realItems.append(item) } }
-    try check(realItems.count == 1,"recorded real pi exchange replays with terminal EOF")
-}
-
-private func codexWebChecks(tmp: URL) async throws {
-    let webScript=tmp.appendingPathComponent("codex-stream.py")
-    try FileManager.default.copyItem(at:Bundle.module.url(forResource:"codex-stream",withExtension:"py",subdirectory:"Fixtures")!,to:webScript)
-    try FileManager.default.setAttributes([.posixPermissions:0o700],ofItemAtPath:webScript.path)
-    var webInput=input; webInput.web=true
-    var webText=""; var webUsage=Usage()
-    let webProvider=CodexCLIProvider(executable:webScript.path)
-    for try await event in webProvider.stream(try StreamRequest(model:"fixture",input:webInput)) { switch event { case .text(let t):webText += t;case .usage(let u):webUsage=u } }
-    try check(webText.contains("source-backed") && webUsage.cacheRead == 3 && webUsage.input == 17,"native Codex Web fallback record streaming and exact cache usage")
-    let webEngine=CompanionEngine(provider:webProvider,models:ModelSettings(gate:"s",answer:"a"))
-    webInput.instruction="SIMULATE_SLOW"
-    let webEvents=try await webEngine.events(for:.ask(webInput),at:0)
-    let webReader=Task { for await _ in webEvents {} }
-    try await Task.sleep(nanoseconds:100_000_000); await webEngine.cancel(); await webReader.value
-}
-
-private func piPersistentChecks(tmp: URL) async throws {
-    // Persistent pi protocol fixture proves same PID, fresh history, death/restart and abort.
-    let script = tmp.appendingPathComponent("pi-stream.py")
-    try FileManager.default.copyItem(at:Bundle.module.url(forResource:"pi-stream",withExtension:"py",subdirectory:"Fixtures")!,to:script)
-    try FileManager.default.setAttributes([.posixPermissions:0o700],ofItemAtPath:script.path)
-    let pi = CodexProvider(executable:script.path)
-    func piPass(_ input: RequestInput) async throws -> Usage {
-        var usage=Usage(); var text=""
-        for try await e in pi.stream(try StreamRequest(model:"fixture",input:input)) { switch e { case .text(let t): text+=t; case .usage(let u):usage=u } }
-        try check(text == margin,"pi text deltas"); return usage
-    }
-    let pid1 = try await piPass(input); try await Task.sleep(nanoseconds:5_000_000)
-    let pid2 = try await piPass(input)
-    try check(pid1.input == pid2.input,"pi process kept running; fresh session before every prompt")
-    var dieInput=input; dieInput.instruction="SIMULATE_DIE"
-    try await expectError("pi death accepted") { _ = try await piPass(dieInput) }
-    try await Task.sleep(nanoseconds:5_000_000)
-    let pid3=try await piPass(input); try check(pid3.input != pid1.input,"pi restart after exit")
-    var slowInput=input; slowInput.instruction="SIMULATE_SLOW"
-    let piReader=Task { do { _ = try await piPass(slowInput) } catch {} }
-    try await Task.sleep(nanoseconds:100_000_000); await pi.cancelStream(); await piReader.value
-    try await Task.sleep(nanoseconds:5_000_000)
-    _ = try await piPass(input); await pi.shutdown()
-}
-
-private func piStallChecks(tmp: URL) async throws {
-    let stallScript=tmp.appendingPathComponent("pi-stall.py")
-    try FileManager.default.copyItem(at:Bundle.module.url(forResource:"pi-stall",withExtension:"py",subdirectory:"Fixtures")!,to:stallScript)
-    try FileManager.default.setAttributes([.posixPermissions:0o700],ofItemAtPath:stallScript.path)
-    let stalled=CompanionEngine(provider:CodexProvider(executable:stallScript.path),models:ModelSettings(gate:"s",answer:"a"))
-    let blocked=try await stalled.events(for:.ask(RequestInput(markdown:String(repeating:"a",count:500000))),at:0)
-    let blockedReader=Task { for await _ in blocked {} }
-    try await Task.sleep(nanoseconds:150_000_000)
-    let cancelStart=Date(); await stalled.cancel(); await blockedReader.value
-    try check(Date().timeIntervalSince(cancelStart) < 2,"cancellation unblocks a full stdin pipe, not just text generation")
-    await stalled.shutdown()
-}
-
 let v2Suite: [AsyncCheck] = [
     AsyncCheck("v2.parser") { try await streamParserChecks() },
     AsyncCheck("v2.request-shape") { try await requestShapeChecks() },
-    AsyncCheck("v2.sse-routes") { try await sseRouteChecks() },
     AsyncCheck("v2.image-previews") { try await imagePreviewChecks() },
     AsyncCheck("v2.engine-death-and-cancel") { try await withTempFolder { try await engineDeathAndCancelChecks(tmp: $0) } },
     AsyncCheck("v2.scripted-hour") { try await withTempFolder { try await scriptedHourChecks(tmp: $0) } },
@@ -356,8 +251,4 @@ let v2Suite: [AsyncCheck] = [
     AsyncCheck("v2.drawn-anyway") { try await drawnAnywayChecks() },
     AsyncCheck("v2.ask-thread") { try await askThreadChecks() },
     AsyncCheck("v2.judgment") { try await withTempFolder { try await judgmentChecks(tmp: $0) } },
-    AsyncCheck("v2.pi-smoke-replay") { try await piSmokeReplayChecks() },
-    AsyncCheck("v2.codex-web") { try await withTempFolder { try await codexWebChecks(tmp: $0) } },
-    AsyncCheck("v2.pi-persistent") { try await withTempFolder { try await piPersistentChecks(tmp: $0) } },
-    AsyncCheck("v2.pi-stall") { try await withTempFolder { try await piStallChecks(tmp: $0) } },
 ]

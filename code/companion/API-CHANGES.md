@@ -1,3 +1,7 @@
+## A sign left open is answered (2026-12-28)
+
+- `RequestInput.mustAnswer`: set on a `.pause` begun by `?` or `=`. When drawing (`ink`) is available, the first look still runs to pick drawing or words and ignores `quiet`; when `ink` is nil, the first look is skipped and the answer runs directly.
+
 ## Speaking up, and writing beside an answer (answers-v1, 2026-12-24)
 
 - `PauseRule.due(Moment) -> Began?` (`question`, `sum`, `noticed`; nil is silence) and `PauseRule.nothingToSay(_:after:spoke:)`, with the cases in `code/shared/companion/pause-v1.json`. A host asks it, then sends `.pause`; `Began` is what it stores on the anchor.

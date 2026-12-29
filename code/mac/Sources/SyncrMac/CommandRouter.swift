@@ -113,7 +113,7 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .exportMarkdown: host.open(.exportMarkdown)
         case .slashMenu: host.open(.slashMenu)
         case .freeText: addFreeText()
-        case .newNote: attempt { try notebook.openToday(); host.noteView.focusBody() }
+        case .newNote: attempt { _ = try workspace.newNote(); host.noteView.focusBody() }
         case .newCanvas: host.open(.newCanvas)
         case .newNotebook: host.open(.newNotebook)
         case .quickSwitcher: host.open(.quickSwitcher)

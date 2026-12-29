@@ -70,6 +70,7 @@ import SyncrCore
     private(set) var style: InkGlyphButton!
     private let asking: [InkGlyphButton]
     private var editing: [InkGlyphButton] = []
+    private var shownOffer: (ask: Bool, draw: Bool)?
     init(session: InkEditSession, ask: @escaping () -> Void, draw: @escaping () -> Void, openStyle: @escaping () -> Void) {
         asking = AskPill.buttons(ask: ask, draw: draw)
         super.init(radius: 12)
@@ -86,6 +87,8 @@ import SyncrCore
         setAccessibilityLabel("Selection actions")
     }
     func offer(ask: Bool, draw: Bool) {
+        if let shownOffer, shownOffer == (ask, draw) { return }
+        shownOffer = (ask, draw)
         asking[0].isHidden = !ask; asking[1].isHidden = !draw
         var x: CGFloat = 4
         for button in asking + editing where !button.isHidden { button.frame.origin = NSPoint(x: x, y: 4); x = button.frame.maxX }
@@ -205,6 +208,9 @@ import SyncrCore
     }
 }
 
+/// The overlay as a plain view, for the checks.
+@MainActor package func inkSelectionView(_ session: InkEditSession) -> NSView { InkSelectionOverlay(session: session) }
+
 /// Lays the selection and its controls over the note. It takes the mouse only on the box, a handle or a control, and other
 /// clicks pass to the note and end the selection.
 @MainActor final class InkSelectionOverlay: NSView {
@@ -292,7 +298,7 @@ import SyncrCore
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        for v in [pill, style, pastePill] as [NSView] where !v.isHidden && v.frame.contains(local) { return v.hitTest(point) ?? v }
+        for v in [pill, style, pastePill] as [NSView] where !v.isHidden && v.frame.contains(local) { return v.hitTest(local) ?? v }
         guard session.selection != nil, session.hit(toCanvas(local)) != nil else { return nil }
         return self
     }

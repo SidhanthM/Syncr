@@ -95,12 +95,6 @@ private func sketchWordsChecks(tmp: URL) async throws {
         try check(sent.contains("Asked directly: answer in margin items") && sent.contains("Explain the selected passage. Show the order. Words only: no drawing made of characters.") && !sent.contains("INK RULES") && !sent.contains(StreamRequest.sketchBrief), "an ordinary explain ask, in words")
         try check(try String(contentsOf: traceFile, encoding: .utf8).contains("\"ink_fallback\":\"1\""), "trace says it fell back")
     }
-    // A route that may not draw goes straight to words.
-    var web = sketchInput; web.web = true
-    let codex = CodexProvider(executable: "/nonexistent/pi")
-    try check(!codex.carriesInk(try StreamRequest(model: "m", input: web, purpose: .ink, ink: fakeInk())), "ink never uses native Codex")
-    // With pi there, a Web ask may still end with a brief: the sketch itself goes to pi, without Web.
-    try check(CodexProvider(executable: "/bin/sh").carriesInk(try StreamRequest(model: "m", input: web, ink: fakeInk())), "Web asks keep their sketch briefs")
 }
 
 private let picture = Data([1, 2, 3])
@@ -116,13 +110,6 @@ private func taggedSketchChecks() async throws {
     try await expectError("clusters without their picture") { try bare.validate() }
     let decoded = try JSONDecoder().decode(RequestInput.self, from: JSONEncoder().encode(tagged))
     try check(decoded.clusters == [1, 2, 3], "clusters survive coding")
-    // Both key routes send it as an image part.
-    let open = try JSONSerialization.jsonObject(with: OpenAIProvider.streamingBody(request)) as? [String: Any]
-    let user = (open?["input"] as? [[String: Any]])?.last?["content"] as? [[String: Any]]
-    try check(user?.map { $0["type"] as? String } == ["input_text", "input_image"] && user?.last?["image_url"] as? String == "data:image/png;base64,AQID", "OpenAI image part")
-    let claude = try JSONSerialization.jsonObject(with: ClaudeProvider.streamingBody(request)) as? [String: Any]
-    let parts = (claude?["messages"] as? [[String: Any]])?.first?["content"] as? [[String: Any]]
-    try check(parts?.map { $0["type"] as? String } == ["text", "image"] && (parts?.last?["source"] as? [String: Any])?["data"] as? String == "AQID", "Claude image block")
     // The engine draws it though there is no typed text.
     let provider = RecordedStreamProvider(passes: [chunks(fakeItem)])
     let out = try await outputs(CompanionEngine(provider: provider, models: models), .sketch(tagged), ink: fakeInk())
@@ -272,45 +259,6 @@ private func byItselfChecks() async throws {
     let gate = try StreamRequest(model: "g", input: { var i = ink; i.pagePNG = nil; return i }(), purpose: .gate)
     let answer = try StreamRequest(model: "a", input: ink)
     try check(gate.images.map(\.id) == ["new-writing"] && answer.images.map(\.id) == ["ink-page"], "one picture each")
-}
-
-/// The two key routes' bodies for a sketch: no schema anywhere. Neither route can be run here: this is the JSON structure only.
-private func inkBodyChecks() async throws {
-    let request = try StreamRequest(model: "m", input: sketchInput, purpose: .ink, ink: fakeInk())
-    let open = try JSONSerialization.jsonObject(with: try OpenAIProvider.streamingBody(request)) as? [String: Any]
-    let input = open?["input"] as? [[String: Any]]
-    try check(open?["instructions"] == nil && input?.map { $0["role"] as? String } == ["developer", "user"] && open?["text"] == nil && open?["reasoning"] == nil, "OpenAI ink body")
-    let claude = try JSONSerialization.jsonObject(with: try ClaudeProvider.streamingBody(request)) as? [String: Any]
-    try check(claude?["output_config"] == nil && claude?["thinking"] == nil, "Claude ink body")
-}
-
-private func gateCapChecks() async throws {
-    let gate = try StreamRequest(model: "m", input: sketchInput, purpose: .gate)
-    let claude = try JSONSerialization.jsonObject(with: ClaudeProvider.streamingBody(gate)) as? [String: Any]
-    let open = try JSONSerialization.jsonObject(with: OpenAIProvider.streamingBody(gate)) as? [String: Any]
-    try check(claude?["max_tokens"] as? Int == 4096 && open?["max_output_tokens"] as? Int == 4096 && claude?["thinking"] == nil && claude?["output_config"] == nil && open?["reasoning"] == nil, "a thinking gate has room, and an unlisted model is told nothing of effort")
-}
-
-/// What each key route is told about effort, by model and purpose.
-private func effortChecks() async throws {
-    func body(_ data: Data) throws -> [String: Any] { try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:] }
-    for purpose in [StreamPurpose.gate, .ink, .answer] {
-        // Only the gate goes without thinking: a drawing is told what words are.
-        let gate = purpose == .gate
-        func request(_ model: String) throws -> StreamRequest { try StreamRequest(model: model, input: sketchInput, purpose: purpose, ink: fakeInk()) }
-        for (model, effort, off) in [("claude-haiku-5-5", "low", "disabled"), ("claude-sonnet-5-6", "low", nil), ("claude-sonnet-5-5", "low", "between_tools"), ("claude-sonnet-5", "low", "disabled"),
-                                     ("claude-opus-5-5", "low", nil), ("claude-fable-5-2", "low", nil), ("claude-haiku-4-5-20251001", nil, nil)] as [(String, String?, String?)] {
-            let sent = try body(ClaudeProvider.streamingBody(request(model)))
-            try check((sent["output_config"] as? [String: String]) == effort.map { ["effort": $0] } && (sent["thinking"] as? [String: String])?["type"] == (gate ? off : nil), "Claude \(model), \(purpose)")
-        }
-        for (model, quiet, spoken) in [("gpt-6-luna", "none", "low"), ("gpt-6.1-terra", "none", "low"), ("gpt-6.2-sol", "low", "low"),
-                                       ("gpt-4.1-nano", nil, nil), ("gpt-5-chat-latest", nil, nil), ("gpt-5.2-pro", nil, nil)] as [(String, String?, String?)] {
-            let sent = try body(OpenAIProvider.streamingBody(request(model)))
-            try check((sent["reasoning"] as? [String: String])?["effort"] == (gate ? quiet : spoken), "OpenAI \(model), \(purpose)")
-        }
-        let pi = try CodexProvider(executable: "/bin/sh").streamPreview(request("m"))
-        try check(pi.contains("\"thinking\" : \"low\"") || pi.contains("\"thinking\":\"low\""), "pi, \(purpose): \(pi)")
-    }
 }
 
 private final class ConcurrentBriefProvider: CompanionProvider, @unchecked Sendable {
@@ -682,9 +630,6 @@ let inkSuite: [AsyncCheck] = [
     AsyncCheck("ink.abandoned") { try await abandonedSketchChecks() },
     AsyncCheck("ink.budget-in-flight") { try await inFlightBudgetChecks() },
     AsyncCheck("ink.stalls") { try await withTempFolder { try await stallChecks(tmp: $0) } },
-    AsyncCheck("ink.gate-cap") { try await gateCapChecks() },
-    AsyncCheck("ink.effort") { try await effortChecks() },
-    AsyncCheck("ink.bodies") { try await inkBodyChecks() },
     AsyncCheck("ink.brief") { try await briefChecks() },
     AsyncCheck("ink.parallel") { try await parallelSketchChecks() },
     AsyncCheck("ink.tagged") { try await taggedSketchChecks() },

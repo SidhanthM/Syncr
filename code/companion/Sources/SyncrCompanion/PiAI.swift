@@ -10,6 +10,16 @@ public protocol PiAICredentialStore: Sendable {
     func list() throws -> [String]
     /// This installation's UUID, the same on every call. Some sign-ins name the app by it.
     func deviceID() throws -> String
+    /// Every stored credential by provider ID. Default reads one at a time; Keychain overrides with one query.
+    func readAll() throws -> [String: Data]
+}
+
+public extension PiAICredentialStore {
+    func readAll() throws -> [String: Data] {
+        var found: [String: Data] = [:]
+        for id in try list() { if let data = try read(id) { found[id] = data } }
+        return found
+    }
 }
 
 /// The app's store: device-only generic passwords, service `dev.syncr.companion.pi`, account = provider ID.
@@ -26,6 +36,27 @@ public struct PiAIKeychain: PiAICredentialStore {
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = found as? [[String: Any]] else { throw CompanionError.transport(Int(status)) }
         return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+    public func readAll() throws -> [String: Data] {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
+                                    kSecReturnAttributes as String: true, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        var found: CFTypeRef?; let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return [:] }
+        guard status == errSecSuccess, let rows = found as? [[String: Any]] else { throw CompanionError.transport(Int(status)) }
+        var out: [String: Data] = [:]
+        for row in rows {
+            if let account = row[kSecAttrAccount as String] as? String, let data = row[kSecValueData as String] as? Data { out[account] = data }
+        }
+        return out
+    }
+    /// Keys typed in before pi-ai held them all move here, once.
+    public func adoptOldKeys() throws {
+        for (service, provider) in [("dev.syncr.companion.claude", "anthropic"), ("dev.syncr.companion.openai", "openai")] {
+            let old = KeychainAPIKey(service: service)
+            guard let key = try old.read() else { continue }
+            if try read(provider) == nil { try write(provider, JSONSerialization.data(withJSONObject: ["type": "api_key", "key": key])) }
+            try old.delete()
+        }
     }
     public func deviceID() throws -> String {
         let device = item("device-id", service: Self.service + ".device")
@@ -117,8 +148,8 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
 
     /// Every provider that can be signed in to, as the helper's pi-ai lists them.
     public func providers() async throws -> [PiAIProviderInfo] { try await helper.providers() }
-    /// The IDs signed in to. Reads the store only.
-    public func signedInProviders() throws -> [String] { try helper.signedIn() }
+    /// What is signed in to, by ID, and how. Reads the store only.
+    public func signIns() throws -> [String: PiAISignInMethod] { try helper.signIns() }
 
     /// One sign-in. It ends with `.done` or `.failed`; dropping the stream cancels it.
     public func signIn(provider: String, method: PiAISignInMethod) -> AsyncStream<PiAISignInEvent> {
@@ -186,15 +217,14 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
         return rows.compactMap { row in
             guard row["vision"] as? Bool != false, let provider = row["provider"] as? String, let id = row["id"] as? String else { return nil }
             return ProviderModel(id: provider + "/" + id, name: "\(row["name"] as? String ?? id) (\(row["providerName"] as? String ?? provider))",
-                                 inputCost: row["inputCost"] as? Double, outputCost: row["outputCost"] as? Double)
+                                 inputCost: row["inputCost"] as? Double, outputCost: row["outputCost"] as? Double, levels: row["reasoning"] as? [String] ?? [])
         }
     }
 
     private func ask(_ request: StreamRequest) throws -> [String: Any] {
-        guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Choose a model in Settings, under Companion.") }
-        guard !request.input.web else { throw CompanionError.unavailable("This note asks for a web search, which this sign-in cannot do. Choose another in Settings, under Companion.") }
+        guard let slash = request.model.firstIndex(of: "/") else { throw CompanionError.unavailable("Choose a model in Settings, under Agent.") }
         return ["type": "ask", "provider": String(request.model[..<slash]), "model": String(request.model[request.model.index(after: slash)...]),
-                "reasoning": Effort.piAI(request.purpose), "system": request.system, "text": request.prompt,
+                "reasoning": request.effort, "system": request.system, "text": request.prompt,
                 "images": request.images.map { ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }]
     }
 
@@ -243,7 +273,7 @@ public final class PiAIProvider: CompanionProvider, @unchecked Sendable {
         let detail = (record["detail"] as? String).map { " (\($0))" } ?? ""
         let said: String
         switch record["reason"] as? String {
-        case "signed_out": said = "Sign in to \(provider) again in Settings, under Companion."
+        case "signed_out": said = "Sign in to \(provider) again in Settings, under Providers."
         case "limit": said = "The plan or rate limit is used up."
         case "refused": said = "The model refused this request."
         case "cut_off": said = "The answer was cut off."

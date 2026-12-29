@@ -36,68 +36,58 @@ private func traceChecks() async throws {
     try check(try await run(quiet, .ask(input)).contains { if case .finished = $0 { return true }; return false }, "pass without a trace sink is unchanged")
 }
 
-private func warmProcessChecks(tmp: URL) async throws {
-    // The provider process is started before the ask: typing warms it, and cancelling leaves the next one starting.
-    let script = tmp.appendingPathComponent("pi-speed.py")
-    try FileManager.default.copyItem(at: Bundle.module.url(forResource: "pi-stream", withExtension: "py", subdirectory: "Fixtures")!, to: script)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+private func warmProcessChecks() async throws {
+    // The helper process is started before the ask: typing warms it, and cancelling leaves it up.
     let pi = RequestInput(markdown: "cache", changed: ByteSpan(start: 0, end: 5), instruction: "Explain cache")
+    func engine(_ trace: TraceLines) -> CompanionEngine {
+        let store = PiAIMemoryStore(["faux": "{\"type\":\"api_key\",\"key\":\"k\"}"])
+        return CompanionEngine(provider: PiAIProvider(helper: PiAIHelper(store: store, arguments: ["--faux"])), models: ModelSettings(gate: "faux/faux-large", answer: "faux/faux-large"), trace: trace.sink)
+    }
     func cold(_ trace: TraceLines) -> String? { ((json(trace.lines.last ?? "")["facts"]) as? [String: String])?["answer.cold"] }
-    let t2 = TraceLines()
-    let coldEngine = CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "g", answer: "a"), trace: t2.sink)
+    let t2 = TraceLines(), coldEngine = engine(t2)
     _ = try await run(coldEngine, .ask(pi)); try check(cold(t2) == "1", "first ask with no typing starts the provider process"); await coldEngine.shutdown()
-    let t3 = TraceLines()
-    let warmed = CompanionEngine(provider: CodexProvider(executable: script.path), models: ModelSettings(gate: "g", answer: "a"), trace: t3.sink)
+    let t3 = TraceLines(), warmed = engine(t3)
     await warmed.configure(mode: .whenAsked, unpinnedNotes: 0); await warmed.activity(at: 0)
-    try await Task.sleep(nanoseconds: 400_000_000)
+    try await Task.sleep(nanoseconds: 3_000_000_000)
     _ = try await run(warmed, .ask(pi), at: 1); try check(cold(t3) == "0", "typing warms the provider process before the ask")
-    try await Task.sleep(nanoseconds: 300_000_000)
-    var slow = pi; slow.instruction = "SIMULATE_SLOW"
+    var slow = pi; slow.instruction = "faux:slow"
     let slowStream = try await warmed.events(for: .ask(slow), at: 2); let slowReader = Task { for await _ in slowStream {} }
     try await Task.sleep(nanoseconds: 150_000_000); await warmed.cancel(); await slowReader.value
-    try await Task.sleep(nanoseconds: 600_000_000)
     _ = try await run(warmed, .ask(pi), at: 30); try check(cold(t3) == "0", "a cancelled pass leaves a warm process for the next ask")
     await warmed.shutdown()
 }
 
-/// pi puts its thinking level back to the default on `set_model`, so on every path the level must follow the model's reply.
-private func thinkingOrderChecks(tmp: URL) async throws {
-    let script = tmp.appendingPathComponent("pi-order.py")
-    try FileManager.default.copyItem(at: Bundle.module.url(forResource: "pi-stream", withExtension: "py", subdirectory: "Fixtures")!, to: script)
-    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-    let request = RequestInput(markdown: "cache", instruction: "Explain cache")
-    let wire = TraceLines()
-    func pass(_ provider: CodexProvider, _ model: String) async throws {
-        for try await _ in provider.stream(try StreamRequest(model: model, input: request)) {}
-        try await Task.sleep(nanoseconds: 400_000_000)   // the reset that follows a pass
-    }
-    let cold = CodexProvider(executable: script.path, trace: wire.sink.write)
-    try await pass(cold, "a"); try await pass(cold, "b"); await cold.shutdown()
-    let warmed = CodexProvider(executable: script.path, trace: wire.sink.write)
-    warmed.warmUp(model: "a"); try await Task.sleep(nanoseconds: 400_000_000)
-    try await pass(warmed, "a"); await warmed.shutdown()
-    // ">" a command written, "<" pi's reply to it.
-    let tokens = wire.lines.compactMap { line -> String? in
-        let record = json(line)
-        if record["direction"] as? String == "stdin" { return ">" + (record["type"] as? String ?? "") }
-        return (record["command"] as? String).map { "<" + $0 }
-    }
-    let asks = tokens.split(separator: ">prompt", omittingEmptySubsequences: false).map(Array.init)
-    func sent(_ ask: [String]) -> [String] { ask.filter { $0.hasPrefix(">") }.map { String($0.dropFirst()) } }
-    let setup = ["set_auto_retry", "set_auto_compaction", "set_thinking_level"], switchModel = ["set_model", "set_thinking_level"]
-    try check(asks.count >= 4, "three prompts were sent")
-    try check(sent(asks[0]) == ["set_model"] + setup, "cold start order \(sent(asks[0]))")
-    try check(sent(asks[1]) == ["new_session"] + setup + switchModel, "after a reset, with a new model \(sent(asks[1]))")
-    // asks[2] also holds the reset that followed the second pass, before the second provider started.
-    try check(Array(sent(asks[2]).suffix(5)) == setup + switchModel, "warm ask order \(sent(asks[2]))")
-    for ask in asks.prefix(3) {
-        guard let model = ask.lastIndex(of: ">set_model"), let reply = ask[model...].firstIndex(of: "<set_model") else { throw CheckFailure("set_model without a reply") }
-        try check(!ask[(model + 1)..<reply].contains { $0.hasPrefix(">") } && ask[reply...].contains(">set_thinking_level"), "the level waits for the model's reply: \(ask)")
+/// Each job is told how hard to think, and a model that lacks the level gets the nearest it has.
+private func effortChecks() async throws {
+    let provider = EffortProvider()
+    let models = ModelSettings(gate: "g", answer: "a", ink: "i", gateEffort: "minimal", answerEffort: "high", inkEffort: "max")
+    let engine = CompanionEngine(provider: provider, models: models)
+    await engine.configure(mode: .thinksWithYou, unpinnedNotes: 0); await engine.activity(at: 0)
+    _ = try await run(engine, .ask(input))
+    for await _ in try await engine.events(for: .sketch(RequestInput(markdown: note, selection: ByteSpan(start: 2, end: 20))), at: 40, ink: fakeInk()) {}
+    await engine.activity(at: 80)
+    _ = try await run(engine, .pause(RequestInput(markdown: note, changed: ByteSpan(start: 0, end: 7))), at: 90)
+    try check(Set(provider.asked) == ["a high", "i max", "g minimal"], "each job's own effort: \(provider.asked)")
+    let kept = try JSONDecoder().decode(ModelSettings.self, from: JSONEncoder().encode(models))
+    try check(kept == models, "the efforts survive coding")
+    let model = ProviderModel(id: "m", name: "", levels: ["low", "medium", "high"])
+    try check(["off", "low", "medium", "max"].map { model.level(for: $0) } == ["low", "low", "medium", "high"] && ProviderModel(id: "n", name: "").level(for: "low") == nil, "the nearest level a model has")
+}
+private final class EffortProvider: CompanionProvider, @unchecked Sendable {
+    private let lock = NSLock(); private var seen: [String] = []
+    var asked: [String] { lock.withLock { seen } }
+    func signInState() async -> String { "Signed in" }
+    func models() async throws -> [ProviderModel] { [] }
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
+        lock.withLock { seen.append("\(request.model) \(request.effort)") }
+        return AsyncThrowingStream {
+            $0.yield(.text(request.purpose == .gate ? #"{"decision":"quiet","reason":"nothing","kind":"question"}"# : "{\"type\":\"quiet\"}\n")); $0.finish()
+        }
     }
 }
 
 let speedSuite: [AsyncCheck] = [
     AsyncCheck("speed.trace") { try await traceChecks() },
-    AsyncCheck("speed.warm-process") { try await withTempFolder { try await warmProcessChecks(tmp: $0) } },
-    AsyncCheck("speed.thinking-order") { try await withTempFolder { try await thinkingOrderChecks(tmp: $0) } },
+    AsyncCheck("speed.warm-process") { try await warmProcessChecks() },
+    AsyncCheck("speed.effort") { try await effortChecks() },
 ]

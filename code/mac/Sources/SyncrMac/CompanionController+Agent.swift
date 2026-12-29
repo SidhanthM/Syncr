@@ -2,13 +2,13 @@ import AppKit
 import SyncrCompanion
 import SyncrCore
 
-/// The socket is open only while your own agent is the provider. Its answers go through the engine and `submit_agent`, like any
+/// The socket is open only while your own agent answers. Its answers go through the engine and `submit_agent`, like any
 /// provider.
 extension CompanionController {
-    /// Opens or closes the socket to match the chosen provider; choosing another closes every connection.
+    /// Opens or closes the socket to match that choice; switching it off closes every connection.
     func updateAgentEndpoint() {
         defer { showAnswers() }
-        guard preferences.provider == "agent" else {
+        guard preferences.linkedAgent else {
             agentEndpoint?.stop(); agentEndpoint = nil
             return
         }

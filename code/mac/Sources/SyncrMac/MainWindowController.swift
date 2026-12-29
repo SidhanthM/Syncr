@@ -198,7 +198,7 @@ import SyncrCore
                   let mark = drawing.shownFreeBlocks.first(where: { $0.id == block }) else { return }
             self.notebook.moveFree(note: id, block: mark, x: x, y: y)
         }
-        companion.onShowSettings = { [weak self] in self?.settingsWindow.show(page: .companion) }
+        companion.onShowSettings = { [weak self] in self?.settingsWindow.show(page: .agent) }
     }
 
     /// Matches the editors to the shown note. The derived index is refreshed by what changed the library, not here: this also runs

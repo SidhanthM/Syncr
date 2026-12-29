@@ -126,6 +126,15 @@ package enum CompanionMarkup {
 @MainActor package final class RichTextView: NSTextView {
     private var codePad: CGFloat = 0
     package override var isFlipped: Bool { true }
+    /// An unclipped view's I-beam area reaches far past its words, over the pen on the page.
+    package override func addCursorRect(_ rect: NSRect, cursor: NSCursor) {
+        let shown = rect.intersection(bounds)
+        // No overlap gives CGRect.null, whose infinite origin AppKit aborts on.
+        if !shown.isEmpty { super.addCursorRect(shown, cursor: cursor) }
+    }
+    package override func mouseEntered(with event: NSEvent) { if ownsPointer(event) { super.mouseEntered(with: event) } }
+    package override func mouseMoved(with event: NSEvent) { if ownsPointer(event) { super.mouseMoved(with: event) } }
+    package override func cursorUpdate(with event: NSEvent) { if ownsPointer(event) { super.cursorUpdate(with: event) } }
 
     convenience init() {
         let storage = NSTextStorage(), manager = NSLayoutManager(), container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))

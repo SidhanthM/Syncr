@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-/// Every child process of the engine (pi, codex and the pi-ai helper's Node) is run here. Its stderr is always discarded.
+/// Every child process of the engine (Claude Code and the pi-ai helper's Node) is run here. Its stderr is always discarded.
 package final class ChildProcess: @unchecked Sendable {
     private let process = Process(), input = Pipe(), output = Pipe()
     private let lock = NSLock(), writeLock = NSLock()
@@ -10,7 +10,7 @@ package final class ChildProcess: @unchecked Sendable {
 
     init() { _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) }
 
-    /// These are the folders where `pi`, `codex` and their `node` are looked for. Apps opened from Finder have a short PATH, so
+    /// These are the folders where `claude` is looked for. Apps opened from Finder have a short PATH, so
     /// usual install folders are added, and the login shell's PATH if `node` is in none of them.
     // shortcut: the first use may wait for the login shell (5 s at most) on the caller's thread; make it async if it is ever felt.
     static let searchPath = searchFolders(ProcessInfo.processInfo.environment)

@@ -637,6 +637,24 @@ struct FixtureStroke { var id: String; var points: [(Float, Float)]; var transfo
 
 private extension CGFloat { var f: Float { Float(self) } }
 
+// MARK: The selection's buttons take their clicks
+
+@MainActor private func inkPillClickCheck() throws {
+    let r = try Rig([FixtureStroke(id: "a", points: [(300, 300), (340, 340)])])
+    // The note view is not flipped and the overlay is, so a click must change coordinates on the way to a button.
+    let parent = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    let overlay = inkSelectionView(r.session)
+    overlay.frame = parent.bounds
+    parent.addSubview(overlay)
+    r.gesture(.select, [(250, 250), (400, 250), (400, 400), (250, 400)])
+    let buttons = overlay.subviews.first { !$0.isHidden }?.subviews.filter { !$0.isHidden } ?? []
+    try check(!buttons.isEmpty, "a selection shows its buttons")
+    for button in buttons {
+        let centre = parent.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), from: button)
+        try check(parent.hitTest(centre) === button, "a click on \(button.accessibilityLabel() ?? "a button") reaches it")
+    }
+}
+
 // MARK: The renderer shows hidden and moving ink
 
 @MainActor private func inkRendererChecks(_ ok: (@autoclosure () throws -> Bool, String) throws -> Void) throws {
@@ -672,5 +690,6 @@ private extension CGFloat { var f: Float { Float(self) } }
 @MainActor let inkEditSuite: [Check] = [
     Check("ink-edit.rules", "ink-edit") { try inkEditRuleChecks() },
     Check("ink-edit.engine", "ink-edit") { try inkEngineChecks { try check($0(), $1) } },
+    Check("ink-edit.pill-clicks", "ink-edit") { try inkPillClickCheck() },
     Check("ink-edit.renderer", "ink-edit") { try inkRendererChecks { try check($0(), $1) } },
 ]

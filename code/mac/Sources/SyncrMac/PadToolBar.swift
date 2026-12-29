@@ -69,8 +69,7 @@ package enum PadInkColour {
 
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        trackHover()
     }
     package override func mouseEntered(with event: NSEvent) { hovering = true }
     package override func mouseExited(with event: NSEvent) { hovering = false; pressing = false }
@@ -97,20 +96,20 @@ package enum PadInkColour {
         NSAppearance.current = effectiveAppearance
         let cell = bounds.insetBy(dx: 1, dy: 1)
         if selected {
-            let shape = NSBezierPath(roundedRect: cell, xRadius: 10, yRadius: 10)
+            let shape = NSBezierPath(roundedRect: cell, xRadius: SheetKit.radius, yRadius: SheetKit.radius)
             Theme.accentSoft.setFill(); shape.fill()
-            let ringShape = NSBezierPath(roundedRect: cell.insetBy(dx: 0.75, dy: 0.75), xRadius: 9.25, yRadius: 9.25)
+            let ringShape = NSBezierPath(roundedRect: cell.insetBy(dx: 0.75, dy: 0.75), xRadius: SheetKit.radius - 0.75, yRadius: SheetKit.radius - 0.75)
             ringShape.lineWidth = 1.5
             (ring ?? Theme.accent).setStroke(); ringShape.stroke()
         } else if hovering && enabled {
-            Theme.hover.setFill(); NSBezierPath(roundedRect: cell, xRadius: 10, yRadius: 10).fill()
+            Theme.highlight(cell)
         }
         let place = Self.layout(key: key)
         if let art {
             (enabled ? Theme.ink : Theme.muted.withAlphaComponent(0.5)).setFill()
             PenGlyphView.path(art, in: place.glyph).fill()
         }
-        if pressing { Theme.hover.setFill(); NSBezierPath(roundedRect: cell, xRadius: 10, yRadius: 10).fill() }
+        if pressing { Theme.highlight(cell, pressed: true) }
         if let chip = place.chip { drawChip(chip) }
     }
 

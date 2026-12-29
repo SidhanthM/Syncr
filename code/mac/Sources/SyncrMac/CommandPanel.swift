@@ -132,7 +132,7 @@ struct PanelRow {
                     let r = rows[i]
                     if i == selected {
                         Theme.hover.setFill()
-                        NSBezierPath(roundedRect: CGRect(x: 6, y: y + 1, width: bounds.width - 12, height: h - 2), xRadius: 6, yRadius: 6).fill()
+                        NSBezierPath(roundedRect: CGRect(x: 6, y: y + 1, width: bounds.width - 12, height: h - 2), xRadius: SheetKit.radius, yRadius: SheetKit.radius).fill()
                     }
                     PenGlyphView.fill(r.icon, in: CGRect(x: 14, y: y + (h - 18) / 2, width: 18, height: 18), Theme.soft)
                     let trailing = r.trailing as NSString

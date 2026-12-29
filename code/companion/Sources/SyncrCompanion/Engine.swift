@@ -23,7 +23,7 @@ public enum EngineOutput: Sendable {
 public actor CompanionEngine {
     private let provider: CompanionProvider; private let log: LocalDecisionLog?
     public var models: ModelSettings
-    public private(set) var inkDeadlines = InkDeadlines()
+    private var inkDeadlines: InkDeadlines?
     private var trigger = TriggerMachine(); private var budget: BudgetMeter
     private var task: Task<Void, Never>?; private var active: UUID?; private var cancelling = false; private var readingPass = false
     private var sink: AsyncStream<EngineOutput>.Continuation?
@@ -36,7 +36,7 @@ public actor CompanionEngine {
     public private(set) var lastRequest: String?
     private let traceSink: TraceSink?; private var pass: PassTrace?
     public init(provider: CompanionProvider, models: ModelSettings, stateFolder: URL? = nil, budget: BudgetMeter = BudgetMeter(day: BudgetMeter.dayKey()), trace: TraceSink? = TraceSink.fromEnvironment()) {
-        traceSink = trace; self.provider = provider; self.models = models; self.budget = budget; inkDeadlines = provider.inkDeadlines ?? InkDeadlines()
+        traceSink = trace; self.provider = provider; self.models = models; self.budget = budget
         log = stateFolder.map { LocalDecisionLog(stateFolder: $0) }
     }
     public func configure(mode: CompanionMode, unpinnedNotes: Int) async {
@@ -122,28 +122,37 @@ public actor CompanionEngine {
             var input = original; pass?.mark(.started)
             var sketching = sketch, sketched = original
             if reading {
-                try step(.deciding, id: id)
-                // The first look may see the new writing, and nothing else of the page.
-                let start = Date(); var gateInput = input; gateInput.web = false; gateInput.pagePNG = nil; gateInput.images = []; gateInput.clusters = []
-                var request = try StreamRequest(model: models.gate, input: gateInput, purpose: .gate)
-                request.trace = pass?.leg("gate"); request.trace?.mark(.requestBuilt)
-                var text = ""
-                lastRequest = try provider.streamPreview(request)
-                try await receive(request, id: id, byItself: true) { delta in
-                    text += delta
-                    guard text.utf8.count <= 2048 else { throw CompanionError.invalid("collected stream limit") }
-                    return true
+                if input.mustAnswer && ink == nil {
+                    // Nothing can be drawn and quiet is disallowed, so the first look has nothing to decide.
+                    if budget.reached(byItself: true) { throw CompanionError.budget }
+                    input.instruction = "Answer what they left open at the end." + (input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction)
+                    input.instruction = "Read along: add at most one margin note. Give a explanation about this passage. " + input.instruction
+                } else {
+                    try step(.deciding, id: id)
+                    // The first look may see the new writing, and nothing else of the page.
+                    let start = Date(); var gateInput = input; gateInput.web = false; gateInput.pagePNG = nil; gateInput.images = []; gateInput.clusters = []
+                    var request = try StreamRequest(model: models.gate, input: gateInput, purpose: .gate); request.effort = models.gateEffort
+                    request.trace = pass?.leg("gate"); request.trace?.mark(.requestBuilt)
+                    var text = ""
+                    lastRequest = try provider.streamPreview(request)
+                    try await receive(request, id: id, byItself: true) { delta in
+                        text += delta
+                        guard text.utf8.count <= 2048 else { throw CompanionError.invalid("collected stream limit") }
+                        return true
+                    }
+                    let decision = try GateDecision.decode(text); let elapsed = Date().timeIntervalSince(start)
+                    record(LocalLogEntry(event: "gate", passage: selected(input), model: models.gate, gate: decision, seconds: elapsed))
+                    try emit(.gate(decision, seconds: elapsed), id: id)
+                    // Their own sign asks for the answer: the first look only chooses how to give it, never to stay quiet.
+                    if !decision.speaks && !input.mustAnswer { try emit(.item(.quiet), id: id); await flushLog(); finish(id); return }
+                    // Budget includes the gate. Never silently run an answer beyond its limit.
+                    if budget.reached(byItself: true) { throw CompanionError.budget }
+                    // A picture is a sketch of the changed passage; with nothing to draw it, an explanation in words.
+                    if decision.kind == "picture" && ink != nil { sketching = true; sketched.instruction = "" }
+                    let kind = decision.kind == "picture" || input.mustAnswer ? "explanation" : decision.kind
+                    if input.mustAnswer { input.instruction = "Answer what they left open at the end." + (input.instruction == RequestInput.defaultInstruction ? "" : " " + input.instruction) }
+                    input.instruction = "Read along: add at most one margin note. Give a \(kind) about this passage. " + input.instruction
                 }
-                let decision = try GateDecision.decode(text); let elapsed = Date().timeIntervalSince(start)
-                record(LocalLogEntry(event: "gate", passage: selected(input), model: models.gate, gate: decision, seconds: elapsed))
-                try emit(.gate(decision, seconds: elapsed), id: id)
-                if !decision.speaks { try emit(.item(.quiet), id: id); await flushLog(); finish(id); return }
-                // Budget includes the gate. Never silently run an answer beyond its limit.
-                if budget.reached(byItself: true) { throw CompanionError.budget }
-                // A picture is a sketch of the changed passage; with nothing to draw it, an explanation in words.
-                if decision.kind == "picture" && ink != nil { sketching = true; sketched.instruction = "" }
-                let kind = decision.kind == "picture" ? "explanation" : decision.kind
-                input.instruction = "Read along: add at most one margin note. Give a \(kind) about this passage. " + input.instruction
             }
             if sketching, let ink {
                 if try await draw(sketched, ink: ink, id: id, confirmedBudget: confirmedBudget, byItself: reading) { pass?.fact("ink_fallback", "0"); await flushLog(); finish(id); return }
@@ -240,8 +249,8 @@ public actor CompanionEngine {
     private struct Answered { var margins = 0; var words = false; var brief: String? }
     private func answer(_ input: RequestInput, reading: Bool, ink: InkSupport?, id: UUID, onBrief: (String) -> Void = { _ in }) async throws -> Answered {
         var request = try StreamRequest(model: models.answer, input: input, ink: ink)
-        var briefs = ink != nil && !input.isInkOnly
-        if briefs && !provider.carriesInk(request) { briefs = false; request = try StreamRequest(model: models.answer, input: input) }
+        let briefs = ink != nil && !input.isInkOnly
+        request.effort = models.answerEffort
         request.trace = pass?.leg("answer"); request.trace?.mark(.requestBuilt)
         var parser = ItemStreamParser(input: input, marginWords: reading || input.askThreadID != nil ? 60 : 150, sketches: briefs)
         request.check = { [parser, waitsInNote = input.askThreadID != nil] text in
@@ -325,8 +334,8 @@ public actor CompanionEngine {
         try alive(id)
         if sketchDropped { return false }
         if input.isInkOnly && input.clusters.isEmpty { return false }   // handwriting can be marked only through its tagged clusters
-        var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink)
-        guard provider.carriesInk(request), var reader = try? ink.reader(input) else { return false }
+        var request = try StreamRequest(model: models.ink, input: input, purpose: .ink, ink: ink); request.effort = models.inkEffort
+        guard var reader = try? ink.reader(input) else { return false }
         // A drawing nobody asked for is one request: a route that can ask again is not told what was wrong.
         if !byItself {
             request.check = { text in
@@ -338,7 +347,7 @@ public actor CompanionEngine {
         request.trace = pass?.leg("ink"); request.trace?.mark(.requestBuilt)
         lastRequest = try provider.streamPreview(request)
         try step(.thinking, id: id)
-        let limits = inkDeadlines, sideBySide = provider.supportsConcurrentStreams
+        let limits = inkDeadlines ?? provider.inkDeadlines(model: models.ink) ?? InkDeadlines(), sideBySide = provider.supportsConcurrentStreams
         let (signals, signal) = AsyncStream.makeStream(of: InkSignal.self)
         var live: [Int: Task<Void, Never>] = [:], unmetered = Set<Int>(), made = 0, winner: Int?, beside = 0
         var timer: Task<Void, Never>?, armed = 0, hedging = false

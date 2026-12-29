@@ -380,6 +380,7 @@ def chrome_glyphs(E):
     g["phone"] = flat(*box(6.8, 2.8, 17.2, 21.2), L((10.2, 18.3), (13.8, 18.3), n=2, over=(0.0, 0.3)))
     g["palette"] = flat(E(spline([(12, 3.4), (18.4, 5.6), (21, 11), (18.8, 14.8), (14.8, 14.6), (13.6, 16.8), (14.2, 19.6), (11.4, 20.8), (5.6, 18.4), (3, 12.4), (5.4, 6.2)], closed=True), n=4, fan=0.25, over=(0.0, 0.3)),
                         *[dot(x, y, 0.85) for x, y in ((7.2, 12.6), (8.8, 8.2), (13, 7), (16.8, 9.8))])
+    g["plug"] = flat(*walk([(6.4, 8.6), (17.6, 8.6), (17.6, 12.4), (15, 15.8), (9, 15.8), (6.4, 12.4), (6.4, 8.6)]), L((9.2, 8.4), (9.2, 3), n=2, over=(0.0, 0.3)), L((14.8, 8.4), (14.8, 3), n=2, over=(0.0, 0.3)), L((12, 16), (12, 21.2), n=2, over=(0.0, 0.3)))
     g["keyboard"] = flat(*box(2, 5.6, 22, 18.4), L((8.2, 15), (15.8, 15), n=2, over=(0.0, 0.3)), *[dot(x, 9.4, 0.55) for x in (5.6, 9.9, 14.1, 18.4)])
     return g
 
@@ -393,7 +394,7 @@ ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive"]
 PAGE = ["page_open", "page_pin", "page_more"]
 TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
 SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
-SECTIONS = ["companion", "phone", "palette", "keyboard"]
+SECTIONS = ["plug", "companion", "phone", "palette", "keyboard"]
 CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH + SECTIONS
 DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone"]
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS

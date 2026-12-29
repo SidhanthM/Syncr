@@ -4,7 +4,7 @@ import SyncrCompanion
 /// What Settings needs of the pi-ai sign-in: `PiAIProvider` in the app, a fake in the checks.
 package protocol PiAIAccounts: Sendable {
     func providers() async throws -> [PiAIProviderInfo]
-    func signedInProviders() throws -> [String]
+    func signIns() throws -> [String: PiAISignInMethod]
     func signIn(provider: String, method: PiAISignInMethod) -> AsyncStream<PiAISignInEvent>
     func answer(_ prompt: PiAIPrompt, with value: String) async
     func signOut(provider: String) async throws
@@ -13,13 +13,9 @@ extension PiAIProvider: PiAIAccounts {}
 
 /// The pi-ai sign-ins as Settings shows them: what is offered, what is signed in to, and the sign-in under way.
 @MainActor package final class PiAISignInModel {
-    /// One entry of the list of sign-ins that can be added.
-    package struct Choice: Equatable {
-        package let provider: String, method: PiAISignInMethod, title: String
-    }
     /// What the sign-in under way has shown so far.
     package struct Flow: Equatable {
-        package let name: String
+        package let title: String
         package var page: URL?, code: String?
         package var notes: [String] = [], links: [URL] = []
         package var prompt: PiAIPrompt?
@@ -28,8 +24,9 @@ extension PiAIProvider: PiAIAccounts {}
 
     private let accounts: any PiAIAccounts
     private let open: @MainActor (URL) -> Void
-    private var offered: [PiAIProviderInfo] = []
-    package private(set) var signedIn: [String] = []
+    package private(set) var offered: [PiAIProviderInfo] = []
+    /// What is connected, and how.
+    package private(set) var signIns: [String: PiAISignInMethod] = [:]
     /// Why nothing can be offered, or why the last sign-out failed.
     package private(set) var problem = ""
     package private(set) var flow: Flow?
@@ -42,42 +39,52 @@ extension PiAIProvider: PiAIAccounts {}
         self.accounts = accounts; self.open = open
     }
 
-    /// Subscriptions first, then other sign-ins, then API keys.
-    package var choices: [Choice] {
-        func signIns(subscription: Bool) -> [Choice] {
-            offered.filter { $0.subscription == subscription }.compactMap { p in
-                p.oauth.map { Choice(provider: p.id, method: .oauth, title: "\($0) · \(subscription ? "subscription" : "sign in")") }
-            }
-        }
-        return signIns(subscription: true) + signIns(subscription: false)
-            + offered.filter { $0.apiKey != nil }.map { Choice(provider: $0.id, method: .apiKey, title: "\($0.name) · API key") }
+    /// The plans that can be connected, as LearnHarness offers them. A Claude plan is used through Claude Code instead.
+    package static let subscriptions = [(id: "openai-codex", name: "ChatGPT"), (id: "github-copilot", name: "GitHub Copilot"), (id: "xai", name: "Grok")]
+    /// The providers a key can be added for.
+    package var keyable: [PiAIProviderInfo] {
+        offered.filter { $0.apiKey != nil && signIns[$0.id] != .apiKey }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
-    package func name(_ provider: String) -> String { offered.first { $0.id == provider }?.name ?? provider }
+    package func name(_ provider: String) -> String {
+        let plan = signIns[provider] == .apiKey ? nil : Self.subscriptions.first { $0.id == provider }?.name
+        return plan ?? offered.first { $0.id == provider }?.name ?? provider
+    }
 
     package func refresh() {
-        readSignedIn()
-        changed()
         Task { [weak self, accounts] in
-            do {
-                let list = try await accounts.providers()
-                self?.offered = list; self?.problem = ""
-            } catch {
-                self?.offered = []; self?.problem = error.localizedDescription
+            async let stored = Self.loadSignIns(accounts)
+            let listResult: Result<[PiAIProviderInfo], Error>
+            do { listResult = .success(try await accounts.providers()) } catch { listResult = .failure(error) }
+            let signedResult = await stored
+            guard let self else { return }
+            self.applySignIns(signedResult)
+            switch listResult {
+            case .success(let list):
+                self.offered = list
+                if case .success = signedResult { self.problem = "" }
+            case .failure(let error):
+                self.offered = []
+                self.problem = error.localizedDescription
             }
-            self?.changed()
+            self.changed()
         }
     }
-    private func readSignedIn() {
-        do { signedIn = try accounts.signedInProviders() }
-        catch { signedIn = []; problem = "Your sign-ins could not be read from the Keychain. Unlock it and open Settings again." }
+    private static func loadSignIns(_ accounts: any PiAIAccounts) async -> Result<[String: PiAISignInMethod], Error> {
+        await Task.detached(priority: .userInitiated) { Result { try accounts.signIns() } }.value
+    }
+    private func applySignIns(_ result: Result<[String: PiAISignInMethod], Error>) {
+        switch result {
+        case .success(let found): signIns = found
+        case .failure: signIns = [:]; problem = "Your sign-ins could not be read from the Keychain. Unlock it and open Settings again."
+        }
     }
 
-    package func signIn(_ choice: Choice) {
+    package func signIn(_ provider: String, _ method: PiAISignInMethod) {
         task?.cancel()
-        flow = Flow(name: name(choice.provider))
+        flow = Flow(title: method == .apiKey ? "Add a key for \(name(provider))" : "Connect \(name(provider))")
         changed()
         task = Task { [weak self, accounts] in
-            for await event in accounts.signIn(provider: choice.provider, method: choice.method) {
+            for await event in accounts.signIn(provider: provider, method: method) {
                 if Task.isCancelled { return }
                 self?.take(event)
             }
@@ -93,7 +100,16 @@ extension PiAIProvider: PiAIAccounts {}
         case .prompt(let prompt): flow?.prompt = prompt
         case .promptClosed(let id): if flow?.prompt?.id == id { flow?.prompt = nil }
         case .message(let text, let links): flow?.notes.append(text); flow?.links += links
-        case .done: flow = nil; readSignedIn(); accountsChanged()
+        case .done:
+            Task { [weak self, accounts] in
+                let stored = await Self.loadSignIns(accounts)
+                guard let self else { return }
+                self.applySignIns(stored)
+                self.flow = nil
+                self.accountsChanged()
+                self.changed()
+            }
+            return
         case .failed(let why): flow?.prompt = nil; flow?.failure = why
         }
         changed()
@@ -116,9 +132,10 @@ extension PiAIProvider: PiAIAccounts {}
         Task { [weak self, accounts] in
             var failure = ""
             do { try await accounts.signOut(provider: provider) } catch { failure = error.localizedDescription }
+            let stored = await Self.loadSignIns(accounts)
             guard let self else { return }
             problem = failure
-            readSignedIn()
+            applySignIns(stored)
             accountsChanged()
             changed()
         }
@@ -140,7 +157,7 @@ extension PiAIProvider: PiAIAccounts {}
     }
 
     func show(_ flow: PiAISignInModel.Flow) {
-        var rows: [NSView] = [SheetKit.heading("Sign in to \(flow.name)")]
+        var rows: [NSView] = [SheetKit.heading(flow.title)]
         var buttons: [NSView] = [SheetButton(flow.failure == nil ? "Cancel" : "Close", key: "\u{1b}") { [weak model] in model?.cancel() }]
         var field: NSView?
         if let failure = flow.failure {

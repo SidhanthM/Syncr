@@ -118,7 +118,7 @@ private let lines = "T 200 60 28 gears\nO 200 60 80 40\n"
         window.contentView = view
         view.layoutSubtreeIfNeeded()
         companion.agentFolder = folder
-        var chosen = companion.preferences; chosen.provider = "agent"
+        var chosen = companion.preferences; chosen.linkedAgent = true
         companion.savePreferences(chosen)
         // As the window does: the page follows the model, and the editor takes the note's words (`syncNotebook`).
         rig.model.onChange = { [unowned view, unowned companion, unowned notebook, unowned rig = rig] in
@@ -130,7 +130,7 @@ private let lines = "T 200 60 28 gears\nO 200 60 80 40\n"
     }
     func close() {
         rig.model.onChange = nil
-        var other = companion.preferences; other.provider = "codex"
+        var other = companion.preferences; other.linkedAgent = false
         companion.savePreferences(other)
         try? FileManager.default.removeItem(at: folder)
         // The view stays alive: let a drawing's room finish gliding open here, not restyle during a later check.
@@ -548,7 +548,7 @@ private func homed(_ note: NoteSnapshot) -> [String] {
         // The socket's thread takes it, and the main thread has not begun it.
         Thread.sleep(forTimeInterval: 0.3)
         if what == "the call is cancelled" { r.cancel(call); Thread.sleep(forTimeInterval: 0.3) }
-        else { var other = r.companion.preferences; other.provider = "codex"; r.companion.savePreferences(other) }
+        else { var other = r.companion.preferences; other.linkedAgent = false; r.companion.savePreferences(other) }
         settle(1.5)
         let now = try r.stored(bike).localSequence
         try check(now == was, "\(what): nothing is stored (\(was) to \(now))")

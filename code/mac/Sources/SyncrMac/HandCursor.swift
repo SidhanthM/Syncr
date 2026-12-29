@@ -12,6 +12,17 @@ extension NSView {
     }
 }
 
+extension NSView {
+    /// Whether the pointer at `event` is this view's to set. A text view sets its own wherever the mouse is within it, also
+    /// under the pen, a pill, a card or Settings: those keep theirs.
+    func ownsPointer(_ event: NSEvent) -> Bool {
+        guard !isHiddenOrHasHiddenAncestor, let window,
+              bounds.contains(convert(event.locationInWindow, from: nil)),
+              let root = window.contentView?.superview ?? window.contentView else { return false }
+        return root.hitTest(event.locationInWindow)?.isDescendant(of: self) == true
+    }
+}
+
 package class HandButton: NSButton {
     package override var isEnabled: Bool { didSet { window?.invalidateCursorRects(for: self) } }
     package override func resetCursorRects() { super.resetCursorRects(); if isEnabled { addHand() } }

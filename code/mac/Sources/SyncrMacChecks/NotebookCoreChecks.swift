@@ -375,15 +375,6 @@ import SyncrCheckKit
     try check(renamed == true && storedSnapshot(model, source.id).textBlocks[0].text.utf8.elementsEqual(text.utf8), "renaming the other note of a title keeps links to the first")
     try notebook.openLink("Missing")
     try check(workspace.title(of: workspace.active!) == "Missing", "missing wikilink creates and opens")
-    workspace.selectNotebook("Vault")
-    try notebook.openToday(); let today = workspace.active!
-    try check(workspace.title(of: today) == NotebookIndex.dailyTitle() && workspace.note(today)?.notebook == "Vault", "today's note is made in the selected notebook")
-    workspace.open(source.id)
-    try notebook.openToday()
-    try check(workspace.active == today, "and only once")
-    try workspace.delete(today)
-    try notebook.openToday()
-    try check(workspace.active != today && workspace.title(of: workspace.active!) == NotebookIndex.dailyTitle(), "a deleted one is not opened: a new one is made")
     model.notebookIndex = NotebookIndex(); notebook.refreshIndex(force: true)
     try pump("index rebuild from nothing") { model.notebookIndex.notes.count == model.notes.count }
     try check(model.notebookIndex.search("bytes").first?.id == source.id, "full text search rebuilt")

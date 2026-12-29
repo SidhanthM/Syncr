@@ -2,46 +2,78 @@ import Foundation
 import SyncrCompanion
 
 package struct CompanionPreferences: Codable, Equatable {
-    package var provider = "codex"
+    /// Your own agent answers in place of the models below.
+    package var linkedAgent = false
+    /// The Claude Code CLI's models are offered beside those of the providers connected to.
+    package var claudeCode = false
     /// The model for each job: reading along (the gate), answering, and drawing, which is the answering one while empty.
     package var readingModel = ""
     package var askingModel = ""
     package var drawingModel = ""
+    /// How hard each is told to think (`ProviderModel.levels`).
+    package var readingEffort = "off"
+    package var askingEffort = "low"
+    package var drawingEffort = "low"
     package var tokenLimit = 100000
     package var requestLimit = 100
     /// No daily limit: the two above are kept for when this is switched off again.
     package var unlimited = false
     enum CodingKeys: String, CodingKey {
-        case provider, readingModel, askingModel, drawingModel, tokenLimit, requestLimit, unlimited
+        case linkedAgent, claudeCode, readingModel, askingModel, drawingModel, readingEffort, askingEffort, drawingEffort, tokenLimit, requestLimit, unlimited
     }
+    private enum OldKeys: String, CodingKey { case provider }
     package init() {}
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? provider
-        readingModel = try c.decodeIfPresent(String.self, forKey: .readingModel) ?? ""
-        askingModel = try c.decodeIfPresent(String.self, forKey: .askingModel) ?? ""
-        drawingModel = try c.decodeIfPresent(String.self, forKey: .drawingModel) ?? ""
-        // The Antigravity route is gone: a saved one opens on the default, and its model names mean nothing to it.
-        if provider == "antigravity" { provider = CompanionPreferences().provider; forgetModels() }
+        func text(_ key: CodingKeys, _ usual: String) throws -> String { try c.decodeIfPresent(String.self, forKey: key) ?? usual }
+        readingModel = try text(.readingModel, ""); askingModel = try text(.askingModel, ""); drawingModel = try text(.drawingModel, "")
+        readingEffort = try text(.readingEffort, readingEffort); askingEffort = try text(.askingEffort, askingEffort); drawingEffort = try text(.drawingEffort, drawingEffort)
+        linkedAgent = try c.decodeIfPresent(Bool.self, forKey: .linkedAgent) ?? false
+        claudeCode = try c.decodeIfPresent(Bool.self, forKey: .claudeCode) ?? false
+        // One provider used to be chosen for everything; only pi-ai's model names still mean something.
+        if let old = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent(String.self, forKey: .provider) {
+            linkedAgent = old == "agent"
+            if old != "pi-ai" { readingModel = ""; askingModel = ""; drawingModel = "" }
+        }
         tokenLimit = try c.decodeIfPresent(Int.self, forKey: .tokenLimit) ?? tokenLimit
         requestLimit = try c.decodeIfPresent(Int.self, forKey: .requestLimit) ?? requestLimit
         unlimited = try c.decodeIfPresent(Bool.self, forKey: .unlimited) ?? false
-    }
-
-    /// A model is chosen for reading along and for asking: without both, nothing is sent.
-    package var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
-    package var models: ModelSettings { ModelSettings(gate: readingModel, answer: askingModel, ink: drawingModel.isEmpty ? nil : drawingModel) }
-    package func makeProvider() -> any CompanionProvider {
-        switch provider {
-        case "claude": return ClaudeProvider()
-        case "openai": return OpenAIProvider()
-        case "pi-ai": return PiAIProvider()
-        default: return CodexProvider()
+        // Saved with both on, which can no longer be: Claude Code answers, and the models already picked stay.
+        if claudeCode && linkedAgent {
+            setClaudeCode(true, connected: Set([readingModel, askingModel, drawingModel].compactMap { $0.split(separator: "/").first.map(String.init) }))
         }
     }
 
-    /// The model choices belong to the provider that offered them.
-    package mutating func forgetModels() { readingModel = ""; askingModel = ""; drawingModel = "" }
+    private var hasBothModels: Bool { !readingModel.isEmpty && !askingModel.isEmpty }
+    /// There is something to ask: your own agent, or a model for reading along and one for answering.
+    package var ready: Bool { linkedAgent || hasBothModels }
+    package var models: ModelSettings {
+        if linkedAgent { return ModelSettings(gate: "agent", answer: "agent") }
+        return ModelSettings(gate: readingModel, answer: askingModel, ink: drawingModel.isEmpty ? nil : drawingModel,
+                             gateEffort: readingEffort, answerEffort: askingEffort, inkEffort: drawingEffort)
+    }
+    package func makeProvider() -> any CompanionProvider {
+        CompanionRouter(piAI: PiAIProvider(), claudeCode: claudeCode ? ClaudeCodeProvider() : nil)
+    }
+
+    /// Claude Code on or off, which is all it takes: on, it answers in place of a linked agent and does every job whose model is
+    /// not from a provider in `connected`; off, its jobs are free for what else is connected.
+    package mutating func setClaudeCode(_ on: Bool, connected: Set<String>) {
+        claudeCode = on
+        if on { linkedAgent = false }
+        func works(_ id: String) -> Bool {
+            id.hasPrefix(ClaudeCodeProvider.prefix) ? on : id.split(separator: "/").first.map { connected.contains(String($0)) } ?? false
+        }
+        let usual = on ? try? ModelSettings.defaults(from: ClaudeCodeProvider.offered) : nil
+        if !works(readingModel) { readingModel = usual?.gate ?? "" }
+        if !works(askingModel) { askingModel = usual?.answer ?? "" }
+        if !works(drawingModel) { drawingModel = "" }
+    }
+    /// Your own agent on or off. Only one of it and Claude Code is ever on, so a switch that is on is what answers.
+    package mutating func setLinkedAgent(_ on: Bool) {
+        linkedAgent = on
+        if on { claudeCode = false }
+    }
     /// Fills an unchosen model from the list, and replaces a no-longer-offered reading model, which would fail with nobody asking.
     /// Returns whether changed.
     package mutating func chooseDefaults(from offered: [ProviderModel]) -> Bool {
@@ -57,7 +89,7 @@ package struct CompanionPreferences: Codable, Equatable {
     package struct Change: Equatable, Sendable {
         package let provider, models: Bool
         package init(from old: CompanionPreferences, to new: CompanionPreferences) {
-            provider = new.provider != old.provider
+            provider = new.linkedAgent != old.linkedAgent || new.claudeCode != old.claudeCode
             models = new.models != old.models
         }
     }

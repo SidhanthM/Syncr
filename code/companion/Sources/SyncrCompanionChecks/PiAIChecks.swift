@@ -55,12 +55,12 @@ private func routeChecks() async throws {
     func credential() throws -> [String: Any]? { try store.read("faux").flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] } }
     let stored = try credential()
     try check(stored?["type"] as? String == "oauth" && stored?["refresh"] as? String == store.deviceID(), "stored by the app, naming this installation")
-    let signed = try provider.signedInProviders(), state = await provider.signInState()
-    try check(signed == ["faux"] && state == "Signed in", "signed in: \(state)")
+    let signed = try provider.signIns(), state = await provider.signInState()
+    try check(signed == ["faux": .oauth] && state == "Signed in", "signed in: \(state)")
 
     let models = try await provider.models()
     // faux-small takes no pictures, so it is left out.
-    try check(models.map(\.id) == ["faux/faux-large"] && models[0].name == "Faux large (faux)", "models: \(models)")
+    try check(models.map(\.id) == ["faux/faux-large"] && models[0].name == "Faux large (faux)" && models[0].levels.contains("high"), "models: \(models)")
     let answer = try await collect(provider, try request("faux:say one two three"))
     try check(answer.text == "one two three" && (answer.usage?.output ?? 0) > 0, "answer: \(answer)")
     // The token was already expired, so that ask refreshed it through the pipe.

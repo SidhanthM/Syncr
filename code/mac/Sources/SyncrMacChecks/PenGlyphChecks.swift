@@ -13,7 +13,7 @@ import SyncrMacKit
                 PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
                 PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]
     // The small bold glyphs and Settings' sections, centred too.
-    let page = [PenArtData.companion, PenArtData.phone, PenArtData.palette, PenArtData.keyboard, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_more]
+    let page = [PenArtData.plug, PenArtData.companion, PenArtData.phone, PenArtData.palette, PenArtData.keyboard, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_more]
     // The settings drawings: their parts line up on the sheet, so they are not centred.
     let drawings = [PenArtData.art_ring, PenArtData.art_circle, PenArtData.art_wifi, PenArtData.art_bluetooth, PenArtData.art_slash,
                     PenArtData.art_phone]

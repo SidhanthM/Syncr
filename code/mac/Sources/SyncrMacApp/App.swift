@@ -1,4 +1,5 @@
 import AppKit
+import SyncrCompanion
 import SyncrMacKit
 
 @main
@@ -9,6 +10,7 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
     private var controller: MainWindowController!
 
     static func main() {
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
         let app = NSApplication.shared
         let delegate = SyncrMacApp()
         app.delegate = delegate
@@ -17,6 +19,13 @@ final class SyncrMacApp: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !UserDefaults.standard.bool(forKey: "syncr.adoptedOldKeys") {
+            Task.detached(priority: .utility) {
+                if (try? PiAIKeychain().adoptOldKeys()) != nil {
+                    UserDefaults.standard.set(true, forKey: "syncr.adoptedOldKeys")
+                }
+            }
+        }
         AppPreferences.shared.applyAppearance()
         ThemeStore.shared.apply()
         #if SYNCR_HITCH
