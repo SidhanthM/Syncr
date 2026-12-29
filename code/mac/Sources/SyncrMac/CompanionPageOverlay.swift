@@ -1,81 +1,89 @@
 import AppKit
 
-/// Handwriting chosen by the AI Lasso or the ring: its box in canvas units, the strokes taken, and the typed text caught with it.
+/// Handwriting chosen by the lasso: its box in canvas units, the strokes taken, and the typed text caught with it.
 package struct CompanionInkChoice: Equatable {
     package let box: CGRect
     package let strokes: Set<String>
     package let text: NSRange?
 }
 
-/// Summons the companion: Ask Syncr (corner; selection, choice or caret paragraph), gutter ring, AI Lasso (text becomes
-/// selection, handwriting an outline). Takes the mouse only on button, ring or while lasso is out.
+/// Ask and Draw beside words that are selected, by the mouse, the keyboard or the lasso. Handwriting has them in the lasso's own
+/// menu (`InkPill`). Takes the mouse only on the pill.
 @MainActor package final class CompanionPageOverlay: NSView {
     private let editor: DocumentEditor
     /// Whether the companion may be asked about the shown note now.
     var available: () -> Bool = { false }
-    var ask: () -> Void = {}
-    /// The owner's strokes, and between canvas units and this view's points.
+    var ask: () -> Void = {}, draw: () -> Void = {}
+    /// The owner's strokes, and from canvas units to this view's points.
     package var strokes: () -> [PageStroke] = { [] }
-    /// The blocks of writing, kept until the strokes change: a mouse move only looks them up.
-    private var blocks: [CGRect]?
-    func strokesChanged() { blocks = nil }
     package var toView: (CGRect) -> CGRect = { $0 }
-    var toCanvas: (CGPoint) -> CGPoint = { $0 }
-    /// Handwriting was chosen, or the choice was put away: its crop is made ahead of the tap, or thrown away.
+    /// The strokes the lasso holds.
+    package var selected: () -> Set<String> = { [] }
+    /// Handwriting was chosen, or is no longer as it was: its crop is made ahead of the tap, or thrown away.
     var onInkChoice: (CompanionInkChoice?) -> Void = { _ in }
-    package private(set) var ink: CompanionInkChoice? { didSet { if ink != oldValue { needsDisplay = true; watchClicks(); onInkChoice(ink) } } }
-    /// The text selection when the handwriting was chosen: another one puts the choice away.
-    private var inkSelection = NSRange(location: 0, length: 0)
+    /// The words the lasso's last loop held, selected in the text until a click elsewhere.
+    private var caught: NSRange? { didSet { if caught != oldValue { watchClicks() } } }
     private var clicks: Any?
-    private var block: CGRect?
-    package let button: NSButton
-    package let ring = GutterRing()
-    private var hovered: NSRange?
-    package private(set) var lassoArmed = false { didSet { if lassoArmed != oldValue { loop = []; window?.invalidateCursorRects(for: self) } } }
-    private var loop: [CGPoint] = [] { didSet { needsDisplay = true } }
+    package let pill: AskPill
+    /// A drag in the text is under way: the pill waits for it to end.
+    var selecting = false { didSet { refresh() } }
+    /// The selection the pill was used on: it returns when the selection changes.
+    private var spent: NSRange?
     package override var isFlipped: Bool { true }
 
     package init(editor: DocumentEditor) {
         self.editor = editor
-        let button = SheetButton("Ask Syncr")
-        button.marked = true
-        self.button = button
+        pill = AskPill()
         super.init(frame: .zero)
-        button.run = { [weak self] in
-            guard let self else { return }
-            self.lassoArmed = false
-            self.ask()
-            self.ink = nil
-            self.refresh()
-        }
-        button.isHidden = true; ring.isHidden = true
-        ring.run = { [weak self] in
-            guard let self else { return }
-            if let hovered = self.hovered { self.choose(paragraph: hovered) }
-            else if let block = self.block { self.choose(handwriting: block, strokes: self.strokes().filter { block.contains($0.box) }.map(\.id), text: nil) }
-        }
-        addSubview(ring); addSubview(button)
-        NSLayoutConstraint.activate([button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -26),
-                                     button.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16)])
+        pill.ask = { [weak self] in self?.act { $0.ask() } }
+        pill.draw = { [weak self] in self?.act { $0.draw() } }
+        pill.isHidden = true
+        addSubview(pill)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    private func act(_ action: (CompanionPageOverlay) -> Void) {
+        spent = editor.textView.selectedRange()
+        action(self)
+        refresh()
+    }
+    /// In Draw mode a click never reaches the text, so words the lasso selected are let go of here.
     private func watchClicks() {
-        if ink == nil { if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil; return }
+        if caught == nil { if let clicks { NSEvent.removeMonitor(clicks) }; clicks = nil; return }
         guard clicks == nil else { return }
         clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, event.window === self.window, !self.lassoArmed else { return }
-                let at = self.convert(event.locationInWindow, from: nil)
-                if !([self.button, self.ring] as [NSView]).contains(where: { !$0.isHidden && $0.frame.contains(at) }) { self.ink = nil; self.refresh() }
+                guard let self, event.window === self.window else { return }
+                let onPill = !self.pill.isHidden && self.pill.frame.contains(self.convert(event.locationInWindow, from: nil))
+                if !onPill, self.selected().isEmpty { self.letGo() }
             }
             return event
         }
     }
-    func reset() { ink = nil; block = nil; blocks = nil; hovered = nil; lassoArmed = false; ring.isHidden = true }
+    /// Another note is shown.
+    func reset() { caught = nil; spent = nil; pill.isHidden = true }
+    /// Escape, or a new loop: whether there were words of the lasso's to let go of.
+    @discardableResult package func letGo() -> Bool {
+        guard let was = caught else { return false }
+        caught = nil
+        if editor.textView.selectedRange() == was { editor.textView.setSelectedRange(NSRange(location: was.location, length: 0)) }
+        refresh()
+        return true
+    }
 
-    private var usable: Bool { window != nil && !editor.isHidden && available() }
+    /// The owner's handwriting the lasso holds; nil when it holds none.
+    package var ink: CompanionInkChoice? {
+        let ids = selected()
+        guard !ids.isEmpty else { return nil }
+        let taken = strokes().filter { ids.contains($0.id) }
+        guard let first = taken.first else { return nil }
+        return CompanionInkChoice(box: taken.dropFirst().reduce(first.box) { $0.union($1.box) }, strokes: Set(taken.map(\.id)), text: caught)
+    }
+    /// The strokes changed: a crop made ahead no longer shows them.
+    func strokesChanged() { onInkChoice(nil) }
+
+    var usable: Bool { window != nil && !editor.isHidden && available() }
 
     /// A rectangle of the text view's own units, here.
     private func here(_ rect: CGRect) -> CGRect { convert(rect, from: editor.textView) }
@@ -95,40 +103,19 @@ package struct CompanionInkChoice: Equatable {
         return rects
     }
 
-    /// Shows the button, and puts the ring where the text is now.
+    /// Puts the pill by the selected words. With handwriting held, the lasso's menu has Ask and Draw instead.
     package func refresh() {
-        guard usable else { ink = nil; button.isHidden = true; ring.isHidden = true; lassoArmed = false; return }
-        button.isHidden = false
-        if ink != nil, editor.textView.selectedRange() != inkSelection { ink = nil }
-        if ink != nil { needsDisplay = true }
-        if hovered == nil, let block {
-            let at = toView(block)
-            ring.setFrameOrigin(CGPoint(x: at.minX - ring.frame.width - 2, y: at.minY - 4))
-            ring.isHidden = false
-        } else if let hovered, let line = box(of: NSRange(location: hovered.location, length: min(1, hovered.length))) {
-            let first = here(line), left = here(CGRect(x: 0, y: line.minY, width: 1, height: line.height)).minX
-            ring.setFrameOrigin(CGPoint(x: left - ring.frame.width - 2, y: first.midY - ring.frame.height / 2))
-            ring.isHidden = false
-        } else { ring.isHidden = true }
+        let selected = editor.textView.selectedRange()
+        if selected != spent { spent = nil }
+        if let caught, caught != selected { self.caught = nil }
+        guard usable, selected.length > 0, spent == nil, !selecting, self.selected().isEmpty, let box = box(of: selected).map(here), box.intersects(bounds) else {
+            pill.isHidden = true; return
+        }
+        let at = PillPlacement.place(box: InkBounds(box), width: Float(pill.frame.width), height: Float(pill.frame.height), screen: InkBounds(bounds), gap: 8, margin: 8)
+        pill.setFrameOrigin(CGPoint(x: CGFloat(at.x), y: CGFloat(at.y)))
+        pill.isHidden = false
     }
 
-    /// Placed by the selection, never over it: above, else below its paragraph's last line, else beside, and only then over
-    /// text.
-    // MARK: The gutter ring
-
-    /// The paragraph with words at `point` (here), reaching into the gutter on its left; nil between and beyond paragraphs.
-    package func paragraph(at point: CGPoint) -> NSRange? {
-        let view = editor.textView
-        guard let layout = view.layoutManager, let container = view.textContainer, layout.numberOfGlyphs > 0 else { return nil }
-        let q = view.convert(point, from: self)
-        let left = convert(CGPoint(x: 0, y: q.y), from: view).x
-        guard point.x >= left - ring.frame.width - 16, q.x <= view.bounds.width else { return nil }
-        let inside = CGPoint(x: max(1, q.x) - view.textContainerOrigin.x, y: q.y - view.textContainerOrigin.y)
-        let glyph = layout.glyphIndex(for: inside, in: container)
-        let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
-        guard inside.y >= used.minY, inside.y <= used.maxY else { return nil }
-        return Self.words(of: view.string as NSString, at: layout.characterIndexForGlyph(at: glyph))
-    }
     /// The paragraph holding `offset` without its line break; nil when it is blank.
     package static func words(of text: NSString, at offset: Int) -> NSRange? {
         guard offset >= 0, offset <= text.length else { return nil }
@@ -136,24 +123,11 @@ package struct CompanionInkChoice: Equatable {
         while range.length > 0, let c = Unicode.Scalar(text.character(at: NSMaxRange(range) - 1)), CharacterSet.newlines.contains(c) { range.length -= 1 }
         return text.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : range
     }
-    /// The pointer is at `point` here, or has left the note.
-    package func pointer(at point: CGPoint?) {
-        if let point, ring.frame.contains(point), !ring.isHidden { return }
-        let next = point.flatMap { usable ? paragraph(at: $0) : nil }
-        // With no typed paragraph there: the block of handwriting under the pointer, or just right of the gutter it is over.
-        let writing = next != nil ? nil : point.flatMap { point -> CGRect? in
-            guard usable else { return nil }
-            let known = blocks ?? Handwriting.blocks(strokes().map(\.box))
-            blocks = known
-            return known.first { toView($0).insetBy(dx: -(ring.frame.width + 16), dy: -4).contains(point) }
-        }
-        if next != hovered || writing != block { hovered = next; block = writing; refresh() }
-    }
-    /// The ring, or the keyboard's command: the whole paragraph is chosen.
+    /// The whole paragraph is selected.
     package func choose(paragraph range: NSRange) {
         guard usable else { return }
-        ink = nil
         window?.makeFirstResponder(editor.textView)
+        spent = nil
         editor.textView.setSelectedRange(range)
         refresh()
     }
@@ -161,24 +135,8 @@ package struct CompanionInkChoice: Equatable {
         if let range = Self.words(of: editor.textView.string as NSString, at: editor.textView.selectedRange().location) { choose(paragraph: range) }
     }
 
-    // MARK: AI Lasso
+    // MARK: The lasso
 
-    func toggleLasso() { lassoArmed = !lassoArmed && usable; if lassoArmed { ink = nil } }
-    /// Escape: whether there was a lasso or a handwriting choice to put away.
-    package func leaveLasso() -> Bool {
-        defer { lassoArmed = false; if ink != nil { ink = nil; refresh() } }
-        return lassoArmed || ink != nil
-    }
-    /// Handwriting (these strokes, in this box in canvas units) is chosen, with any typed text caught with it.
-    private func choose(handwriting box: CGRect, strokes: [String], text: NSRange?) {
-        guard usable else { return }
-        window?.makeFirstResponder(editor.textView)
-        let selected = text ?? NSRange(location: editor.textView.selectedRange().location, length: 0)
-        editor.textView.setSelectedRange(selected)
-        inkSelection = selected
-        ink = CompanionInkChoice(box: box, strokes: Set(strokes), text: text)
-        refresh()
-    }
     /// The text a loop (in the text view's units) holds: from the first character with its middle inside to the last.
     package func passage(inside polygon: [CGPoint]) -> NSRange? {
         let view = editor.textView
@@ -200,68 +158,37 @@ package struct CompanionInkChoice: Equatable {
         }
         return end > first ? NSRange(location: first, length: end - first) : nil
     }
-    /// A finished loop, in the points of this view: the handwriting and the text in it are chosen. A loop with neither chooses nothing.
-    package func choose(loop points: [CGPoint]) {
-        let inText = points.map { editor.textView.convert($0, from: self) }
-        let loop = points.map { toCanvas($0) }.map { Pt(Float($0.x), Float($0.y)) }
-        let range = passage(inside: inText)
-        let taken = Handwriting.inside(loop, strokes())
-        if let first = taken.first { choose(handwriting: taken.dropFirst().reduce(first.box) { $0.union($1.box) }, strokes: taken.map(\.id), text: range); return }
-        guard let range else { return }
-        choose(paragraph: range)
+    /// The lasso closed round `loop` (canvas units) and holds what it took: typed words inside are selected too.
+    package func lassoed(_ loop: [Pt]) {
+        letGo()
+        guard usable else { return }
+        let points = loop.map { editor.textView.convert(toView(CGRect(x: CGFloat($0.x), y: CGFloat($0.y), width: 0, height: 0)).origin, from: self) }
+        if let range = passage(inside: points) { choose(paragraph: range); caught = range }
+        if let ink { onInkChoice(ink) }
     }
 
     package override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        for view in [button, ring] as [NSView] where !view.isHidden && view.frame.contains(local) { return view.hitTest(local) }
-        return lassoArmed && bounds.contains(local) ? self : nil
-    }
-    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    package override func mouseDown(with event: NSEvent) { if lassoArmed { loop = [convert(event.locationInWindow, from: nil)] } }
-    package override func mouseDragged(with event: NSEvent) { if !loop.isEmpty { loop.append(convert(event.locationInWindow, from: nil)) } }
-    package override func mouseUp(with event: NSEvent) {
-        let points = loop
-        loop = []
-        choose(loop: points)
-        refresh()
-    }
-    package override func scrollWheel(with event: NSEvent) { editor.textView.scrollWheel(with: event) }
-    package override func resetCursorRects() { if lassoArmed { addCursorRect(bounds, cursor: .crosshair) } }
-    package override func draw(_ dirtyRect: NSRect) {
-        if let ink {
-            let outline = NSBezierPath(roundedRect: toView(ink.box).insetBy(dx: -6, dy: -6), xRadius: 6, yRadius: 6)
-            outline.lineWidth = 1.2
-            outline.setLineDash([5, 4], count: 2, phase: 0)
-            Paper.accent.setStroke(); outline.stroke()
-        }
-        guard loop.count > 1 else { return }
-        let path = NSBezierPath()
-        path.move(to: loop[0])
-        for p in loop.dropFirst() { path.line(to: p) }
-        path.line(to: loop[0])
-        path.lineWidth = 1.6; path.lineCapStyle = .round; path.lineJoinStyle = .round
-        path.setLineDash([6, 5], count: 2, phase: 0)
-        Paper.accent.setStroke(); path.stroke()
+        return !pill.isHidden && pill.frame.contains(local) ? pill.hitTest(local) : nil
     }
 }
 
-/// The salmon ring in the gutter beside a paragraph.
-@MainActor package final class GutterRing: HandView {
-    var run: () -> Void = {}
+/// Ask and Draw, by selected words.
+@MainActor package final class AskPill: RaisedSurface {
+    var ask: () -> Void = {}, draw: () -> Void = {}
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 44, height: 44))
-        toolTip = "Ask about this paragraph"
-        setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Ask about this paragraph")
+        super.init(radius: 12)
+        var x: CGFloat = 4
+        for button in Self.buttons(ask: { [weak self] in self?.ask() }, draw: { [weak self] in self?.draw() }) {
+            button.frame.origin = NSPoint(x: x, y: 4); addSubview(button); x = button.frame.maxX
+        }
+        setFrameSize(NSSize(width: x + 4, height: 8 + InkPill.cell))
+        setAccessibilityLabel("Syncr")
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    package override var isFlipped: Bool { true }
-    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    package override func mouseDown(with event: NSEvent) {}
-    package override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { run() } }
-    package override func accessibilityPerformPress() -> Bool { run(); return true }
-    package override func draw(_ dirtyRect: NSRect) {
-        let ring = NSBezierPath(ovalIn: NSRect(x: bounds.midX - 8.5, y: bounds.midY - 8.5, width: 17, height: 17))
-        ring.lineWidth = 1.6
-        Paper.accent.setStroke(); ring.stroke()
+    /// The same two in the lasso's menu.
+    static func buttons(ask: @escaping () -> Void, draw: @escaping () -> Void) -> [InkGlyphButton] {
+        [InkGlyphButton(PenArtData.companion, label: "Ask", word: "Ask", cell: InkPill.cell, run: ask),
+         InkGlyphButton(PenArtData.mode_draw, label: "Draw", word: "Draw", cell: InkPill.cell, run: draw)]
     }
 }

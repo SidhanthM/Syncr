@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.RectF
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
@@ -29,11 +30,11 @@ import dev.syncr.prototype.ui.theme.Radius
 import dev.syncr.prototype.ui.theme.Syncr
 
 /**
- * The pill by what was chosen: one button, and Syncr decides whether the answer is words or a drawing. Below [box] (the
+ * The pill by what was chosen: Ask (Syncr decides whether the answer is words or a drawing) and Draw. Below [box] (the
  * system's own copy menu takes the room above a selection), else above it. Screen pixels, in the canvas's own frame.
  */
 @Composable
-internal fun CompanionPill(box: RectF, onAsk: () -> Unit) {
+internal fun CompanionPill(box: RectF, onAsk: () -> Unit, onDraw: () -> Unit) {
     val density = LocalDensity.current
     var screen by remember { mutableStateOf(IntSize.Zero) }
     var pill by remember { mutableStateOf(IntSize.Zero) }
@@ -43,13 +44,19 @@ internal fun CompanionPill(box: RectF, onAsk: () -> Unit) {
             PillPlacement.place(Bounds(box.left, box.top, box.right, box.bottom), pill.width.toFloat(), pill.height.toFloat(),
                 Bounds(0f, 0f, screen.width.toFloat(), screen.height.toFloat()), 28.dp.toPx(), 8.dp.toPx(), 8.dp.toPx(), preferBelow = true)
         }
-        PrimaryAction("Ask Syncr", modifier = Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }
-            .onSizeChanged { pill = it }.background(Syncr.colors.paper, Radius.pill).semantics { paneTitle = "Ask about the passage" }, onClick = onAsk)
+        Row(Modifier.offset { IntOffset(at.first.toInt(), at.second.toInt()) }.onSizeChanged { pill = it }
+            .background(Syncr.colors.paper, Radius.pill).semantics { paneTitle = "Ask about the passage" }) {
+            PrimaryAction("Ask", onClick = onAsk)
+            TextAction("Draw", onClick = onDraw)
+        }
     }
 }
 
-/** Handwriting with no words is marked, else answered on the page. Typing ends first so the field never covers the answer. */
-internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, context: Context) {
+/**
+ * Handwriting with no words is marked, else answered on the page; [draw] asks for a drawing and no words. Typing ends first
+ * so the field never covers the answer.
+ */
+internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, context: Context, draw: Boolean = false) {
     val repo = vm.repository
     val view = editor.view ?: return
     vm.run {
@@ -65,7 +72,7 @@ internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, 
         val client = SubscriptionClient.get(context)
         val model = client.model
         val recorded = StippleDebug.answersFromRecording(context) // debug builds only
-        if (model == null && (marking || !recorded)) { repo.message("To ask, sign in to ChatGPT in Settings, Companion.", signIn = true); return@run }
+        if (model == null && (draw || marking || !recorded)) { repo.message("To ask, sign in to ChatGPT in Settings, Companion.", signIn = true); return@run }
         val title = repo.state.value.snapshot?.title.orEmpty()
         if (marking) {
             // Made ahead of the tap; taken before the pill closes, which would throw it away.
@@ -75,12 +82,13 @@ internal fun ask(subject: PillSubject, vm: NotesViewModel, editor: EditorState, 
             view.dismissChosen()
             editor.contentId = null
             if (crop == null) repo.message("There is no handwriting there to mark.")
-            else markHandwriting(repo, client, crop, title, draft, span, PhoneCompanion.MARK_INSTRUCTION, model!!)
+            else markHandwriting(repo, client, crop, title, draft, span, if (draw) "" else PhoneCompanion.MARK_INSTRUCTION, model!!)
             return@run
         }
         if (draft == null || span == null) return@run
         view.dismissChosen()
         editor.contentId = null
-        askOnPage(repo, context, view, title, draft, span, "")
+        if (draw) sketchOnPage(repo, context, view, title, draft, span, "")
+        else askOnPage(repo, context, view, title, draft, span, "")
     }
 }

@@ -6,7 +6,7 @@ package enum AppCommand: String, CaseIterable, Sendable {
     case newNote, newCanvas, newNotebook, quickSwitcher, renameNote, moveNote, deleteNote
     case goBack, goForward, toggleSidebar, zoomIn, zoomOut, fit
     case importExport, exportCopy, chooseFolder
-    case askSyncr, askAllReaders, sketchSelection, sketchWithInstruction, challengeSelection, choosePassage, aiLasso, toggleCompanionOff, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
+    case askSyncr, askAllReaders, sketchSelection, sketchWithInstruction, challengeSelection, choosePassage, toggleCompanionOff, companionSettings, lastCompanionRequest, undoCompanion, redoCompanion
     case undo, redo, browseTags, outline
     case toggleDrawType, bold, italic, insertLink, toggleTask, findInNote, searchNotes, documentView
     case importMarkdown, exportMarkdown, slashMenu, freeText
@@ -29,7 +29,6 @@ package enum AppCommand: String, CaseIterable, Sendable {
         case .sketchWithInstruction: "Sketch with Instruction…"
         case .challengeSelection: "Challenge Me on This Selection"
         case .choosePassage: "Choose This Paragraph for Syncr"
-        case .aiLasso: "AI Lasso"
         case .toggleCompanionOff: "Turn Companion Off for This Note"
         case .companionSettings: "Companion Settings…"
         case .lastCompanionRequest: "Last Companion Request…"

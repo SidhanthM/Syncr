@@ -127,7 +127,7 @@ struct SessionState: Codable, Equatable {
                        .searchNotes, .importMarkdown, .browseTags])
         if active != nil { set.formUnion([.findInNote, .exportMarkdown, .exportCopy, .documentView, .outline, .toggleDrawType]) }
         let editing = activeIsWritable
-        if editing { set.formUnion([.askSyncr, .askAllReaders, .sketchSelection, .sketchWithInstruction, .challengeSelection, .choosePassage, .aiLasso, .toggleCompanionOff, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
+        if editing { set.formUnion([.askSyncr, .askAllReaders, .sketchSelection, .sketchWithInstruction, .challengeSelection, .choosePassage, .toggleCompanionOff, .undoCompanion, .redoCompanion, .undo, .redo, .bold, .italic, .insertLink, .toggleTask, .slashMenu, .freeText]) }
         if hasPairedPhones { set.insert(.forgetPhone) }
         if active != nil { set.formUnion([.deleteNote, .zoomIn, .zoomOut, .fit]) }
         if editing { set.formUnion([.renameNote, .moveNote]) }

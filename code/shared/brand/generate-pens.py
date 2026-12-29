@@ -374,6 +374,13 @@ def chrome_glyphs(E):
     g["calendar"] = flat(*box(3.5, 5.5, 20.5, 20.5), L((3.5, 10.4), (20.5, 10.4)), L((8, 3), (8, 7.6), n=2), L((16, 3), (16, 7.6), n=2))
     g["clock"] = flat(ring(12, 12, 8.8), L((12, 6.6), (12, 12.4), over=(0.0, 0.4)), L((12, 12.4), (16, 14.6), over=(0.0, 0.4)))
     g["hidekeys"] = flat(*box(2.5, 3.5, 21.5, 14), L((8.4, 10.9), (15.6, 10.9), n=2), *[dot(x, 7, 0.5) for x in (6, 10, 14, 18)], *walk([(8.4, 17.6), (12, 21), (15.6, 17.6)], over=(0.0, 0.5)))
+    # the Mac's Settings sections (Writing and Library wear mode_draw and book); `companion` is also Ask in the selection's menu
+    g["companion"] = flat(*walk([(9.4, 16.2), (3, 16.2), (3, 3.8), (21, 3.8), (21, 16.2), (13, 16.2)]), *walk([(9.4, 16.2), (8, 21), (13, 16.2)], over=(0.0, 0.4)),
+                          E(spline([(6.8, 11), (8.6, 8.2), (10.2, 11.4), (12, 8.4), (13.6, 11.4), (15.4, 8.6), (17.2, 10.4)]), n=2, fan=0.12, over=(0.0, 0.1)))
+    g["phone"] = flat(*box(6.8, 2.8, 17.2, 21.2), L((10.2, 18.3), (13.8, 18.3), n=2, over=(0.0, 0.3)))
+    g["palette"] = flat(E(spline([(12, 3.4), (18.4, 5.6), (21, 11), (18.8, 14.8), (14.8, 14.6), (13.6, 16.8), (14.2, 19.6), (11.4, 20.8), (5.6, 18.4), (3, 12.4), (5.4, 6.2)], closed=True), n=4, fan=0.25, over=(0.0, 0.3)),
+                        *[dot(x, y, 0.85) for x, y in ((7.2, 12.6), (8.8, 8.2), (13, 7), (16.8, 9.8))])
+    g["keyboard"] = flat(*box(2, 5.6, 22, 18.4), L((8.2, 15), (15.8, 15), n=2, over=(0.0, 0.3)), *[dot(x, 9.4, 0.55) for x in (5.6, 9.9, 14.1, 18.4)])
     return g
 
 
@@ -386,12 +393,13 @@ ROWS = ["inbox"] + NOTEBOOK_GLYPHS + ["row_archive"]
 PAGE = ["page_open", "page_pin", "page_more"]
 TYPING = ["bold", "italic", "heading", "bullets", "todo", "indent", "outdent", "slash", "hidekeys"]
 SLASH = ["lines", "numbered", "quote", "dashes", "strike", "link", "calendar", "clock"]
-CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH
+SECTIONS = ["companion", "phone", "palette", "keyboard"]
+CHROME = ["blank", "forward", "chevron", "plus", "minus", "folderplus", "laptop", "attention", "restore", "minimap"] + TYPING + SLASH + SECTIONS
 DRAWINGS = ["art_ring", "art_circle", "art_wifi", "art_bluetooth", "art_slash", "art_phone"]
 GLYPHS = ORDER + ["ailasso"] + ACTIONS + HOME + ROWS + PAGE + CHROME + DRAWINGS
 # Glyphs only the phone draws (the library's rows and the like): the Mac's file leaves them out.
-PHONE_ONLY = {"trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
-MAC_ONLY = {"forward", "folderplus", "mode_draw", "mode_type", "page_pin", "page_more"} | set(SLASH) | set(DRAWINGS)
+PHONE_ONLY = {"ailasso", "trackpad", "inbox", "star", "heart", "flask", "house", "briefcase", "bolt", "cap", "music", "row_archive", "laptop", "indent", "outdent", "slash", "hidekeys", "attention"}
+MAC_ONLY = {"forward", "folderplus", "mode_draw", "mode_type", "page_pin", "page_more"} | set(SLASH) | set(SECTIONS) | set(DRAWINGS)
 
 OPTICAL = {"highlighter": 0.9, "eraser": 0.92}
 CENTRE = {"fountain", "ballpoint", "fineliner", "highlighter", "eraser", "lasso", "caret"} | set(HOME) | set(ROWS) | set(PAGE) | set(CHROME) | {"ailasso"}

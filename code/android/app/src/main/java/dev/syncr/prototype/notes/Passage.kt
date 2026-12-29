@@ -2,6 +2,7 @@ package dev.syncr.prototype.notes
 
 import dev.syncr.prototype.companion.PhoneCompanion
 
+
 /**
  * A passage chosen on the page, however it was chosen: [text] as it stands at UTF-16 offset [start] of block [blockId]
  * (null: the document, not yet stored under an ID).
@@ -10,6 +11,31 @@ data class Passage(val blockId: String?, val start: Int, val text: String)
 
 /** What the Ask pill is for: typed words, handwriting (its crop and clusters, being made ahead of the tap), or both. */
 data class PillSubject(val passage: Passage?, val ink: kotlinx.coroutines.Deferred<TaggedCrop?>? = null)
+
+/** What a selection's Ask and Draw are about. */
+internal sealed interface SelectionTarget {
+    data class Words(val passage: Passage) : SelectionTarget
+    /** The owner's handwriting, by stroke ID. */
+    data class Writing(val strokes: Set<String>) : SelectionTarget
+    /** One of the companion's drawings, asked about by a reply, which only draws. */
+    data class Drawing(val id: String) : SelectionTarget
+}
+
+/**
+ * Free words among [ids] first, as the AI Lasso takes them, else the owner's handwriting, else the drawing [replyTo] names
+ * when [drawn] is all there is. [textOf] is null for a stroke. Null: nothing to ask about.
+ */
+internal fun selectionTarget(ids: Set<String>, textOf: (String) -> String?, drawn: Set<String>, replyTo: () -> String?): SelectionTarget? {
+    for (id in ids) {
+        val text = textOf(id)
+        if (text == null || text.isBlank()) continue
+        val span = PhoneCompanion.passage(text, 0, text.length)!!
+        return SelectionTarget.Words(Passage(id, span.start, text.substring(span.start, span.end)))
+    }
+    val writing = ids.filterTo(LinkedHashSet()) { it !in drawn && textOf(it) == null }
+    if (writing.isNotEmpty()) return SelectionTarget.Writing(writing)
+    return if (ids.isNotEmpty() && drawn.containsAll(ids)) replyTo()?.let(SelectionTarget::Drawing) else null
+}
 
 /**
  * An ask being answered; nothing is in the note until the answer is whole. [key] becomes the thread ID unless [reply]
@@ -24,16 +50,6 @@ data class LiveAsk(val key: String, val noteId: String, val blockId: String, val
 internal fun nearest(text: String, passage: String, start: Int): Int? =
     generateSequence(text.indexOf(passage)) { text.indexOf(passage, it + 1) }.takeWhile { it >= 0 }
         .minByOrNull { kotlin.math.abs(it - start) }
-
-/** The paragraph of [text] that holds offset [at], as a passage; null for a blank one. */
-internal fun paragraphAt(blockId: String?, text: String, at: Int): Passage? {
-    val here = at.coerceIn(0, text.length)
-    val from = text.lastIndexOf('\n', here - 1) + 1
-    val to = text.indexOf('\n', here).let { if (it < 0) text.length else it }
-    if (text.substring(from, to).isBlank()) return null
-    val span = PhoneCompanion.passage(text, from, to)!!
-    return Passage(blockId, span.start, text.substring(span.start, span.end))
-}
 
 /** One block's words as the page sets them: where its column starts, how wide it is and the room it leaves under paragraphs. */
 internal class TextArea(val blockId: String, val text: String, val x: Float, val y: Float, val width: Float, val gaps: Map<Int, Float> = emptyMap())

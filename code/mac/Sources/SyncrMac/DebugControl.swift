@@ -159,12 +159,6 @@ import SyncrCore
             let n = words.dropFirst().prefix(4).compactMap { Double($0) }
             if n.count == 4, words.count >= 7 { companion.debugCanvasCard(x: n[0], y: n[1], width: n[2], height: n[3], kind: words[5], text: words.dropFirst(6).joined(separator: " ")); say("ack ai-canvas-card") }
         case "ai-cancel": companion.debugCancel(); say("ack ai-cancel")
-        case "page-ring":
-            // page-ring <offset>: the pointer over the character at that UTF-16 offset, which shows the gutter ring
-            if words.count == 2, let at = Int(words[1]), let layout = detail.documentEditor.textView.layoutManager, let container = detail.documentEditor.textView.textContainer {
-                let box = layout.boundingRect(forGlyphRange: NSRange(location: layout.glyphIndexForCharacter(at: at), length: 1), in: container)
-                detail.companionPage.pointer(at: detail.companionPage.convert(CGPoint(x: box.midX, y: box.midY), from: detail.documentEditor.textView)); say("ack page-ring")
-            }
         case "ink-strokes":
             // ink-strokes <json file>: made-up handwriting, as the owner's: an array of strokes, each an array of [x, y] canvas points
             guard words.count == 2, let id = workspace.active, let sheet = model.drawing?.sheetId, let data = try? Data(contentsOf: URL(fileURLWithPath: words[1])),
@@ -182,11 +176,11 @@ import SyncrCore
                 if case .success = result { self.model.reloadInPlace(id: id); self.say("ack ink-strokes") } else { self.say("ink-strokes failed") }
             }
         case "page-lasso":
-            // page-lasso <left> <top> <right> <bottom>: the AI Lasso round that rectangle of the canvas
+            // page-lasso <left> <top> <right> <bottom>: the lasso round that rectangle of the canvas
             let n = words.dropFirst().compactMap { Double($0) }
             if n.count == 4 {
-                let r = detail.companionPage.toView(CGRect(x: n[0], y: n[1], width: n[2] - n[0], height: n[3] - n[1]))
-                detail.companionPage.choose(loop: [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)])
+                let l = Float(n[0]), t = Float(n[1]), r = Float(n[2]), b = Float(n[3]), loop = [Pt(l, t), Pt(r, t), Pt(r, b), Pt(l, b)]
+                detail.debugLasso(loop)
                 say("ack page-lasso chosen=\(detail.companionPage.ink.map { "\($0.box)" } ?? "none")")
             }
         case "page-crop":

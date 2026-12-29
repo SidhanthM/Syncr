@@ -281,7 +281,7 @@ internal fun NoteCanvas(vm: NotesViewModel, state: NotesState, dark: Boolean, to
     }
 }
 
-/** What a button on the page does, other than folding and the gutter ring (the view's own). */
+/** What a button on the page does, other than folding (the view's own). */
 private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardControl, context: android.content.Context) {
     val repo = vm.repository
     val note = repo.state.value.snapshot ?: return
@@ -293,7 +293,7 @@ private fun pressed(vm: NotesViewModel, editor: EditorState, control: CardContro
         CardAction.RENAME -> editor.renaming = true
         CardAction.FOLD -> vm.run { repo.standAnswer(note.noteId, control.id) { if (it is Standing.Folded) StandTo.InText else StandTo.Folded } }
         CardAction.ASK_AGAIN -> vm.run { dev.syncr.prototype.companion.SubscriptionClient.get(context).allow(); repo.askAgain() }
-        CardAction.ASK, CardAction.MOVE -> Unit // the view's own
+        CardAction.MOVE -> Unit // the view's own
     }
 }
 

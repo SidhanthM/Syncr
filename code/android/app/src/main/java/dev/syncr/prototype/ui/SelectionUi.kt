@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
@@ -89,7 +90,7 @@ private fun FrontSurface(visible: Boolean, modifier: Modifier, content: @Composa
  */
 @Composable
 internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Boolean, ink: Brush?, styleOpen: Boolean, onStyleOpen: (Boolean) -> Unit,
-    paste: Pair<Float, Float>?, onPasted: () -> Unit, dark: Boolean) {
+    paste: Pair<Float, Float>?, onPasted: () -> Unit, dark: Boolean, onAsk: (() -> Unit)? = null, onDraw: (() -> Unit)? = null) {
     val density = LocalDensity.current
     var screen by remember { mutableStateOf(IntSize.Zero) }
     val gap = with(density) { 8.dp.toPx() }
@@ -104,9 +105,12 @@ internal fun SelectionOverlay(view: NoteCanvasView?, box: RectF?, dragging: Bool
         val rect = box?.let { Bounds(it.left, it.top, it.right, it.bottom) }
         val pillAt = rect?.let { PillPlacement.place(it, pill.width.toFloat(), pill.height.toFloat(), frame, gap, inset, gapAbove) }
         if (rect != null && pillAt != null) {
-            FrontSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.onSizeChanged { pill = it }) {
+            val widest = with(density) { (screen.width - 2 * inset).coerceAtLeast(0f).toDp() }
+            FrontSurface(visible, Modifier.offset { IntOffset(pillAt.first.toInt(), pillAt.second.toInt()) }.widthIn(max = widest).onSizeChanged { pill = it }) {
                 SelectionPill(
-                    listOf(
+                    listOfNotNull(
+                        onAsk?.let { PillAction(PenArtData.AILASSO, "Ask", onClick = it) },
+                        onDraw?.let { PillAction(PenArtData.FOUNTAIN, "Draw", onClick = it) },
                         PillAction(PenArtData.STYLE, "Style", styleOpen, tint = ink?.let { brush -> Syncr.colors.onChrome { inkColour(brush, it) } } ?: Syncr.colors.accent) { onStyleOpen(!styleOpen) },
                         PillAction(PenArtData.COPY, "Copy") { view?.copySelection() },
                         PillAction(PenArtData.CUT, "Cut") { onStyleOpen(false); view?.cutSelection() },
@@ -141,7 +145,7 @@ private fun SelectionPill(actions: List<PillAction>, label: String? = null) {
     Row(Modifier.floatingSurface().padding(horizontal = Space.xs).semantics { paneTitle = "Selection actions" },
         verticalAlignment = Alignment.CenterVertically) {
         actions.forEach { action ->
-            Box(Modifier.heightIn(min = TouchTarget).width(if (label == null) TouchTarget else 96.dp).clickable(role = Role.Button, onClickLabel = action.label, onClick = action.onClick)
+            Box(Modifier.weight(1f, fill = false).heightIn(min = TouchTarget).width(if (label == null) TouchTarget else 96.dp).clickable(role = Role.Button, onClickLabel = action.label, onClick = action.onClick)
                 .semantics { contentDescription = action.label }, contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                     PenAction(action.art, action.tint ?: if (action.on) c.accent else c.ink, size = 26.dp)

@@ -1,34 +1,10 @@
 import AppKit
 import SyncrCore
 
-/// One of the owner's strokes as the page's tools see it: its box in canvas units, and its points for the lasso.
+/// One of the owner's strokes as the page's tools see it: its box in canvas units.
 package struct PageStroke {
     package let id: String
     package let box: CGRect
-    let samples: InkSamples?
-    let affine: Affine
-}
-
-/// Choosing handwriting on the page. Reads strokes the view holds, only on the owner's mouse moves and clicks, never as the pen
-/// draws.
-package enum Handwriting {
-    /// Strokes closer down the page than this are one block of writing: more than the room between the lines of a hand.
-    static let lineGap: CGFloat = 90
-
-    /// The strokes a loop (canvas units) takes, by the ink lasso's own rule.
-    static func inside(_ loop: [Pt], _ strokes: [PageStroke]) -> [PageStroke] {
-        guard loop.count >= 3 else { return [] }
-        return strokes.filter { s in s.samples.map { InkGeometry.lassoSelects($0, s.affine, loop) } ?? false }
-    }
-    /// The blocks of writing, top to bottom.
-    package static func blocks(_ boxes: [CGRect]) -> [CGRect] {
-        var blocks: [CGRect] = []
-        for box in boxes.sorted(by: { $0.minY < $1.minY }) {
-            if let last = blocks.last, box.minY - last.maxY <= lineGap { blocks[blocks.count - 1] = last.union(box) }
-            else { blocks.append(box) }
-        }
-        return blocks
-    }
 }
 
 /// What a Sketch over handwriting sends and keeps, made ahead of the tap. Everything is in the sheet's own units.

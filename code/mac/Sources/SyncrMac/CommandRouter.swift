@@ -12,7 +12,6 @@ import AppKit
     func zoomOut()
     func fit()
     func choosePassage()
-    func toggleAILasso()
 }
 
 /// What a command asks the companion for.
@@ -94,7 +93,6 @@ package struct FreeTextPlacement: Equatable, Sendable {
         case .sketchWithInstruction: host.companionCommands.sketchWithInstruction()
         case .challengeSelection: host.companionCommands.challenge()
         case .choosePassage: host.noteView.choosePassage()
-        case .aiLasso: host.noteView.toggleAILasso()
         case .toggleCompanionOff: host.companionCommands.toggleCompanionOff()
         case .companionSettings: host.companionCommands.showSettings()
         case .lastCompanionRequest: host.companionCommands.lastRequest()

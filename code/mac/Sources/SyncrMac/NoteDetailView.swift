@@ -173,7 +173,19 @@ import SyncrCore
             let a = self.canvasToText(rect.origin), b = self.canvasToText(CGPoint(x: rect.maxX, y: rect.maxY))
             return self.companionPage.convert(CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y), from: self.textLayer)
         }
-        companionPage.toCanvas = { [weak self] point in self?.textToCanvas(point) ?? point }
+        companionPage.selected = { [weak self] in self?.inkEdit.selection?.strokes ?? [] }
+        inkEdit.onLasso = { [weak self] in self?.companionPage.lassoed($0) }
+        inkOverlay.offers = { [weak self] in
+            guard let self, self.companionPage.usable else { return (false, false) }
+            let writing = self.companionPage.ink != nil
+            return (writing || self.replyToHeld != nil, writing)
+        }
+        inkOverlay.ask = { [weak self] in
+            guard let self else { return }
+            if self.companionPage.ink == nil { self.replyToHeld?() } else { self.companionPage.ask() }
+        }
+        inkOverlay.draw = { [weak self] in self?.companionPage.draw() }
+        documentEditor.textView.onSelecting = { [weak self] in self?.companionPage.selecting = $0 }
         cards.sketchBottom = { [weak self] in self?.sketchBounds($0)?.maxY }
         cards.sketchCaption = { [weak self] in self?.model.drawing?.sketches[$0]?.captions.last ?? "" }
         cards.onSketchOffsets = { [weak self] offsets, hidden in
@@ -511,14 +523,10 @@ import SyncrCore
     package override func mouseMoved(with event: NSEvent) {
         super.mouseMoved(with: event)
         sticky.mouseMoved()
-        companionPage.pointer(at: companionPage.convert(event.locationInWindow, from: nil))
     }
-    package override func mouseExited(with event: NSEvent) {
-        super.mouseExited(with: event)
-        companionPage.pointer(at: nil)
-    }
+    /// The lasso round `loop` (canvas units), for the checks and the debug control.
+    package func debugLasso(_ loop: [Pt]) { inkEdit.selectLasso(loop); companionPage.lassoed(loop); inkOverlay.refresh() }
     package func choosePassage() { companionPage.chooseCaretParagraph() }
-    package func toggleAILasso() { companionPage.toggleLasso() }
     package override func layout() { super.layout(); fitWindow(); mover.recentre(); positionText(); live?.viewChanged(viewport) }
 
     /// The page area as it was last laid out.
@@ -686,12 +694,20 @@ import SyncrCore
         return CGRect(x: CGFloat(o.x + s.mesh.minX), y: CGFloat(o.y + s.mesh.minY), width: CGFloat(s.mesh.maxX - s.mesh.minX), height: CGFloat(s.mesh.maxY - s.mesh.minY))
     }
     /// The strokes on show (the companion's sketches live outside `drawing.strokes`).
+    /// Ask and Draw may be offered, or no longer: beside words and in the lasso's menu.
+    func refreshAsk() { companionPage.refresh(); inkOverlay.refresh() }
+    /// Asking about one of Syncr's own drawings, when it is all the lasso holds, is a reply to it.
+    private var replyToHeld: (() -> Void)? {
+        guard let held = inkEdit.selection?.ids, let drawing = model.drawing else { return nil }
+        let ids = Set(held.map { $0.split(separator: ":").first.map(String.init) ?? $0 })
+        guard ids.count == 1, let id = ids.first, drawing.sketches[id] != nil else { return nil }
+        return cards.reply(under: id)
+    }
     private func ownerStrokes() -> [PageStroke] {
         guard let drawing = model.drawing else { return [] }
         return drawing.strokes.compactMap { s in
             guard let id = s.markId, !drawing.overlay.hidden.contains(id), !drawing.geometry.hidden.contains(s.sheetId) else { return nil }
-            let o = s.origin
-            return PageStroke(id: id, box: canvasBox(s, drawing), samples: s.samples, affine: InkAffine.canvas(stroke: s.transform, origin: (Double(o.x), Double(o.y))))
+            return PageStroke(id: id, box: canvasBox(s, drawing))
         }
     }
     /// Where a stored parametric sketch sits on screen, in canvas units.

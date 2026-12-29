@@ -34,6 +34,7 @@ import dev.syncr.prototype.notes.BackStep
 import dev.syncr.prototype.notes.CanvasCallbacks
 import dev.syncr.prototype.notes.NoteCanvasView
 import dev.syncr.prototype.notes.NotesState
+import dev.syncr.prototype.notes.SelectionTarget
 import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
@@ -97,15 +98,27 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
     Box(Modifier.fillMaxSize().background(Syncr.colors.paperDesk).imePadding()) {
         NoteCanvas(vm, state, dark, tools, actions, editor, screen, reading, canvasMode)
         chrome()
+        val context = LocalContext.current
+        val mayAsk = !reading && vm.repository.companionEnabled(snapshot)
+        // Read again when the box changes; a tap reads the selection afresh.
+        val target = if (mayAsk && editor.box != null && !editor.dragging) editor.view?.selectionTarget() else null
+        fun askSelection(draw: Boolean) {
+            val view = editor.view ?: return
+            val now = view.selectionTarget() ?: return
+            if (now is SelectionTarget.Drawing) { view.deselect(); editor.reply = now.id }
+            else view.subjectOf(now)?.let { ask(it, vm, editor, context, draw) }
+        }
         SelectionOverlay(editor.view, editor.box, editor.dragging, editor.ink, editor.styleOpen, { editor.styleOpen = it }, editor.paste,
-            { editor.paste = null }, dark)
+            { editor.paste = null }, dark, onAsk = target?.let { { askSelection(false) } },
+            onDraw = target?.takeIf { it !is SelectionTarget.Drawing }?.let { { askSelection(true) } })
         over()
         editor.held?.let { (id, at) ->
             AnswerMenu(snapshot, id, at, editor.view?.captionOf(id), replay = vm.repository::replaySketch,
                 remove = if (editor.view?.isAside(id) == true) ({ vm.run { vm.repository.removeAnswer(snapshot.noteId, id) } }) else null) { editor.held = null }
         }
-        val context = LocalContext.current
-        if (!reading && vm.repository.companionEnabled(snapshot)) editor.pill?.let { (subject, box) -> CompanionPill(box) { ask(subject, vm, editor, context) } }
+        if (mayAsk) editor.pill?.let { (subject, box) ->
+            CompanionPill(box, onAsk = { ask(subject, vm, editor, context) }, onDraw = { ask(subject, vm, editor, context, draw = true) })
+        }
         LaunchedEffect(editor.view) { vm.repository.asking.collect { editor.view?.stream(it) } }
         // Before a note on screen is closed for the Mac's delete: the pen lifts, and what is typed is stored.
         DisposableEffect(editor) {

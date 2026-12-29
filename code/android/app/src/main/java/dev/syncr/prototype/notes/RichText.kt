@@ -171,7 +171,7 @@ internal class RichText(private val shaper: Shaper) {
                 CardAction.QUIET -> "Only when I ask"
                 CardAction.STOP -> "Stop"
                 CardAction.ASK_AGAIN -> "Ask again"
-                CardAction.RENAME, CardAction.MOVE, CardAction.ASK -> continue
+                CardAction.RENAME, CardAction.MOVE -> continue
             }
             val attr = Attr(size = BUTTON_TEXT, tok = if (action == CardAction.DISMISS) Tok.MUTED else Tok.INK)
             val w = if (action == CardAction.DISMISS) CardControl.BUTTON

@@ -151,6 +151,7 @@ import SyncrCompanion
         model.onStroke = { [weak self] commit in self?.wrote(commit) }
         detail.companionPage.available = { [weak self] in self?.canBeAsked == true }
         detail.companionPage.ask = { [weak self] in self?.ask() }
+        detail.companionPage.draw = { [weak self] in self?.sketch() }
         detail.companionPage.onInkChoice = { [weak self] in self?.inkChosen($0) }
         detail.documentEditor.textView.onImage = { [weak self] data, offset in self?.storeImage(data, at: offset) }
         // Who is linked is shown in Settings as it changes.
@@ -163,7 +164,7 @@ import SyncrCompanion
     /// A refusal or failure for the status bar.
     package var onSay: ((String) -> Void)?
 
-    /// Whether the pill, the ring and the AI Lasso may offer anything now.
+    /// Whether Ask and Draw may be offered now.
     package var canBeAsked: Bool {
         guard let s = snapshot, let id = noteID, pass == nil, sketchRun == nil else { return false }
         return CompanionStore.settings(s).mode != .off && model.isWritable(id)
@@ -281,7 +282,7 @@ import SyncrCompanion
     package func adopt(_ s: NoteSnapshot) {
         guard s.noteId == noteID, s.localSequence >= (snapshot?.localSequence ?? 0) else { return }
         snapshot = s; updateUI()
-        detail.companionPage.refresh()
+        detail.refreshAsk()
     }
     /// Reflow margin anchors after local typography changes without configuring the
     /// engine, issuing a provider request, or submitting a note command.
@@ -454,7 +455,7 @@ import SyncrCompanion
         // An ask is a read too: Syncr does not answer the same writing again by itself.
         if !reading { written[id]?.read() }
         agentLink.expect(askedFor, note: id)
-        detail.companionPage.refresh()
+        detail.refreshAsk()
         // A Sketch draws into its run; an ask may draw after its words, a pause instead of them, under the same passage.
         if let sketch { state.sketch = sketch; state.pageRegion = input.pageRegion }
         else if kind == .ask || reading || replyThread != nil, !text.isEmpty, sketchRun == nil, !detail.sketchPen.active, let span = input.selection,
@@ -797,7 +798,7 @@ import SyncrCompanion
             else if !run.storing { endSketch(run) }
         }
         showLive()
-        detail.companionPage.refresh()
+        detail.refreshAsk()
         // A pause that drew has read this text: the next one looks only at what changes after it.
         if commit, state.reading, state.sketch?.begun == true { previousPassText = state.text }
         if cancelEngine, let engine = engines[state.noteID] { inOrder { await engine.cancel() } }

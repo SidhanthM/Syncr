@@ -33,7 +33,6 @@ import SyncrMacKit
     func focusBody() { calls.append("focus-body") }
     func documentView() { calls.append("document-view") }
     func choosePassage() { calls.append("choose-passage") }
-    func toggleAILasso() { calls.append("ai-lasso") }
     func challenge() { calls.append("challenge") }
     func zoomIn() { calls.append("zoom-in") }
     func zoomOut() { calls.append("zoom-out") }
@@ -66,7 +65,7 @@ import SyncrMacKit
         .settings: ["open settings"], .hotkeys: ["open hotkeys"], .commandPalette: ["open commandPalette"],
         .askSyncr: ["ask all=false"], .askAllReaders: ["ask all=true"], .sketchSelection: ["sketch"],
         .sketchWithInstruction: ["sketch-with-instruction"],
-        .challengeSelection: ["challenge"], .choosePassage: ["choose-passage"], .aiLasso: ["ai-lasso"],
+        .challengeSelection: ["challenge"], .choosePassage: ["choose-passage"],
         .toggleCompanionOff: ["toggle-companion-off"],
         .companionSettings: ["companion-settings"], .lastCompanionRequest: ["last-request"],
         .undoCompanion: ["undo-agent redo=false"], .redoCompanion: ["undo-agent redo=true"],

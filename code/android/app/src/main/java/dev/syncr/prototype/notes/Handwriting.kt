@@ -7,21 +7,8 @@ import dev.syncr.core.SketchRect
 import dev.syncr.core.StrokeCluster
 import dev.syncr.core.strokeClusters
 
-/** Strokes closer down the page than this are one block of writing, as on the Mac. */
-private const val LINE_GAP = 90f
-
 /** Room round the chosen writing in the picture, for the tags. */
 private const val TAG_ROOM = 48f
-
-/** The blocks of writing made by these stroke boxes, top to bottom. */
-internal fun inkBlocks(boxes: List<Bounds>): List<Bounds> {
-    val blocks = ArrayList<Bounds>()
-    for (box in boxes.sortedBy { it.top }) {
-        val last = blocks.lastOrNull()
-        if (last != null && box.top - last.bottom <= LINE_GAP) blocks[blocks.lastIndex] = union(last, box) else blocks += box
-    }
-    return blocks
-}
 
 internal fun union(a: Bounds, b: Bounds) = Bounds(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
 

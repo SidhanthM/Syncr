@@ -38,7 +38,7 @@ package enum SlashCatalog {
         "strike": (PenArtData.strike, .inline(open: "~~", close: "~~")), "highlight": (PenArtData.highlighter, .inline(open: "==", close: "==")),
         "inlinecode": (PenArtData.code, .inline(open: "`", close: "`")),
         "link": (PenArtData.link, .link), "note": (PenArtData.note, .note), "date": (PenArtData.calendar, .date), "time": (PenArtData.clock, .time),
-        "ask": (PenArtData.ailasso, .ask), "sketch": (PenArtData.mode_draw, .sketch)
+        "ask": (PenArtData.companion, .ask), "sketch": (PenArtData.mode_draw, .sketch)
     ]
     /// The core's command table in menu order, read once. A command with no action is a bug a check catches.
     package static let builtIn: [EditorCommand] = slashCommands().sorted { $0.order < $1.order }.map { row in

@@ -83,7 +83,7 @@ internal class CanvasTextInput(private val host: FrameLayout) {
     }
 
     /** The box round characters [lo] to [hi] of the field, in canvas units. */
-    fun boundsOf(lo: Int, hi: Int): RectF? {
+    private fun boundsOf(lo: Int, hi: Int): RectF? {
         val field = edit ?: return null
         val rect = bounds ?: return null
         val layout = field.layout ?: return null

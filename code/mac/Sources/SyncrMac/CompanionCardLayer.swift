@@ -187,6 +187,11 @@ package struct LiveAnswer: Equatable {
         let ids = Dictionary(cardIDs.map { (ObjectIdentifier($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
         return companionCards.map { (ids[ObjectIdentifier($0.0)], $0.0, $0.1, $0.2, $0.3, $0.4) }
     }
+    /// Opens the reply line of the answer that drawing `sketch` belongs to; nil where that answer takes no reply.
+    func reply(under sketch: String) -> (() -> Void)? {
+        guard case .sketch(let anchor, _, _, _, _, _, _)? = storedItem(sketch)?.body else { return nil }
+        return companionCards.lazy.compactMap { $0.0 as? ThreadCard }.first { $0.content.anchor == anchor }?.controls.reply
+    }
     /// The note's document went away: what was known about its cards goes too.
     package func forgetNote() {
         revealing = nil; replying = []; fresh = []; replies = replies.filter { !$0.value.stringValue.isEmpty }; knownItems = nil; knownImages = nil; finishedAnswer = nil; lastShown = nil

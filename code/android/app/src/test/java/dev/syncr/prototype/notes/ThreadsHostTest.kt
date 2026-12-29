@@ -414,9 +414,15 @@ class ThreadsHostTest {
         assertEquals(642f, PillPlacement.place(Bounds(100f, 700f, 300f, 780f), 100f, 50f, screen, 28f, 8f, 8f, preferBelow = true).second, 0f)
     }
 
-    @Test fun theRingTakesTheWholeParagraph() {
-        assertEquals(Passage("tb", 4, "two words"), paragraphAt("tb", "a\n  two words  \n\nb", 6))
-        assertNull(paragraphAt("tb", "a\n\nb", 2))
+    @Test fun aSelectionAsksAboutItsWordsThenItsWritingThenItsDrawing() {
+        val texts = mapOf("t" to "  words here  ", "blank" to " ")
+        fun of(vararg ids: String, reply: String? = "sketch") = selectionTarget(ids.toSet(), texts::get, setOf("d1", "d2")) { reply }
+        assertEquals(SelectionTarget.Words(Passage("t", 2, "words here")), of("s", "d1", "t"))
+        assertEquals(SelectionTarget.Writing(setOf("s")), of("s", "d1", "blank"))
+        assertEquals(SelectionTarget.Drawing("sketch"), of("d1", "d2"))
+        assertNull(of("d1", reply = null))
+        assertNull(of("blank", "d1"))
+        assertNull(of())
     }
 
     @Test fun theAiLassoTakesTheWordsInsideTheLoop() {

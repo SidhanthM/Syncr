@@ -144,7 +144,7 @@ package struct CompanionThreadContent: Equatable {
     package let row = AnswerRow()
     package var buttons: [String] { row.titles }
     var hover: ((Bool) -> Void)?
-    private var controls: Controls
+    private(set) var controls: Controls
     private let width: CGFloat
     private var mini: NSBezierPath?
     /// The drawing while the answer is in the hand, in the card's units.

@@ -168,7 +168,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         return foldedOf.second
     }
 
-    private fun controls(): List<CardControl> = text.controls() + sketches.controls + listOfNotNull(ringControl())
+    private fun controls(): List<CardControl> = text.controls() + sketches.controls
 
     private fun controlAt(sx: Float, sy: Float): CardControl? {
         val m = viewport.mapping ?: return null
@@ -188,18 +188,12 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             viewport.mapping?.toScreen(control.x, control.y)?.let { (x, y) -> callbacks.onAnswerHeld(control.id, x, y) }
             return
         }
-        if (control.action == CardAction.ASK) {
-            forgetChosen()
-            chosen = ring()?.let { (passage, box) -> Chosen(passage, box, crop = if (passage == null) prepare(box) else null) }
-            invalidate()
-            return
-        }
         callbacks.onControl(control)
         if (control.action == CardAction.FOLD) showRow(control.id)
     }
 
     private val nodes = ControlNodes(this, { controls().filterNot { it.quiet } + loops() }, spot = { c -> viewport.mapping?.toScreen(c.x, c.y) },
-        hold = { c -> (c.action != CardAction.ASK && c.action != CardAction.RENAME && c.action != CardAction.STOP).also {
+        hold = { c -> (c.action != CardAction.RENAME && c.action != CardAction.STOP).also {
             if (it) viewport.mapping?.toScreen(c.x, c.y)?.let { (x, y) -> callbacks.onAnswerHeld(c.id, x, y) }
         } }, more = { named(it) }) { control ->
         (!props.reading || control.action == CardAction.FOLD).also { if (it) press(control) }
@@ -658,8 +652,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         contentDark = night
         titleDisplay = title
         scene.load(state)
-        hovered = null
-        blocks = null
         selection.dropIfStale()
         refreshGeometry()
         text.penBusy = { activePointer != -1 || android.os.SystemClock.uptimeMillis() - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS }
@@ -798,7 +790,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         dry.clearHandoffInk()
         deselect()
         forgetChosen()
-        hovered = null
         syncr = null
         if (noteId != null) scope.launch { syncr = callbacks.companionAuthor().takeIf { it.isNotEmpty() }; showText(typer.editingBlock) }
         viewport.reset(if (canvasMode != null) null else restoredViewport?.takeIf { it.first == noteId }?.second)
@@ -878,22 +869,17 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         frame.background(textSnapshot)
         renderer.draw(canvas, frame, overlay)
         drawLassoAndSelection(canvas, m)
-        drawRing(canvas, m)
+        drawChosen(canvas, m)
         showPill(m)
         mode?.drawMinimap(canvas, width, height, m, minimapColours)
     }
 
-    /** What the gutter ring or the AI Lasso chose: its words, if any, its box in canvas units, the loop and the crop of its ink. */
-    private class Chosen(val passage: Passage?, val box: RectF, val loop: List<Pt>? = null, val crop: Deferred<TaggedCrop?>? = null)
+    /** What the AI Lasso chose: its words, if any, its box in canvas units, the loop and the crop of its ink. */
+    private class Chosen(val passage: Passage?, val box: RectF, val loop: List<Pt>, val crop: Deferred<TaggedCrop?>? = null)
     private var chosen: Chosen? = null
     /** Counts what makes a loop's words, still being found, no longer wanted. */
     private var choosing = 0
-    /** The paragraph, or with no words the block of handwriting, last under the hovering pen. */
-    private var hovered: Pair<Passage?, RectF>? = null
-    /** The blocks of handwriting, made when the pen first hovers over a note as it now is. */
-    private var blocks: List<Bounds>? = null
-
-    /** What the Ask pill is for: the words selected in the field, else what the ring or the AI Lasso chose. */
+    /** What the Ask pill is for: the words selected in the field, else what the AI Lasso chose. */
     private fun chosenSubject(): Pair<PillSubject, RectF>? {
         if (props.reading) return null
         typer.selection()?.let { (passage, box) -> return PillSubject(passage) to box }
@@ -911,34 +897,8 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
     /** The crop of the handwriting chosen last, for the debug hook. */
     internal fun chosenInk(): Deferred<TaggedCrop?>? = chosen?.crop
 
-    /** What the gutter ring is beside: the caret's paragraph, else what the pen last hovered over. */
-    private fun ring(): Pair<Passage?, RectF>? = if (props.reading) null else typer.caretParagraph() ?: hovered.takeIf { !typer.input.active }
-
-    private fun ringControl(): CardControl? = ring()?.let { (passage, box) -> CardControl(RING, CardAction.ASK, box.left - RING_OUT, box.top + RING_DOWN, on = passage == null) }
-
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * density; color = accent }
-
-    private fun drawRing(canvas: Canvas, m: SheetMapping) {
-        chosen?.let { c ->
-            val around = c.loop ?: if (c.crop == null) null else
-                listOf(c.box.left to c.box.top, c.box.right to c.box.top, c.box.right to c.box.bottom, c.box.left to c.box.bottom)
-            around?.let { canvas.drawPath(screenPath(it, m, close = true), dottedPaint) }
-        }
-        val ring = ringControl() ?: return
-        val (x, y) = m.toScreen(ring.x, ring.y)
-        canvas.drawCircle(x, y, 7f * density, ringPaint)
-    }
-
-    /** The document's paragraph at canvas height [y], and its box. */
-    private fun paragraphUnder(y: Float): Pair<Passage?, RectF>? {
-        val block = textSnapshot?.textBlocks?.firstOrNull { it.role == dev.syncr.core.TextRole.DOCUMENT && !it.tombstone } ?: return null
-        val lines = text.lines()
-        val line = lines.firstOrNull { y >= it.top && y < it.bottom } ?: return null
-        val passage = paragraphAt(block.id, block.text, line.start) ?: return null
-        val from = block.text.lastIndexOf('\n', passage.start - 1) + 1
-        val within = lines.filter { it.start >= from && it.start < passage.start + passage.text.length }
-        if (within.isEmpty()) return null
-        return passage to RectF(MacMetrics.TEXT_X, within.first().top, MacMetrics.TEXT_X + maxOf(200f, block.width - 200f), within.last().top + 2 * RING_DOWN)
+    private fun drawChosen(canvas: Canvas, m: SheetMapping) {
+        chosen?.let { canvas.drawPath(screenPath(it.loop, m, close = true), dottedPaint) }
     }
 
     /** The owner's strokes on show, each with its box in canvas units. */
@@ -950,13 +910,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
                 if (!ink[4 * i].isNaN()) put(p.id, Bounds(ink[4 * i].toFloat(), ink[4 * i + 1].toFloat(), ink[4 * i + 2].toFloat(), ink[4 * i + 3].toFloat()))
             }
         }
-    }
-
-    /** The block of handwriting at a canvas point, or just right of the gutter it is over. */
-    private fun blockUnder(x: Float, y: Float): Pair<Passage?, RectF>? {
-        val all = blocks ?: inkBlocks(ownerInk().values.toList()).also { blocks = it }
-        val block = all.firstOrNull { x >= it.left - 2 * RING_OUT && x <= it.right && y >= it.top && y <= it.bottom } ?: return null
-        return null to RectF(block.left, block.top, block.right, block.bottom)
     }
 
     /** The handwriting in [box] (canvas units) with the sheet's strokes, copied for the companion. Copies no samples. */
@@ -992,19 +945,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         return scope.async(Dispatchers.Default) { taggedCrop(hand, author(), { h, region, clusters -> cropPicture(note, rooms, folds, h, region, clusters) }) }
     }
 
-    /** Not between the strokes of writing: a ring that came and went with each would redraw the page under the pen. */
-    private fun hoverParagraph(event: MotionEvent) {
-        if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || typer.input.active) return
-        if (event.eventTime - lastPenUp < dev.syncr.prototype.ui.theme.Motion.PEN_QUIET_MS) return
-        val m = viewport.mapping ?: return
-        val (x, y) = m.toSheet(event.x, event.y)
-        if (hovered?.second?.let { y >= it.top && y < it.bottom } == true) return
-        val next = paragraphUnder(y) ?: blockUnder(x, y)
-        if (next == hovered) return
-        hovered = next
-        invalidate()
-    }
-
     /**
      * The AI Lasso closed: the owner's writing and the words inside the loop become what is chosen. The words are found off
      * the main thread, and the writing's crop is made there too.
@@ -1013,7 +953,7 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         val note = textSnapshot ?: return
         if (loop.size < 3) return
         val taken = scene.strokesInLasso(loop) - scene.sketchStrokeIds
-        val writing = if (taken.isEmpty()) null else ownerInk().filterKeys { it in taken }.values.reduceOrNull(::union)
+        val writing = inkAround(taken)
         val gaps = text.extras()?.first.orEmpty()
         val areas = note.textBlocks.filter { !it.tombstone }.map { b ->
             if (b.role == dev.syncr.core.TextRole.DOCUMENT) TextArea(b.id, b.text, MacMetrics.TEXT_X, MacMetrics.TEXT_Y, maxOf(200f, b.width - 200f), gaps)
@@ -1025,16 +965,38 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             if (mine != choosing || props.reading) return@launch
             if (passage == null && writing == null) { callbacks.onError("Loop some writing or words to ask about them."); return@launch }
             val box = RectF(loop.minOf { it.first }, loop.minOf { it.second }, loop.maxOf { it.first }, loop.maxOf { it.second })
-            chosen = Chosen(passage, box, loop, writing?.let { prepare(RectF(it.left, it.top, it.right, it.bottom), taken) })
+            chosen = Chosen(passage, box, loop, writing?.let { prepare(it, taken) })
             invalidate()
         }
     }
 
+    /** The box round the strokes [ids], in canvas units; null when none is the owner's. */
+    private fun inkAround(ids: Set<String>): RectF? = ownerInk().filterKeys { it in ids }.values.reduceOrNull(::union)
+        ?.let { RectF(it.left, it.top, it.right, it.bottom) }
+
+    /** What the selection's Ask and Draw are about; null when nothing in it can be asked about, or while it is being dragged. */
+    internal fun selectionTarget(): SelectionTarget? {
+        if (props.reading || selection.gesture != null) return null
+        return selectionTarget(selection.ids, { scene.text(it)?.text }, scene.sketchStrokeIds) {
+            // Only a drawing under words takes a reply: a pinned one has no words to reply about.
+            val id = scene.sketchesTouched(selection.ids).keys.singleOrNull()
+            id.takeIf { scene.sketches.any { s -> s.id == id && !s.pinned } }
+        }
+    }
+
+    /** [target] as an ask. Handwriting's picture is started here and outlives the selection. */
+    internal fun subjectOf(target: SelectionTarget): PillSubject? = when (target) {
+        is SelectionTarget.Words -> PillSubject(target.passage)
+        is SelectionTarget.Writing -> inkAround(target.strokes)?.let { prepare(it, target.strokes) }?.let { PillSubject(null, it) }
+        is SelectionTarget.Drawing -> null
+    }
+
     private var reportedPill: Pair<PillSubject, RectF>? = null
 
-    /** Lets go of the chosen passage, so the pill goes. */
+    /** Lets go of what was chosen or selected, so its pill goes. */
     internal fun dismissChosen() {
         forgetChosen()
+        selection.clear()
         typer.input.collapse()
         invalidate()
     }
@@ -1146,7 +1108,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
         if (nodes.explore(event)) return true
         if (props.reading || !isPenTool(event.getToolType(0))) return super.onHoverEvent(event)
         stylus.hover(event, this)
-        hoverParagraph(event)
         return true
     }
 
@@ -1182,7 +1143,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
             chromeAtDown = props.chromeOpen; selectionAtDown = selection.ids.isNotEmpty()
             callbacks.onPasteOffer(null)
             forgetChosen()
-            if (isPenTool(event.getToolType(0))) hovered = null
             typer.newTouch()
             callbacks.onTouchStart()
             scroller.forceFinished(true)
@@ -1677,11 +1637,6 @@ class NoteCanvasView(context: Context) : FrameLayout(context) {
 
         /** A canvas sketch is laid out this wide at least: the most the core draws. */
         private const val SKETCH_WIDTH = 1400f
-
-        /** The gutter ring: left of its column and down from its paragraph's top, in canvas units. */
-        private const val RING = "ring"
-        private const val RING_OUT = 50f
-        private const val RING_DOWN = 30f
 
         /** Strokes per eraser command; the core's batch limit is 1,024. */
         private const val MAX_ERASE_BATCH = 1024

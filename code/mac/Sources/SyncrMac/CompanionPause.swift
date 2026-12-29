@@ -124,7 +124,7 @@ extension CompanionController {
 @MainActor package final class AnswersControl: NSView {
     package static let spentLine = "Syncr won’t answer by itself again today. Asking still works."
     private static let choices: [(mode: SyncrCore.CompanionMode, title: String, line: String)] = [
-        (.whenAsked, "When I ask", "Only when you press Ask Syncr."),
+        (.whenAsked, "When I ask", "Only when you press Ask or Draw."),
         (.thinksWithYou, "When I pause", "When you write a ? or an =, and sometimes when you stop for a while."),
     ]
     package private(set) var mode: SyncrCore.CompanionMode?

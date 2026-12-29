@@ -87,6 +87,8 @@ package struct ThicknessPreview {
     }
     /// What is selected changed (`ids` empty: nothing is): the pad is told.
     package var onSelection: (_ note: String?, _ ids: [String]) -> Void = { _, _ in }
+    /// A loop has closed (canvas units), after `selection` took what is in it.
+    var onLasso: ([Pt]) -> Void = { _ in }
     /// The lasso in progress, in canvas units, and whether it is a dragged rectangle.
     package private(set) var lasso: [Pt] = []
     package private(set) var lassoIsBox = false
@@ -303,6 +305,7 @@ package struct ThicknessPreview {
             polygon = [Pt(a.x, a.y), Pt(b.x, a.y), Pt(b.x, b.y), Pt(a.x, b.y)]
         } else { polygon = path }
         selectLasso(polygon)
+        onLasso(polygon)
         changed()
     }
 

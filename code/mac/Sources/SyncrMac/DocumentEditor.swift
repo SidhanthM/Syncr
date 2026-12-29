@@ -570,6 +570,8 @@ import AppKit
     package var onHistory: ((Bool) -> Void)?
     package var onTask: ((Int) -> Void)?
     var onLinkClick: ((Any) -> Bool)?
+    /// A drag in the text started or ended (`super.mouseDown` returns when the button comes up).
+    package var onSelecting: ((Bool) -> Void)?
     #if SYNCR_DEBUG_CONTROL
     func debugClick(_ offset: Int) {
         guard offset < string.utf16.count, let manager = layoutManager, let container = textContainer, let window else { return }
@@ -636,6 +638,8 @@ import AppKit
             }
         }
         if let task = task(at: p) { onTask?(task); return }
+        onSelecting?(true)
+        defer { onSelecting?(false) }
         super.mouseDown(with: event)
     }
 }

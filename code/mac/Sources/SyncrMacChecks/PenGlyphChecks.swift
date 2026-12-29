@@ -12,8 +12,8 @@ import SyncrMacKit
     let home = [PenArtData.settings, PenArtData.tablet, PenArtData.nibplus, PenArtData.note, PenArtData.canvas, PenArtData.search, PenArtData.archive,
                 PenArtData.bin, PenArtData.move, PenArtData.rename, PenArtData.share, PenArtData.import, PenArtData.back, PenArtData.close,
                 PenArtData.check, PenArtData.boxlasso, PenArtData.copy, PenArtData.cut, PenArtData.duplicate, PenArtData.style, PenArtData.paste]
-    // The AI Lasso's head and the small bold glyphs, centred too.
-    let page = [PenArtData.ailasso, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_more]
+    // The small bold glyphs and Settings' sections, centred too.
+    let page = [PenArtData.companion, PenArtData.phone, PenArtData.palette, PenArtData.keyboard, PenArtData.page_open, PenArtData.page_pin, PenArtData.page_more]
     // The settings drawings: their parts line up on the sheet, so they are not centred.
     let drawings = [PenArtData.art_ring, PenArtData.art_circle, PenArtData.art_wifi, PenArtData.art_bluetooth, PenArtData.art_slash,
                     PenArtData.art_phone]

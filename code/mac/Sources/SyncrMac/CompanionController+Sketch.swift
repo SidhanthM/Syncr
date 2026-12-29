@@ -46,7 +46,7 @@ extension CompanionController {
         guard let id = noteID else { return }
         // A read-along pass does not stand in the way: it gives way when the sheet is answered.
         guard pass?.reading ?? (sketchRun == nil) else { say(Self.stillAnswering); return }
-        // A click in the sheet puts a handwriting choice away: it is kept from here.
+        // A click in the sheet ends the lasso's selection: it is kept from here.
         let choice = detail.companionPage.ink
         prepareSketch()
         SheetDialog.prompt(over: detail.window, title: "Sketch with Instruction", initial: "", placeholder: "a sequence diagram, a side view…", ok: "Sketch") { [weak self] answer in
@@ -129,7 +129,7 @@ extension CompanionController {
 
     // MARK: Marks on handwriting
 
-    /// Pill opened over handwriting: crop and clusters are made off the main thread, discarded if the pill closes.
+    /// Handwriting was lassoed: crop and clusters are made off the main thread, discarded if the strokes change.
     func inkChosen(_ choice: CompanionInkChoice?) {
         if preparedInk?.choice == choice { return }
         preparedInk?.task.cancel(); preparedInk = nil
@@ -160,7 +160,7 @@ extension CompanionController {
     func sketchMarks(_ choice: CompanionInkChoice, instruction: String, typed: Bool = false, source: (any SketchSource)? = nil) {
         guard let id = noteID, mayStart(id, typed: typed) else { return }
         if source == nil, recordedProvider == nil, !preferences.hasBothModels { say("Choose a model in Settings, under Companion"); showSettings(); return }
-        // The pill is about to close, which throws the preparation away: take it first.
+        // Storing anything throws the preparation away: take it first.
         let ready = preparedInk?.choice == choice ? preparedInk?.task : nil
         preparedInk = nil
         detail.documentEditor.flush()
@@ -212,7 +212,7 @@ extension CompanionController {
         detail.sketchPen.onHandedOver = { [weak self] in
             guard let self, self.sketchRun === run else { return }
             self.sketchRun = nil
-            self.detail.companionPage.refresh()
+            self.detail.refreshAsk()
         }
         showLive()
     }
@@ -280,7 +280,7 @@ extension CompanionController {
         guard sketchRun === run else { return }
         run.task?.cancel(); run.begun = false; sketchRun = nil
         detail.sketchPen.clear()
-        detail.companionPage.refresh()
+        detail.refreshAsk()
         if status == "Sketching…" { setStatus("Ready") }
     }
     func stopReplay() {

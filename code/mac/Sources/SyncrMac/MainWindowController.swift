@@ -419,7 +419,7 @@ import SyncrCore
         if let text = target?.firstResponder as? NSTextView, text.isEditable, KeyBinding(event: event) == KeyBinding("\u{7f}") { text.keyDown(with: event); return true }
         guard target === window, window.isKeyWindow, window.attachedSheet == nil else { return false }
         if settingsWindow.isShown { return settingsKey(event) }
-        if event.keyCode == 53, detail.companionPage.leaveLasso() { return true }
+        if event.keyCode == 53, detail.companionPage.letGo() { return true }
         // Esc stops Syncr, after the slash menu, letters being composed, the lasso and a field that has the keys (title, filter, reply line) have had it.
         let typing = target?.firstResponder as? NSTextView
         if event.keyCode == 53, companion.working, !detail.documentEditor.menuOpen, typing?.hasMarkedText() != true, typing?.isFieldEditor != true { companion.stopWriting(); return true }

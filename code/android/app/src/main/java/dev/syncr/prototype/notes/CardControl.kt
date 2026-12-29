@@ -13,13 +13,11 @@ enum class CardAction { REPLY, FOLD, DISMISS,
     /** The note's title, drawn on the page. */
     RENAME,
     /** The loop of a dragged answer's handle; drawn and held by the view's own drag layer. */
-    MOVE,
-    /** The gutter ring beside a paragraph: a plain ring, not a button. */
-    ASK }
+    MOVE }
 
 /**
  * A control of size [w] by [h] canvas units, centred at ([x], [y]), on the answer or drawing [id]. [on] means folded (for
- * FOLD) or handwriting (for ASK), and only a finger can tap it, so the pen writes over it.
+ * FOLD), and only a finger can tap it, so the pen writes over it.
  */
 data class CardControl(val id: String, val action: CardAction, val x: Float, val y: Float, val on: Boolean = false,
     val w: Float = BUTTON, val h: Float = BUTTON, val said: String = "",
@@ -36,7 +34,6 @@ data class CardControl(val id: String, val action: CardAction, val x: Float, val
         CardAction.ASK_AGAIN -> "Ask again"
         CardAction.RENAME -> "Rename the note"
         CardAction.MOVE -> "Move answer"
-        CardAction.ASK -> if (on) "Ask about this handwriting" else "Ask about this paragraph"
     } + if (said.isEmpty()) "" else ". $said"
 
     fun moved(dx: Float, dy: Float) = copy(x = x + dx, y = y + dy)

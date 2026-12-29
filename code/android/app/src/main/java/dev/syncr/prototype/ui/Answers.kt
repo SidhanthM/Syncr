@@ -67,7 +67,7 @@ internal data class TitleRow(val right: Float, val middle: Float, val wordsEnd: 
 
 /** What the control says and offers: every mode, so Off can be left again. */
 internal val ANSWER_CHOICES = listOf(
-    Triple(CompanionMode.WHEN_ASKED, "When I ask", "Only when you press Ask Syncr."),
+    Triple(CompanionMode.WHEN_ASKED, "When I ask", "Only when you press Ask or Draw."),
     Triple(CompanionMode.THINKS_WITH_YOU, "When I pause", "When you write a ? or an =, and sometimes when you stop for a while."),
     Triple(CompanionMode.OFF, "Off", "No answers in this note, even when you ask."),
 )

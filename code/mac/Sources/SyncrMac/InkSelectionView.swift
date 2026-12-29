@@ -12,18 +12,20 @@ import SyncrCore
     private let cell: CGFloat
 
     private let onPaper: Bool
+    private let word: NSAttributedString?
 
-    /// `onPaper`: the button lies on the page (a card's), not on a themed surface.
-    init(_ art: PenArtData.Art, label: String, tint: NSColor? = nil, cell: CGFloat = 34, glyph: CGFloat = 20, onPaper: Bool = false, run: @escaping () -> Void) {
+    /// `word`: shown after the glyph. `onPaper`: the button lies on the page (a card's), not on a themed surface.
+    init(_ art: PenArtData.Art, label: String, word: String? = nil, tint: NSColor? = nil, cell: CGFloat = 34, glyph: CGFloat = 20, onPaper: Bool = false, run: @escaping () -> Void) {
         self.art = art; self.tint = tint ?? (onPaper ? Paper.ink : Theme.ink); self.run = run; self.cell = cell; self.glyph = glyph; self.onPaper = onPaper
-        super.init(frame: NSRect(x: 0, y: 0, width: cell, height: cell))
+        self.word = word.map { NSAttributedString(string: $0, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: onPaper ? Paper.ink : Theme.ink]) }
+        super.init(frame: NSRect(x: 0, y: 0, width: cell + (self.word.map { ceil($0.size().width) + 6 } ?? 0), height: cell))
         toolTip = label
         setAccessibilityRole(.button); setAccessibilityLabel(label)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var isFlipped: Bool { true }
-    override var intrinsicContentSize: NSSize { NSSize(width: cell, height: cell) }
+    override var intrinsicContentSize: NSSize { frame.size }
     override var acceptsFirstResponder: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -37,7 +39,8 @@ import SyncrCore
             NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 8, yRadius: 8).fill()
         }
         tint.setFill()
-        PenGlyphView.path(art, in: CGRect(x: (bounds.width - glyph) / 2, y: (bounds.height - glyph) / 2, width: glyph, height: glyph)).fill()
+        PenGlyphView.path(art, in: CGRect(x: (cell - glyph) / 2, y: (bounds.height - glyph) / 2, width: glyph, height: glyph)).fill()
+        word?.draw(at: NSPoint(x: cell - 3, y: (bounds.height - (word?.size().height ?? 0)) / 2))
     }
 }
 
@@ -61,23 +64,32 @@ import SyncrCore
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The pill above the box: Style, Copy, Cut, Duplicate, Delete.
+/// The menu above the box: Ask and Draw where there is something to ask about, then Style, Copy, Cut, Duplicate, Delete.
 @MainActor final class InkPill: RaisedSurface {
     static let cell: CGFloat = 36
     private(set) var style: InkGlyphButton!
-    init(session: InkEditSession, openStyle: @escaping () -> Void) {
+    private let asking: [InkGlyphButton]
+    private var editing: [InkGlyphButton] = []
+    init(session: InkEditSession, ask: @escaping () -> Void, draw: @escaping () -> Void, openStyle: @escaping () -> Void) {
+        asking = AskPill.buttons(ask: ask, draw: draw)
         super.init(radius: 12)
         style = InkGlyphButton(PenArtData.style, label: "Style", cell: Self.cell) { openStyle() }
-        let buttons: [InkGlyphButton] = [
+        editing = [
             style,
             InkGlyphButton(PenArtData.copy, label: "Copy", cell: Self.cell) { [weak session] in session?.copySelection() },
             InkGlyphButton(PenArtData.cut, label: "Cut", cell: Self.cell) { [weak session] in session?.cutSelection() },
             InkGlyphButton(PenArtData.duplicate, label: "Duplicate", cell: Self.cell) { [weak session] in session?.duplicateSelection() },
             InkGlyphButton(PenArtData.bin, label: "Delete", tint: Theme.disconnected, cell: Self.cell) { [weak session] in session?.deleteSelection() },
         ]
-        for (i, b) in buttons.enumerated() { b.frame.origin = NSPoint(x: 4 + CGFloat(i) * Self.cell, y: 4); addSubview(b) }
-        setFrameSize(NSSize(width: 8 + CGFloat(buttons.count) * Self.cell, height: 8 + Self.cell))
+        for button in asking + editing { addSubview(button) }
+        offer(ask: false, draw: false)
         setAccessibilityLabel("Selection actions")
+    }
+    func offer(ask: Bool, draw: Bool) {
+        asking[0].isHidden = !ask; asking[1].isHidden = !draw
+        var x: CGFloat = 4
+        for button in asking + editing where !button.isHidden { button.frame.origin = NSPoint(x: x, y: 4); x = button.frame.maxX }
+        setFrameSize(NSSize(width: x + 4, height: 8 + Self.cell))
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 }
@@ -203,12 +215,16 @@ import SyncrCore
     private let style: InkStylePanel
     private var pastePill: InkPastePill!
     private var styleOpen = false
+    /// What Ask and Draw may do with what is selected now.
+    var offers: () -> (ask: Bool, draw: Bool) = { (false, false) }
+    var ask: () -> Void = {}, draw: () -> Void = {}
 
     init(session: InkEditSession) {
         self.session = session
         style = InkStylePanel(session: session)
         super.init(frame: .zero)
-        pill = InkPill(session: session) { [weak self] in self?.toggleStyle() }
+        pill = InkPill(session: session, ask: { [weak self] in self?.act { $0.ask() } }, draw: { [weak self] in self?.act { $0.draw() } },
+                       openStyle: { [weak self] in self?.toggleStyle() })
         pastePill = InkPastePill { [weak self] in
             guard let self, let at = self.session.pastePrompt else { return }
             self.session.paste(at: at)
@@ -225,6 +241,8 @@ import SyncrCore
     func toCanvas(_ p: CGPoint) -> Pt { Pt(Float(p.x / mapping.scale + mapping.left), Float(p.y / mapping.scale + mapping.top)) }
 
     func debugOpenStyle() { styleOpen = session.selection != nil; refresh() }
+    /// The ask reads the selection first; then the box goes, to show the answer.
+    private func act(_ action: (InkSelectionOverlay) -> Void) { action(self); session.clearSelection() }
     private func toggleStyle() { styleOpen.toggle(); if styleOpen { style.reset() }; refresh() }
 
     /// Draws again and puts the controls where the box is.
@@ -236,6 +254,8 @@ import SyncrCore
         pill.isHidden = !showPill
         style.isHidden = !(showPill && styleOpen)
         if let frame, showPill {
+            let may = offers()
+            pill.offer(ask: may.ask, draw: may.draw)
             pill.style.tint = frame.ink.map { PadInkColour.nsColor($0, dark: isDark) } ?? Theme.accent
             let box = viewRect(frame.resting)
             let screen = InkBounds(left: 0, top: 0, right: Float(bounds.width), bottom: Float(bounds.height))

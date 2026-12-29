@@ -4,7 +4,7 @@ import SyncrMacKit
 import SyncrCompanion
 import SyncrCheckKit
 
-/// The pill, ring, AI Lasso, threads, Challenge and pause-drawing.
+/// Ask and Draw by a selection, the lasso, threads, Challenge and pause-drawing.
 @MainActor let companionPageSuite: [Check] = [
     Check("page.threads", "page") { try threadChecks() },
     Check("page.passage", "page") { try passageChecks() },
@@ -164,6 +164,17 @@ import SyncrCheckKit
     }
     var editor: MarkdownTextView { view.documentEditor.textView }
     var overlay: CompanionPageOverlay { view.companionPage }
+    /// The ordinary lasso round `points` of the overlay.
+    func lasso(_ points: [CGPoint]) {
+        let unit = overlay.toView(CGRect(x: 0, y: 0, width: 1000, height: 1000))
+        let loop = points.map { Pt(Float(($0.x - unit.minX) / unit.width * 1000), Float(($0.y - unit.minY) / unit.height * 1000)) }
+        view.debugLasso(loop)
+    }
+    /// What the lasso's menu shows, in order; empty while it is away.
+    func menu() -> [String] {
+        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+        return all(view).first { $0.accessibilityLabel() == "Selection actions" && !$0.isHidden }?.subviews.filter { !$0.isHidden }.compactMap { $0.accessibilityLabel() } ?? []
+    }
     func items() throws -> [CompanionItemView] {
         try editAndWait(rig.model, id) { _ in }.companionItems.filter { !$0.tombstone }
     }
@@ -178,29 +189,30 @@ import SyncrCheckKit
 @MainActor private func passageChecks() throws {
     let text = "The first paragraph is here.\n\nA second one follows it, with more words."
     let page = try Page(text), overlay = page.overlay, ns = text as NSString
-    try check(!overlay.button.isHidden && overlay.button.title == "Ask Syncr" && overlay.ring.isHidden, "passage: Ask Syncr stands on the note, with no ring until the pointer is on it")
-    // The gutter ring: the paragraph under the pointer, in the gutter or on its words; not between paragraphs.
-    let second = ns.range(of: "A second one follows it, with more words.")
-    let on = page.point(second.location + 3), gutter = CGPoint(x: page.point(second.location).x - 30, y: on.y)
-    try check(overlay.paragraph(at: on) == second && overlay.paragraph(at: gutter) == second, "passage: the paragraph under the pointer (\(String(describing: overlay.paragraph(at: gutter))))")
-    try check(overlay.paragraph(at: CGPoint(x: on.x, y: on.y + 200)) == nil && overlay.paragraph(at: CGPoint(x: -400, y: on.y)) == nil, "passage: none beyond the text")
-    overlay.choose(paragraph: second)
-    try check(page.editor.selectedRange() == second, "passage: the ring chooses the whole paragraph")
-    // From the keyboard: the paragraph holding the caret.
+    try check(overlay.pill.isHidden, "passage: nothing is selected, nothing is offered")
+    // Selected words: Ask and Draw beside them, once the drag is over.
+    let first = ns.range(of: "first paragraph")
+    page.view.documentEditor.textView.onSelecting?(true)
+    page.editor.setSelectedRange(first)
+    try check(overlay.pill.isHidden, "passage: the pill waits for the drag to end")
+    page.view.documentEditor.textView.onSelecting?(false)
+    let offered = overlay.pill.subviews.compactMap { $0.accessibilityLabel() }
+    try check(!overlay.pill.isHidden && offered == ["Ask", "Draw"], "passage: selected words offer Ask and Draw (\(offered))")
+    let on = page.point(first.location + 3)
+    try check(!overlay.pill.frame.contains(on) && overlay.bounds.contains(overlay.pill.frame), "passage: beside the words, not on them (\(overlay.pill.frame), \(on))")
     page.editor.setSelectedRange(NSRange(location: 4, length: 0))
+    try check(overlay.pill.isHidden, "passage: a bare caret puts it away")
+    // From the keyboard: the paragraph holding the caret.
     page.view.choosePassage()
-    try check(page.editor.selectedRange() == ns.range(of: "The first paragraph is here."), "passage: the command chooses the caret's paragraph")
-    // The AI Lasso: the text inside the loop.
-    page.editor.setSelectedRange(NSRange(location: 0, length: 0))
-    page.view.toggleAILasso()
-    try check(overlay.lassoArmed, "passage: the lasso is out")
+    try check(page.editor.selectedRange() == ns.range(of: "The first paragraph is here.") && !overlay.pill.isHidden, "passage: the command chooses the caret's paragraph")
+    // The lasso: the typed words inside the loop, let go of by Escape or a new loop.
     let words = ns.range(of: "second one follows")
     let a = page.point(words.location), b = page.point(NSMaxRange(words) - 1)
-    overlay.choose(loop: [CGPoint(x: a.x - 6, y: a.y - 14), CGPoint(x: b.x + 6, y: b.y - 14), CGPoint(x: b.x + 6, y: b.y + 14), CGPoint(x: a.x - 6, y: a.y + 14)])
-    try check(page.editor.selectedRange() == words, "passage: the loop's text is the passage (\(ns.substring(with: page.editor.selectedRange())))")
-    overlay.choose(loop: [CGPoint(x: 5, y: 700), CGPoint(x: 60, y: 700), CGPoint(x: 60, y: 760)])
-    try check(page.editor.selectedRange() == words, "passage: a loop with no text chooses nothing")
-    try check(overlay.leaveLasso() && !overlay.lassoArmed && !overlay.leaveLasso(), "passage: Escape leaves the lasso, once")
+    page.lasso([CGPoint(x: a.x - 6, y: a.y - 14), CGPoint(x: b.x + 6, y: b.y - 14), CGPoint(x: b.x + 6, y: b.y + 14), CGPoint(x: a.x - 6, y: a.y + 14)])
+    try check(page.editor.selectedRange() == words && !overlay.pill.isHidden, "passage: the loop's words are selected (\(ns.substring(with: page.editor.selectedRange())))")
+    try check(overlay.letGo() && page.editor.selectedRange().length == 0 && overlay.pill.isHidden && !overlay.letGo(), "passage: Escape lets go of them, once")
+    page.lasso([CGPoint(x: 5, y: 700), CGPoint(x: 60, y: 700), CGPoint(x: 60, y: 760)])
+    try check(page.editor.selectedRange().length == 0 && overlay.pill.isHidden, "passage: a loop with no words chooses nothing")
     page.rig.model.onChange = nil
 }
 
@@ -278,24 +290,20 @@ import SyncrCheckKit
 }
 
 @MainActor private func handwritingChecks() throws {
-    try check(Handwriting.blocks([CGRect(x: 0, y: 0, width: 10, height: 60), CGRect(x: 0, y: 120, width: 10, height: 60), CGRect(x: 0, y: 400, width: 10, height: 60)]).count == 2,
-              "handwriting: lines close together are one block")
     let page = try Page("Solve it.")
     try write(page)
     let overlay = page.overlay
     func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { overlay.toView(CGRect(x: x, y: y, width: 1, height: 1)).origin }
-    // The ring beside a block of handwriting.
-    overlay.pointer(at: at(250, 930))
-    try check(!overlay.ring.isHidden && overlay.ring.frame.maxX <= at(300, 930).x, "handwriting: the ring shows beside the writing (\(overlay.ring.frame))")
-    _ = overlay.ring.accessibilityPerformPress()
-    try check(overlay.ink?.text == nil && overlay.ink!.box.minX < 305 && overlay.ink!.box.maxX > 825, "handwriting: it chooses the whole block")
-    try check(overlay.leaveLasso() && overlay.ink == nil, "handwriting: Escape puts the choice away")
-    // The AI Lasso round the second word only.
-    page.view.toggleAILasso()
-    overlay.choose(loop: [at(720, 860), at(880, 860), at(880, 1000), at(720, 1000)])
+    // The lasso round the second word only: its menu asks and draws, and still edits.
+    page.lasso([at(720, 860), at(880, 860), at(880, 1000), at(720, 1000)])
     try check(overlay.ink.map { $0.box.minX > 700 && $0.text == nil } == true, "handwriting: the loop takes the strokes inside it (\(String(describing: overlay.ink)))")
+    try check(page.menu() == ["Ask", "Draw", "Style", "Copy", "Cut", "Duplicate", "Delete"], "handwriting: Ask and Draw lead the lasso's menu (\(page.menu()))")
+    try check(overlay.pill.isHidden, "handwriting: and no second pill")
+    page.companion.debugMode(0); settle(0.3)
+    try check(page.menu() == ["Style", "Copy", "Cut", "Duplicate", "Delete"], "handwriting: with the companion off only the editing is left (\(page.menu()))")
+    page.companion.debugMode(1); settle(0.3)
     // Both words, then a canned item of marks: the crop and clusters made ahead, the marks stored pinned to the canvas.
-    overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
+    page.lasso([at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
     settle(0.5)
     let owners = Set(page.rig.model.drawing!.strokes.compactMap(\.markId))
     page.companion.sketch(source: CannedSketchSource(CannedSketch.marks, chunk: 200, delayMs: 1))
@@ -316,7 +324,7 @@ import SyncrCheckKit
     settle(1)
     page.companion.debugScript(CannedSketch.marks, chunk: 400, delayMs: 1, askNow: false)
     settle(0.3)
-    overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
+    page.lasso([at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
     settle(0.3)
     page.companion.sketch()
     try spinMainLoop("the engine's marks are stored", timeout: 30) { (try? page.items())?.contains { if case .sketch = $0.body { return true }; return false } == true }
@@ -503,23 +511,16 @@ import SyncrCheckKit
     page.rig.model.onChange = nil
 }
 
-/// Only looped strokes are tagged and sent; mouse moves only look up blocks; the crop waits for no note read.
+/// Only looped strokes are tagged and sent; the crop waits for no note read.
 @MainActor private func chosenStrokeChecks() throws {
     let page = try Page("Solve it.")
     try write(page)
     let overlay = page.overlay
     func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { overlay.toView(CGRect(x: x, y: y, width: 1, height: 1)).origin }
     let strokes = overlay.strokes
-    var walks = 0
-    overlay.strokes = { walks += 1; return strokes() }
-    overlay.pointer(at: at(2000, 1500)); overlay.pointer(at: at(2000, 1600)); overlay.pointer(at: at(250, 930))
-    try check(walks == 1, "chosen: the blocks are worked out once, not at each move (\(walks))")
-    page.view.noteChanged()
-    overlay.pointer(at: at(2000, 1500))
-    try check(walks == 2, "chosen: and again after the strokes change (\(walks))")
     // A loop with a notch round the third stroke: inside the choice's box, outside the loop.
     let third = strokes().first { abs($0.box.minX - 760) < 10 }!
-    overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(796, 1000), at(796, 880), at(745, 880), at(745, 1000), at(260, 1000)])
+    page.lasso([at(260, 860), at(880, 860), at(880, 1000), at(796, 1000), at(796, 880), at(745, 880), at(745, 1000), at(260, 1000)])
     guard let choice = overlay.ink else { throw CheckFailure(description: "chosen: nothing chosen") }
     try check(choice.strokes.count == 3 && !choice.strokes.contains(third.id) && choice.box.contains(third.box), "chosen: the loop's strokes, not its box's")
     // With the library's worker held, as by a pad stroke's commit ahead of it, the crop is still made.
@@ -936,7 +937,7 @@ private let briefed = [#"{"type":"sketch","about":"How the calls branch."}"#,
         try write(page)
         let overlay = page.overlay
         @MainActor func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { overlay.toView(CGRect(x: x, y: y, width: 1, height: 1)).origin }
-        overlay.choose(loop: [at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
+        page.lasso([at(260, 860), at(880, 860), at(880, 1000), at(260, 1000)])
         page.companion.sketch(source: CannedSketchSource(CannedSketch.marks, chunk: 8, delayMs: 100))
         try spinMainLoop("the marks are asked for", timeout: 20) { page.shown }
         try check(page.line == "Reading your writing" && page.view.liveAnswer?.box != nil && page.view.documentEditor.imageGaps.isEmpty,

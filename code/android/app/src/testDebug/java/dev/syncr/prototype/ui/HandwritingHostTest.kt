@@ -174,11 +174,6 @@ class HandwritingHostTest {
         assertEquals(6, repo.live().first)
     }
 
-    @Test fun blocksOfWritingAreSplitByTheGapDownThePage() {
-        val blocks = inkBlocks(listOf(Bounds(0f, 400f, 10f, 440f), Bounds(0f, 0f, 10f, 40f), Bounds(50f, 100f, 90f, 150f)))
-        assertEquals(listOf(Bounds(0f, 0f, 90f, 150f), Bounds(0f, 400f, 10f, 440f)), blocks)
-    }
-
     @Test fun theRequestCarriesThePictureWhereTheMarksAreAndThePrompt() = withNote { repo ->
         val request = SketchTarget.over(crop(repo, write(repo))).request()
         val input = PhoneCompanion.sketchInput("Algebra", "2x = 10\nnext", PhoneCompanion.Span(0, 7), PhoneCompanion.MARK_INSTRUCTION, request)
