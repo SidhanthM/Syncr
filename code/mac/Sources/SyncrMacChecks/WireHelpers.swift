@@ -76,8 +76,11 @@ func previewSteps(_ plan: ReplayPlan) -> [ReplayStep] { plan.steps.filter { $0.p
         engine.waitIdle()
     }
 
-    func render(wet: Bool = true) throws -> [UInt8] {
-        try renderer.render(model.drawing, wet: wet ? engine.currentFrame : nil, viewport: viewport, dark: false, target: texture)
+    /// `dot`: the pen's dot with the wet ink.
+    func render(wet: Bool = true, dot: Bool = true) throws -> [UInt8] {
+        var frame = wet ? engine.currentFrame : nil
+        if !dot { frame?.hover = nil }
+        try renderer.render(model.drawing, wet: frame, viewport: viewport, dark: false, target: texture)
         var bytes = [UInt8](repeating: 0, count: rigWidth * rigHeight * 4)
         texture.getBytes(&bytes, bytesPerRow: rigWidth * 4, from: MTLRegionMake2D(0, 0, rigWidth, rigHeight), mipmapLevel: 0)
         return bytes

@@ -159,7 +159,7 @@ private final class ThemeSwatch: NSView {
         for view in [list, side] { view.translatesAutoresizingMaskIntoConstraints = false; addSubview(view) }
         NSLayoutConstraint.activate([list.leadingAnchor.constraint(equalTo: leadingAnchor), side.trailingAnchor.constraint(equalTo: trailingAnchor),
                                      side.topAnchor.constraint(equalTo: topAnchor)])
-        beside = [list.topAnchor.constraint(equalTo: topAnchor), list.widthAnchor.constraint(equalToConstant: 292),
+        beside = [list.topAnchor.constraint(equalTo: topAnchor), list.widthAnchor.constraint(equalToConstant: 280),
                   side.leadingAnchor.constraint(equalTo: list.trailingAnchor, constant: 18),
                   list.bottomAnchor.constraint(equalTo: bottomAnchor), side.bottomAnchor.constraint(equalTo: bottomAnchor)]
         stacked = [side.leadingAnchor.constraint(equalTo: leadingAnchor), list.topAnchor.constraint(equalTo: side.bottomAnchor, constant: 14),

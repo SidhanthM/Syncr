@@ -524,7 +524,7 @@ private func commitStep(_ plan: ReplayPlan) -> ReplayStep { plan.steps.last! }
         try rig.feed(previewSteps(plan))
         let strokes = rig.engine.currentFrame.strokes
         try check(strokes.count == 1 && strokes[0].highlighter && strokes[0].pieces.count > 2, "highlighter is live in several pieces (\(strokes.first?.pieces.count ?? 0))")
-        let pixels = try rig.render()
+        let pixels = try rig.render(dot: false) // where the dot stops depends on how the frames were batched
         try check(inkPixels(pixels) > 1000, "highlighter has ink")
         // Pixels along the line, in the middle of its width, including where pieces overlap.
         centre.append(contentsOf: stride(from: 250, to: 950, by: 50).map { pixel(pixels, $0, 375) })
