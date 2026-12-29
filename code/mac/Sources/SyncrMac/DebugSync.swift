@@ -13,7 +13,6 @@ import SyncrCore
 /// - sync-text <note> <word>: a text block holding the word
 /// - sync-margin <note>: a margin note on the first text block (adds the anchor)
 /// - sync-bulk <note> <count>: count long strokes (8,000 samples each), a big note for cutting a transfer
-/// - sync-count <note>: `link: sync-count note=<id> ops=<n>`
 /// - sync-strokes <note>: `link: sync-strokes note=<id> ids=<id>:<x>:<y>,...`, live strokes, first sample as stored
 /// - sync-fixture <note> <count>: count 60-sample strokes over 8,000 by 6,000 units, 500 to a command, the latency harness's
 ///   canvas fixture (`code/shared/latency/run.sh pan`)
@@ -23,7 +22,7 @@ import SyncrCore
     private let closeNote: () -> Void
     init(model: LibraryModel, closeNote: @escaping () -> Void, say: @escaping (String) -> Void) { self.model = model; self.closeNote = closeNote; self.say = say }
 
-    static let commands: Set<String> = ["sync-close-tabs", "sync-stroke", "sync-move", "sync-text", "sync-margin", "sync-bulk", "sync-count", "sync-strokes", "sync-fixture"]
+    static let commands: Set<String> = ["sync-close-tabs", "sync-stroke", "sync-move", "sync-text", "sync-margin", "sync-bulk", "sync-strokes", "sync-fixture"]
 
     nonisolated private static func channels(x: Float, count: Int = 60, row: Float = 0, length: Float = 600) throws -> Data {
         var c = SampleChannels(x: [], y: [], pressure: [], elapsedMs: [], tilt: nil, orientation: nil)
@@ -105,15 +104,6 @@ import SyncrCore
                 }
                 ids.withLock { $0 = live }
             }) { [say] _ in say("sync-strokes note=\(note) ids=" + ids.withLock { $0 }.joined(separator: ",")) }
-            return
-        case "sync-count":
-            model.editNote(id: note, work: { _ in }) { [say] result in
-                switch result {
-                case .success: break
-                case .failure(let error): say("sync-count failed=\(error.localizedDescription)")
-                }
-            }
-            model.syncDigests([note]) { [say] digests in say("sync-count note=\(note) ops=\(digests[note]?.operationCount ?? 0)") }
             return
         default: return
         }

@@ -14,7 +14,7 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
 /// and words.
 @MainActor package enum Theme {
     private static func dynamic(_ pick: @escaping @Sendable (ThemePalette) -> UInt32) -> NSColor {
-        NSColor(name: nil) { appearance in
+        NSColor(name: nil) { @Sendable appearance in
             let dark = isDark(appearance)
             return NSColor(argb: chosenPalettes.withLockUnchecked { pick(dark ? $0.dark : $0.light) })
         }
@@ -57,8 +57,9 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
     static let pressed = dynamic { $0.pressed }
     /// What dims the window behind the Settings panel.
     static let scrim = dynamic { $0.scrim }
-    /// The pen line of the button that goes ahead, and a switch that is on.
+    /// The button that goes ahead and a switch that is on, and the words or knob on it.
     package static let button = dynamic { $0.button }
+    static let buttonText = dynamic { $0.buttonText }
     package static let connected = dynamic { $0.connected }
     /// Errors, a pairing code wanted.
     static let needsYou = dynamic { $0.needsYou }
@@ -84,7 +85,7 @@ private func isDark(_ appearance: NSAppearance) -> Bool { appearance.bestMatch(f
 /// The page and what is drawn on it (`PaperColours`), as on the phone. Follows appearance, never theme.
 @MainActor package enum Paper {
     private static func dynamic(_ argb: @escaping @Sendable (Bool) -> UInt32) -> NSColor {
-        NSColor(name: nil) { appearance in NSColor(argb: argb(isDark(appearance))) }
+        NSColor(name: nil) { @Sendable appearance in NSColor(argb: argb(isDark(appearance))) }
     }
     package static let page = dynamic { PaperColours.page($0) }
     package static let ink = dynamic { PaperColours.ink($0) }

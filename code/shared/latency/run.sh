@@ -82,6 +82,13 @@ if [[ "${NOBUILD:-0}" != 1 && -z "${SYNCR_MAC_BIN:-}" ]]; then
   (cd "$MAC" && swift build -c release --product SyncrMac -Xswiftc -DSYNCR_DEBUG_CONTROL 2>&1 | grep -E "error:|Build complete" | tail -3) || { echo "FAIL release build"; exit 1; }
 fi
 [[ -x "$BIN" ]] || { echo "FAIL no release binary at $BIN"; exit 1; }
+# `bulk` also times the Mac's live frames behind an incoming file, which the debug checks do.
+if [[ " ${WORKLOADS[*]} " == *" bulk "* ]]; then
+  if [[ "${NOBUILD:-0}" != 1 && -z "${SYNCR_MAC_BIN:-}" ]]; then
+    (cd "$MAC" && swift build --product SyncrMacChecks 2>&1 | grep -E "error:|Build complete" | tail -3) || { echo "FAIL checks build"; exit 1; }
+  fi
+  [[ -x "$MAC/.build/debug/SyncrMacChecks" ]] || { echo "FAIL bulk needs $MAC/.build/debug/SyncrMacChecks"; exit 1; }
+fi
 
 # ---- the workloads (each runs once per call; $1 is the run number)
 
@@ -164,8 +171,7 @@ run_bulk() {
   local log="$S/bulk-$r.log"
   (cd "$ANDROID" && SYNCR_BULK_TEST=1 SYNCR_BULK_REPORT_ONLY=1 ./gradlew -q --console=plain testDebugUnitTest --rerun \
     --tests 'dev.syncr.prototype.link.InputBehindBulkTest' -i) > "$log" 2>&1
-  local checks="$MAC/.build/debug/SyncrMacChecks"
-  [[ -x "$checks" ]] && "$checks" --link >> "$log" 2>&1
+  "$MAC/.build/debug/SyncrMacChecks" --link >> "$log" 2>&1
   python3 - "$log" "$r" "$load" >> "$RAW" <<'PY'
 import json, re, sys
 log, run, load = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])

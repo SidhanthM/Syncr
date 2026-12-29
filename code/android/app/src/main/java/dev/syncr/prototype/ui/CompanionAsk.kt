@@ -45,6 +45,7 @@ import dev.syncr.prototype.notes.TaggedCrop
 import dev.syncr.prototype.notes.TextCommands
 import dev.syncr.prototype.notes.TextDraft
 import dev.syncr.prototype.notes.nearest
+import dev.syncr.prototype.notes.threadMessages
 import dev.syncr.prototype.notes.Utf16Offsets
 import dev.syncr.prototype.ui.theme.Space
 import dev.syncr.prototype.ui.theme.Syncr
@@ -191,7 +192,7 @@ internal suspend fun askOnPage(repo: NotesRepository, context: Context, view: No
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { repo.message(e.message ?: "Couldn't add your question to the note."); return }
         repo.state.first { !it.unsaved && !it.busy }
-        on = repo.textDraft(draft.blockId)
+        on = runCatching { repo.textDraft(draft.blockId) }.getOrElse { repo.message("The passage changed. Choose it again."); return }
         span = PhoneCompanion.Span(text.length - asked.length, text.length)
     }
     val at = span ?: PhoneCompanion.Span(0, 0)
@@ -227,7 +228,7 @@ internal fun ReplyCompanion(vm: NotesViewModel, note: NoteSnapshot, id: String, 
         val target = (byId[anchorId]?.body as? CompanionBody.Anchor)?.target as? AnchorTarget.Text
         val draft = runCatching { repo.textDraft(target?.blockId) }.getOrNull() ?: repo.textDraft()
         val offsets = Utf16Offsets(draft.text)
-        val said = byId.values.mapNotNull { it.body as? CompanionBody.ThreadMessage }.filter { it.marginId == id }.sortedBy { it.order }
+        val said = threadMessages(byId.values, id)
             .map { (if (it.who == MessageWho.YOU) "You" else "Companion") to it.text }
         // A margin note's own words begin its thread; an ask's root holds only the thread's header.
         val asked = companionThreads(note.companionItems).any { it.rootId == id && it.isAsk }

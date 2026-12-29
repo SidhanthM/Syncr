@@ -45,7 +45,7 @@ import SyncrCore
 
     /// The closed outline of a strand as points: left side going forward, right side coming back (tangent at a point = direction
     /// from the previous to the next point, clamped at the ends). [widen] scales every half-width.
-    package static func outline(_ strand: PenArtData.Strand, scale k: CGFloat, widen: CGFloat = 1) -> [NSPoint] {
+    package nonisolated static func outline(_ strand: PenArtData.Strand, scale k: CGFloat, widen: CGFloat = 1) -> [NSPoint] {
         let v = strand.xyh, n = strand.count
         var left: [NSPoint] = [], right: [NSPoint] = []
         left.reserveCapacity(n); right.reserveCapacity(n)
@@ -63,14 +63,14 @@ import SyncrCore
 
     /// The factor that makes the widest strand of [art] at least [floor] points across at [k] points per sheet unit: the sheet's
     /// strands are thinner than a pixel at this size, so all half-widths widen together and the look stays the same.
-    package static func hairlineWiden(_ art: PenArtData.Art, scale k: CGFloat, floor: CGFloat = 0.9) -> CGFloat {
+    package nonisolated static func hairlineWiden(_ art: PenArtData.Art, scale k: CGFloat, floor: CGFloat = 0.9) -> CGFloat {
         let widest = art.strands.map { s in stride(from: 2, to: s.xyh.count, by: 3).map { s.xyh[$0] }.max() ?? 0 }.max() ?? 0
         let across = CGFloat(widest) * 2 * k
         return across > 0 && across < floor ? floor / across : 1
     }
 
     /// The glyph as one filled path, scaled to `rect`'s height with its left edge at `rect`'s (a flipped coordinate system, like the sheet).
-    static func path(_ art: PenArtData.Art, in rect: NSRect, floor: CGFloat = 0.9) -> NSBezierPath {
+    nonisolated static func path(_ art: PenArtData.Art, in rect: NSRect, floor: CGFloat = 0.9) -> NSBezierPath {
         let k = rect.height / CGFloat(PenArtData.height)
         let widen = hairlineWiden(art, scale: k, floor: floor)
         let all = NSBezierPath()
@@ -87,12 +87,12 @@ import SyncrCore
 
     /// The widest line of a glyph beside words or alone in a button. The art comes at two weights (tool heads thin, rows heavier):
     /// widened to this, a list of them is even.
-    static let iconLine: CGFloat = 1.3
+    nonisolated static let iconLine: CGFloat = 1.3
     /// A glyph drawn in place, in `colour`, for the controls that draw themselves.
     static func fill(_ art: PenArtData.Art, in rect: NSRect, _ colour: NSColor) { colour.setFill(); path(art, in: rect, floor: iconLine).fill() }
     /// A template image of a glyph (its tint comes from the control that shows it), `points` square.
-    static func image(_ art: PenArtData.Art, points: CGFloat) -> NSImage {
-        let image = NSImage(size: NSSize(width: points, height: points), flipped: true) { rect in
+    package static func image(_ art: PenArtData.Art, points: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: points, height: points), flipped: true) { @Sendable rect in
             NSColor.black.setFill()
             path(art, in: rect, floor: iconLine).fill()
             return true
@@ -103,7 +103,6 @@ import SyncrCore
 
     package override func draw(_ dirtyRect: NSRect) {
         guard let art else { return }
-        NSAppearance.current = effectiveAppearance
         (tint ?? Theme.ink).setFill()
         Self.path(art, in: bounds).fill()
     }

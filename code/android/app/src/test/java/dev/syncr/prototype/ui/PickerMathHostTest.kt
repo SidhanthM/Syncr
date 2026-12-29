@@ -8,7 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PickerMathHostTest {
-    private fun inGamut(l: Float, c: Float, h: Float) = OklchInk.inGamut(Oklch(l, c, h))
+    /** Drawable without reducing chroma, within rounding. */
+    private fun inGamut(l: Float, c: Float, h: Float) = OklchInk.snapToGamut(Oklch(l, c, h)).c >= c - 1e-4f
 
     @Test fun aGreyIsInGamutAtAnyLightness() {
         for (l in listOf(0.1f, 0.5f, 0.9f)) assertTrue(inGamut(l, 0f, 0f))

@@ -33,6 +33,8 @@ import SyncrCheckKit
     Check("page.failed-answer", "page") { try failedAnswerChecks() },
     Check("page.reply-caret", "page") { try replyCaretChecks() },
     Check("page.reply-drafts", "page") { try replyDraftChecks() },
+    Check("page.reply-marked", "page") { try replyMarkedChecks() },
+    Check("page.limit-sheet", "page") { try limitSheetChecks() },
     Check("page.escape", "page") { try escapeChecks() },
 ]
 
@@ -671,6 +673,75 @@ import SyncrCheckKit
     settle(0.5)
     try check((field()?.stringValue ?? "") == "" && page.view.window?.firstResponder === page.editor, "drafts: sent, so they go and the text has the keys (\(field()?.stringValue ?? ""), \(String(describing: page.view.window?.firstResponder)))")
     page.rig.model.onChange = nil
+}
+
+/// Another answer arriving leaves the line being typed in alone: an input method's unfinished text stays unfinished.
+@MainActor private func replyMarkedChecks() throws {
+    let text = "First paragraph.\n\nSecond paragraph."
+    let items = [companionItem("a1", .anchor(target: .text(blockId: "b", start: 0, end: 16, detached: false))),
+                 companionItem("q", .marginNote(anchorId: "a1", kind: .question, text: "Question", reader: CompanionStore.words.askReader, state: .open, sources: [])),
+                 companionItem("q0", .threadMessage(marginId: "q", order: 0, who: .you, text: "First paragraph.", sources: [])),
+                 companionItem("q1", .threadMessage(marginId: "q", order: 1, who: .companion, text: "An answer.", sources: []))]
+    let editor = DocumentEditor()
+    editor.show(document: MemoryTextDocument(text), title: "Marked", width: 1600)
+    let layer = CompanionCardLayer(editor: editor), actions = RecordingCompanionActions()
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView!.addSubview(layer.overlay)
+    layer.show(items: items, colour: .systemRed, controller: actions)
+    func card() -> ThreadCard { layer.identified.first { $0.0 == "q" }!.1 as! ThreadCard }
+    (card().row.subviews.first { $0.accessibilityLabel() == "Reply" } as! NSButton).performClick(nil)
+    guard let field = card().subviews.compactMap({ $0 as? ReplyField }).first, window.makeFirstResponder(field), let typing = field.currentEditor() as? NSTextView
+    else { throw CheckFailure(description: "marked: no reply line with the keys") }
+    typing.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+    var live = LiveAnswer(); live.end = (text as NSString).length; live.words = "Elsewhere"; live.typing = true
+    layer.live = live
+    live.words = "Elsewhere, more"; layer.live = live
+    try check(typing.hasMarkedText() && window.firstResponder === typing && field.window === window, "marked: still being composed (\(typing.string), \(typing.hasMarkedText()))")
+    // Its thread removed (on the phone): the line goes, and the keys with it.
+    layer.show(items: [], colour: .systemRed, controller: actions)
+    try check(field.window == nil && field.currentEditor() == nil, "marked: the line goes with its thread")
+}
+
+/// What a pass sent of the note.
+private final class SentNote: CompanionProvider, @unchecked Sendable {
+    let inputs = WorkerBox<[RequestInput]>([])
+    private let quiet = RecordedStreamProvider(passes: [RecordedStreamPass(text: "{\"type\":\"quiet\"}\n")])
+    func signInState() async -> String { "" }
+    func models() async throws -> [ProviderModel] { [] }
+    func stream(_ request: StreamRequest) -> AsyncThrowingStream<ProviderStreamEvent, Error> {
+        inputs.set(inputs.get() + [request.input]); return quiet.stream(request)
+    }
+}
+
+/// At the day's limit the question stands on the note's own window, and Send asks about the same words though the note
+/// became shorter meanwhile.
+@MainActor private func limitSheetChecks() throws {
+    let above = "An earlier paragraph that goes away before the answer is given.\n\n", words = "Why cache?"
+    let provider = SentNote()
+    let page = try Page(above + words, provider: provider)
+    var spent = page.companion.settingsMeter; spent.record(Usage(input: spent.tokenLimit, output: 0), day: spent.day)
+    page.companion.debugSpend(spent)
+    // An app-modal question would hold this check for ever: it is taken down and counted.
+    let modal = WorkerBox(false)
+    let watch = Timer(timeInterval: 0.05, repeats: true) { _ in MainActor.assumeIsolated { if NSApp.modalWindow != nil { modal.set(true); NSApp.abortModal() } } }
+    RunLoop.main.add(watch, forMode: .common)
+    defer { watch.invalidate(); page.rig.model.onChange = nil }
+    page.editor.setSelectedRange(NSRange(location: above.utf16.count, length: words.utf16.count))
+    page.companion.ask()
+    try spinMainLoop("the limit question", timeout: 10) { modal.get() || page.window.attachedSheet != nil }
+    try check(!modal.get(), "limit: asked on the note's window, not app-modal")
+    page.editor.insertText("", replacementRange: NSRange(location: 0, length: above.utf16.count))
+    settle(0.3)
+    func button(_ title: String, in view: NSView) -> NSButton? {
+        if let b = view as? NSButton, b.title == title { return b }
+        return view.subviews.lazy.compactMap { button(title, in: $0) }.first
+    }
+    guard let content = page.window.attachedSheet?.contentView, let send = button("Send", in: content) else { throw CheckFailure(description: "limit: no Send") }
+    send.performClick(nil)
+    try spinMainLoop("the question goes out", timeout: 15) { !provider.inputs.get().isEmpty }
+    let sent = provider.inputs.get()[0]
+    try check(sent.markdown == words && sent.selection == ByteSpan(start: 0, end: words.utf8.count), "limit: about the same words (\(String(describing: sent.selection)) of \(sent.markdown))")
+    try spinMainLoop("the pass ends", timeout: 10) { !page.companion.passInFlight }
 }
 
 private final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true } }

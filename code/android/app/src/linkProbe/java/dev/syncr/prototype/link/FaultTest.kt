@@ -62,6 +62,7 @@ class FaultTest(private val o: Options, private val print: (String) -> Unit) {
         val env = ProcessBuilder("/bin/sh", "-c", "echo \$\$ > '${pidFile.absolutePath}'; exec '${o.macBin.absolutePath}'").redirectErrorStream(true)
         env.environment().apply {
             put("SYNCR_MAC_LIBRARY_FOLDER", o.macLibrary.absolutePath)
+            put("SYNCR_MAC_SETTINGS_FOLDER", File(o.work, "settings").apply { mkdirs() }.absolutePath)
             put("SYNCR_MAC_DEBUG_REPLAY", "1")
             put("SYNCR_MAC_DEBUG_CONTROL", controlFile.absolutePath)
             put("SYNCR_MAC_LINK_PORT", o.macPort.toString())

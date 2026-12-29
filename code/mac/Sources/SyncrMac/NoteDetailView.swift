@@ -55,7 +55,7 @@ import SyncrCore
     package var onDeleteRefused: ((String) -> Void)?
     /// A Canvas's camera and panels; idle for a Note. The camera is in note units, double precision; `viewport` is made from
     /// it, so ink, text and pad follow it.
-    private let canvasSession = CanvasSession()
+    package let canvasSession = CanvasSession()
     private var isCanvas: Bool { geometry.isCanvas }
     package var showsCanvas: Bool { isCanvas }
     private var canvasHeads: String?
@@ -90,12 +90,12 @@ import SyncrCore
     package var onTextLayoutChanged: (() -> Void)?
     private let textLayer = CanvasTextLayer()
     /// Erasing, selecting, moving and restyling ink, from the pad's pen and the mouse, and what it draws over the note.
-    let inkEdit: InkEditSession
+    package let inkEdit: InkEditSession
     /// Ink keeps its words.
     package let inkPage: InkPage
     private let inkOverlay: InkSelectionOverlay
     /// The cursor's pen, over the text while the note is in Draw mode.
-    private let mouseInk = MouseInkView()
+    package let mouseInk = MouseInkView()
     package private(set) var drawingMode = false
     /// The pill, the gutter ring and the AI Lasso over the note.
     package let companionPage: CompanionPageOverlay
@@ -378,17 +378,19 @@ import SyncrCore
 
     /// Opens, feeds or closes the canvas session to match the note on show.
     private func syncCanvas() {
-        guard let drawing = model.drawing, drawing.geometry.isCanvas, let id = model.shownNote, let state = drawing.canvas else {
-            if canvasSession.active { canvasSession.close(); canvasHeads = nil; strokeRects = nil; viewport = Viewport(); requestRedraw() }
-            return
-        }
+        guard let drawing = model.drawing, drawing.geometry.isCanvas, let id = model.shownNote, let state = drawing.canvas else { closeCanvas(); return }
         canvasSession.viewSize = canvas.bounds.size
         if canvasSession.noteId != id { canvasSession.open(note: id); canvasHeads = nil; strokeRects = nil }
-        // Our own edits come back as new heads; while the panel is open its values are the truth.
-        if canvasHeads != state.waypointsHead.operationId, !canvasSession.panelOpen { canvasSession.waypoints = state.waypoints }
+        // A list from the phone goes into an open panel too, or its next Save would write over it.
+        if canvasHeads != state.waypointsHead.operationId { canvasSession.waypoints = state.waypoints }
         canvasHeads = state.waypointsHead.operationId
         refreshCanvasItems()
         if !model.loading { canvasSession.applyOpeningView(contentLoaded: true) }
+    }
+
+    private func closeCanvas() {
+        guard canvasSession.active else { return }
+        canvasSession.close(); canvasHeads = nil; strokeRects = nil; viewport = Viewport(); requestRedraw()
     }
 
     private var strokeRects: (drawing: UUID, rects: [CGRect])?
@@ -430,7 +432,11 @@ import SyncrCore
             // Only when a shown document goes away: a canvas has none and passes here on every change (each stroke).
             if wasVisible { mover.documentClosed() }
         }
-        if let document { documentEditor.show(document: document, title: title, width: width) }
+        if let document {
+            // Before the note's opening view: closing a canvas resets the viewport.
+            closeCanvas()
+            documentEditor.show(document: document, title: title, width: width)
+        }
         inkPage.update()
         if opening && document != nil { documentView() } else { mover.recentre() }
         positionText()
@@ -453,7 +459,7 @@ import SyncrCore
             if editor.superview == nil { textLayer.addSubview(editor) }
             return (block.x, block.y, block.width, editor)
         }
-        for old in previous where !freeEditors.contains(where: { $0.editor === old.editor }) { old.editor.flush(); old.editor.removeFromSuperview() }
+        for old in previous where !freeEditors.contains(where: { $0.editor === old.editor }) { old.editor.detach(); old.editor.removeFromSuperview() }
         positionText()
         refreshCanvasItems()
         if let last = freeEditors.last, !previous.contains(where: { $0.editor === last.editor }), blocks.last?.document.writable == true, blocks.last?.document.text.isEmpty == true {
@@ -618,6 +624,7 @@ import SyncrCore
     private func wireInkEdit() {
         let owns = inkEdit.ownsWindowPoint
         inkEdit.ownsWindowPoint = { [weak scrollBar, weak mode, weak more] event in owns(event) || scrollBar?.owns(event) == true || mode?.owns(event) == true || more.map { !$0.isHidden && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) } == true }
+        inkEdit.ownsKeys = { [weak self] in $0 === self?.window && $0.attachedSheet == nil }
         inkEdit.noteId = { [weak self] in self?.model.shownNote }
         inkEdit.readOnly = { [weak self] in
             guard let self, let id = self.model.shownNote, self.model.drawing != nil else { return true }
@@ -658,7 +665,7 @@ import SyncrCore
     /// block), and the window takes key focus so the keyboard types.
     private func padTypeAt(_ point: CGPoint) {
         guard let window else { return }
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         func caret(in editor: DocumentEditor) {
             let local = editor.textView.convert(canvasToText(point), from: textLayer)
@@ -795,11 +802,20 @@ import SyncrCore
         mouseInk.refreshCursor()
     }
 
-    func attach(_ tools: PadTools) { mouseInk.tools = tools }
+    package func attach(_ tools: PadTools) { mouseInk.tools = tools }
 
     private func wireMouseInk() {
         mouseInk.isHidden = true
         mouseInk.noteId = { [weak self] in self?.model.shownNote }
+        mouseInk.page = { [weak self] in
+            guard let self, let sheet = model.drawing?.sheetId else { return nil }
+            // The phone's rule: a note keeps ink on its page downwards, and across too unless ink in the margins is on.
+            let canvas = isCanvas, margins = AppPreferences.shared.values.inkInMargins, right = geometry.bounds.maxX
+            return (sheet, { p in
+                if canvas { return p }
+                return CGPoint(x: margins ? p.x : min(max(0, p.x), right), y: max(0, p.y))
+            })
+        }
         mouseInk.scale = { [weak self] in
             guard let self else { return 1 }
             return self.textLayer.bounds.width / max(1, CGFloat(self.displayedViewport.visibleSize(self.textLayer.bounds.size).x))
@@ -817,26 +833,17 @@ import SyncrCore
         }
         mouseInk.onScroll = { [weak self] in self?.canvas.scrollWheel(with: $0) }
         mouseInk.onPath = { [weak self] in self?.padPath($0) }
-        mouseInk.onStroke = { [weak self] points, times, brush, done in self?.saveStroke(points, times, brush, done) }
+        mouseInk.onStroke = { [weak self] note, sheet, points, times, brush, done in self?.saveStroke(note, sheet, points, times, brush, done) }
     }
 
     /// A stroke the cursor drew, written as the phone's are (`LiveInkCoordinator.commit`), so it undoes and syncs like any other.
-    private func saveStroke(_ points: [CGPoint], _ times: [UInt32], _ brush: Brush, _ done: @escaping @MainActor () -> Void) {
-        guard let note = model.shownNote, let drawing = model.drawing, let sheet = drawing.sheetId else { done(); return }
-        // The phone's rule: a note keeps ink on its page downwards, and across too unless ink in the margins is on.
-        let kept = points.map { p in
-            var p = p
-            if !isCanvas {
-                p.y = max(0, p.y)
-                if !AppPreferences.shared.values.inkInMargins { p.x = min(max(0, p.x), geometry.bounds.maxX) }
-            }
-            return p
-        }
+    private func saveStroke(_ note: String, _ sheet: String?, _ points: [CGPoint], _ times: [UInt32], _ brush: Brush, _ done: @escaping @MainActor () -> Void) {
+        guard let sheet else { done(); return }
         let id = newId(), generation = model.generation
         let samples: Data
         do {
-            samples = try encodeSamples(channels: SampleChannels(x: kept.map { Float($0.x) }, y: kept.map { Float($0.y) },
-                pressure: Array(repeating: 0.5, count: kept.count), elapsedMs: times, tilt: nil, orientation: nil))
+            samples = try encodeSamples(channels: SampleChannels(x: points.map { Float($0.x) }, y: points.map { Float($0.y) },
+                pressure: Array(repeating: 0.5, count: points.count), elapsedMs: times, tilt: nil, orientation: nil))
         } catch { done(); onError?(error); return }
         model.appendLiveStroke(StrokeCommit(noteId: note, sheetId: sheet, strokeId: id, brush: brush, samples: samples)) { [weak self] result in
             guard let self else { return }

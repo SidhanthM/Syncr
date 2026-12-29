@@ -19,11 +19,6 @@ object OklchInk {
 
     /** The nearest drawable ink: chroma reduced at fixed lightness and hue until it fits sRGB. */
     fun snapToGamut(ink: Oklch): Oklch = oklchGamutMap(ink)
-
-    /** Whether [ink] is already drawable without reducing chroma (within rounding). */
-    fun inGamut(ink: Oklch): Boolean = oklchGamutMap(ink).c >= ink.c - GAMUT_TOLERANCE
-
-    private const val GAMUT_TOLERANCE = 1e-4f
 }
 
 /** The swatch colour for this ink, gamut-mapped by the core, exactly as chosen (no theme rule): for the picker and the heads. */

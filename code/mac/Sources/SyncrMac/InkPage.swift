@@ -19,7 +19,7 @@ import SyncrCore
     var inside: () -> [InkInside] = { [] }
     var onInsideMoved: () -> Void = {}
     private(set) var insideShifts: [String: SIMD2<Float>] = [:]
-    func insideChanged() { last = nil; update() }
+    package func insideChanged() { last = nil; update() }
 
     /// One visual line: its paragraph, its characters and its box as shown.
     private struct Line { let paragraph: Int; let chars: NSRange; let box: CGRect; let at8: Int; let at16: Int }
@@ -99,13 +99,15 @@ import SyncrCore
         if drawing.place(Dictionary(placed.shifts.map { ($0.id, SIMD2($0.dx, $0.dy)) }, uniquingKeysWith: { a, _ in a })) { onMoved() }
         last = Laid(drawing: drawing.id, styles: editor.styles, width: editor.textWidth, revision: drawing.homes.revision, page: page, rooms: placed.rooms,
                     near: near(drawing, bounds))
+        updating = false
         keepCaretOff()
     }
 
     /// The caret never rests on a blank line under a drawing: it goes to the first line below, or above when it was going up.
     package func keepCaretOff() {
         let view = editor.textView
-        guard !updating, view.window?.firstResponder === view, view.selectedRange().length == 0, !view.hasMarkedText() else { return }
+        // Inside an edit the page is still the old one; the layout that follows moves the caret.
+        guard !updating, view.textStorage?.editedMask.isEmpty != false, view.window?.firstResponder === view, view.selectedRange().length == 0, !view.hasMarkedText() else { return }
         if coveredStale { coveredStale = false; last?.revision = 0; update() }
         guard !covered.isEmpty, let starts = last?.page.starts else { return }
         let at = view.selectedRange().location

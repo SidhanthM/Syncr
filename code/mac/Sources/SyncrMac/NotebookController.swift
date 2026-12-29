@@ -27,7 +27,7 @@ import SyncrCore
     var onChange: (() -> Void)?
     var onState: ((String) -> Void)?
     package var onHistory: (() -> Void)?
-    var onError: ((Error) -> Void)?
+    package var onError: ((Error) -> Void)?
     /// The library's own commands from `.mac/slash.json`; the built-ins live in `SlashCatalog`.
     private(set) var slashCommands: [SlashCommand] = []
 
@@ -45,7 +45,7 @@ import SyncrCore
     }
     private func key(_ note: String, _ block: TextBlockView?) -> String { note + ":" + (block?.role == .free ? block!.id : "document") }
     package func document(note: String, block: TextBlockView? = nil) -> TextSession {
-        let key = key(note, block)
+        var key = key(note, block)
         if let block { blockIDs[key] = block.id }
         if let existing = sessions[key] {
             if let block { existing.adopt(block.text) }
@@ -63,14 +63,28 @@ import SyncrCore
             // one-page column.
             let wide = min(referenceCanvas.width, Float((DocumentLayout.columnWidth() + 200).rounded()))
             let made = WorkerBox<[String]>([])
+            let movedTo = WorkerBox<String?>(nil)
             self.model.editNote(id: note, work: { handle in
                 var snapshot = try handle.snapshot()
                 var mark: TextBlockView?
                 if let wantedBlock { mark = snapshot.textBlocks.first { $0.id == wantedBlock && !$0.tombstone } }
                 else { mark = snapshot.textBlocks.first { $0.role == .document && !$0.tombstone } }
+                if mark == nil, free {
+                    // The box was deleted elsewhere while it was typed in: the words go into a new one where it was.
+                    guard let gone = snapshot.textBlocks.first(where: { $0.id == wantedBlock }),
+                          let sheet = snapshot.sheets.first(where: { $0.id == gone.sheetId }) ?? snapshot.sheets.first else { throw ViewerError.unknownSheet }
+                    guard !value.isEmpty else { return }
+                    let id = newId(), operation = newId()
+                    _ = try handle.submit(command: Command(operationId: operation, dependencies: [sheet.creationOperationId], body: .marks(mutations: [
+                        .addText(markId: id, sheetId: sheet.id, role: .free, originX: gone.originX + Float(gone.transform.tx), originY: gone.originY + Float(gone.transform.ty),
+                                 width: gone.width, text: value, style: gone.style)
+                    ])))
+                    made.set([operation]); movedTo.set(id)
+                    return
+                }
                 if mark == nil {
                     // Empty virtual document becomes a real block only at its first saved edit.
-                    guard !free, let sheet = snapshot.sheets.first else { throw ViewerError.unknownSheet }
+                    guard let sheet = snapshot.sheets.first else { throw ViewerError.unknownSheet }
                     let id = newId()
                     _ = try handle.submit(command: Command(operationId: newId(), dependencies: [sheet.creationOperationId], body: .marks(mutations: [
                         .addText(markId: id, sheetId: sheet.id, role: .document, originX: 0, originY: 0, width: wide, text: "", style: TextStyle(size: .medium, colour: .ink))
@@ -93,6 +107,12 @@ import SyncrCore
             }, completion: { [weak self] result in
                 switch result {
                 case .success(let snapshot):
+                    // The session goes on in the new box, before the page shows it, so its editor and caret stay.
+                    if let self, let id = movedTo.get() {
+                        let next = note + ":" + id
+                        self.sessions[next] = self.sessions.removeValue(forKey: key); self.blockIDs[next] = id; key = next
+                        self.sessions[key]?.startOver()
+                    }
                     self?.groupHistory(made.get())
                     for id in made.get() { self?.sessions[key]?.recordCommit(id) }
                     self?.model.publishText(snapshot); self?.refreshIndex()
@@ -267,6 +287,7 @@ import SyncrCore
             guard let self, ok else { done(false); return }
             do { try self.workspace.rename(id, to: title) } catch { self.onError?(error); done(false); return }
             let new = self.workspace.title(of: id), notes = linked ? self.model.notes.filter { self.model.isWritable($0.id) } : []
+            if !Markdown.linkable(new), linked, self.model.notebookIndex.notes.contains(where: { $0.id != id && Markdown.links($0.text, to: old) }) { self.onError?(ViewerError.unlinkable) }
             @MainActor func next(_ i: Int) {
                 guard i < notes.count else { self.refreshIndex(); done(true); return }
                 let note = notes[i]
@@ -298,17 +319,23 @@ import SyncrCore
                 switch mapped {
                 case .failure(let error): done(.failure(error))
                 case .success(let mapped):
+                    // The lists are read once, at the end: reading them after every file grows with the square of the library.
+                    var made = Set(self.model.notebooks.map(\.name))
+                    @MainActor func finish(_ result: Result<MarkdownImport, Error>) {
+                        try? self.model.refresh()
+                        self.workspace.libraryChanged(); self.refreshIndex(); done(result)
+                    }
                     @MainActor func next(_ i: Int) {
-                        guard i < mapped.entries.count else { self.workspace.libraryChanged(); self.refreshIndex(); done(.success(mapped)); return }
+                        guard i < mapped.entries.count else { finish(.success(mapped)); return }
                         let entry = mapped.entries[i]
                         do {
-                            if let notebook = entry.notebook, !self.model.notebooks.contains(where: { $0.name == notebook }) { try self.model.createNotebook(name: notebook) }
-                            let id = try self.model.createNote(title: entry.title, notebook: entry.notebook)
+                            if let notebook = entry.notebook, !made.contains(notebook) { try self.model.createNotebook(name: notebook, listed: false); made.insert(notebook) }
+                            let id = try self.model.createNote(title: entry.title, notebook: entry.notebook, listed: false)
                             let doc = self.document(note: id); doc.replace(with: entry.text)
                             // An empty Markdown file still gets a document role via the adapter.
-                            if entry.text.isEmpty { self.addEmptyDocument(id) { result in if case .failure(let error) = result { done(.failure(error)) } else { next(i + 1) } } }
-                            else { doc.flush { ok in if ok { next(i + 1) } else { done(.failure(ViewerError.unavailable)) } } }
-                        } catch { done(.failure(error)) }
+                            if entry.text.isEmpty { self.addEmptyDocument(id) { result in if case .failure(let error) = result { finish(.failure(error)) } else { next(i + 1) } } }
+                            else { doc.flush { ok in if ok { next(i + 1) } else { finish(.failure(ViewerError.unavailable)) } } }
+                        } catch { finish(.failure(error)) }
                     }
                     next(0)
                 }

@@ -56,6 +56,8 @@ package struct ThicknessPreview {
     package var readOnly: () -> Bool = { true }
     /// Something covers the note (Settings): a selection takes no keys.
     var covered = false
+    /// Whether keys typed in this window can be the selection's.
+    var ownsKeys: (NSWindow) -> Bool = { _ in true }
     /// New homes for strokes a gesture is about to move (`InkPage.rehome`).
     var rehome: (Set<String>, Affine) -> InkWrite? = { _, _ in nil }
     /// Canvas units per view point at the zoom on screen.
@@ -841,8 +843,8 @@ package struct ThicknessPreview {
     }
 
     /// Escape, Delete and ⌘C, ⌘X, ⌘D while a box is up; while text is being edited only Escape is the box's.
-    private func key(_ event: NSEvent) -> Bool {
-        guard !covered, selection != nil, let window = event.window, window.isKeyWindow else { return false }
+    package func key(_ event: NSEvent) -> Bool {
+        guard !covered, selection != nil, let window = event.window, window.isKeyWindow, ownsKeys(window) else { return false }
         let typing = (window.firstResponder as? NSTextView)?.isEditable == true
         switch event.keyCode {
         case 53: clearSelection(); return true

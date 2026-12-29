@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
             pair == null -> link.pairingProblem("a Mac", "That is not a Syncr pairing code. Show a new one on your Mac: Phone, Pair a Phone.")
             pair.expired(System.currentTimeMillis() / 1000) ->
                 link.pairingProblem(pair.name, "This code has expired. Show a new one on your Mac: Phone, Pair a Phone.")
-            else -> link.beginPairing(pair.endpoint)
+            else -> link.offerPairing(pair.endpoint)
         }
     }
 

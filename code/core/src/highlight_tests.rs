@@ -125,7 +125,7 @@ fn every_language_has_keyword_string_and_comment() {
     }
 }
 
-/// The language set this build was made with: all 17, or the phone's python + typescript + bash + cpp.
+/// The language set this build was made with: all 18, or the default python + c + cpp + java of both apps.
 fn expected() -> Vec<&'static str> {
     let mut v = vec!["python"];
     for (on, l) in [

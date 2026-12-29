@@ -476,12 +476,47 @@ fn a_file_this_side_cannot_read_ends_the_transfer_without_a_retry() {
         p.peer_want(vec!["b".into()], None);
         let done = p.outgoing_failed(offer.xfer);
         assert!(done.contains(&SyncAction::EndTransfer { xfer: offer.xfer }));
+        // The receiver is told the file is over (it is short, so it refuses it) before the next one is offered.
+        assert_eq!(
+            done.sent(),
+            vec![LinkMessage::FileEnd { xfer: offer.xfer }],
+            "{role:?}"
+        );
         assert_eq!(
             done.export().map(|e| e.1),
             Some("b".into()),
             "{role:?} the next note goes out"
         );
         assert!(p.outgoing_failed(offer.xfer).is_empty(), "once");
+    }
+}
+
+#[test]
+fn a_note_asked_for_while_it_is_being_sent_goes_out_again_afterwards() {
+    for role in ROLES {
+        let p = Dialogue::new(role);
+        p.send_note("a", 1, "D", 0);
+        assert!(p.peer_want(vec!["a".into()], None).export().is_none());
+        let after = p.peer_have("a".into(), 1, None);
+        assert_eq!(after.export().map(|e| e.1), Some("a".into()), "{role:?}");
+
+        // The request crosses a refusal: one retry, of the whole note, not two sends.
+        let p = Dialogue::new(role);
+        let first = p.send_note("a", 1, "D", 0);
+        p.peer_want(
+            vec!["a".into()],
+            Some(HashMap::from([("a".to_string(), heads("x", "1"))])),
+        );
+        let again = p.peer_file_error(first.xfer, "a".into(), "hash".into());
+        let (ticket, _, base, _) = again.export().expect("retried");
+        assert_eq!(base, None, "{role:?}");
+        let second = p
+            .export_done(ticket, ready(1, Some("D"), false, None), 10)
+            .offer()
+            .expect("offered");
+        let done = p.peer_have("a".into(), 1, None);
+        assert!(done.contains(&SyncAction::EndTransfer { xfer: second.xfer }));
+        assert!(done.export().is_none(), "{role:?} queued once");
     }
 }
 

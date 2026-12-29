@@ -96,7 +96,7 @@ internal class CanvasMode(context: Context) {
 
     // Drawing
 
-    /** A canvas is plain paper in the theme's colour: no ruling, whatever the core stores. */
+    /** The paper itself, in the theme's colour. A ruling the note stores is drawn over it by the renderer. */
     fun drawBackground(canvas: Canvas, paper: Int) = canvas.drawColor(paper)
 
     /** The panel sits above the tool bubble's resting corner, as xnotes' panel clears its floating bar. */

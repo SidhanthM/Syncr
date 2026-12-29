@@ -140,7 +140,9 @@ can capture the Wi-Fi traffic. Off by default. Settings, "Mac link", switches it
 - **Lifecycle.** Connected only while the link is on and an activity is started (the notes and the Tablet pad count together, so going
   between them keeps the session; after the last screen stops there is a 3 s grace). `NsdManager` finds `_syncr._tcp`; a typed `host:port` is the fallback. Pairing is the four digits the
   Mac shows (five tries); the token and the Mac's ID are kept in the app-private `syncr-link` preferences. Forget deletes them. The Mac's
-  "Pair a Phone" QR code is a `syncr://pair` link that opens the app with the Mac's address and ID (`link/PairLink.kt`). While
+  "Pair a Phone" QR code is a `syncr://pair` link that opens the app with the Mac's address and ID (`link/PairLink.kt`).
+  Any app or web page can fire such a link, so the screen shows the address and nothing is sent until **Connect** is tapped, also
+  for the paired Mac. While
   connected the app holds a `WIFI_MODE_FULL_LOW_LATENCY` Wi-Fi lock. After a drop it retries at once, then after 0.5, 1, 2, 4, 8 and
   every 10 seconds, with jitter (`link/Backoff.kt`).
 - **Notes.** Sync is two-way and the Mac holds the primary copy. The core's `SyncPlan` decides what is announced, asked for, pushed and

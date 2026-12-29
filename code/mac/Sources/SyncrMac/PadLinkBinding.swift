@@ -65,6 +65,7 @@ import SyncrCore
             return
         }
         workspace.hasPairedPhones = link.hasPairedPhones
+        pairWindow?.linkChanged()
         syncBar()
         if !link.toolsOn && !detail.drawingMode { detail.inkEdit.padEnded() }
         let colour: NSColor = switch link.status { case .connected: Theme.connected; case .off: Theme.muted; default: Theme.disconnected }

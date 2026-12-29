@@ -53,9 +53,9 @@ import SyncrCore
     private static var colours: [CodeToken: NSColor] = [:]
     /// Follows the system appearance like `Theme`'s colours, so a light/dark switch needs no restyle. One object per token: a
     /// restyle compares the colours it holds with the ones it wants, and two dynamic colours are never equal.
-    static func colour(_ token: CodeToken) -> NSColor {
+    package static func colour(_ token: CodeToken) -> NSColor {
         if let made = colours[token] { return made }
-        let made = NSColor(name: nil) { appearance in
+        let made = NSColor(name: nil) { @Sendable appearance in
             NSColor(argb: CodeColours.colour(token, appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua))
         }
         colours[token] = made

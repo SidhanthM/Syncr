@@ -93,7 +93,7 @@ import AppKit
 }
 
 /// "Pair a phone" window: QR code, then the phone's four digits once it connects, then "Paired".
-@MainActor final class PairingWindowController: NSObject, NSWindowDelegate {
+@MainActor package final class PairingWindowController: NSObject, NSWindowDelegate {
     private let link: LinkController
     private let view = PairingView()
     private let window: NSWindow
@@ -102,7 +102,7 @@ import AppKit
     /// Follows the main window's, so a pinned main window cannot hide this one.
     var level: NSWindow.Level { get { window.level } set { window.level = newValue } }
 
-    init(link: LinkController) {
+    package init(link: LinkController) {
         self.link = link
         window = NSWindow(contentRect: NSRect(origin: .zero, size: PairingView.size), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
@@ -117,7 +117,13 @@ import AppKit
         view.onDone = { [weak self] in self?.window.close() }
     }
 
-    func show() {
+    package var stage: PairingModel.Stage { model.stage }
+    /// The link may have come up since the window asked for a code and was told to wait.
+    package func linkChanged() {
+        if window.isVisible, case .unavailable = model.stage { offerCode() }
+    }
+
+    package func show() {
         link.setEnabledForPairing()
         offerCode()
         if let current = link.pairingCode { model.digits(current); render() }
@@ -160,5 +166,5 @@ import AppKit
         try? png.write(to: URL(fileURLWithPath: path))
     }
 
-    func windowWillClose(_ notification: Notification) { timer?.invalidate(); timer = nil }
+    package func windowWillClose(_ notification: Notification) { timer?.invalidate(); timer = nil }
 }

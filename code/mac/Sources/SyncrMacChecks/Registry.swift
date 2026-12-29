@@ -18,6 +18,7 @@ import SyncrCheckKit
         Check("notebook.round2", "round2") { try notebookRound2Checks() },
     ],
     editorSuite,
+    hardeningEditorSuite,
     [Check("ink.rules", "ink") { try inkChecks() }],
     [
         Check("ink-page.keeps-words", "ink-page") { try inkKeepsWordsChecks() },
@@ -25,6 +26,9 @@ import SyncrCheckKit
         Check("ink-page.random", "ink-page") { try inkRandomChecks() },
         Check("ink-page.two-devices", "ink-page") { try inkTwoDeviceChecks() },
         Check("ink-page.cost", "ink-page", inFullRun: false) { try inkLiftCost() },
+        Check("ink-page.caret-typing", "ink-page") { try inkCaretTypingChecks() },
+        Check("ink-page.caret-delete", "ink-page") { try inkCaretDeleteChecks() },
+        Check("ink-page.caret-layout", "ink-page") { try inkCaretLayoutChecks() },
     ],
     inkEditSuite,
     [
@@ -77,6 +81,7 @@ import SyncrCheckKit
     fixedPagesSuite,
     companionRequestSuite,
     companionAgentSuite,
+    hardeningMacSuite,
     [
         Check("art.pen-glyphs") { try penGlyphChecks() },
         Check("art.sticky-title") { try stickyTitleChecks() },

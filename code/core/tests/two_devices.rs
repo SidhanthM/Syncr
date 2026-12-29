@@ -290,6 +290,75 @@ fn a_reply_reaches_the_other_device_though_the_thread_was_pinned_there() {
     assert_eq!((messages(&mac), messages(&phone)), (vec![3], vec![3]));
 }
 
+/// What "Reply" stores: one message on the thread `root`, numbered `order`.
+fn say(device: &Device, root: &CompanionItemView, order: u32, text: &str) -> CoreResult<Receipt> {
+    let message = CompanionMutation {
+        id: new_id().into(),
+        base: Base::Absent,
+        tombstone: false,
+        body: CompanionBody::ThreadMessage {
+            margin_id: root.id.clone(),
+            order,
+            who: MessageWho::You,
+            text: text.into(),
+            sources: vec![],
+        },
+    };
+    device.note().submit(Command {
+        operation_id: new_id().into(),
+        dependencies: vec![root.head.operation_id.clone()],
+        body: CommandBody::CompanionMarks {
+            mutations: vec![message],
+        },
+    })
+}
+
+#[test]
+fn replies_made_to_one_thread_on_both_devices_all_arrive_in_one_order() {
+    let (mac, mut phone, request) = pair();
+    let text = write_text(&mac, &request, "hello world");
+    ask(&mac, &text);
+    assert!(sync(&mac, &mut phone));
+    let root = mac
+        .note()
+        .snapshot()
+        .unwrap()
+        .companion_items
+        .into_iter()
+        .find(|i| matches!(i.body, CompanionBody::MarginNote { .. }))
+        .unwrap();
+    // Both number from what they hold, so the numbers collide.
+    say(&phone, &root, 2, "phone question").unwrap();
+    say(&phone, &root, 3, "phone answer").unwrap();
+    say(&mac, &root, 2, "mac question").unwrap();
+    say(&mac, &root, 3, "mac answer").unwrap();
+    let rejected = mac.note().merge_copy(phone.copy()).unwrap().rejected;
+    assert!(rejected.is_empty(), "{rejected:?}");
+    assert!(sync(&mac, &mut phone));
+    let rows = |d: &Device| {
+        companion_threads(d.note().snapshot().unwrap().companion_items)[0]
+            .messages
+            .iter()
+            .map(|m| m.text.clone())
+            .collect::<Vec<_>>()
+    };
+    // Equal numbers go by message ID, which is the order they were written in here.
+    assert_eq!(
+        rows(&mac),
+        [
+            "why?",
+            "because",
+            "phone question",
+            "mac question",
+            "phone answer",
+            "mac answer"
+        ]
+    );
+    assert_eq!(rows(&phone), rows(&mac));
+    // A number taken is still refused for a reply made here.
+    assert!(say(&mac, &root, 3, "again").is_err());
+}
+
 fn type_at(device: &Device, block_id: &MarkId, offset: u32, delete: u32, insert: &str) {
     let head = text_head(device);
     let splice = MarkMutation::SpliceText {

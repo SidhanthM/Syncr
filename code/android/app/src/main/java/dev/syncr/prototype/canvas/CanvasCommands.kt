@@ -6,7 +6,7 @@ import dev.syncr.core.CommandBody
 import dev.syncr.core.NoteSnapshot
 import dev.syncr.core.Waypoint
 
-/** The canvas's own commands (waypoints; the background is not used, canvases are plain paper). */
+/** The canvas's own commands: waypoints. No app sets a canvas background; a stored one is still drawn. */
 internal object CanvasCommands {
     fun waypoints(note: NoteSnapshot, items: List<Waypoint>, id: () -> String): Command {
         val head = requireNotNull(note.waypoints) { "This note is not a canvas." }.head.operationId

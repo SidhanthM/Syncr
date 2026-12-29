@@ -9,7 +9,7 @@ func liveRun(_ options: Options, _ fixtures: Fixtures) async -> Never {
     guard (1...20).contains(options.live), let ledger = options.ledger else { stop("--live needs 1...20 and --ledger <live-calls.jsonl>", 2) }
     let provider = CodexProvider()
     let state = await provider.signInState()
-    guard state == "Signed in with Codex (pi)" else { stop("not signed in (\(state)); no call made. Run `pi auth login openai-codex`.", 3) }
+    guard state == "Signed in" else { stop("not signed in (\(state)); no call made. Run `pi auth login openai-codex`.", 3) }
     guard let model = CodexProvider.newestSol((try? await provider.models()) ?? []) else { stop("pi offers no Sol model; no call made.", 3) }
     let scenario = fixtures.scenarios.first { $0.name == "ask-text" }!
     let trace = FileManager.default.temporaryDirectory.appendingPathComponent("syncr-live-trace-" + UUID().uuidString + ".jsonl")
@@ -77,7 +77,7 @@ func asksRun(_ options: Options, executable: String) async -> Never {
     let provider: any CompanionProvider = !piAI ? CodexProvider(executable: executable)
         : !options.fake ? PiAIProvider() : PiAIProvider(helper: PiAIHelper(store: PiAIMemoryStore(["faux": "{\"type\":\"api_key\",\"key\":\"fake\"}"]), arguments: ["--faux"]))
     let state = await provider.signInState()
-    guard piAI ? state.hasPrefix("Signed in with pi-ai") : state == "Signed in with Codex (pi)" else { stop("not signed in (\(state)); no call made.", 3) }
+    guard state == "Signed in" else { stop("not signed in (\(state)); no call made.", 3) }
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Judgment")
     let known = options.reader == nil ? ["ask", "explain"] : ["ask", "explain", "draw"], picked = options.only?.split(separator: ",").map(String.init)
     guard var models = try? ModelSettings.defaults(from: await provider.models()), let cases = try? JudgmentCase.load(folder: folder).filter({ c in known.contains(c.expected) && (picked.map { $0.contains(c.expected) || $0.contains(c.id) } ?? true) }), !cases.isEmpty

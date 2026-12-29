@@ -114,6 +114,9 @@ package struct LiveAnswer: Equatable {
     private var replying: Set<String> = []
     private var fresh: Set<String> = []
     private var replies: [String: ReplyField] = [:]
+    /// While the cards are laid out: the one that has the reply line being typed in.
+    private var typingCard: ThreadCard?
+    private var retype: NSRange?
     private var companionGaps: [Int: CGFloat] = [:]
     /// The room ink keeps under paragraphs (`InkPage`), by UTF-16 offset. It never glides: the strokes move with it, at once.
     package private(set) var inkGaps: [Int: CGFloat] = [:]
@@ -249,15 +252,16 @@ package struct LiveAnswer: Equatable {
         drag.answers = [:]; drag.boxes = [:]; drag.inside = []
         if let live, let record = live.record, live.drawing > 0 { sketchHeights[record] = live.drawing }
         let previousCards = companionCards, previousIDs = cardIDs
-        // A reply being typed survives the rebuild: its words are committed to its field, and the field takes the keys again after.
+        // The card whose reply is being typed stays on the page and is updated in place (`card`): taking its field off the page,
+        // even for a moment, would commit an input method's unfinished text.
         let typing = replies.values.first { $0.currentEditor() != nil }
-        let caret = typing?.currentEditor()?.selectedRange
-        typing?.window?.makeFirstResponder(nil)
-        // A line still on its card takes the keys back.
+        typingCard = typing?.superview as? ThreadCard
+        // Set when that card has to be made again: the new one's line takes the keys back.
         defer {
-            if let typing, let window = typing.window, let caret { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
+            if let typing, let window = typing.window, let caret = retype { window.makeFirstResponder(typing); typing.currentEditor()?.selectedRange = caret }
+            retype = nil
         }
-        overlay.subviews.filter { v in !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
+        overlay.subviews.filter { v in v !== typingCard && !leaving.contains { $0 === v } }.forEach { $0.removeFromSuperview() }
         companionCards = companionCards.filter { c in leaving.contains { $0 === c.0 } }; cardIDs = [:]
         defer { dissolveGone(previousIDs, previousCards, items: items) }
         let arrived = knownItems.map { Set(items.map(\.id)).subtracting($0) } ?? []
@@ -417,7 +421,7 @@ package struct LiveAnswer: Equatable {
                     layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: view.string.utf16.count))
                     if on && NSMaxRange(range) <= view.string.utf16.count { layout.addTemporaryAttribute(.backgroundColor, value: colour.withAlphaComponent(0.15), forCharacterRange: range) }
                 }
-                overlay.addSubview(card); cardIDs[note.id] = card
+                place(card); cardIDs[note.id] = card
                 view = card; height = card.fittedHeight
             }
             marginLayout.addNote(note.id, anchor: note.anchor, height: height)
@@ -433,7 +437,7 @@ package struct LiveAnswer: Equatable {
             var content = dressed(aside)
             content.folded = false; content.movable = true
             let card = self.card(content, width: asideWidth(content.sketches), items: byID, controller: controller)
-            overlay.addSubview(card); cardIDs[content.id] = card
+            place(card); cardIDs[content.id] = card
             guard let answer = stored[content.anchor] else { continue }
             let box = layAside(answer, card: card, sketches: content.sketches, text: text, lines: lines) { byID[$0].map(height) ?? 0 }
             offsets.merge(drag.answers[content.anchor]?.offsets ?? [:]) { _, new in new }
@@ -463,7 +467,7 @@ package struct LiveAnswer: Equatable {
                 offsets[id] = SIMD2(Float(documentEditor.columnLeft), Float(drawn))
                 if let item = byID[id] { drawn += height(item) }
             }
-            overlay.addSubview(spot.card)
+            place(spot.card)
             companionCards.append((spot.card, documentEditor.columnLeft, top, documentEditor.textWidth, spot.card.fittedHeight))
             arrive(spot.card, spot.content.id, fresh: arrived.contains(spot.content.id))
             if spot.content.movable {
@@ -481,7 +485,7 @@ package struct LiveAnswer: Equatable {
             let width = min(documentEditor.textWidth, max(600, CGFloat(w)))
             // Folding hides red marks for no room back, and a drawing on its own answers nothing that a reply could reach.
             let card = self.card(dressed(content), width: width, items: byID, controller: controller, reply: !sketchStandsFree(body: item.body), fold: false)
-            overlay.addSubview(card); cardIDs[item.id] = card
+            place(card); cardIDs[item.id] = card
             if card.content.folded { folds.insert(item.id) }
             companionCards.append((card, CGFloat(x), max(CGFloat(top + h), sketchBottom(item.id) ?? 0) + 16, width, card.fittedHeight))
         }
@@ -508,6 +512,9 @@ package struct LiveAnswer: Equatable {
         if drag.inside != insideBefore { DispatchQueue.main.async { [drag] in MainActor.assumeIsolated { drag.insideChanged() } } }
         onReposition()
         onItemsChanged()
+        // Its thread is gone: so is its line, and the keys with it.
+        if let old = typingCard, !cardIDs.values.contains(where: { $0 === old }) { old.window?.makeFirstResponder(nil); old.removeFromSuperview() }
+        typingCard = nil
         revealPlaced()
         arrivals.forEach { Dither.reveal($0.0, elapsed: $0.1) }
     }
@@ -613,8 +620,22 @@ package struct LiveAnswer: Equatable {
         // A dragged answer folds no more and takes no reply.
         if content.aside { controls.reply = nil; controls.fold = nil; controls.putBack = { [weak controller] in controller?.stand(anchor, .inText) } }
         if let drawing = content.sketches.last { controls.replay = { [weak controller] in controller?.replaySketch(drawing) } }
-        return ThreadCard(content, width: width, mini: content.folded ? mini(content.sketches, items: items) : nil, reply: field, controls: controls)
+        let mini = content.folded ? mini(content.sketches, items: items) : nil
+        guard let held = typingCard, field.superview === held else { return ThreadCard(content, width: width, mini: mini, reply: field, controls: controls) }
+        // A second card of one answer (a note and a drawing on one anchor) leaves the line on the card that has it.
+        if held.content.id != content.id, items[held.content.id]?.tombstone == false { return ThreadCard(content, width: width, mini: mini, controls: controls) }
+        if held.frame.width == width, content.replying, !content.folded, !content.writing {
+            held.set(content, mini: mini, reply: field, controls: controls)
+            return held
+        }
+        // The card has to be made again: the words are committed to the field first.
+        if content.replying, !content.folded, !content.writing { retype = field.currentEditor()?.selectedRange }
+        held.window?.makeFirstResponder(nil)
+        held.removeFromSuperview()
+        return ThreadCard(content, width: width, mini: mini, reply: field, controls: controls)
     }
+    /// A card that was kept is on the page already, and putting it there again would take its field off for a moment.
+    private func place(_ card: NSView) { if card.superview !== overlay { overlay.addSubview(card) } }
     /// A folded answer's drawing at line height (48 units), from its own lines.
     private func mini(_ sketches: [String], items: [String: CompanionItemView]) -> NSBezierPath? {
         let path = NSBezierPath()

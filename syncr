@@ -289,7 +289,8 @@ mac_update() {
 }
 
 mac_sandbox() {
-  local scenario="${1:-note}" sandbox mac_pid=""
+  local scenario="${1:-note}"
+  sandbox="" mac_pid=""   # not local: the EXIT trap reads them after this function has returned
   case "$scenario" in
     note|themes|settings|ink|sketch|canvas|empty) ;;
     *) fail "Unknown mac_sandbox scenario '$scenario'. Scenarios: note, themes, settings, ink, sketch, canvas, empty" ;;

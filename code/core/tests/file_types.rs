@@ -167,4 +167,7 @@ fn extension_and_file_name_helpers() {
         document_file_name(long, NoteKind::Note).chars().count(),
         80 + 6
     );
+    // A file name is limited in bytes (255), which 80 characters of four bytes pass.
+    let emoji = document_file_name("\u{1F600}".repeat(80), NoteKind::Canvas);
+    assert_eq!(emoji, format!("{}.scanvas", "\u{1F600}".repeat(50)));
 }

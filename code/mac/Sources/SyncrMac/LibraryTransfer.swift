@@ -76,20 +76,22 @@ import UniformTypeIdentifiers
 
     /// Imports each file, opening the last one. Finder's Open, a drop and the Import panel all come here.
     func importAndOpen(_ urls: [URL]) {
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            importAndOpen(url)
-        }
+        for url in urls { importAndOpen(url) }
     }
 
     func importAndOpen(_ url: URL) {
-        do {
-            let added = try model.importCopy(from: url)
-            workspace.libraryChanged()
-            if workspace.active == added.id { model.openAsync(id: added.id); detail.resetViewport() }
-            else { workspace.open(added.id) }
-        } catch { fail(error) }
+        let scoped = url.startAccessingSecurityScopedResource()
+        model.importCopy(from: url) { [weak self] result in
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            guard let self else { return }
+            switch result {
+            case .failure(let error): self.fail(error)
+            case .success(let added):
+                self.workspace.libraryChanged()
+                if self.workspace.active == added.id { self.model.openAsync(id: added.id); self.detail.resetViewport() }
+                else { self.workspace.open(added.id) }
+            }
+        }
     }
 
     /// File > Export a Copy…: the open document as a standalone file (`<Title>.snote` or `.scanvas`). The library is not

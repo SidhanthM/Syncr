@@ -88,7 +88,7 @@ pub struct ThreadView {
 pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
     let live: Vec<&CompanionItemView> = items.iter().filter(|i| !i.tombstone).collect();
     let by_id: HashMap<&MarkId, &CompanionItemView> = live.iter().map(|i| (&i.id, *i)).collect();
-    let mut messages: HashMap<&MarkId, Vec<(u32, &MessageWho, &String)>> = HashMap::new();
+    let mut messages: HashMap<&MarkId, Vec<(u32, &MarkId, &MessageWho, &String)>> = HashMap::new();
     for item in &live {
         if let CompanionBody::ThreadMessage {
             margin_id,
@@ -101,7 +101,7 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
             messages
                 .entry(margin_id)
                 .or_default()
-                .push((*order, who, text));
+                .push((*order, &item.id, who, text));
         }
     }
     let anchor_end = |anchor_id: &MarkId| match by_id.get(anchor_id).map(|a| &a.body) {
@@ -118,9 +118,10 @@ pub fn companion_threads(items: Vec<CompanionItemView>) -> Vec<ThreadView> {
     };
     let rows = |id: &MarkId| -> Vec<ThreadMessageRow> {
         let mut said = messages.get(id).cloned().unwrap_or_default();
-        said.sort_by_key(|m| m.0);
+        // Two devices can hold one number; the ID settles it the same way on both.
+        said.sort_by_key(|m| (m.0, m.1));
         said.into_iter()
-            .map(|(_, who, text)| ThreadMessageRow {
+            .map(|(_, _, who, text)| ThreadMessageRow {
                 who: who.clone(),
                 text: text.clone(),
             })

@@ -143,8 +143,11 @@ package enum CompanionStore {
     }
     package static func userReply(_ id: String, text: String, note: Note) throws {
         let s = try note.snapshot(); guard let margin = s.companionItems.first(where: { $0.id == id && !$0.tombstone }) else { return }
-        let text = pieces(text)[0]  // the core refuses more than 8,192 bytes
-        let order = s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let p, let n, _, _, _) = v.body, p == id { return n }; return nil }.max().map { $0 + 1 } ?? 0
-        _ = try note.submit(command: Command(operationId: newId(), dependencies: [margin.head.operationId], body: .companionMarks(mutations: [CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: order, who: .you, text: text, sources: []))])))
+        let first = s.companionItems.compactMap { v -> UInt32? in if case .threadMessage(let p, let n, _, _, _) = v.body, p == id { return n }; return nil }.max().map { $0 + 1 } ?? 0
+        // The core stores at most 8,192 bytes a message: a long reply is several, as a long answer is.
+        let messages = pieces(text).enumerated().map { index, piece in
+            CompanionMutation(id: newId(), base: .absent, tombstone: false, body: .threadMessage(marginId: id, order: first + UInt32(index), who: .you, text: piece, sources: []))
+        }
+        _ = try note.submit(command: Command(operationId: newId(), dependencies: [margin.head.operationId], body: .companionMarks(mutations: messages)))
     }
 }

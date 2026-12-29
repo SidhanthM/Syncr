@@ -12,7 +12,7 @@ import SyncrCore
     /// Each item's box in note units (strokes, text, pictures, cards), for the minimap and Fit all.
     package var items: [CGRect] = [] { didSet { content = Self.union(items); minimap.items = items; minimap.content = content; refreshMinimap() } }
     private(set) var content: CGRect?
-    var waypoints: [Waypoint] = []
+    package var waypoints: [Waypoint] = [] { didSet { panel?.waypoints = waypoints } }
     var showsMinimap = true { didSet { minimap.isHidden = !showsMinimap || !active; controls.show(zoom: camera.zoom, minimap: showsMinimap); defaults.set(showsMinimap, forKey: Self.minimapKey) } }
 
     // Outputs.
@@ -32,7 +32,8 @@ import SyncrCore
     /// The opening camera has been chosen for the open canvas.
     var openingViewApplied: Bool { restored }
     private var popover: NSPopover?
-    var panelOpen: Bool { popover?.isShown == true }
+    private weak var panel: CanvasWaypointsPanel?
+    package var panelOpen: Bool { popover?.isShown == true }
     private let defaults: UserDefaults
     private static let minimapKey = "canvasMinimap"
 
@@ -59,6 +60,7 @@ import SyncrCore
     /// A canvas was opened: the view opens at its last view, otherwise Fit all, otherwise the origin (an empty canvas).
     package func open(note: String) {
         flushViews()
+        closePanel()
         noteId = note; active = true; restored = false
         items = []   // the last canvas's boxes are not this one's
         views = CanvasLastViews.load(loadViews?())
@@ -72,7 +74,7 @@ import SyncrCore
         stripTimer?.invalidate()
         noteId = nil; active = false; restored = false
         controls.isHidden = true; minimap.isHidden = true
-        popover?.close()
+        closePanel()
     }
 
     /// Called when the view has a size and when strokes load: the opening view is chosen once, so late strokes do not move you.
@@ -160,6 +162,9 @@ import SyncrCore
 
     // MARK: Panels
 
+    /// Forgotten at once: a closing popover still says it is shown.
+    private func closePanel() { popover?.close(); popover = nil }
+
     private func show(_ controller: NSViewController, from anchor: NSView) {
         popover?.close()
         let p = NSPopover(); p.behavior = .transient; p.contentViewController = controller
@@ -167,21 +172,22 @@ import SyncrCore
         popover = p
     }
 
-    func showWaypoints(from anchor: NSView) {
+    package func showWaypoints(from anchor: NSView) {
         let panel = CanvasWaypointsPanel(waypoints: waypoints)
+        self.panel = panel
         panel.suggestedName = { [weak self] in CanvasWaypoints.nextName(self?.waypoints ?? []) }
-        panel.onSave = { [weak self, weak panel] name in
+        panel.onSave = { [weak self] name in
             guard let self, let next = CanvasWaypoints.saving(self.waypoints, name: name, camera: self.camera, in: self.viewSize) else { NSSound.beep(); return }
-            self.waypoints = next; panel?.waypoints = next; self.onWaypoints?(next)
+            self.waypoints = next; self.onWaypoints?(next)
         }
         panel.onJump = { [weak self] w in
             guard let self else { return }
             self.moved(); self.camera = CanvasWaypoints.camera(w, in: self.viewSize)
         }
-        panel.onRemove = { [weak self, weak panel] w in
+        panel.onRemove = { [weak self] w in
             guard let self else { return }
             let next = CanvasWaypoints.removing(self.waypoints, name: w.name)
-            self.waypoints = next; panel?.waypoints = next; self.onWaypoints?(next)
+            self.waypoints = next; self.onWaypoints?(next)
         }
         show(panel, from: anchor)
     }

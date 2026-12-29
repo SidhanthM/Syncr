@@ -340,13 +340,15 @@ class NotesRepository(
         check(answer.isNotBlank()) { "The answer was empty. Nothing was saved." }
         val parts = TextCommands.pieces(answer); val thread = id()
         if (editor.stageContent(d.noteId) { TextCommands.ask(it, d, start, end, asked, parts.first(), id, thread).command }) retry()
-        check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
         storeMore(d.noteId, thread, parts.drop(1))
+        check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
     }
 
     /** What a long answer holds beyond the first message, saved after it as more messages of the thread. */
     private suspend fun storeMore(noteId: String, thread: String, rest: List<String>) {
         if (rest.isEmpty()) return
+        // A first part that could not be saved waits for Retry, and the rest waits with it.
+        state.first { !it.unsaved && !it.busy }
         if (editor.stageContent(noteId) { TextCommands.more(it, thread, rest, id) }) retry()
         check(!state.value.unsaved) { state.value.error ?: "The rest of the answer is queued but not yet saved." }
     }
@@ -364,7 +366,7 @@ class NotesRepository(
      */
     suspend fun saveByItself(noteId: String, draft: TextDraft?, passage: dev.syncr.prototype.companion.PhoneCompanion.Span?,
         region: dev.syncr.core.AnchorTarget.Canvas?, words: String, began: dev.syncr.core.Began) {
-        state.first { (!it.unsaved && !it.busy) || it.error != null }
+        state.first { !it.unsaved && !it.busy }
         val note = state.value.snapshot?.takeIf { it.noteId == noteId } ?: return
         val (after, target) = if (draft != null && passage != null) {
             val fresh = textDraft(draft.blockId, draft.place)
@@ -422,10 +424,9 @@ class NotesRepository(
             ?: dev.syncr.core.companionWords().defaultSettings
         val next = current.copy(mode = mode)
         val head = snap.companionSettings?.head?.operationId ?: snap.sheets.firstOrNull()?.creationOperationId ?: return
-        if (editor.stageContent(snap.noteId) {
+        answerEdit(snap.noteId) {
             dev.syncr.core.Command(id(), listOf(head), dev.syncr.core.CommandBody.SetCompanionSettings(next, dev.syncr.core.Base.Operation(head)))
-        }) retry()
-        check(!state.value.unsaved) { state.value.error ?: "The companion setting is queued but not yet saved." }
+        }
     }
 
     /** A drawing an answer's first line asked for, and [inWords], which answers without it when the core refuses it and there are no words. */
@@ -445,9 +446,10 @@ class NotesRepository(
         askRun = coroutineContext.job
         asked.value = live
         stoppable = live to suspend {
-            val fresh = textDraft(live.blockId)
-            val at = nearest(fresh.text, live.passage, live.start)
-            if (at == null) message("The passage changed. Choose it again.")
+            // The box may have been removed on another device since the Stop.
+            val fresh = runCatching { textDraft(live.blockId) }.getOrNull()
+            val at = fresh?.let { nearest(it.text, live.passage, live.start) }
+            if (fresh == null || at == null) message("The passage changed. Choose it again.")
             else askInPlace(fresh, dev.syncr.prototype.companion.PhoneCompanion.Span(at, at + live.passage.length), question, draw, reply, source)
         }
         fun show(change: (LiveAsk) -> LiveAsk) = asked.update { if (it?.key == live.key) change(it) else it }
@@ -494,7 +496,7 @@ class NotesRepository(
                 if (words.isEmpty()) { words = instead.trim(); parts = TextCommands.pieces(words) }
                 if (words.isEmpty()) return@coroutineScope // the drawing was all there was, and it has said why it did not finish
             }
-            state.first { (!it.unsaved && !it.busy) || it.error != null }
+            state.first { !it.unsaved && !it.busy }
             check(state.value.snapshot?.noteId == live.noteId) { "The note was closed before the answer arrived. Nothing was saved." }
             if (reply != null) { saveReply(live.noteId, reply, question, words); return@coroutineScope }
             if (!kept) {
@@ -503,8 +505,8 @@ class NotesRepository(
                 if (kept) retry() else message("The answer was not kept: this note is in read mode.")
             }
             if (kept) {
-                check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
                 storeMore(live.noteId, live.key, parts.drop(1))
+                check(!state.value.unsaved) { state.value.error ?: "The answer is queued but not yet saved." }
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { message(e.message ?: "Syncr couldn't finish the answer. Nothing was saved. Try again.") }
@@ -674,6 +676,7 @@ class NotesRepository(
 
     suspend fun rename(title: String) {
         if (editor.stageMetadata { base -> CommandBody.RenameNote(title, base) }) retry()
+        else if (!readOnly) message("Wait for the current changes to finish saving.")
     }
 
     /** Undoes or redoes one step. An eraser gesture's several commands go together, each saved before the next is staged. */

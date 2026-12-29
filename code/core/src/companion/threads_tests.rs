@@ -195,6 +195,19 @@ fn dismissed_and_removed_things_are_not_threads() {
 }
 
 #[test]
+fn messages_with_one_number_come_in_the_order_of_their_ids() {
+    let mut items = ask(MarginState::Open, "Why?");
+    items.insert(2, said("m9", "q", 1, MessageWho::Companion, "Also."));
+    let texts: Vec<_> = thread(items, "q")
+        .unwrap()
+        .messages
+        .into_iter()
+        .map(|m| m.text)
+        .collect();
+    assert_eq!(texts, ["Why?", "Because.", "Also."]);
+}
+
+#[test]
 fn messages_come_in_order_whatever_order_the_items_are_in() {
     let mut items = ask(MarginState::Open, "Why?");
     items.swap(2, 3);

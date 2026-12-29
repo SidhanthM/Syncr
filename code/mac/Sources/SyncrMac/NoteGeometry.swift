@@ -70,11 +70,6 @@ package struct NoteGeometry: Equatable, Sendable {
     package static func percent(zoom: Float, view: CGSize) -> Float { zoom * fit(view) * unitsPerXnotesPixel * 100 }
     package static func zoom(percent: Float, view: CGSize) -> Float { percent / 100 / max(0.0001, fit(view) * unitsPerXnotesPixel) }
 
-    /// The viewport zoom the view must have to show `units` of the note across its width (or height), and the view's size in
-    /// units at a zoom. Used by the fit commands and the fit-width snap.
-    package static func zoom(visibleWidth units: Float, view: CGSize) -> Float { Float(view.width) / max(0.0001, fit(view) * units) }
-    package static func zoom(visibleHeight units: Float, view: CGSize) -> Float { Float(view.height) / max(0.0001, fit(view) * units) }
-
     /// The viewport zoom limits for a view of this size: a Note is 12% to 1600% (P2), a Canvas 2% to 6400% (P3).
     package func zoomRange(view: CGSize) -> ClosedRange<Float> {
         guard view.width > 0, view.height > 0 else { return 1...8 }

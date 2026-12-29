@@ -23,6 +23,9 @@ internal object TextCommands {
         return TextDraft(note.noteId, block?.id, block?.head?.operationId, block?.text.orEmpty())
     }
 
+    /** Whether the box a field is on has been removed, here or on another device. */
+    fun removed(note: NoteSnapshot, blockId: String?): Boolean = blockId != null && note.textBlocks.none { !it.tombstone && it.id == blockId }
+
     /** [text] as the core takes it: `\r\n` and `\r` become `\n`, NUL goes. The core refuses the others for good. */
     fun plain(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n').replace("\u0000", "")
 

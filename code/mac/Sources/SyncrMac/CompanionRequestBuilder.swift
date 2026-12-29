@@ -45,7 +45,8 @@ package enum CompanionRequestBuilder {
 
     package static func passage(_ span: ByteSpan, in text: String) -> String {
         let bytes = Array(text.utf8)
-        return String(decoding: bytes[span.start..<min(bytes.count, span.end)], as: UTF8.self)
+        let end = min(bytes.count, span.end)
+        return String(decoding: bytes[min(end, span.start)..<end], as: UTF8.self)
     }
 
     package static func passageEnd(_ span: ByteSpan, in text: String) -> Int {
@@ -62,10 +63,10 @@ package enum CompanionRequestBuilder {
     package static func threads(_ snapshot: NoteSnapshot, text: String) -> [Conversation] {
         snapshot.companionItems.compactMap { v in
             guard !v.tombstone, case .marginNote(let anchor, let kind, let body, let reader, let state, _) = v.body else { return nil }
-            let messages = snapshot.companionItems.compactMap { m -> (UInt32, ConversationMessage)? in
+            let messages = snapshot.companionItems.compactMap { m -> (UInt32, String, ConversationMessage)? in
                 guard !m.tombstone, case .threadMessage(let id, let order, let who, let text, let sources) = m.body, id == v.id else { return nil }
-                return (order, ConversationMessage(who: who == .you ? "you" : "companion", text: text, sources: sources.map { Source(title: $0.title, url: $0.url) }))
-            }.sorted { $0.0 < $1.0 }.map(\.1)
+                return (order, m.id, ConversationMessage(who: who == .you ? "you" : "companion", text: text, sources: sources.map { Source(title: $0.title, url: $0.url) }))
+            }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
             return Conversation(id: v.id, quote: quote(of: anchor, in: snapshot, text: text), kind: String(describing: kind), text: body, reader: reader, state: String(describing: state), messages: messages)
         }
     }

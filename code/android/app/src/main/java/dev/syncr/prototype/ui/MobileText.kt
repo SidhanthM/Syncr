@@ -149,8 +149,8 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             val addedLine = canvas?.startedOnNewLine == true
             // Reading view closes the field before this runs, and a closed field has no words to store.
             val last = canvas?.endTextEditing()
-            if (last != null && !conflict) afterwards { storeLast(context, repo, saving, { draft }, last, addedLine) }
-            else if (last != null && last != draft.text) keepWords(context, repo, last)
+            if (last != null && !conflict) afterwards { storeLast(repo, saving, { draft }, last, addedLine) { copyText(context, it) } }
+            else if (last != null && last != draft.text) keepWords(repo, draft, last) { copyText(context, it) }
         }
     }
     // After rotation the last save may be in flight: re-read once it lands and apply what was typed meanwhile.
@@ -173,6 +173,10 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
         }
     }
     EditorDebugHooks(repo, canvas, initial.noteId) { draft }
+    // The Mac removed the box this field is on: it closes, and closing keeps the unsaved words.
+    // Read from the repository: a box just made can be in [draft] a frame before the collected [notes] has it.
+    val removed = notes.snapshot != null && repo.state.value.snapshot?.let { it.noteId == initial.noteId && TextCommands.removed(it, draft.blockId) } == true
+    LaunchedEffect(removed) { if (removed) dismiss() }
     // [0] is when the oldest unsaved keystroke arrived and [1] when the text was last stored; a keystroke restarts the effect
     // below but not these, so the deadline stays where it was and a long burst is still stored every ~150 ms.
     val clock = remember { longArrayOf(0L, 0L) }
@@ -291,7 +295,7 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
             TextAction("Copy my text", { copyText(context, canvas?.currentText()?.text.orEmpty()) })
             TextAction("Reload", {
                 scope.launch {
-                    val fresh = repo.textDraft(draft.blockId, draft.place)
+                    val fresh = runCatching { repo.textDraft(draft.blockId, draft.place) }.getOrElse { dismiss(); return@launch }
                     draft = fresh; conflict = false; error = ""; canvas?.resetText(fresh.text)
                 }
             })
@@ -318,10 +322,12 @@ internal fun MobileTextEditor(repo: NotesRepository, block: String?, canvas: Not
 /** One save at a time, across the field a turn of the phone ends and the one it makes. */
 private val lastSaves = Mutex()
 
-/** Words that cannot be stored over another device's: put on the clipboard, and said, so they are never only on a closed field. */
-private fun keepWords(context: android.content.Context, repo: NotesRepository, text: String) {
-    copyText(context, text)
-    repo.message("This text changed on another device, so your last words were not saved over it. They are on your clipboard.")
+/** Words that cannot be stored over another device's change: put on the clipboard, and said, so they are never only on a closed field. */
+private fun keepWords(repo: NotesRepository, draft: TextDraft, text: String, copy: (String) -> Unit) {
+    copy(text)
+    val removed = repo.state.value.snapshot?.let { TextCommands.removed(it, draft.blockId) } == true
+    repo.message((if (removed) "This text was removed on another device, so your last words were not saved."
+        else "This text changed on another device, so your last words were not saved over it.") + " They are on your clipboard.")
 }
 
 /** Waits for the repository to finish with what is already staged: it takes one edit at a time. */
@@ -331,15 +337,17 @@ private suspend fun NotesRepository.settle() { withTimeoutOrNull(5000) { state.f
  * Stores the session's last words after composition is gone: no Compose state, failures on the banner. [draft] is read after
  * running saves. Never over another device's newer words.
  */
-private suspend fun storeLast(context: android.content.Context, repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean) = saving.withLock {
+internal suspend fun storeLast(repo: NotesRepository, saving: Mutex, draft: () -> TextDraft, text: String, addedLine: Boolean,
+    copy: (String) -> Unit) = saving.withLock {
     try {
         repo.settle()
         val mine = draft()
         // The tap's own new last line, with nothing typed on it, is not an edit.
         if (text == mine.text || (addedLine && text == mine.text + "\n") || repo.state.value.snapshot?.noteId != mine.noteId) return@withLock
+        if (repo.state.value.snapshot?.let { TextCommands.removed(it, mine.blockId) } == true) return@withLock keepWords(repo, mine, text, copy)
         val current = repo.textDraft(mine.blockId, mine.place)
         if (current.text == text) return@withLock
-        if (current.text != mine.text) keepWords(context, repo, text)
+        if (current.text != mine.text) keepWords(repo, mine, text, copy)
         else repo.saveText(current, text)
     } catch (e: CancellationException) { throw e }
     catch (e: Exception) { repo.message(e.message ?: "The last words typed could not be saved.") }

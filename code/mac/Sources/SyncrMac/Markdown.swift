@@ -127,7 +127,13 @@ package enum Markdown {
         add("(?<![\\w/#])#[\\p{L}\\p{N}_-]+(?:/[\\p{L}\\p{N}_-]+)*", kind: { .tag(String(ns.substring(with: $0.range).dropFirst())) }, syntax: { _ in [] })
         return out.sorted { $0.range.location < $1.range.location }
     }
+    /// Whether `[[title]]` reads back as this title: `]` ends a link early and `|` starts its alias.
+    static func linkable(_ title: String) -> Bool { !title.contains("]") && !title.contains("|") }
+    static func links(_ text: String, to title: String) -> Bool {
+        lines(text).flatMap(\.spans).contains { if case .wiki(let linked) = $0.kind { linked.caseInsensitiveCompare(title) == .orderedSame } else { false } }
+    }
     package static func rewriteLinks(_ text: String, from old: String, to new: String) -> String {
+        guard linkable(new) else { return text }
         let result = NSMutableString(string: text)
         for span in lines(text).flatMap(\.spans).reversed() {
             guard case .wiki(let title) = span.kind, title.caseInsensitiveCompare(old) == .orderedSame else { continue }

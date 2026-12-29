@@ -96,7 +96,6 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                 is LibraryFilter.Notebook -> filter.name
             }, enabled, onKind, onSort)
         }
-        var index = 1
         when {
             !ready -> items(4, key = { "placeholder-$it" }) { PlaceholderTile() }
             finding -> {
@@ -114,18 +113,12 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                 if (list) items(shown, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
                     DocRow(note, state.thumbnails[note.id], showNotebook, now, enabled, tile, centres)
                 } else {
-                    val sorted = shown
-                    val start = index
-                    index += sorted.size
-                    items(sorted.size, key = { sorted[it].id }) { i ->
-                        DocTile(sorted[i], state.thumbnails[sorted[i].id], now, enabled, tile, centres)
-                    }
+                    items(shown, key = { it.id }) { note -> DocTile(note, state.thumbnails[note.id], now, enabled, tile, centres) }
                 }
             }
             else -> {
                 if (feature != null) {
                     item(key = "continue", span = full) { ContinueCard(feature, state.thumbnails[feature.id], now, enabled, tile, centres) }
-                    index++
                 }
                 shelves.forEach { shelf ->
                     val notes = shelf.of<NoteSummary>()
@@ -133,12 +126,7 @@ internal fun HomeContent(state: NotesState, filter: LibraryFilter, now: Long, en
                     if (list) items(notes, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) { note ->
                         DocRow(note, state.thumbnails[note.id], showNotebook, now, enabled, tile, centres)
                     } else {
-                        val start = index
-                        index += notes.size
-                        items(notes.size, key = { notes[it].id }) { i ->
-                            val note = notes[i]
-                            DocTile(note, state.thumbnails[note.id], now, enabled, tile, centres)
-                        }
+                        items(notes, key = { it.id }) { note -> DocTile(note, state.thumbnails[note.id], now, enabled, tile, centres) }
                     }
                 }
             }

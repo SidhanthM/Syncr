@@ -5,7 +5,7 @@ import Darwin
 /// User config, sessions, MCP/plugins/hooks, filesystem tools and agent spawning are disabled.
 public struct CodexCLIProvider: CompanionProvider, Sendable {
     public let executable: String
-    public init(executable: String = "/opt/homebrew/bin/codex") { self.executable = executable }
+    public init(executable: String = CodexProvider.locateCodex()) { self.executable = executable }
     public func carriesInk(_ request: StreamRequest) -> Bool { false }
     public func signInState() async -> String {
         guard FileManager.default.isExecutableFile(atPath: executable) else { return "Codex is not installed. Install it, then open Settings again." }

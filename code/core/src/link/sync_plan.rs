@@ -626,8 +626,8 @@ impl SyncPlan {
                 note.peer_heads = None;
                 note.pushing = false;
             }
-            let busy = s.link.active.as_ref().is_some_and(|a| a.id == id);
-            if !busy && !s.link.queue.contains(&id) && s.link.queue.len() < MAX_QUEUE {
+            // Also while it is being sent: `pump` holds it until that transfer is over.
+            if !s.link.queue.contains(&id) && s.link.queue.len() < MAX_QUEUE {
                 s.link.queue.push_back(id);
             }
         }
@@ -776,7 +776,11 @@ impl SyncPlan {
             return Vec::new();
         };
         let mut out = vec![SyncAction::EndTransfer { xfer }];
-        s.link.note(&id).peer_heads = None;
+        // What the peer holds is unknown now, so whatever goes next goes whole.
+        let note = s.link.note(&id);
+        note.peer_heads = None;
+        note.base = None;
+        note.pushing = false;
         // A push the peer never asked for was refused: it has not heard the note changed, so tell it the ordinary way.
         if a.pushed {
             let note = s.link.note(&id);
@@ -797,6 +801,7 @@ impl SyncPlan {
                 out.push(log(format!(
                     "transfer {xfer} of {id} refused ({reason}); retrying once"
                 )));
+                s.link.queue.retain(|q| *q != id);
                 s.link.queue.push_front(id);
             } else {
                 out.push(log(format!(
@@ -815,7 +820,11 @@ impl SyncPlan {
         if s.link.active.take_if(|a| a.xfer == xfer).is_none() {
             return Vec::new();
         }
-        let mut out = vec![SyncAction::EndTransfer { xfer }];
+        // Ended short, the peer refuses the file and frees its one incoming slot.
+        let mut out = vec![
+            SyncAction::EndTransfer { xfer },
+            send(LinkMessage::FileEnd { xfer }),
+        ];
         out.extend(self.pump(&mut s));
         out
     }

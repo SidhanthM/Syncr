@@ -10,8 +10,10 @@ import SyncrCompanion
     /// What the rows say may have changed.
     package var onChange: (() -> Void)?
     private let provider = SettingsPicker(label: "Who answers")
-    /// The one Model row: the model that answers and draws.
-    package let model = SettingsPicker(label: "Model", plain: true)
+    /// The Models rows: one picker for each job.
+    package let model = SettingsPicker(label: "Answering", plain: true, search: "Search models…")
+    package let drawingModel = SettingsPicker(label: "Drawing", plain: true, search: "Search models…")
+    package let readingModel = SettingsPicker(label: "Reading along", plain: true, search: "Search models…")
     private let accountState = SettingsUI.label("", size: 12, colour: Theme.muted)
     private let key = NSSecureTextField(string: "")
     private let keyControls = NSStackView(), accountActions = NSStackView()
@@ -54,7 +56,9 @@ import SyncrCompanion
             stack.leadingAnchor.constraint(equalTo: leadingAnchor), stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-        model.onChange = { [weak self] id in self?.save { $0.askingModel = id } }
+        model.onChange = { [weak self] id in self?.save { $0.askingModel = id }; self?.populateModels() }
+        drawingModel.onChange = { [weak self] id in self?.save { $0.drawingModel = id } }
+        readingModel.onChange = { [weak self] id in self?.save { $0.readingModel = id } }
         buildProvider(); buildUsage(); buildReaders()
         reloadFromSource()
         // A sign-in finished in Terminal tells nobody; coming back to Syncr is when it is looked at again.
@@ -338,13 +342,17 @@ import SyncrCompanion
     }
     private func populateModels() {
         guard let source else { return }
-        let chosen = source.preferences.askingModel
-        var items = models.map { SettingsPicker.Item(id: $0.id, title: $0.name.isEmpty ? $0.id : $0.name) }
-        if !chosen.isEmpty, !models.contains(where: { $0.id == chosen }) { items.append(.init(id: chosen, title: models.isEmpty ? chosen : "\(chosen) · not offered now")) }
-        model.set(items, selected: chosen.isEmpty ? nil : chosen)
-        model.placeholder = signedIn ? "None yet" : "Sign in first"
-        model.isEnabled = !models.isEmpty
-        model.toolTip = model.selectedTitle
+        let chosen = source.preferences
+        let offered = models.map { SettingsPicker.Item(id: $0.id, title: $0.name.isEmpty ? $0.id : $0.name, detail: $0.name.isEmpty || $0.name == $0.id ? "" : $0.id) }
+        for (picker, id) in [(model, chosen.askingModel), (drawingModel, chosen.drawingModel), (readingModel, chosen.readingModel)] {
+            var items = offered
+            if picker === drawingModel { items.insert(.init(id: "", title: "Same as Answering"), at: 0) }
+            if !id.isEmpty, !models.contains(where: { $0.id == id }) { items.append(.init(id: id, title: models.isEmpty ? id : "\(id) · not offered now")) }
+            picker.set(items, selected: id.isEmpty && picker !== drawingModel ? nil : id)
+            picker.placeholder = signedIn ? "None yet" : "Sign in first"
+            picker.isEnabled = !models.isEmpty
+            picker.toolTip = picker.selectedTitle
+        }
     }
     private func providerChanged() {
         guard let source else { return }

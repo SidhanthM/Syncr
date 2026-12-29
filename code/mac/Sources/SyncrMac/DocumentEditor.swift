@@ -3,16 +3,19 @@ import AppKit
 @MainActor package protocol TextDocument: AnyObject {
     var text: String { get }
     var writable: Bool { get }
-    /// Told when the text changes from outside the editor (a merge, undo), so that the field showing it follows.
-    var onAdopt: ((String) -> Void)? { get set }
+    /// Told when the text changes from outside the editor (a merge, undo), so that the field showing it follows. False when the
+    /// field cannot take it now (an input method is composing): the document keeps it until `adoptHeld`.
+    var onAdopt: ((String) -> Bool)? { get set }
+    func adoptHeld()
     func replace(with text: String)
     func flush()
     func history(redo: Bool)
 }
+extension TextDocument { package func adoptHeld() {} }
 @MainActor package final class MemoryTextDocument: TextDocument {
     package var text: String
     package var writable = true
-    package var onAdopt: ((String) -> Void)?
+    package var onAdopt: ((String) -> Bool)?
     package init(_ text: String = "") { self.text = text }
     package func replace(with text: String) { if writable { self.text = text } }
     package func flush() {}
@@ -126,6 +129,9 @@ import AppKit
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = true
         textView.isContinuousSpellCheckingEnabled = AppPreferences.shared.values.spellCheck
+        // A suggestion shown ahead of the caret is text the person has not written: replacing the text under it crashed.
+        if #available(macOS 14.0, *) { textView.inlinePredictionType = .no }
+        textView.onComposed = { [weak self] in DispatchQueue.main.async { MainActor.assumeIsolated { self?.composed() } } }
         textView.delegate = self
         textView.registerForDraggedTypes([.png, .tiff, .fileURL])
         textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
@@ -170,7 +176,7 @@ import AppKit
 
     package func show(document: any TextDocument, title name: String, width: CGFloat) {
         let changedDocument = self.document !== document
-        if changedDocument { flush(); self.document?.onAdopt = nil }
+        if changedDocument { endComposition(); flush(); self.document?.onAdopt = nil }
         let oldWidth = textWidth
         self.document = document; blockWidth = width; loadColumn()
         if title.currentEditor() == nil { title.stringValue = name; filledTitle = name }
@@ -178,7 +184,11 @@ import AppKit
         title.isEditable = canType && !isFree
         textView.isEditable = canType
         textView.isSelectable = true
-        document.onAdopt = { [weak self] in _ = self?.adopt($0) }
+        document.onAdopt = { [weak self] value in
+            guard let self else { return true }
+            if self.textView.hasMarkedText() { return false }
+            _ = self.adopt(value); return true
+        }
         var styled = adopt(document.text)
         if !styled && (changedDocument || permissionChanged || textView.textStorage?.length == 0) {
             style(); styled = true
@@ -186,12 +196,16 @@ import AppKit
         // `style()` already calls `resizeText()`. Skip redundant full TextKit layout passes when nothing changed.
         if !styled && (textWidth != oldWidth || textWidth != lastLayoutWidth) { resizeText() }
     }
-    /// Replaces the field's text with the document's, without that counting as typing. False when it already held it.
+    /// Replaces the field's text with the document's, without that counting as typing. False when it already held it, or while
+    /// an input method composes: what it composes would be lost.
     private func adopt(_ value: String) -> Bool {
-        guard !textView.string.utf8.elementsEqual(value.utf8) else { return false }
+        guard !textView.hasMarkedText(), !textView.string.utf8.elementsEqual(value.utf8) else { return false }
         let old = textView.string, was = textView.selectedRange()
         closeMenu()
-        quiet = true; textView.string = value; quiet = false
+        quiet = true
+        // A spelling bubble still up would be put away from inside the edit, over text that is no longer there.
+        NSSpellChecker.shared.dismissCorrectionIndicator(for: textView)
+        textView.string = value; quiet = false
         #if SYNCR_DEBUG_CONTROL
         Self.onTextReplaced?(textView.string.utf16.count)
         #endif
@@ -202,6 +216,7 @@ import AppKit
     /// No document is shown: what was typed is saved, and nothing of that note stays in the field to be read, asked about or edited.
     package func detach() {
         guard document != nil else { return }
+        commitTitle(); endComposition()
         flush()
         document?.onAdopt = nil; document = nil
         closeMenu()
@@ -209,6 +224,20 @@ import AppKit
         title.stringValue = ""; filledTitle = ""
         textView.isEditable = false; title.isEditable = false
         styledAs = nil
+    }
+    /// A half-typed title is renamed before the note goes away.
+    func commitTitle() { if title.currentEditor() != nil { window?.makeFirstResponder(nil) } }
+    /// An input method's composition ends here, its words kept, before the text is changed or goes away.
+    private func endComposition() {
+        guard textView.hasMarkedText() else { return }
+        textView.inputContext?.discardMarkedText()
+        textView.unmarkText()
+    }
+    /// After a composition: what the field holds is the document's to save, and what arrived from outside meanwhile is taken.
+    private func composed() {
+        guard let document, !textView.hasMarkedText() else { return }
+        if canEdit, !document.text.utf8.elementsEqual(textView.string.utf8) { changed() }
+        document.adoptHeld()
     }
     #if SYNCR_DEBUG_CONTROL
     func debugDragFree(dx: CGFloat, dy: CGFloat) {
@@ -352,6 +381,7 @@ import AppKit
     }
     private func apply(_ edit: EditorEdit) {
         guard canType else { return }
+        endComposition()
         if edit.text == textView.string { textView.setSelectedRange(edit.selection); return }
         quiet = true; textView.string = edit.text; textView.setSelectedRange(edit.selection); quiet = false; changed()
         onReveal?(edit.selection.location)
@@ -359,6 +389,7 @@ import AppKit
     /// A click on a rendered task box: the box flips, the caret stays where it was, no keyboard or focus change.
     private func flipBox(at offset: Int) {
         guard document?.writable == true, let flipped = MarkdownEditing.flipBox(textView.string, lineStart: offset) else { return }
+        endComposition()
         let selection = textView.selectedRange()
         quiet = true; textView.string = flipped; textView.setSelectedRange(selection); quiet = false; changed()
     }
@@ -410,7 +441,8 @@ import AppKit
     package func textView(_ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?) -> Bool {
         guard !quiet, let replacementString else { return true }
         onWritten?(replacementString)
-        let normalized = replacementString.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        // The core refuses a NUL, and a text that holds one could never be saved.
+        let normalized = replacementString.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").replacingOccurrences(of: "\0", with: "")
         if !normalized.utf8.elementsEqual(replacementString.utf8) {
             apply(MarkdownEditing.replace(textView.string, affectedCharRange, normalized)); return false
         }
@@ -539,6 +571,18 @@ import AppKit
     }
     /// How many times the shown text has been parsed: it rises exactly when `markdownLines` sees new text.
     package private(set) var parses = 0
+    /// An input method has finished composing, or given it up.
+    var onComposed: (() -> Void)?
+    private func composing(_ change: () -> Void) {
+        let was = hasMarkedText()
+        change()
+        if was, !hasMarkedText() { onComposed?() }
+    }
+    package override func insertText(_ string: Any, replacementRange: NSRange) { composing { super.insertText(string, replacementRange: replacementRange) } }
+    package override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        composing { super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange) }
+    }
+    package override func unmarkText() { composing { super.unmarkText() } }
     var onImage: ((Data, Int) -> Void)?
     var onPasteLink: ((String) -> Bool)?
     /// Where Paste reads from (the checks use a private one).

@@ -131,7 +131,6 @@ package struct NotebookIndex {
     private static func extractTags(in text: String) -> [String] {
         Markdown.lines(text).flatMap(\.spans).compactMap { if case .tag(let t) = $0.kind { return t }; return nil }
     }
-    package func tags(in text: String) -> [String] { Self.extractTags(in: text) }
     package func tagged(_ tag: String) -> [IndexedNote] { notes.filter { noteTags[$0.id]?.contains(tag) == true } }
     package func search(_ query: String) -> [NotebookMatch] {
         guard !query.isEmpty else { return [] }
@@ -169,7 +168,7 @@ package struct MarkdownImport {
         let directory = values.isDirectory == true
         let files: [URL]
         if directory {
-            files = (fm.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [])?.allObjects as? [URL] ?? []).sorted { $0.path < $1.path }
+            files = (fm.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])?.allObjects as? [URL] ?? []).sorted { $0.path < $1.path }
         } else { files = [source] }
         var result = MarkdownImport()
         for file in files {
@@ -187,12 +186,21 @@ package struct MarkdownImport {
             let text = String(decoding: data, as: UTF8.self)
             guard !text.contains("\u{0}") else { result.skipped.append(relative); continue }
             let path = (relative as NSString).deletingLastPathComponent
-            let notebook = directory ? ([source.lastPathComponent] + (path.isEmpty ? [] : path.components(separatedBy: "/"))).joined(separator: " › ") : nil
+            let notebook = directory ? notebookName(([source.lastPathComponent] + (path.isEmpty ? [] : path.components(separatedBy: "/"))).joined(separator: " › ")) : nil
             // Core stores LF only. LF documents round-trip byte-for-byte; CRLF input is normalized once.
             result.entries.append(Entry(file: file, title: file.deletingPathExtension().lastPathComponent, notebook: notebook,
                                         text: text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")))
         }
         return result
+    }
+    /// The core's rules for a notebook name (`validation.rs`), met here so that no folder name stops an import half way:
+    /// no slash or control character, trimmed, at most 100 bytes, not a dot name, not Inbox.
+    private static func notebookName(_ folders: String) -> String {
+        var name = String(String.UnicodeScalarView(folders.unicodeScalars.map { $0 == "\\" || $0 == "/" || $0.properties.generalCategory == .control ? "-" : $0 }))
+        name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        while name.utf8.count > 100 || name.last?.isWhitespace == true { name.removeLast() }
+        if name.isEmpty || name == "." || name == ".." { return "Imported" }
+        return name.lowercased() == "inbox" ? name + " (imported)" : name
     }
     package static func export(_ text: String, to file: URL) throws { try Data(text.utf8).write(to: file, options: .atomic) }
 }

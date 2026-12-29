@@ -249,11 +249,11 @@ package final class HitchRecorder: @unchecked Sendable {
 
     /// The phone's ring for the stroke that just ended (connection queue): one or more `hitch_ring` messages. True when `message`
     /// (kind byte first) was one, whether or not it read.
-    func phoneRing(_ message: Data) -> Bool {
+    package func phoneRing(_ message: Data) -> Bool {
         let head = Data("{\"t\":\"hitch_ring\"".utf8)
         guard message.count > head.count + 1, message.dropFirst().prefix(head.count) == head else { return false }
         guard let o = try? JSONSerialization.jsonObject(with: message.dropFirst()) as? [String: Any],
-              let part = o["part"] as? Int, let parts = o["parts"] as? Int, parts >= 1, parts <= 64 else { return true }
+              let part = o["part"] as? Int, let parts = o["parts"] as? Int, parts >= 1, parts <= 64, part >= 0, part < parts else { return true }
         lock.lock()
         ringParts[part] = message
         let all = (0..<parts).allSatisfy { ringParts[$0] != nil }
@@ -278,7 +278,10 @@ package final class HitchRecorder: @unchecked Sendable {
             let bw = (o["bw"] as? [NSNumber])?.map(\.doubleValue) ?? []
             var number: Int64 = 0, start = base
             for i in 0..<min(n.count, ws.count, wl.count) {
-                number = i == 0 ? n[0] : number + n[i]
+                // Any device may send this: a sum past the end drops the rest of the piece.
+                let (next, over) = number.addingReportingOverflow(n[i])
+                if over { break }
+                number = next
                 start += ws[i]
                 guard number >= 0, let (s, k) = byNumber[UInt32(truncatingIfNeeded: number)], let log = strokes[s], k < log.frames.count else { continue }
                 log.frames[k].writeStart = start / 1000
@@ -336,7 +339,7 @@ package final class HitchRecorder: @unchecked Sendable {
     package func analysed() -> [HitchStroke] { lock.lock(); defer { lock.unlock() }; return results }
     package func clearResults() { lock.lock(); results = []; lock.unlock() }
     /// Runs `work` on the recorder's queue after every analysis queued so far.
-    func afterAnalyses(_ work: @escaping @Sendable () -> Void) { queue.async(execute: work) }
+    package func afterAnalyses(_ work: @escaping @Sendable () -> Void) { queue.async(execute: work) }
 }
 
 /// Watches the Mac's main run loop and records every stretch of more than 8 ms between two of its activities (the main

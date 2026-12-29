@@ -9,7 +9,7 @@ import SyncrCheckKit
     var text = "# A heading\nA quiet paragraph."
     var writable = true
     var writes = 0
-    var onAdopt: ((String) -> Void)?
+    var onAdopt: ((String) -> Bool)?
     func replace(with text: String) { writes += 1; self.text = text }
     func flush() { writes += 1 }
     func history(redo: Bool) { writes += 1 }
@@ -91,6 +91,9 @@ import SyncrCheckKit
     for category in SettingsCategory.allCases {
         try check(SettingsCatalog.items.contains { $0.category == category }, "every category has searchable settings")
     }
+    var groups: [String] = []
+    for item in SettingsCatalog.items { let name = "\(item.category) \(item.id.group)"; if groups.last != name { groups.append(name) } }
+    try check(Set(groups).count == groups.count, "the rows of a group are next to each other: \(groups)")
     try check(SettingsCatalog.results("dark theme").contains { $0.id == .darkTheme } && !SettingsCatalog.results("dark theme").contains { $0.id == .textSize }, "multiword theme aliases")
     try check(SettingsCatalog.results("FONT size").map(\.id) == [.textSize], "case-insensitive font alias")
     try check(SettingsCatalog.results("natural scroll").map(\.id) == [.naturalScroll], "canvas scroll option is searchable")
@@ -100,10 +103,19 @@ import SyncrCheckKit
     try check(SettingsCatalog.results("nonexistent-giraffe").isEmpty, "unknown query is empty")
     try check(SettingsCatalog.matches("resume café", in: "Résumé CAFÉ"), "search folds diacritics")
     for (old, id) in [("restore session", SettingItem.ID.restoreSession), ("trackpad permission", .trackpadAccess), ("readable line length", .readableLineLength),
-                      ("ink in margins", .inkInMargins), ("show library in finder", .libraryFolder), ("import markdown", .importNote), ("hotkeys", .hotkeys), ("drawing model", .model),
+                      ("ink in margins", .inkInMargins), ("show library in finder", .libraryFolder), ("import markdown", .importNote), ("hotkeys", .hotkeys), ("drawing model", .drawingModel), ("answering model", .model), ("gate model", .readingModel),
                       ("unmetered", .limits), ("general", .restoreSession)] {
         try check(SettingsCatalog.results(old).contains { $0.id == id }, "the old words “\(old)” still find it")
     }
+    var jobs = CompanionPreferences()
+    jobs.askingModel = "a"; jobs.readingModel = "r"
+    try check(jobs.models == ModelSettings(gate: "r", answer: "a", ink: "a"), "with no drawing model, the answering one draws")
+    let undrawn = jobs
+    jobs.drawingModel = "d"
+    try check(jobs.models.ink == "d" && CompanionPreferences.Change(from: undrawn, to: jobs).models, "its own drawing model, and a change of it is one")
+    try check(try JSONDecoder().decode(CompanionPreferences.self, from: JSONEncoder().encode(jobs)) == jobs, "the three models are kept")
+    jobs.forgetModels()
+    try check(jobs.drawingModel.isEmpty, "another provider forgets the drawing model too")
     let day = BudgetMeter.dayKey()
     var meter = BudgetMeter(day: day, tokenLimit: 1000, requestLimit: 10)
     meter.record(Usage(input: 499, output: 0), day: day)
@@ -198,5 +210,5 @@ import SyncrCheckKit
         }
         try check(main == [expected], "Return is on \(expected) alone, not \(main)")
     }
-    print("Return key: OK (the pen line's button, and the safe one where a delete is final)")
+    print("Return key: OK (the filled button, and the safe one where a delete is final)")
 }

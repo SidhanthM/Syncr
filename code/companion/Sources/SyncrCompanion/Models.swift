@@ -29,7 +29,7 @@ public struct Reader: Codable, Equatable, Identifiable, Sendable {
     public static func load(at url: URL) throws -> [Reader] {
         if !FileManager.default.fileExists(atPath: url.path) { try save(starters, at: url); return starters }
         let data = try Data(contentsOf: url)
-        guard data.count <= 262144 else { throw CompanionError.invalid("readers file too large") }
+        guard data.count <= maxBytes else { throw CompanionError.invalid("readers file too large") }
         let file = try JSONDecoder().decode(ReaderFile.self, from: data)
         guard file.version == 1 else { throw CompanionError.invalid("readers version") }
         try validate(file.readers); return file.readers
@@ -42,8 +42,16 @@ public struct Reader: Codable, Equatable, Identifiable, Sendable {
         try validate(readers)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(ReaderFile(version: 1, readers: readers)).write(to: url, options: .atomic)
+        let data = try encoder.encode(ReaderFile(version: 1, readers: readers))
+        // What is written must load again.
+        guard data.count <= maxBytes else { throw CompanionError.unavailable("The readers are too long together. Shorten their instructions.") }
+        // A file that cannot be read is the owner's all the same: it is kept beside the new one.
+        if FileManager.default.fileExists(atPath: url.path), (try? load(at: url)) == nil {
+            try FileManager.default.moveItem(at: url, to: url.deletingPathExtension().appendingPathExtension("unreadable-\(UUID().uuidString).json"))
+        }
+        try data.write(to: url, options: .atomic)
     }
+    private static let maxBytes = 262144
 }
 private struct ReaderFile: Codable { var version: Int; var readers: [Reader] }
 public struct ByteSpan: Codable, Equatable, Sendable {

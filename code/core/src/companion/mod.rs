@@ -529,7 +529,8 @@ impl State {
                             && matches!(v.body, CompanionBody::MarginNote { .. })
                     })
                     .ok_or_else(missing)?;
-                if self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
+                // Local edits only: both devices number a reply made apart from the same highest one.
+                if self.made_here && self.companion_items.iter().any(|v| v.id != *item_id && !v.tombstone && matches!(&v.body, CompanionBody::ThreadMessage { margin_id: id, order: n, .. } if id == margin_id && n == order)) { return Err(invalid("Thread order must be unique")); }
             }
         }
         Ok((body, places))

@@ -224,8 +224,8 @@ pub(crate) fn extension_of(path: &Path) -> &'static str {
 }
 
 /// A file name for sharing or exporting a document: the title with path separators and
-/// control characters removed, at most 80 characters, `Untitled` when nothing is left, plus
-/// the kind's extension.
+/// control characters removed, at most 80 characters and 200 bytes (a file name holds 255),
+/// `Untitled` when nothing is left, plus the kind's extension.
 pub(crate) fn document_name(title: &str, kind: NoteKind) -> String {
     let cleaned: String = title
         .chars()
@@ -238,7 +238,14 @@ pub(crate) fn document_name(title: &str, kind: NoteKind) -> String {
         })
         .collect();
     let joined = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let capped: String = joined.chars().take(80).collect();
+    let capped: String = joined
+        .chars()
+        .take(80)
+        .scan(0, |bytes, c| {
+            *bytes += c.len_utf8();
+            (*bytes <= 200).then_some(c)
+        })
+        .collect();
     let name = capped.trim_matches(|c: char| c == '.' || c.is_whitespace());
     let name = if name.is_empty() { "Untitled" } else { name };
     format!("{name}.{}", extension_for(kind))

@@ -100,14 +100,16 @@ package final class ChildProcess: @unchecked Sendable {
         return timer
     }
 
-    /// Everything the child prints to stdout (at most 16 MiB), once it exits with status 0; it is terminated after `timeout`.
+    /// Everything the child prints to stdout (at most 16 MiB), once it exits with status 0; it and its group are killed after `timeout`.
     package static func output(of executable: String, _ arguments: [String], timeout seconds: TimeInterval) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
                 do {
                     let child = ChildProcess()
-                    let timer = timeout(seconds) { child.terminate() }; defer { timer.cancel() }
                     try child.launch(executable, arguments, discardInput: true)
+                    // The whole group: what the child leaves running on its output would keep the read waiting. Only after the
+                    // launch, as group 0 is our own.
+                    let timer = timeout(seconds) { child.killGroup() }; defer { timer.cancel() }
                     var data = Data()
                     while true {
                         let chunk = child.read(); if chunk.isEmpty { break }; data.append(chunk)

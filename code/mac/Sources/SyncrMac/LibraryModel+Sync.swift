@@ -133,7 +133,7 @@ extension LibraryModel {
 
     /// A verified phone copy is staged at `file`: install it when the Mac lacks the note, otherwise merge its operations
     /// into the Mac's. `completion` runs on the main thread after the library was read again.
-    func syncIncoming(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
+    package func syncIncoming(file: URL, noteId: String, phone: String, completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) {
         guard let library else { completion(.failure(SyncError.unavailable)); return }
         if gone.contains(noteId) { completion(.failure(SyncError.deletedNote)); return }
         let finish = syncFinish(library, noteId: noteId, completion: completion)
@@ -184,12 +184,15 @@ extension LibraryModel {
     /// adopts them, tells the listener if anything came in, and answers.
     private func syncFinish(_ library: SyncrLibrary, noteId: String,
                             completion: @escaping @MainActor (Result<SyncResult, Error>) -> Void) -> @Sendable (Result<SyncResult, Error>) -> Void {
-        { [weak self] result in
+        let listings = listings
+        return { [weak self] result in
+            let read = listings.get()
             let listing = (try? result.get()).flatMap { _ in try? Self.listing(library) }
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self else { return }
                 if case .success(let r) = result {
-                    if let listing { self.adopt(listing) }
+                    // Read before the lists here moved on, or from a folder no longer shown: read them again.
+                    if let listing { if self.library === library, listings.get() == read { self.adopt(listing) } else { try? self.refresh() } }
                     if r.installed || r.applied > 0 { self.invalidateDrawingCache(noteId) }
                 }
                 completion(result)
@@ -206,9 +209,9 @@ extension LibraryModel {
     }
 
     /// Merges a copy into a note the Mac has, synchronously (menu import). Returns the report.
-    @discardableResult func mergeSynchronously(copy: URL, noteId: String) throws -> SyncResult {
+    @discardableResult package func mergeSynchronously(copy: URL, noteId: String) throws -> SyncResult {
         let library = try requireLibraryForSync()
-        cancelLoad(); worker.sync {}
+        let resume = pauseLoad(); defer { resume?() }
         let note = try library.openNote(noteId: noteId)
         defer { try? note.closeNote() }
         let result = try Self.merged(try note.mergeCopy(copyPath: copy.path), in: note, noteId: noteId, phone: "import", conflicts: conflictsFolder)

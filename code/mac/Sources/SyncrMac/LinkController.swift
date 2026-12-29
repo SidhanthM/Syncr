@@ -122,7 +122,9 @@ package struct PadLayout {
         }
         guard !blocks.isEmpty || !cards.isEmpty else { return nil }
         let places = blocks.map { LayoutBlock(id: $0.id, stamp: $0.stamp, x: $0.x, w: $0.w, starts: $0.starts, tops: $0.tops) }
-        return .layout(note: note, sheet: sheet, scale: scale, blocks: places, cards: cards, title: nil, shifts: shifts)
+        // Past the message limit the link would say goodbye instead: the shifts go first, then the places.
+        return [shifts, []].lazy.map { LinkControl.layout(note: note, sheet: sheet, scale: scale, blocks: places, cards: cards, title: nil, shifts: $0) }
+            .first { (try? encodeLinkMessage(message: $0)) != nil }
     }
     /// Bytes: about 4,000 words, a fraction of a second by Bluetooth.
     static let mostWords = 24_000
@@ -194,6 +196,8 @@ extension LinkController: MacPadHost {
     package func padSelected(note: String?, ids: [String]) {
         // Letting go is said of the note that was boxed, whichever note is shown by now.
         guard let note = ids.isEmpty ? selected?.note : note else { return }
+        // The phone drops the others (a drawn answer's `item:n`), and thousands of them would not fit one message.
+        let ids = ids.filter(LinkIds.valid)
         selected = ids.isEmpty ? nil : (note, ids)
         for s in registry.sessions { s.onExecutor { s.send(.selection(note: note, ids: ids)) } }
     }
@@ -434,11 +438,17 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
 
     private var stagingDir: URL { model.folder.appendingPathComponent(".incoming-link", isDirectory: true) }
 
-    private func startServer() {
+    /// How long after the listener failed it is started again.
+    package var listenRetry: TimeInterval = 5
+
+    /// `retrying`: after the listener failed, when connections of the first start may still be copying.
+    private func startServer(retrying: Bool = false) {
         guard server == nil else { return }
         failure = nil
-        try? FileManager.default.removeItem(at: stagingDir)  // leftovers of a crash; no session exists yet
-        try? FileManager.default.removeItem(at: model.outgoingFolder)
+        if !retrying {
+            try? FileManager.default.removeItem(at: stagingDir)  // leftovers of a crash; no session exists yet
+            try? FileManager.default.removeItem(at: model.outgoingFolder)
+        }
         let name = macName, macId = settings.macId
         let server = LinkServer(config: .init(port: options.port, loopbackOnly: options.loopbackOnly, advertise: options.advertise,
                                               macName: name, macId: macId))
@@ -508,10 +518,13 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
         onStatus?()
     }
 
-    private func listenFailed(_ message: String) {
+    package func listenFailed(_ message: String) {
         failure = message; server?.stop(); server = nil; port = nil; listenBluetooth()
         log("link: listen-failed reason=\(message)")
         onStatus?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + listenRetry) { [weak self] in
+            MainActor.assumeIsolated { if let self, self.settings.enabled { self.startServer(retrying: true) } }
+        }
     }
 
     private func stopServer(bye: String) {
@@ -817,6 +830,8 @@ private let disconnectLogger = Logger(subsystem: "dev.syncr.mac", category: "lin
     /// A verified copy is staged: a note the Mac lacks is installed, one it has is merged (never replaced). Heavy work runs off
     /// main; only library refresh and in-place reload run here.
     fileprivate func install(_ offer: FileOffer, file: URL, from session: LinkSession, reply: @escaping @Sendable (InstallOutcome) -> Void) {
+        // Staged before the library folder changed: it belongs to the old library.
+        guard session.config.stagingDir == stagingDir else { reply(.refused("library folder changed")); return }
         let incoming = offer.delta ? model.syncIncomingDelta : model.syncIncoming
         log("link: file-in id=\(offer.id) size=\(offer.size) delta=\(offer.delta) epoch=\(Int64(Date().timeIntervalSince1970 * 1000))")
         incoming(file, offer.id, session.phoneName) { [self] result in

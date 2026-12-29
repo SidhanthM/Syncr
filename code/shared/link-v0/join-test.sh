@@ -40,11 +40,11 @@ if [[ -z "${SYNCR_MAC_BIN:-}" ]]; then (cd "$MAC" && swift build --product Syncr
 (cd "$ANDROID" && ./gradlew -q --console=plain :app:compileDebugUnitTestKotlin :app:bundleDebugClassesToRuntimeJar -PsyncrNativeHost=true >"$S/gradle-build.log" 2>&1) || { cat "$S/gradle-build.log"; echo "FAIL android build"; exit 1; }
 
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-mkdir -p "$S/maclib"
+mkdir -p "$S/maclib" "$S/settings"
 : > "$S/control"
 
 echo "== start the Mac app (port $PORT, library $S/maclib)"
-SYNCR_MAC_FAKE_BLUETOOTH=1 SYNCR_HITCH_DIR="$S/hitches" SYNCR_MAC_LIBRARY_FOLDER="$S/maclib" SYNCR_MAC_DEBUG_REPLAY=1 SYNCR_MAC_DEBUG_CONTROL="$S/control" SYNCR_MAC_LINK_PORT="$PORT" \
+SYNCR_MAC_FAKE_BLUETOOTH=1 SYNCR_HITCH_DIR="$S/hitches" SYNCR_MAC_LIBRARY_FOLDER="$S/maclib" SYNCR_MAC_SETTINGS_FOLDER="$S/settings" SYNCR_MAC_LINK_LOOPBACK=1 SYNCR_MAC_DEBUG_REPLAY=1 SYNCR_MAC_DEBUG_CONTROL="$S/control" SYNCR_MAC_LINK_PORT="$PORT" \
   "$MAC_BIN" -"NSWindow Frame SyncrMainWindow" "${SYNCR_JOIN_WINDOW:-120 60 1280 848 0 0 1710 1074}" >"$S/mac.log" 2>&1 &
 MAC_PID=$!
 for _ in $(seq 1 100); do

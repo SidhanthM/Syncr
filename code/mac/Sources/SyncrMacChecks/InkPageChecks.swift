@@ -298,7 +298,7 @@ private func homed(_ s: NoteSnapshot) -> Set<String> {
     let document = MemoryTextDocument(text)
     view.showDocument(document, title: "Cost", opening: true); view.noteChanged()
     // The first typed letter gives the old ink its homes.
-    document.onAdopt?("A " + text)
+    _ = document.onAdopt?("A " + text)
     settle(1)
     rig.live.syncTarget(); rig.engine.waitIdle()
     guard let sheet = rig.model.drawing?.sheetId else { throw CheckFailure(description: "no sheet") }
@@ -323,4 +323,47 @@ private func homed(_ s: NoteSnapshot) -> Set<String> {
     settle(1)
     let tied = Set(rig.model.drawing?.homes.ties.map(\.stroke) ?? [])
     print("homes: \(rig.model.drawing?.strokes.filter { $0.markId.map(tied.contains) == true }.count ?? 0) of \(rig.model.drawing?.strokes.count ?? 0) strokes tied, \(homedAtOnce) before the stroke was on screen")
+}
+
+/// Typing beside a drawing: the caret moves by what the new layout says, never by the old one inside the edit.
+@MainActor func inkCaretTypingChecks() throws {
+    let rig = try PageRig("Alpha\n\n\n\n\n\n\n\nBeta")
+    defer { rig.window.contentView = nil }
+    let alpha = try rig.line(of: "Alpha")
+    for points in tree(200, alpha.maxY + 5) { try rig.draw(points) }
+    rig.window.makeFirstResponder(rig.text)
+    rig.text.setSelectedRange(NSRange(location: 5, length: 0))
+    rig.text.insertText("x", replacementRange: NSRange(location: 5, length: 0))
+    try check(rig.text.selectedRange().location == 6, "the caret stays after the letter typed beside a drawing: \(rig.text.selectedRange().location)")
+}
+
+/// The same, deleting blank lines under a drawing from the end: where the drawing begins, the old line starts reach past the
+/// new end of the text.
+@MainActor func inkCaretDeleteChecks() throws {
+    let rig = try PageRig("Alpha" + String(repeating: "\n", count: 12))
+    defer { rig.window.contentView = nil }
+    let alpha = try rig.line(of: "Alpha")
+    for points in tree(200, alpha.maxY + 5) { try rig.draw(points) }
+    rig.window.makeFirstResponder(rig.text)
+    rig.text.setSelectedRange(NSRange(location: rig.text.string.utf16.count, length: 0))
+    var deleted = 0
+    while rig.text.string.utf16.count > 6, rig.text.selectedRange().location == rig.text.string.utf16.count {
+        rig.text.deleteBackward(nil); deleted += 1
+        try check(rig.text.selectedRange().location <= rig.text.string.utf16.count, "the caret stays in the text")
+    }
+    try check(deleted > 1, "lines under the drawing were deleted down to it: \(deleted)")
+}
+
+/// A drawing that comes to lie over the caret moves the caret off at once.
+@MainActor func inkCaretLayoutChecks() throws {
+    let rig = try PageRig("Alpha\n\n\n\n\n\n\n\nBeta")
+    defer { rig.window.contentView = nil }
+    let alpha = try rig.line(of: "Alpha")
+    for points in tree(200, alpha.maxY + 5) { try rig.draw(points) }
+    rig.window.makeFirstResponder(nil)
+    rig.text.setSelectedRange(NSRange(location: 6, length: 0))
+    rig.window.makeFirstResponder(rig.text)
+    try check(rig.text.selectedRange().location == 6, "the caret is on the covered line before the layout")
+    rig.view.inkPage.insideChanged()
+    try check(rig.text.selectedRange().location > 6, "a new layout moves the caret off the drawing: \(rig.text.selectedRange().location)")
 }

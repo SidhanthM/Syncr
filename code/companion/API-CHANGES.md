@@ -229,3 +229,9 @@ Added: `AgentLink` (`attach(connection:name:)`, `detach(connection:)`, `close()`
 - `LinkedAgentProvider(link:note:)`.
 - `AgentLink.noAgent` now says "to this note".
 - `AgentLink.answer(connection:id:text:over:)`: `over` (default nothing) is called unless the reply asks for the answer again.
+
+## Hardening (hardening-v1, 2026-12-27)
+
+- Added `CodexProvider.locateCodex()`, now the default `executable` of `CodexCLIProvider`: `codex` is looked for as `pi` is.
+- `Reader.save` refuses a set too large to load again, and renames a file it cannot read before writing over it.
+- `LocalDecisionLog` renames its file `companion-decisions.1.jsonl` at 1 MiB, keeping one earlier file.

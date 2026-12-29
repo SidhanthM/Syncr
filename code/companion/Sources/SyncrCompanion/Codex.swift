@@ -22,6 +22,7 @@ public struct CodexProvider: CompanionProvider, Sendable {
         return String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .prettyPrinted]), as: UTF8.self)
     }
     public static func locatePi() -> String { locate("pi", or: "/opt/homebrew/bin/pi") }
+    public static func locateCodex() -> String { locate("codex", or: "/opt/homebrew/bin/codex") }
     static func locate(_ name: String, or fallback: String) -> String {
         return ChildProcess.searchPath.map { $0 + "/" + name }.first { FileManager.default.isExecutableFile(atPath: $0) } ?? fallback
     }

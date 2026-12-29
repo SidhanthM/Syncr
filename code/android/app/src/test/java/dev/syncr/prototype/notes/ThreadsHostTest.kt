@@ -40,6 +40,11 @@ class ThreadsHostTest {
     private fun NoteTextScene.words() = prims.filterIsInstance<Prim.Text>().map { it.text }
     private fun NoteTextScene.buttons() = prims.filterIsInstance<Prim.Button>().map { it.label }
 
+    @Test fun messagesGivenOneOrderOnTwoDevicesReadByTheirId() = with(fixtures) {
+        fun message(id: String, order: UInt) = item(id, CompanionBody.ThreadMessage("root", order, MessageWho.YOU, id, emptyList()))
+        assertEquals(listOf("a", "b", "c"), threadMessages(listOf(message("c", 1u), message("b", 0u), message("a", 0u)), "root").map { it.text })
+    }
+
     @Test fun aThreadHasItsRowAndFoldsToOneLine() {
         val open = scene(asked())
         assertEquals(listOf(CardAction.REPLY, CardAction.FOLD, CardAction.DISMISS), open.row.map { it.action })

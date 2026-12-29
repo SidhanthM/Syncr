@@ -35,6 +35,7 @@ import dev.syncr.prototype.notes.CanvasCallbacks
 import dev.syncr.prototype.notes.NoteCanvasView
 import dev.syncr.prototype.notes.NotesState
 import dev.syncr.prototype.notes.SelectionTarget
+import dev.syncr.prototype.notes.TextCommands
 import dev.syncr.prototype.notes.TypingBar
 import dev.syncr.prototype.ui.theme.Motion
 import dev.syncr.prototype.ui.theme.Space
@@ -131,12 +132,15 @@ internal fun EditorShell(vm: NotesViewModel, state: NotesState, dark: Boolean, t
             vm.repository.settleScreen = settle
             onDispose { if (vm.repository.settleScreen === settle) vm.repository.settleScreen = null }
         }
+        // A box removed on another device: the field must not be built on it. One already open closes and keeps its words.
+        val removed = TextCommands.removed(snapshot, editor.contentId?.ifEmpty { null })
+        LaunchedEffect(removed) { if (removed) editor.contentId = null }
         if (reading) {
             androidx.compose.animation.AnimatedVisibility(true, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = Space.l),
                 enter = Motion.fadeInOnly(Syncr.reducedMotion), exit = Motion.fadeOutOnly(Syncr.reducedMotion)) {
                 ReadingPill(onEdit = { onReading(false) })
             }
-        } else if (editor.typingText) {
+        } else if (editor.typingText && !removed) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().safeDrawingPadding()) {
                 key(snapshot.noteId, editor.contentId) {
                     MobileTextEditor(vm.repository, editor.contentId?.ifEmpty { null }, editor.view, vm::run,

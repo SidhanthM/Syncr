@@ -234,6 +234,10 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// The last pass over many notes asked for; the next starts when it ends (`inTurn`, in `LibraryModel+Sync`).
     var lastPass: Task<Void, Never>?
     private var loadToken: LoadToken?
+    /// Counts the reads of the lists made here, so that one read off the main thread is known to be out of date (`syncFinish`).
+    nonisolated let listings = WorkerBox(0)
+    /// The `swapped` of every reload not yet answered: all run when one lands or fails, or the note is left.
+    private var swaps: [@MainActor (Set<String>) -> Void] = []
     /// The step after a live stroke's durable write: read it back and mesh it. A property so checks can make it fail after
     /// storing.
     package var prepareStroke: PrepareStroke = LibraryModel.readBackStroke
@@ -250,6 +254,9 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         cancelLoad(); worker.sync {} // drain closed handles before switching roots
         invalidateDrawingCache()
         library = nil; drawing = nil; shownNote = nil; folder = url
+        // A folder that cannot be opened lists nothing, not what the old one held.
+        owned = []; adopt(Listing(notes: [], notebooks: []))
+        answerReloads([])
         do { try loadLibrary() } catch { self.error = error.localizedDescription }
     }
 
@@ -263,6 +270,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     package func refresh() throws {
+        listings.set(listings.get() + 1)
         guard let library else { adopt(Listing(notes: [], notebooks: [])); return }
         adopt(try Self.listing(library))
     }
@@ -333,8 +341,10 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// App-owned small state (session) lives beside the owned record.
     package func readState(_ name: String) -> Data? { try? Data(contentsOf: appFolder.appendingPathComponent(name)) }
     func writeState(_ name: String, _ data: Data) {
-        try? FileManager.default.createDirectory(at: appFolder, withIntermediateDirectories: true)
-        try? data.write(to: appFolder.appendingPathComponent(name), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: appFolder, withIntermediateDirectories: true)
+            try data.write(to: appFolder.appendingPathComponent(name), options: .atomic)
+        } catch { NSLog("syncr: %@ was not saved: %@", name, error.localizedDescription) }
     }
 
     // MARK: Note and notebook operations. All reopen nothing: callers reload what they display.
@@ -344,11 +354,12 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         return library
     }
 
-    @discardableResult package func createNote(title: String = "Untitled", notebook: String?) throws -> String {
-        try create(title: Self.clean(title, fallback: "Untitled"), notebook: notebook, kind: .note)
+    /// With `listed` false (one of many), the lists are not read again: the caller ends with `refresh`.
+    @discardableResult package func createNote(title: String = "Untitled", notebook: String?, listed: Bool = true) throws -> String {
+        try create(title: Self.clean(title, fallback: "Untitled"), notebook: notebook, kind: .note, listed: listed)
     }
 
-    private func create(title: String, notebook: String?, kind: NoteKind) throws -> String {
+    private func create(title: String, notebook: String?, kind: NoteKind, listed: Bool = true) throws -> String {
         let library = try requireLibrary()
         let id = newId()
         // Record ownership first: a crash between the two leaves a harmless unused ID.
@@ -366,7 +377,8 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
             try? CompanionStore.saveSettings(settings, note: note)
             try? note.closeNote()
         }
-        try refresh()
+        // Unlisted, a list read before this note must still not be taken in over it (`listings`).
+        if listed { try refresh() } else { liveIds.insert(id); listings.set(listings.get() + 1) }
         onCommit?(id)
         return id
     }
@@ -454,20 +466,21 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// The deletes made here that the phone is to be told of.
     func deletesToSend() throws -> [GoneNote] { try requireLibrary().deletesToSend() }
 
-    func createNotebook(name: String) throws {
+    func createNotebook(name: String, listed: Bool = true) throws {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw ViewerError.badName }
         try requireLibrary().createNotebook(name: name)
-        try refresh()
+        if listed { try refresh() }
     }
 
-    private func members(of notebook: String) -> [NoteSummary] { notes.filter { $0.notebook == notebook } }
+    /// Archived ones too, which `notes` leaves out.
+    private func members(of notebook: String) throws -> [NoteSummary] { try requireLibrary().listNotes().filter { $0.notebook == notebook } }
 
     /// Core rewrites every member note.
     func renameNotebook(_ old: String, to new: String) throws {
         let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !new.isEmpty else { throw ViewerError.badName }
-        let affected = members(of: old).map(\.id)
+        let affected = try members(of: old).map(\.id)
         let resume = pauseLoad(); defer { resume?() }
         try requireLibrary().renameNotebook(oldName: old, newName: new)
         try refresh()
@@ -477,19 +490,19 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     /// Notes move to the Inbox first (core only removes an empty registry entry).
     func deleteNotebook(_ name: String) throws {
         let library = try requireLibrary()
-        for note in members(of: name) { try moveNote(id: note.id, to: nil) }
+        for note in try members(of: name) { try moveNote(id: note.id, to: nil) }
         try library.deleteNotebook(name: name)
         try refresh()
     }
 
     /// Stop showing the current note.
-    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; refusedNote = nil; error = nil; onChange?() }
+    package func clearDrawing() { generation += 1; cancelLoad(); drawing = nil; shownNote = nil; refusedNote = nil; error = nil; answerReloads([]); onChange?() }
 
     func cancelLoad() { loadToken?.cancel(); loadToken = nil; loading = false; reloading = false }
 
     /// Stops reads of the notes so a command can run alone. The returned call starts again whatever was cut short for the shown note
     /// (a load or a reload), if the note is still there.
-    private func pauseLoad() -> (() -> Void)? {
+    func pauseLoad() -> (() -> Void)? {
         let id = shownNote, wasLoading = loading, wasReloading = reloading
         cancelLoad(); worker.sync {}
         guard let id, wasLoading || wasReloading else { return nil }
@@ -507,6 +520,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
         guard let library else { throw ViewerError.unavailable }
         generation += 1
         cancelLoad(); worker.sync {}
+        defer { answerReloads([]) }
         let note = try library.openNote(noteId: id)
         defer { try? note.closeNote() }
         let snapshot = try note.snapshot()
@@ -525,6 +539,7 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
     }
 
     package func openAsync(id: String) {
+        defer { answerReloads([]) }
         generation += 1
         cancelLoad(); shownNote = id; refusedNote = nil; error = nil
         guard let library else { drawing = nil; error = ViewerError.unavailable.localizedDescription; onChange?(); return }
@@ -590,10 +605,17 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 
     // MARK: Reload in place
 
+    private func answerReloads(_ ids: Set<String>) {
+        let waiting = swaps; swaps = []
+        waiting.forEach { $0(ids) }
+    }
+
     /// Rereads the note on the tessellation queue and swaps in the new drawing with no empty frame. `swapped` runs on main in
-    /// the same block with every stroke ID, deleted ones too, so previews drop before the next draw.
+    /// the same block with every stroke ID, deleted ones too, so previews drop before the next draw. A reload once begun always answers: with no
+    /// IDs when nothing was swapped in (the note was left, or could not be read). A note that is not shown is not reloaded.
     package func reloadInPlace(id: String, swapped: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
         guard let library, shownNote == id, refusedNote != id else { return }
+        swaps.append(swapped)
         cancelLoad()
         // The drawing about to be replaced may already be cached under the newer sequence number (the edit was published first).
         invalidateDrawingCache(id); reloading = true
@@ -620,16 +642,16 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
                 switch built {
                 case .success(let b):
                     // A page restored by an undo or a merge makes the note a fixed-pages one again: refused, as on open.
-                    if b.snapshot.hasFixedPages { self.generation += 1; self.refuse(id); self.onChange?(); return }
+                    if b.snapshot.hasFixedPages { self.generation += 1; self.refuse(id); self.answerReloads([]); self.onChange?(); return }
                     let new = Drawing(title: b.title, strokes: b.strokes, lowestInk: b.strokes.map { $0.originY + $0.mesh.maxY }.max() ?? 0)
                     new.sheetId = b.sheet; new.sketches = b.sketches; new.textBlocks = b.text; new.adopt(b.snapshot)
                     self.generation += 1
                     self.drawing = new; self.loading = false; self.error = nil
                     self.rememberDrawing(id: id, snapshot: b.snapshot, drawing: new)
-                    swapped(b.ids)
+                    self.answerReloads(b.ids)
                     self.onChange?()
                 case .failure(let error):
-                    self.error = error.localizedDescription; self.onChange?()
+                    self.error = error.localizedDescription; self.answerReloads([]); self.onChange?()
                 }
             } }
         }
@@ -794,17 +816,17 @@ package typealias PrepareStroke = @Sendable (Note, StrokeCommit, SheetView, Samp
 }
 
 package enum ViewerError: Error, LocalizedError {
-    case unavailable, unknownSheet, invalidSource, notNewer, unmanagedDestination, readOnly, badName, macNote
+    case unavailable, unknownSheet, invalidSource, unmanagedDestination, readOnly, badName, macNote, unlinkable
     package var errorDescription: String? {
         switch self {
         case .unavailable: "The library folder cannot be reached. Check it is still there, or choose it again in Settings."
         case .unknownSheet: "That page is no longer in the note. Open the note again."
         case .invalidSource: "This is not a Syncr note or canvas. Choose a .snote or .scanvas file."
-        case .notNewer: "This Mac already has this note, as new or newer. Nothing changed."
         case .unmanagedDestination: "Another file is in the way in the library folder. Move it, then try again."
         case .readOnly: "This note is no longer in the library. Open another one."
         case .badName: "A name cannot be empty. Type one."
         case .macNote: "This note was made on this Mac, so it was not replaced."
+        case .unlinkable: "The note was renamed, but links to it in other notes were not changed: a title with ] or | cannot be linked."
         }
     }
 }

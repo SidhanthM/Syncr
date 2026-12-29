@@ -105,6 +105,28 @@ private func readerChecks(tmp: URL) async throws {
     try check(readers.count == 4, "starters")
     let reloaded = try Reader.load(at: tmp.appendingPathComponent("readers.json"))
     try check(reloaded == readers, "reader round trip")
+    // The largest set the rules allow is refused, or loads again.
+    let big = (0..<100).map { Reader(id: "r\($0)", name: "N", description: String(repeating: "x", count: 4096)) }
+    let large = tmp.appendingPathComponent("large.json")
+    if (try? Reader.save(big, at: large)) != nil { try check((try? Reader.load(at: large)) == big, "what saves loads") }
+    // A file that cannot be read is kept when the next save replaces it.
+    let damaged = tmp.appendingPathComponent("damaged/readers.json")
+    try FileManager.default.createDirectory(at: damaged.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("the owner's readers".utf8).write(to: damaged)
+    try Reader.save(Reader.starters, at: damaged)
+    let kept = try FileManager.default.contentsOfDirectory(at: damaged.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+    try check(kept.contains { (try? String(contentsOf: $0, encoding: .utf8)) == "the owner's readers" } && (try Reader.load(at: damaged)) == Reader.starters,
+              "an unreadable file is moved aside, not overwritten")
+}
+
+private func decisionLogChecks(tmp: URL) async throws {
+    let log = LocalDecisionLog(stateFolder: tmp)
+    let passage = String(repeating: "p", count: 16000)
+    for n in 0..<150 { try await log.recordFeedback(action: .dismiss, passage: passage, itemID: "\(n)") }
+    let files = try FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: [.fileSizeKey])
+    let sizes = try files.map { try $0.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
+    try check(sizes.allSatisfy { $0 <= 1_048_576 } && files.count <= 2, "the log stays under its cap: \(sizes)")
+    try check(try String(contentsOf: tmp.appendingPathComponent("companion-decisions.jsonl"), encoding: .utf8).contains("\"149\""), "with the newest line in it")
 }
 
 private func triggerChecks() async throws {
@@ -271,6 +293,11 @@ private func childPathChecks(tmp: URL) async throws {
     }
     let said = try await ChildProcess.output(of: tmp.appendingPathComponent("tool").path, [], timeout: 10)
     try check(said == Data("found".utf8), "the script's interpreter was found")
+
+    // What a login profile leaves running on stdout does not hold the answer past the time limit.
+    let started = Date()
+    let left = try await ChildProcess.output(of: "/bin/sh", ["-c", "sleep 20 & echo x"], timeout: 1)
+    try check(left == Data("x\n".utf8) && Date().timeIntervalSince(started) < 5, "a background child holding the output is killed: \(Date().timeIntervalSince(started))")
 }
 
 /// The companion's smaller rules: anchors, ink regions, the write plan, readers, triggers, budgets and the catalog.
@@ -282,6 +309,7 @@ private let companionSuite: [AsyncCheck] = [
     AsyncCheck("agent.provider") { try await agentProviderChecks() },
     AsyncCheck("agent.reach") { try await agentReachChecks() },
     AsyncCheck("companion.readers") { try await withTempFolder { try await readerChecks(tmp: $0) } },
+    AsyncCheck("companion.decision-log") { try await withTempFolder { try await decisionLogChecks(tmp: $0) } },
     AsyncCheck("companion.triggers") { try await triggerChecks() },
     AsyncCheck("companion.pause-rule") { try await pauseRuleChecks() },
     AsyncCheck("companion.budget-meter") { try await budgetMeterChecks() },

@@ -101,7 +101,7 @@ def strand(pts, rng, w, fan, over, closed=False, pinch=0, anchor=False, reach=1.
     cap = max(0.5, length * 0.38)
     o0, o1 = min(cap, rng.uniform(*over) * reach), min(cap, rng.uniform(*over) * reach)
     short = 0.25 if reach <= 1 else 0.05                                       # longer strands also start late less often
-    if anchor: fan = fan  # the first strand of an edge always spans it, so corners meet
+    # The first strand of an edge (`anchor`) always spans it, so corners meet.
     if not anchor and length > 5 and rng.random() < short: o0 = -rng.uniform(0.08, 0.24) * length   # some strands start late
     if not anchor and length > 5 and rng.random() < short * 0.8: o1 = -rng.uniform(0.08, 0.22) * length   # or stop early
     core = []

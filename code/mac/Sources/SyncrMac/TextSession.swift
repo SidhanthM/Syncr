@@ -34,7 +34,9 @@ enum StrictTimer {
     /// Undo or redo one step; `group` is the typing run's operation IDs. Completion says whether the first target was in it.
     var undo: ((Bool, Set<String>, @escaping @MainActor (Bool) -> Void) -> Void)?
     var onState: (() -> Void)?
-    package var onAdopt: ((String) -> Void)?
+    package var onAdopt: ((String) -> Bool)?
+    /// What came from outside while the field was composing; taken when that ends.
+    private var held: String?
     private var waiters: [@MainActor (Bool) -> Void] = []
     private var again = false
     /// Typing runs, newest last, each the IDs of the operations its commits made (oldest first). Text is committed every
@@ -48,6 +50,8 @@ enum StrictTimer {
     private static func uptime() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
     /// The save in flight made operation `id` (called by the writer before it reports back).
     func recordCommit(_ id: String) { if savingRun < runs.count { runs[savingRun].append(id) } }
+    /// The words are in another box now: the earlier steps belong to the one that is gone.
+    func startOver() { runs = [[]]; redoRuns = []; savingRun = 0 }
     package var dirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
     package var status: String { failure.map { "Not saved: " + $0 } ?? (saving ? "Saving…" : dirty ? "Unsaved" : "Saved") }
     package init(text: String, writable: Bool) { self.text = text; savedText = text; self.writable = writable }
@@ -59,9 +63,13 @@ enum StrictTimer {
         text = value; failure = nil; onState?()
     }
     func adopt(_ value: String) {
+        held = nil
         guard !dirty, !saving, !text.utf8.elementsEqual(value.utf8) else { return }
-        text = value; savedText = value; failure = nil; onAdopt?(value); onState?()
+        // A field that cannot take it keeps the old text, so what is typed there is still rebased onto the new.
+        if onAdopt?(value) == false { held = value; return }
+        text = value; savedText = value; failure = nil; onState?()
     }
+    package func adoptHeld() { if let held { adopt(held) } }
     package func flush() { flush(done: nil) }
     package func flush(done: (@MainActor (Bool) -> Void)?) {
         if let done { waiters.append(done) }

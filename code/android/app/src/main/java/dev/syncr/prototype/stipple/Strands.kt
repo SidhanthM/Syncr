@@ -61,10 +61,6 @@ object Strands {
         return ordered(out)
     }
 
-    /** The perimeter of a rectangle as a closed polyline of x, y pairs (starts top left, goes clockwise), for [dashes]. */
-    fun rectPath(left: Float, top: Float, width: Float, height: Float): FloatArray =
-        floatArrayOf(left, top, left + width, top, left + width, top + height, left, top + height, left, top)
-
     fun strandsFor(lengthGrid: Float): Int = if (lengthGrid < 5f) 1 else if (lengthGrid < 40f) 2 else 3
 
     // ---- the recipe ----

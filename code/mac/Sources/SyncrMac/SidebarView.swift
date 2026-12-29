@@ -1,6 +1,6 @@
 import AppKit
 
-@MainActor protocol SidebarDelegate: AnyObject {
+@MainActor package protocol SidebarDelegate: AnyObject {
     func sidebarOpen(note id: String)
     func sidebarSelectNotebook(_ name: String?)
     func sidebarFilterChanged(_ text: String)
@@ -62,13 +62,16 @@ private final class Outline: NSOutlineView {
 
 /// File tree: title filter, Inbox, notebooks as groups with their notes, tags, Deleted. Notes from the phone,
 /// and the note the phone is writing in, carry a small tablet glyph.
-@MainActor final class SidebarView: ThemedView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
-    weak var delegate: SidebarDelegate?
+@MainActor package final class SidebarView: ThemedView, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
+    package weak var delegate: SidebarDelegate?
     private let outline = Outline()
     private let search = NSSearchField()
     private var items: [Item] = []
     private var children: [ObjectIdentifier: [Item]] = [:]
     private var quiet = false // programmatic reloads must not look like clicks
+    /// The field of the row being renamed, and what came for the list meanwhile: a reload would take the field and its words away.
+    private weak var renaming: NSTextField?
+    private var waiting: (sections: [SidebarSection], active: String?, live: String?)?
     private var liveNote: String?
     private var lastSections: [SidebarSection] = []
     private var lastLive: String?
@@ -77,7 +80,7 @@ private final class Outline: NSOutlineView {
     private let emptyArt = PenGlyphView(height: 64)
     private let emptyCaption = NSTextField(labelWithString: "")
 
-    override init(frame: NSRect) {
+    package override init(frame: NSRect) {
         super.init(frame: frame)
         fill = Theme.well
         rightLine = true
@@ -140,7 +143,9 @@ private final class Outline: NSOutlineView {
     }
 
     /// Rebuild from the workspace's sections and show `active` selected.
-    func update(_ sections: [SidebarSection], active: String?, live: String? = nil) {
+    package func update(_ sections: [SidebarSection], active: String?, live: String? = nil) {
+        if renaming?.currentEditor() != nil { waiting = (sections, active, live); return }
+        waiting = nil
         quiet = true
         defer { quiet = false }
         if sections == lastSections && live == lastLive {
@@ -183,24 +188,24 @@ private final class Outline: NSOutlineView {
 
     // MARK: Data source
 
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+    package func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
         guard let item = item as? Item else { return items.count }
         return children[ObjectIdentifier(item)]?.count ?? 0
     }
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+    package func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
         guard let item = item as? Item else { return items[index] }
         return children[ObjectIdentifier(item)]![index]
     }
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? Item)?.note == nil }
+    package func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? Item)?.note == nil }
 
-    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { RowView() }
+    package func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? { RowView() }
 
-    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+    package func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
         guard let note = (item as? Item)?.note else { return 30 }
         return note.kept ? Self.keptRowHeight : 24
     }
 
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+    package func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = item as? Item else { return nil }
         let cell = NSTableCellView()
         let field = NSTextField(labelWithString: "")
@@ -276,22 +281,22 @@ private final class Outline: NSOutlineView {
 
     // MARK: Selection and expansion
 
-    func outlineViewSelectionDidChange(_ notification: Notification) {
+    package func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !quiet, outline.selectedRow >= 0, let item = outline.item(atRow: outline.selectedRow) as? Item else { return }
         if let note = item.note {
             delegate?.sidebarOpen(note: note.id)
             return
         }
+        // A folder row toggles on click, like the Obsidian file tree. First: selecting a notebook may rebuild the rows, and `item` with them.
+        if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
         switch item.section.kind {
         case .inbox: delegate?.sidebarSelectNotebook(nil)
         case .notebook(let name): delegate?.sidebarSelectNotebook(name)
         case .tags: break
         }
-        // A folder row toggles on click, like the Obsidian file tree.
-        if outline.isItemExpanded(item) { outline.collapseItem(item) } else { outline.expandItem(item) }
     }
-    func outlineViewItemDidExpand(_ notification: Notification) { expansion(notification, true) }
-    func outlineViewItemDidCollapse(_ notification: Notification) { expansion(notification, false) }
+    package func outlineViewItemDidExpand(_ notification: Notification) { expansion(notification, true) }
+    package func outlineViewItemDidCollapse(_ notification: Notification) { expansion(notification, false) }
     private func expansion(_ notification: Notification, _ expanded: Bool) {
         guard !quiet, let item = notification.userInfo?["NSObject"] as? Item else { return }
         delegate?.sidebarExpanded(item.section.key, expanded)
@@ -303,7 +308,7 @@ private final class Outline: NSOutlineView {
 
     // MARK: Inline rename
 
-    func beginRename(note id: String) {
+    package func beginRename(note id: String) {
         for parent in items {
             guard let child = children[ObjectIdentifier(parent)]?.first(where: { $0.note?.id == id }) else { continue }
             if !outline.isExpandedOrExpand(parent) { return }
@@ -320,18 +325,23 @@ private final class Outline: NSOutlineView {
         guard row >= 0, let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: true) as? NSTableCellView,
               let field = cell.textField else { return }
         outline.scrollRowToVisible(row)
+        renaming = field
         field.isEditable = true
         window?.makeFirstResponder(field)
         if let editor = field.currentEditor() as? NSTextView {
             editor.insertionPointColor = Theme.ink
             editor.selectedTextAttributes = [.backgroundColor: Theme.accent.withAlphaComponent(0.34), .foregroundColor: Theme.ink]
         }
-        field.selectText(nil)
+        // Not `selectText`, which ends this edit and starts one on the field made read-only again.
+        field.currentEditor()?.selectAll(nil)
     }
 
-    func controlTextDidEndEditing(_ obj: Notification) {
+    package func controlTextDidEndEditing(_ obj: Notification) {
         guard let field = obj.object as? NSTextField, field.isEditable else { return }
         field.isEditable = false
+        renaming = nil
+        // A rename that reaches the workspace brings a newer list; otherwise the one that waited is shown now.
+        defer { if let next = waiting { update(next.sections, active: next.active, live: next.live) } }
         let cancelled = (obj.userInfo?["NSTextMovement"] as? Int) == NSTextMovement.cancel.rawValue
         let row = outline.row(for: field)
         guard !cancelled, row >= 0, let item = outline.item(atRow: row) as? Item else { delegateRefresh(); return }

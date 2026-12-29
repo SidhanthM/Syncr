@@ -43,7 +43,7 @@ import SyncrMacKit
     let tools = PadTools()
     var strokes: [[CGPoint]] = [], paths: [PadPath] = []
     pen.tools = tools; pen.noteId = { "note" }; pen.scale = { 2 }
-    pen.onStroke = { points, _, _, done in strokes.append(points); done() }
+    pen.onStroke = { _, _, points, _, _, done in strokes.append(points); done() }
     pen.onPath = { paths.append($0) }
     func event(_ type: NSEvent.EventType, _ x: CGFloat) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 100), modifierFlags: [], timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!

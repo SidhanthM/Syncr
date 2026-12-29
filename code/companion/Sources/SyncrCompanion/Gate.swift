@@ -58,10 +58,14 @@ public struct LocalLogEntry: Codable, Sendable {
 }
 public actor LocalDecisionLog {
     public let url: URL
+    private static let limit = 1 << 20
     public init(stateFolder: URL) { url = stateFolder.appendingPathComponent("companion-decisions.jsonl") }
     public func append(_ entry: LocalLogEntry) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]; var data = try encoder.encode(entry); data.append(10)
+        // One earlier file is kept, so the log takes at most twice the limit and old passages age out.
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0
+        if size + data.count > Self.limit { rename(url.path, url.deletingPathExtension().appendingPathExtension("1.jsonl").path) }
         if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) }
         let handle = try FileHandle(forWritingTo: url); defer { try? handle.close() }; try handle.seekToEnd(); try handle.write(contentsOf: data)
     }

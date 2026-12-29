@@ -1,7 +1,7 @@
 import AppKit
 import SyncrCore
 
-/// Settings, a panel over the main window (`SettingsOverlay`): one page of grouped rows; arrow rows open sub-pages.
+/// Settings, a panel over the main window (`SettingsOverlay`): sections in a sidebar, each a page of grouped rows; arrow rows open sub-pages.
 @MainActor package final class SettingsWindow: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     package typealias Page = SettingsCategory
     /// The rows that open a page of their own.
@@ -15,14 +15,16 @@ import SyncrCore
     var onVisibility: ((Bool) -> Void)?
     private var focusWatch: NSKeyValueObservation?
     private weak var returnFocus: NSResponder?
-    /// The page behind a row that is open; nil for the one page.
+    package private(set) var category: Page = .companion
+    /// The page behind a row that is open; nil for the section's own rows. Shortcuts is always its page.
     package private(set) var opened: SettingItem.ID?
     private let heading = NSTextField(labelWithString: "Settings")
-    private let findButton = SheetButton("Find"), backButton = SheetButton("Back"), closeButton = SheetButton("Close")
+    private let pageTitle = NSTextField(labelWithString: "")
+    private let backButton = SheetButton("Back", small: true), closeButton = ChromeIconButton(PenArtData.close, label: "Close Settings", points: 16)
+    private var nav: [SettingsNavButton] = []
     private let globalSearch = NSSearchField()
-    private var searchBox: NSView!
-    /// Find was pressed: the field stands where the button was.
-    private var finding = false
+    /// The rows shown are a search's.
+    private var searching = false
     private let search = NSSearchField()
     private let table = NSTableView()
     private let count = NSTextField(labelWithString: "")
@@ -34,7 +36,6 @@ import SyncrCore
     private var recorder: HotkeyRecorder?
     private let contentStack = NSStackView()
     private let contentScroll = NSScrollView()
-    private var sections: [Page: NSView] = [:]
     /// The phone's name and whether it is still to be paired, as the rows were last made.
     private var shownPhone = ""
     private let preferences: AppPreferences
@@ -45,10 +46,10 @@ import SyncrCore
     /// Where Copy theme writes and Paste a theme reads; checks use one of their own.
     package var pasteboard = NSPasteboard.general
     private let hotkeysScroll = NSScrollView()
-    /// Where the one page was scrolled when a row was opened.
+    /// Where the section was scrolled when a row was opened.
     private var listAt = NSPoint.zero
     /// What was showing at the last close and where it was scrolled; kept while the app runs.
-    private var leftAt: (page: SettingItem.ID?, at: NSPoint)?
+    private var leftAt: (category: Page, page: SettingItem.ID?, at: NSPoint)?
     var onCommand: ((AppCommand) -> Void)?
     var onImport: (() -> Void)?
     package var libraryFolder: (() -> URL)?
@@ -68,36 +69,47 @@ import SyncrCore
         globalSearch.sendsSearchStringImmediately = true
         globalSearch.target = self; globalSearch.action = #selector(globalSearchChanged)
         globalSearch.setAccessibilityLabel("Search all settings")
-        searchBox = SettingsFieldBox(globalSearch, height: 28)
-        searchBox.widthAnchor.constraint(equalToConstant: 190).isActive = true
-        findButton.run = { [weak self] in self?.find() }
+        nav = Page.allCases.map { category in
+            let button = SettingsNavButton(category)
+            button.run = { [weak self] in self?.go(to: category, nil) }
+            return button
+        }
         backButton.run = { [weak self] in self?.back() }
-        closeButton.run = { [weak self] in self?.close() }
-        closeButton.setAccessibilityLabel("Close Settings"); closeButton.toolTip = "Close Settings (Esc)"
+        closeButton.onClick = { [weak self] in self?.close() }
+        closeButton.toolTip = "Close Settings (Esc)"
         overlay.onDismiss = { [weak self] in self?.close() }
-        let actions = NSStackView(views: [findButton, searchBox, backButton, closeButton]); actions.spacing = 10
         let line = ThemedView(); line.topLine = true
-        for view in [heading, actions, line, hotkeysPage, generalPage] as [NSView] {
+        let sidebar = ThemedView(); sidebar.rightLine = true
+        let navStack = SettingsUI.column([SettingsFieldBox(globalSearch, height: 30)] + nav, spacing: 4)
+        navStack.setCustomSpacing(12, after: navStack.arrangedSubviews[0])
+        navStack.translatesAutoresizingMaskIntoConstraints = false; sidebar.addSubview(navStack)
+        for view in [heading, closeButton, line, sidebar, pageTitle, backButton, hotkeysPage, generalPage] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.side), heading.topAnchor.constraint(equalTo: root.topAnchor, constant: 28),
-            actions.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.side), actions.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
-            actions.leadingAnchor.constraint(greaterThanOrEqualTo: heading.trailingAnchor, constant: 16),
+            heading.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 24), heading.topAnchor.constraint(equalTo: root.topAnchor, constant: 18),
+            closeButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16), closeButton.centerYAnchor.constraint(equalTo: heading.centerYAnchor),
+            closeButton.widthAnchor.constraint(equalToConstant: 32), closeButton.heightAnchor.constraint(equalToConstant: 28),
             line.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16), line.heightAnchor.constraint(equalToConstant: 1),
-            line.leadingAnchor.constraint(equalTo: heading.leadingAnchor), line.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.side)
+            line.leadingAnchor.constraint(equalTo: root.leadingAnchor), line.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor), sidebar.widthAnchor.constraint(equalToConstant: 204),
+            sidebar.topAnchor.constraint(equalTo: line.bottomAnchor), sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            navStack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 12), navStack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12),
+            navStack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 14),
+            pageTitle.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: Self.side), pageTitle.topAnchor.constraint(equalTo: line.bottomAnchor, constant: 22),
+            backButton.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.side), backButton.centerYAnchor.constraint(equalTo: pageTitle.centerYAnchor)
         ])
         for page in [hotkeysPage, generalPage] {
             page.fill = Theme.panel; page.wantsLayer = true
             NSLayoutConstraint.activate([
-                page.leadingAnchor.constraint(equalTo: root.leadingAnchor), page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-                page.topAnchor.constraint(equalTo: line.bottomAnchor), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
+                page.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor), page.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+                page.topAnchor.constraint(equalTo: pageTitle.bottomAnchor, constant: 10), page.bottomAnchor.constraint(equalTo: root.bottomAnchor)
             ])
         }
         buildHotkeys(); buildContentScroll()
         render()
     }
-    private static let side: CGFloat = 44
+    private static let side: CGFloat = 28
     private func label(_ text: String, size: CGFloat, colour: NSColor = Theme.ink) -> NSTextField {
         let field = NSTextField(labelWithString: text)
         field.font = .systemFont(ofSize: size); field.textColor = colour
@@ -130,25 +142,24 @@ import SyncrCore
     private func render() {
         closeList()
         for view in contentStack.arrangedSubviews { contentStack.removeArrangedSubview(view); view.removeFromSuperview() }
-        sections = [:]
         makeCompanion()
         hotkeysPage.isHidden = opened != .hotkeys
         generalPage.isHidden = opened == .hotkeys
-        findButton.isHidden = opened != nil || finding
-        searchBox.isHidden = opened != nil || !finding
-        backButton.isHidden = opened == nil
-        heading.stringValue = title
+        backButton.isHidden = opened == nil || opened == .hotkeys
+        for button in nav { button.selected = button.category == category && !searching }
+        _ = SettingsUI.heading(title, in: pageTitle, size: 13, colour: Theme.ink)
         contentStack.spacing = opened == nil ? 0 : 14
         contentStack.edgeInsets = NSEdgeInsets(top: opened == nil ? 0 : 16, left: 0, bottom: 0, right: 0)
         if let opened { renderPage(opened) } else { renderList() }
         contentStack.needsLayout = true
     }
     private var title: String {
-        guard let opened else { return "Settings" }
+        if searching { return "Search results" }
+        guard let opened else { return category.title }
         if editingTheme != nil { return "Edit theme" }
         if opened == .hotkeys { return Page.hotkeys.title }
         if opened == .phone, let phone = connection.state.phone { return phone }
-        return SettingsCatalog.items.first { $0.id == opened }?.title ?? "Settings"
+        return SettingsCatalog.items.first { $0.id == opened }?.title ?? category.title
     }
     private func makeCompanion() {
         guard companionPage == nil, let view = companionContent?() else { return }
@@ -159,36 +170,42 @@ import SyncrCore
         }
     }
     private func renderList() {
-        let searching = !query.isEmpty, found = SettingsCatalog.results(query), phone = connection.state
+        let phone = connection.state
         shownPhone = "\(phone.phone ?? "")|\(phone.needsPairing)"
         if let warning = preferences.loadWarning { addContent(SettingsUI.label(warning, size: 12, colour: Theme.needsYou)) }
-        for category in Page.allCases {
-            var rows: [NSView]
-            // Before there is anything to set up, a group is its one first step. Find still reaches every row.
-            if !searching, category == .companion, companionPage?.needsSignIn == true { rows = [signInRow()] }
-            else if !searching, category == .connection, phone.needsPairing {
-                rows = [SettingsUI.row(title: "No phone yet", control: connection.pairButton { [weak self] in self?.onCommand?(.pairPhone) })]
-            } else { rows = found.filter { $0.category == category }.compactMap(row) }
-            if category == .hotkeys, searching { rows += commandRows() }
-            if !rows.isEmpty { addSection(category, rows) }
-        }
-        if sections.isEmpty {
-            addContent(SettingsUI.column([SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “keys” or “model”. To search your notes, close Settings.", control: NSView())]))
+        if searching {
+            let found = SettingsCatalog.results(query), before = contentStack.arrangedSubviews.count
+            for category in Page.allCases {
+                addGroup(category.title, found.filter { $0.category == category }.compactMap(row) + (category == .hotkeys ? commandRows() : []))
+            }
+            if contentStack.arrangedSubviews.count == before {
+                addContent(SettingsUI.row(title: "No settings found", detail: "Try “dark”, “font”, “keys” or “model”. To search your notes, close Settings.", control: NSView()))
+            }
+        } else if category == .companion, companionPage?.needsSignIn == true {
+            // Before there is anything to set up, a section is its one first step. Search still reaches every row.
+            addGroup("Sign in", [signInRow()])
+        } else if category == .connection, phone.needsPairing {
+            addGroup("Pairing", [SettingsUI.row(title: "No phone yet", control: connection.pairButton { [weak self] in self?.onCommand?(.pairPhone) })])
+        } else {
+            var groups: [(name: String, rows: [NSView])] = []
+            for item in SettingsCatalog.items where item.category == category {
+                guard let row = row(item) else { continue }
+                if groups.last?.name == item.id.group { groups[groups.count - 1].rows.append(row) } else { groups.append((item.id.group, [row])) }
+            }
+            for group in groups { addGroup(group.name, group.rows) }
         }
     }
-    /// A group: its name in a column on the left, its rows beside it, a line above.
-    private func addSection(_ category: Page, _ rows: [NSView]) {
-        let view = ThemedView(); view.topLine = !sections.isEmpty
-        let name = SettingsUI.label(category.title, size: 14, weight: .semibold)
-        let column = SettingsUI.column(rows)
-        for child in [name, column] as [NSView] { child.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(child) }
+    /// Rows under a small heading, with a line above every group but the first.
+    private func addGroup(_ name: String, _ rows: [NSView]) {
+        guard !rows.isEmpty else { return }
+        let view = ThemedView(); view.topLine = !contentStack.arrangedSubviews.isEmpty
+        let column = SettingsUI.column([SettingsUI.heading(name)] + rows)
+        column.setCustomSpacing(6, after: column.arrangedSubviews[0])
+        column.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(column)
         NSLayoutConstraint.activate([
-            name.leadingAnchor.constraint(equalTo: view.leadingAnchor), name.widthAnchor.constraint(equalToConstant: 118),
-            name.centerYAnchor.constraint(equalTo: column.topAnchor, constant: 19),
-            column.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 128), column.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            column.topAnchor.constraint(equalTo: view.topAnchor, constant: 10), column.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10)
+            column.leadingAnchor.constraint(equalTo: view.leadingAnchor), column.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            column.topAnchor.constraint(equalTo: view.topAnchor, constant: view.topLine ? 20 : 8), column.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -18)
         ])
-        sections[category] = view
         addContent(view)
     }
     private func signInRow() -> NSView {
@@ -213,6 +230,12 @@ import SyncrCore
         case .model:
             guard let companion, companion.hasModelRow else { return nil }
             control = companion.model
+        case .drawingModel:
+            guard let companion, companion.hasModelRow else { return nil }
+            control = companion.drawingModel
+        case .readingModel:
+            guard let companion, companion.hasModelRow else { return nil }
+            control = companion.readingModel
         case .newNotes:
             control = segments(item, AppPreferenceValues.NewNoteAnswers.allCases, values.newNoteAnswers, \.title) { $0.newNoteAnswers = $1 }
         case .limits:
@@ -372,7 +395,7 @@ import SyncrCore
     func linkChanged() {
         guard isShown else { return }
         let phone = connection.state
-        if opened == nil, query.isEmpty, shownPhone != "\(phone.phone ?? "")|\(phone.needsPairing)" { renderKeeping() }
+        if opened == nil, !searching, shownPhone != "\(phone.phone ?? "")|\(phone.needsPairing)" { renderKeeping() }
         else { connection.refresh() }
     }
     private func toggle(_ item: SettingItem, value: Bool, change: @escaping (inout AppPreferenceValues, Bool) -> Void) -> NSView {
@@ -391,13 +414,13 @@ import SyncrCore
 
     // MARK: Opening and closing
 
-    private func find() {
-        finding = true
-        render()
-        host.makeFirstResponder(globalSearch)
-    }
+    /// Typing in the sidebar's field shows what matches in every section; emptied, the section is back.
     @objc private func globalSearchChanged() {
-        guard opened == nil else { return }
+        // The field also calls when it is left, with nothing typed.
+        guard searching || !query.isEmpty else { return }
+        if !searching { companionPage?.clearSensitiveInput(); editingTheme = nil; pasteFailure = nil }
+        searching = !query.isEmpty
+        opened = !searching && category == .hotkeys ? .hotkeys : nil
         render(); scroll(to: .zero)
     }
     private func back() {
@@ -405,25 +428,30 @@ import SyncrCore
         host.makeFirstResponder(overlay)
         editingTheme = nil; render(); scroll(to: .zero)
     }
-    /// Opens the page behind a row, or with nil goes back to the one page.
+    /// Opens the page behind a row, or with nil goes back to its section.
     package func open(_ page: SettingItem.ID?, animated: Bool = true) {
-        let from = opened
+        go(to: SettingsCatalog.items.first { $0.id == page }?.category ?? category, page, animated: animated)
+    }
+    /// A section, or with `page` the page behind one of its rows.
+    private func go(to section: Page, _ page: SettingItem.ID?, animated: Bool = true) {
+        let page = section == .hotkeys ? .hotkeys : page
+        let from = opened, same = section == category && !searching
         closeList()
         // A field that has the keys is left, which keeps what is in it; then nothing typed goes along.
         if isShown { host.makeFirstResponder(overlay) }
         companionPage?.clearSensitiveInput()
-        if from == nil, page != nil { listAt = contentScroll.contentView.bounds.origin }
+        if from == nil, page != nil { listAt = same ? contentScroll.contentView.bounds.origin : .zero }
         if page != from { editingTheme = nil; pasteFailure = nil }
         dropGhosts()
-        let moving = animated && isShown && !AppPreferences.shared.reducedMotion && page != from
+        let moving = animated && isShown && !AppPreferences.shared.reducedMotion && (page != from || !same)
         let leaving = moving ? picture(of: generalPage.isHidden ? hotkeysPage : generalPage) : nil
-        opened = page; finding = false; globalSearch.stringValue = ""
+        category = section; opened = page; searching = false; globalSearch.stringValue = ""
         // Going to a page must not write over a preferences file that could not be read.
-        if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page?.rawValue } }
+        if preferences.loadWarning == nil { try? preferences.update(quietly: true) { $0.settingsPage = page?.rawValue ?? section.rawValue } }
         render()
-        scroll(to: page == nil ? listAt : .zero)
+        scroll(to: page == nil && from != nil && same ? listAt : .zero)
         if page == .hotkeys { reload(); if isShown { host.makeFirstResponder(search) } }
-        else if page == nil, let from, isShown, let row = control(from.rawValue) { host.makeFirstResponder(row) }
+        else if page == nil, same, let from, isShown, let row = control(from.rawValue) { host.makeFirstResponder(row) }
         if let leaving {
             let arriving = page == .hotkeys ? hotkeysPage : generalPage
             overlay.card.addSubview(leaving, positioned: .above, relativeTo: arriving)
@@ -432,7 +460,7 @@ import SyncrCore
             rise(arriving, by: 8)
         }
     }
-    /// With no page named: what was showing last, scrolled as it was left. A named group is scrolled to; Shortcuts opens its page.
+    /// With no page named: what was showing last, scrolled as it was left. A named section opens at its top.
     package func show(page named: Page? = nil) {
         guard let content = host.contentView else { return }
         let opening = !isShown
@@ -452,17 +480,13 @@ import SyncrCore
         if named == .hotkeys {
             showKeys("")
         } else if let named {
-            listAt = .zero
-            open(nil, animated: !opening)
-            overlay.layoutSubtreeIfNeeded()
-            sections[named]?.scroll(.zero)
+            go(to: named, nil, animated: !opening)
         } else if opening {
-            var page = leftAt.map(\.page) ?? preferences.values.settingsPage.flatMap(SettingItem.ID.init(rawValue:))
-            if let found = page, !Self.pages.contains(found) { page = nil }
-            let left = leftAt
-            open(page, animated: false)
-            if let left, left.page == page {
-                let scroll = scroll(of: page)
+            let left = leftAt, saved = preferences.values.settingsPage ?? ""
+            let behind = SettingItem.ID(rawValue: saved).flatMap { id in SettingsCatalog.items.first { $0.id == id && Self.pages.contains(id) } }
+            go(to: left?.category ?? Page(rawValue: saved) ?? behind?.category ?? .companion, left.map(\.page) ?? behind?.id, animated: false)
+            if let left {
+                let scroll = scroll(of: left.page)
                 scroll.contentView.scroll(to: left.at); scroll.reflectScrolledClipView(scroll.contentView)
             }
         }
@@ -493,8 +517,8 @@ import SyncrCore
         // A field that has the keys is left, which keeps what is in it.
         host.makeFirstResponder(nil)
         // Search results are not a place to come back to.
-        leftAt = query.isEmpty ? (opened, scroll(of: opened).contentView.bounds.origin) : nil
-        finding = false; globalSearch.stringValue = ""
+        leftAt = !searching ? (category, opened, scroll(of: opened).contentView.bounds.origin) : nil
+        searching = false; globalSearch.stringValue = ""
         editingTheme = nil; pasteFailure = nil
         // Before the picture that fades out is taken.
         companionPage?.clearSensitiveInput()
@@ -737,7 +761,7 @@ package final class SettingsOverlay: NSView {
         registerForDraggedTypes([.fileURL, .png, .tiff, .string])
         card.translatesAutoresizingMaskIntoConstraints = false
         addSubview(card)
-        let wide = card.widthAnchor.constraint(equalToConstant: 820), tall = card.heightAnchor.constraint(equalToConstant: 940)
+        let wide = card.widthAnchor.constraint(equalToConstant: 980), tall = card.heightAnchor.constraint(equalToConstant: 680)
         // Strong enough to beat the contents' own hugging, too weak to make the window grow.
         wide.priority = .dragThatCannotResizeWindow; tall.priority = .dragThatCannotResizeWindow
         NSLayoutConstraint.activate([

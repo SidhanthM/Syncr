@@ -23,12 +23,16 @@ class StrandsTest {
         return floatArrayOf(x0, y0, x1, y1)
     }
 
+    /** A rectangle's perimeter as a closed polyline of x, y pairs, clockwise from the top left. */
+    private fun rectPath(left: Float, top: Float, width: Float, height: Float): FloatArray =
+        floatArrayOf(left, top, left + width, top, left + width, top + height, left, top + height, left, top)
+
     private val margin = Strands.STRAY_GRID * Strands.DEFAULT.unit
 
     @Test fun theSameIdGivesTheSameStrands() {
         val seed = Strands.seedOf("note-42")
         same(Strands.rule(0f, 4f, 300f, seed), Strands.rule(0f, 4f, 300f, seed))
-        val path = Strands.rectPath(0f, 0f, 100f, 60f)
+        val path = rectPath(0f, 0f, 100f, 60f)
         same(Strands.dashes(path, 14f, 8f, seed), Strands.dashes(path, 14f, 8f, seed))
     }
 
@@ -47,14 +51,14 @@ class StrandsTest {
     }
 
     @Test fun dashesAreSeveralAndStayOnThePath() {
-        val d = Strands.dashes(Strands.rectPath(0f, 0f, 120f, 80f), 14f, 8f, Strands.seedOf("lasso"))
+        val d = Strands.dashes(rectPath(0f, 0f, 120f, 80f), 14f, 8f, Strands.seedOf("lasso"))
         assertTrue(d.size > 8)
         val b = bounds(d)
         assertTrue(b[0] >= -margin && b[1] >= -margin && b[2] <= 120f + margin && b[3] <= 80f + margin)
     }
 
     @Test fun strandsComeLongestFirstAndAreWholeTriples() {
-        val s = Strands.dashes(Strands.rectPath(0f, 0f, 150f, 190f), 14f, 8f, Strands.seedOf("order"))
+        val s = Strands.dashes(rectPath(0f, 0f, 150f, 190f), 14f, 8f, Strands.seedOf("order"))
         for (i in 1 until s.size) assertTrue(s[i - 1].length >= s[i].length - 0.07f)
         s.forEach { assertEquals(0, it.xyh.size % 3); assertTrue(it.count >= 3); assertTrue(it.length > 0f) }
     }

@@ -1,6 +1,6 @@
 import AppKit
 
-/// The controls of the Settings panel: the pen's two lines (`PenEdge`), and the accent only for what has the keys. Every one is
+/// The controls of the Settings panel: plain rounded shapes, and the accent only for what has the keys. Every one is
 /// reached by Tab (`SettingsWindow.moveFocus`) and draws its own ring.
 extension NSView {
     func trackHover() {
@@ -25,22 +25,19 @@ private final class SettingsKnob: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        let dot = NSBezierPath(ovalIn: bounds.insetBy(dx: 0.7, dy: 0.7))
-        if on { Theme.button.setFill(); NSBezierPath(ovalIn: bounds).fill() }
-        else { Theme.muted.setStroke(); dot.lineWidth = 1.4; dot.stroke() }
+        (on ? Theme.buttonText : Theme.muted).setFill()
+        NSBezierPath(ovalIn: bounds).fill()
     }
 }
 
-/// A small drawn switch, and the word beside it that says which. The knob slides.
+/// A pill, filled when on and hollow when off. The knob slides.
 @MainActor package final class SettingsSwitch: HandView {
     var onChange: ((Bool) -> Void)?
     package var state: NSControl.StateValue { didSet { if state != oldValue { place() } } }
     package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.4; window?.invalidateCursorRects(for: self) } }
     package override var clickable: Bool { isEnabled }
     private let knob = SettingsKnob()
-    /// The word's 22 points and a gap, then the pill of 38 by 22 with the keyboard's ring outside it.
-    private static let size = NSSize(width: 76, height: 28)
-    private var pill: NSRect { NSRect(x: 35, y: 3, width: 38, height: 22) }
+    private static let size = NSSize(width: 40, height: 24)
 
     init(value: Bool, label: String, action: @escaping (Bool) -> Void) {
         state = value ? .on : .off
@@ -54,26 +51,22 @@ private final class SettingsKnob: NSView {
         setAccessibilityElement(true); setAccessibilityRole(.checkBox); setAccessibilitySubrole(.switch); setAccessibilityLabel(label)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    private var knobFrame: NSRect { NSRect(x: pill.minX + (state == .on ? 21 : 5), y: pill.minY + 5, width: 12, height: 12) }
+    private var knobFrame: NSRect { NSRect(x: state == .on ? 21 : 5, y: 5, width: 14, height: 14) }
     private func place() {
         knob.on = state == .on
         settingsAnimate(self) { animated in if animated { knob.animator().frame = knobFrame } else { knob.frame = knobFrame } }
         needsDisplay = true
     }
     package override var isFlipped: Bool { true }
-    /// The pill ends where a button's edge does: at the alignment rect, the keyboard's ring outside it.
-    package override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: PenEdge.ring) }
-    package override var intrinsicContentSize: NSSize { NSSize(width: Self.size.width - PenEdge.ring, height: Self.size.height) }
+    package override var intrinsicContentSize: NSSize { Self.size }
     package override var acceptsFirstResponder: Bool { isEnabled }
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
-        PenEdge.line(PenEdge.outline(pill.insetBy(dx: 0.8, dy: 0.8)), state == .on ? Theme.button : Theme.muted)
-        if window?.firstResponder === self { PenEdge.focusRing(pill.insetBy(dx: -2, dy: -2)) }
-        let word = (state == .on ? "On" : "Off") as NSString
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Theme.soft]
-        let size = word.size(withAttributes: attrs)
-        word.draw(at: NSPoint(x: pill.minX - 10 - size.width, y: pill.midY - size.height / 2), withAttributes: attrs)
+        let pill = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 10, yRadius: 10)
+        (state == .on ? Theme.button : Theme.well).setFill(); pill.fill()
+        (state == .on ? Theme.button : Theme.hairlineStrong).setStroke(); pill.stroke()
+        if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1), radius: 11) }
     }
     package func performClick(_ sender: Any?) {
         guard isEnabled else { return }
@@ -90,12 +83,16 @@ private final class SettingsKnob: NSView {
 
 // MARK: Segments
 
-/// The pen line round the chosen word.
+/// The raised face under the chosen word.
 private final class SettingsThumb: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
-    override func draw(_ dirtyRect: NSRect) { PenEdge.line(PenEdge.outline(bounds.insetBy(dx: 0.8, dy: 0.8)), Theme.ink) }
+    override func draw(_ dirtyRect: NSRect) {
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
+        Theme.lifted.setFill(); shape.fill()
+        Theme.hairlineStrong.setStroke(); shape.stroke()
+    }
 }
 
 private final class SettingsSegment: HandView {
@@ -121,14 +118,14 @@ private final class SettingsSegment: HandView {
     override func accessibilityPerformPress() -> Bool { run?(); return true }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        if hovering, !chosen { Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill() }
+        if hovering, !chosen { Theme.hover.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: chosen ? Theme.ink : Theme.soft]
         let size = (title as NSString).size(withAttributes: attrs)
         (title as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
     }
 }
 
-/// Pick one: one dotted edge round the words, and the pen line round the chosen one, which slides to the next.
+/// Pick one: a strip of words in a well, with a raised face under the chosen one, which slides to the next.
 @MainActor package final class SettingsSegments: NSView {
     package private(set) var selected: Int
     var onChange: ((Int) -> Void)?
@@ -176,7 +173,9 @@ private final class SettingsSegment: HandView {
     package override var acceptsFirstResponder: Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
-        PenEdge.dots(PenEdge.outline(bounds.insetBy(dx: PenEdge.ring + 0.8, dy: PenEdge.ring + 0.8)), Theme.muted)
+        let well = NSBezierPath(roundedRect: bounds.insetBy(dx: PenEdge.ring + 0.5, dy: PenEdge.ring + 0.5), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
+        Theme.well.setFill(); well.fill()
+        Theme.hairlineStrong.setStroke(); well.stroke()
         if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1)) }
     }
     package override func keyDown(with event: NSEvent) {
@@ -194,7 +193,9 @@ private final class SettingsSegment: HandView {
 @MainActor package final class SettingsPicker: HandView {
     package struct Item: Equatable {
         package let id: String, title: String
-        package init(id: String, title: String) { self.id = id; self.title = title }
+        /// Quiet words at the right of the list's row.
+        let detail: String
+        package init(id: String, title: String, detail: String = "") { self.id = id; self.title = title; self.detail = detail }
     }
     package private(set) var items: [Item] = []
     package private(set) var selectedID: String?
@@ -204,11 +205,13 @@ private final class SettingsSegment: HandView {
     package var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.6; if !isEnabled { list?.close() }; window?.invalidateCursorRects(for: self) } }
     package override var clickable: Bool { isEnabled }
     private var list: SettingsList?
-    /// At the end of a row: plain words and a small arrow, no box.
+    /// At the end of a row: as wide as its words.
     fileprivate let plain: Bool
+    /// The list opens with a field that filters it by these words; nil for a short list.
+    fileprivate let search: String?
 
-    package init(label: String, plain: Bool = false) {
-        self.plain = plain
+    package init(label: String, plain: Bool = false, search: String? = nil) {
+        self.plain = plain; self.search = search
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         setAccessibilityElement(true); setAccessibilityRole(.popUpButton); setAccessibilityLabel(label)
@@ -234,7 +237,7 @@ private final class SettingsSegment: HandView {
     }
     package override var isFlipped: Bool { true }
     package override var intrinsicContentSize: NSSize {
-        if plain { return NSSize(width: ceil(((selectedTitle ?? placeholder) as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13)]).width) + 18, height: 28) }
+        if plain { return NSSize(width: ceil(((selectedTitle ?? placeholder) as NSString).size(withAttributes: [.font: Theme.font]).width) + 42, height: 28) }
         let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: Theme.font]).width }.max() ?? 0
         return NSSize(width: ceil(widest) + 48, height: SheetKit.controlHeight)
     }
@@ -242,17 +245,6 @@ private final class SettingsSegment: HandView {
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     package override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
     package override func draw(_ dirtyRect: NSRect) {
-        if plain {
-            if window?.firstResponder === self { PenEdge.focusRing(bounds.insetBy(dx: 1, dy: 1)) }
-            let words: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Theme.soft]
-            let text = (selectedTitle ?? placeholder) as NSString, size = text.size(withAttributes: words)
-            let room = min(size.width, bounds.width - 18)
-            let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
-            text.draw(in: NSRect(x: bounds.maxX - 12 - room, y: bounds.midY - size.height / 2, width: ceil(room), height: size.height),
-                      withAttributes: words.merging([.paragraphStyle: paragraph]) { a, _ in a })
-            PenEdge.arrow(at: bounds.maxX - 7, midY: bounds.midY, Theme.soft)
-            return
-        }
         let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: SheetKit.radius, yRadius: SheetKit.radius)
         Theme.well.setFill(); shape.fill()
         Theme.hairlineStrong.setStroke(); shape.stroke()
@@ -287,14 +279,14 @@ private final class SettingsSegment: HandView {
 }
 
 private final class SettingsListRow: HandView {
-    let title: String, chosen: Bool
+    let title: String, detail: String, chosen: Bool
     var lit = false { didSet { if lit != oldValue { needsDisplay = true } } }
     var run: (() -> Void)?
     var hovered: (() -> Void)?
-    init(title: String, chosen: Bool) {
-        self.title = title; self.chosen = chosen
+    init(_ item: SettingsPicker.Item, chosen: Bool) {
+        title = item.title; detail = item.detail; self.chosen = chosen
         super.init(frame: .zero)
-        toolTip = title
+        toolTip = detail.isEmpty ? title : "\(title), \(detail)"
         setAccessibilityElement(true); setAccessibilityRole(.menuItem); setAccessibilityLabel(title); setAccessibilitySelected(chosen)
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -313,7 +305,16 @@ private final class SettingsListRow: HandView {
         let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
         let text = NSAttributedString(string: title, attributes: [.font: Theme.font, .foregroundColor: Theme.ink, .paragraphStyle: paragraph])
         let height = text.size().height
-        text.draw(in: NSRect(x: 30, y: (bounds.height - height) / 2, width: max(0, bounds.width - 38), height: height))
+        var end = bounds.width - 8
+        if !detail.isEmpty {
+            let quiet = NSAttributedString(string: detail, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                                                                        .foregroundColor: Theme.muted, .paragraphStyle: paragraph])
+            // The name keeps its room; the detail is what is cut.
+            let size = quiet.size(), width = min(ceil(size.width), max(0, end - 42 - ceil(text.size().width)))
+            quiet.draw(in: NSRect(x: end - width, y: (bounds.height - size.height) / 2, width: width, height: size.height))
+            end -= width + 12
+        }
+        text.draw(in: NSRect(x: 30, y: (bounds.height - height) / 2, width: max(0, end - 30), height: height))
     }
 }
 
@@ -326,18 +327,24 @@ private final class SettingsListSurface: RaisedSurface {
 private final class SettingsListDocument: NSView { override var isFlipped: Bool { true } }
 
 /// An open picker: a cover that takes the clicks and scrolls that miss the list (and closes it), and the list on it, which
-/// holds the keyboard.
-@MainActor final class SettingsList: NSView {
+/// holds the keyboard. With a search field, the field has the keys and the arrows and Return still work the rows.
+@MainActor final class SettingsList: NSView, NSSearchFieldDelegate {
     fileprivate(set) weak var picker: SettingsPicker?
     private let keyboard: Bool
     private let surface = SettingsListSurface(radius: 10)
     private var rows: [SettingsListRow] = []
+    /// What the rows stand for: all of the picker's items, or those that match the search.
+    private var found: [SettingsPicker.Item]
     private var lit = 0
+    private let field: NSSearchField?
+    private let document = SettingsListDocument()
+    private let nothing = SettingsUI.label("Nothing matches", size: 12, colour: Theme.muted)
     private var typed = "", typedAt: TimeInterval = 0
     private static let rowHeight: CGFloat = 30, pad: CGFloat = 5, tallest: CGFloat = 280
 
     fileprivate init(picker: SettingsPicker, cover: NSView, keyboard: Bool) {
-        self.picker = picker; self.keyboard = keyboard
+        self.picker = picker; self.keyboard = keyboard; found = picker.items
+        field = picker.search.map { _ in NSSearchField() }
         super.init(frame: cover.bounds)
         // The first layout of the window it sits in.
         cover.layoutSubtreeIfNeeded()
@@ -346,40 +353,77 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
         // Over the overlay, which is not flipped: y grows upwards.
         let anchor = cover.convert(picker.bounds, from: picker)
         let below = anchor.minY - 12, above = bounds.height - anchor.maxY - 12
-        let wanted = min(Self.tallest, CGFloat(picker.items.count) * Self.rowHeight + Self.pad * 2)
+        let top: CGFloat = field == nil ? 0 : 38
+        let wanted = min(Self.tallest, CGFloat(picker.items.count) * Self.rowHeight + Self.pad * 2) + top
         let down = wanted <= below || below >= above
-        let height = min(wanted, max(Self.rowHeight + Self.pad * 2, down ? below : above))
+        let height = min(wanted, max(Self.rowHeight + Self.pad * 2 + top, down ? below : above))
         // At least a readable width, also in a form that has not been sized.
-        let width = max(220, min(anchor.width, bounds.width - 16))
+        let width = max(field == nil ? 220 : 340, min(anchor.width, bounds.width - 16))
         // A row's words stand at the right, so their list ends where they do.
         let left = picker.plain ? max(8, anchor.maxX - width) : min(anchor.minX, bounds.width - width - 8)
         surface.frame = NSRect(x: left, y: down ? anchor.minY - 4 - height : anchor.maxY + 4,
                                width: width, height: height)
         addSubview(surface)
-        let scroll = NSScrollView(frame: NSRect(x: Self.pad, y: Self.pad, width: width - Self.pad * 2, height: height - Self.pad * 2))
+        let scroll = NSScrollView(frame: NSRect(x: Self.pad, y: Self.pad + top, width: width - Self.pad * 2, height: height - Self.pad * 2 - top))
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder
-        let document = SettingsListDocument(frame: NSRect(x: 0, y: 0, width: scroll.frame.width, height: CGFloat(picker.items.count) * Self.rowHeight))
-        for (index, item) in picker.items.enumerated() {
-            let row = SettingsListRow(title: item.title, chosen: item.id == picker.selectedID)
-            row.frame = NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: document.frame.width, height: Self.rowHeight)
-            row.hovered = { [weak self] in self?.light(index, scroll: false) }
-            row.run = { [weak self] in self?.pick(index) }
-            rows.append(row); document.addSubview(row)
-        }
         scroll.documentView = document
         surface.addSubview(scroll)
+        if let field {
+            field.placeholderString = picker.search; field.delegate = self
+            field.setAccessibilityLabel(picker.search)
+            let box = SettingsFieldBox(field, height: 32)
+            surface.addSubview(box); surface.addSubview(nothing)
+            nothing.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                box.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 6), box.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -6),
+                box.topAnchor.constraint(equalTo: surface.topAnchor, constant: 6),
+                nothing.centerXAnchor.constraint(equalTo: surface.centerXAnchor), nothing.topAnchor.constraint(equalTo: box.bottomAnchor, constant: 14)
+            ])
+        }
         surface.setAccessibilityElement(true); surface.setAccessibilityRole(.menu)
-        surface.setAccessibilityLabel(picker.accessibilityLabel()); surface.setAccessibilityChildren(rows)
+        surface.setAccessibilityLabel(picker.accessibilityLabel()); surface.setAccessibilityChildren((field.map { [$0] } ?? []) + [scroll])
+        fill()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+    private func fill() {
+        rows.forEach { $0.removeFromSuperview() }
+        let width = (document.enclosingScrollView?.frame.width ?? 0)
+        document.frame = NSRect(x: 0, y: 0, width: width, height: CGFloat(found.count) * Self.rowHeight)
+        rows = found.enumerated().map { index, item in
+            let row = SettingsListRow(item, chosen: item.id == picker?.selectedID)
+            row.frame = NSRect(x: 0, y: CGFloat(index) * Self.rowHeight, width: width, height: Self.rowHeight)
+            row.hovered = { [weak self] in self?.light(index, scroll: false) }
+            row.run = { [weak self] in self?.pick(index) }
+            document.addSubview(row)
+            return row
+        }
+        nothing.isHidden = !rows.isEmpty
+        lit = 0
+    }
+    func controlTextDidChange(_ obj: Notification) {
+        guard let field, let picker else { return }
+        found = picker.items.filter { SettingsCatalog.matches(field.stringValue, in: "\($0.title) \($0.detail) \($0.id)") }
+        fill()
+        light(0, scroll: true)
+    }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(moveDown(_:)): light(min(lit + 1, rows.count - 1), scroll: true)
+        case #selector(moveUp(_:)): light(max(lit - 1, 0), scroll: true)
+        case #selector(insertNewline(_:)): pick(lit)
+        case #selector(cancelOperation(_:)): close()
+        default: return false
+        }
+        return true
+    }
     fileprivate func show() {
-        window?.makeFirstResponder(self)
+        window?.makeFirstResponder(field ?? self)
         light(picker?.items.firstIndex { $0.id == picker?.selectedID } ?? 0, scroll: true)
         Dither.fade(surface, duration: Motion.menu)
     }
     func close() {
         guard superview != nil else { return }
-        let held = window?.firstResponder === self
+        let held = window?.firstResponder === self || field?.currentEditor() != nil
         removeFromSuperview()
         picker?.listClosed()
         // Back to the picker for the keyboard; a mouse's pick leaves no ring behind.
@@ -387,15 +431,15 @@ private final class SettingsListDocument: NSView { override var isFlipped: Bool 
     }
     private func light(_ index: Int, scroll: Bool) {
         guard rows.indices.contains(index) else { return }
-        rows[lit].lit = false
+        if rows.indices.contains(lit) { rows[lit].lit = false }
         lit = index
         rows[lit].lit = true
         if scroll { rows[lit].scrollToVisible(rows[lit].bounds) }
         NSAccessibility.post(element: rows[lit], notification: .focusedUIElementChanged)
     }
     private func pick(_ index: Int) {
-        guard let picker, picker.items.indices.contains(index) else { return }
-        let id = picker.items[index].id
+        guard let picker, found.indices.contains(index) else { return }
+        let id = found[index].id
         close()
         picker.pick(id)
     }

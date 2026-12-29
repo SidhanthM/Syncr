@@ -93,22 +93,25 @@ import SyncrMacKit
     let settings = SettingsWindow(store: store, preferences: preferences, host: window)
     var created = 0
     settings.companionContent = { created += 1; return view }
-    func says(_ words: String) -> Bool { descendants(settings.overlay).contains { !$0.isHiddenOrHasHiddenAncestor && ($0 as? NSTextField)?.stringValue == words } }
+    func says(_ words: String) -> Bool { descendants(settings.overlay).contains { !$0.isHiddenOrHasHiddenAncestor && [words, words.uppercased()].contains(($0 as? NSTextField)?.stringValue) } }
     func has(_ label: String) -> Bool { descendants(settings.overlay).contains { !$0.isHiddenOrHasHiddenAncestor && $0.accessibilityLabel() == label } }
     func layout() { content.layoutSubtreeIfNeeded() }
     let windowsBefore = NSApp.windows.count
     settings.show(page: .companion); layout()
     try check(settings.isShown && model.window === window && created == 1 && NSApp.windows.count <= windowsBefore, "Settings is a panel in the window, not another window")
     let panel = settings.overlay.panelFrame
-    try check(settings.overlay.frame == content.bounds && panel.minX >= 40 && panel.minY >= 28 && abs(panel.width - 820) < 1
+    try check(settings.overlay.frame == content.bounds && panel.minX >= 40 && panel.minY >= 28 && abs(panel.width - 980) < 1
               && abs(panel.midX - content.bounds.midX) < 1 && abs(panel.midY - content.bounds.midY) < 1, "the cover fills the window and the panel sits centred with a margin (\(panel))")
     window.makeFirstResponder(behind)
     try spinMainLoop("focus held", timeout: 5) { (window.firstResponder as? NSView)?.isDescendant(of: settings.overlay) == true }
-    for name in ["Companion", "Phone", "Appearance", "Writing", "Shortcuts", "Library"] { try check(says(name), "one page holds the group \(name)") }
+    for name in ["Companion", "Phone", "Appearance", "Writing", "Shortcuts", "Library"] { _ = try find(NSButton.self, name, in: settings.overlay) }
+    for name in ["Answers", "Models", "Daily limit", "Readers"] { try check(says(name), "the section holds the group \(name)") }
+    try check(!says("Colour mode"), "and no other section's rows")
     try check(source.refreshes == 1, "opening asks the provider once")
 
     // The companion's rows say what is set, and change it in place.
     try check(model.selectedID == "saved-answer-model" && model.selectedTitle == "saved-answer-model" && !model.isEnabled, "a saved model is named while no list has come")
+    try check(view.readingModel.selectedTitle == "saved-reading-model" && view.drawingModel.selectedTitle == "Same as Answering", "each job names its model")
     try check(try rowButton("Daily limit", in: settings.overlay).title == "About 40 answers" && says("0 used today. After 40 it asks first."), "the limit is said as answers")
     try check(try rowButton("Readers", in: settings.overlay).title == "\(Reader.starters.count) readers", "the readers are counted")
     let answers = try find(SettingsSegments.self, "In new notes, answer", in: settings.overlay)
@@ -137,32 +140,42 @@ import SyncrMacKit
     view.update(models: [], state: "Signed in")
     try check(chatGPT.isHiddenOrHasHiddenAncestor, "signed in: nothing left to sign in to")
     try find(NSButton.self, "Back", in: settings.overlay).performClick(nil); layout()
-    try check(settings.opened == nil && model.window === window && !says("Syncr needs a sign-in before it can answer"), "Back returns to the one page")
+    try check(settings.opened == nil && model.window === window && !says("Syncr needs a sign-in before it can answer"), "Back returns to the section")
 
     // Fake catalogs only: never inspect real sign-in state, secrets, or provider models.
     let catalog = [ProviderModel(id: "small", name: "Small"), ProviderModel(id: "medium", name: "Medium"), ProviderModel(id: "large", name: "Large")]
     source.settingsModels = Array(catalog.prefix(2))
     view.update(models: source.settingsModels, state: source.settingsProviderState); layout()
     try choose(model, "small")
-    try check(source.preferences.askingModel == "small" && source.preferences.readingModel == "saved-reading-model", "one Model row: the one that answers and draws")
+    try check(source.preferences.askingModel == "small" && source.preferences.readingModel == "saved-reading-model", "Answering changes the model that answers")
+    try choose(view.drawingModel, "medium"); try choose(view.readingModel, "small")
+    try check(source.preferences.drawingModel == "medium" && source.preferences.readingModel == "small", "and each job has its own")
+    try choose(view.drawingModel, "")
+    try check(source.preferences.models.ink == "small", "Same as Answering follows it")
+    source.preferences.readingModel = "saved-reading-model"
 
-    // Find keeps the rows that match.
-    try find(NSButton.self, "Find", in: settings.overlay).performClick(nil); layout()
+    // The search shows the rows that match, from every section.
     let search = try find(NSSearchField.self, "Search all settings", in: settings.overlay)
     search.stringValue = "inference"; try act(search); layout()
-    try check(model.window === window && !says("Daily limit") && !says("Appearance"), "Find keeps the rows that match")
+    try check(model.window === window && !says("Daily limit") && !says("Colour mode"), "the search keeps the rows that match")
     search.stringValue = "keychain"; try act(search); layout()
     try check(has("Who answers: ChatGPT plan (Codex)") && model.window == nil, "and reaches the sign-ins")
     search.stringValue = "nonexistent-giraffe"; try act(search); layout()
     try check(says("No settings found"), "nothing found is said")
+    search.stringValue = ""; try act(search); layout()
+    try check(settings.category == .companion && model.window === window, "emptied, the section is back")
+    search.stringValue = "dark"; try act(search); layout()
     settings.close(); settings.show(); layout()
-    try check(!has("Search all settings") && has("Find"), "a search is not kept")
+    try check(search.stringValue.isEmpty && says("Models"), "a search is not kept")
 
     // The keyboard: a picker opens with Space, arrows and typing move in its list, Return picks, Escape closes only the list.
     source.settingsModels = catalog
     view.update(models: source.settingsModels, state: source.settingsProviderState)
     settings.show(page: .companion); layout()
-    @MainActor func send(_ code: UInt16, _ characters: String = "") { (window.firstResponder as? NSView)?.keyDown(with: keyPress(code, characters, in: window)) }
+    @MainActor func send(_ code: UInt16, _ characters: String = "") {
+        // An arrow comes with its function key's character, which is what a text field goes by.
+        let characters = code == 125 ? "\u{F701}" : characters
+        (window.firstResponder as? NSView)?.keyDown(with: keyPress(code, characters, in: window)) }
     window.makeFirstResponder(model)
     try check(window.firstResponder === model, "a picker takes the keyboard")
     send(49, " ")
@@ -181,8 +194,12 @@ import SyncrMacKit
     send(125); send(36, "\r")
     try check(source.preferences.askingModel == "medium" && pickerRows(model).isEmpty && window.firstResponder === model,
               "arrows and Return pick, save and give the picker the focus back (\(source.preferences.askingModel))")
-    send(36, "\r"); send(37, "l"); send(36, "\r")
-    try check(source.preferences.askingModel == "large", "typing jumps to a row (\(source.preferences.askingModel))")
+    send(36, "\r")
+    let words = try find(NSSearchField.self, "Search models…", in: settings.overlay)
+    (window.firstResponder as? NSTextView)?.insertText("lar", replacementRange: NSRange(location: 0, length: 0))
+    try check(words.stringValue == "lar" && pickerRows(model).map { $0.accessibilityLabel() } == ["Large"], "typing keeps the models that match")
+    send(36, "\r")
+    try check(source.preferences.askingModel == "large" && window.firstResponder === model, "and Return picks the first (\(source.preferences.askingModel))")
     send(49, " ")
     try check(settings.handleKey(keyPress(53, "\u{1b}", in: window)) && pickerRows(model).isEmpty && settings.isShown, "Escape closes the open list only")
     try check(!settings.handleKey(keyPress(53, "\u{1b}", in: window)), "with no list, Escape is the window's, which closes Settings")
@@ -280,13 +297,13 @@ import SyncrMacKit
         try check(!(try find(NSButton.self, "Copy \(command)", in: view)).isHiddenOrHasHiddenAncestor, "the setup line \(command) can be copied")
     }
     settings.open(nil); layout()
-    try check(model.window == nil && !says("Model"), "and no Model row")
+    try check(model.window == nil && !says("Models"), "and no Models")
     settings.open(.provider); layout()
     try choose(provider, "codex")
     view.update(models: [ProviderModel(id: "small", name: "Small")], state: "Signed in")
     try check(key.isHiddenOrHasHiddenAncestor, "Codex hides API key fields")
     settings.open(nil); layout()
-    try check(model.window === window, "and brings the Model row back")
+    try check(model.window === window, "and brings the Models back")
     try rowButton("Daily limit", in: settings.overlay).performClick(nil); layout()
     let tokens = try find(NSTextField.self, "Daily token limit", in: view)
     let requests = try find(NSTextField.self, "Daily request limit", in: view)
@@ -317,13 +334,12 @@ import SyncrMacKit
             return (first as? NSTextView).flatMap { $0.isFieldEditor ? $0.delegate as? NSResponder : nil } ?? first
         }
     }
-    let labels = tabbed(60).compactMap { ($0 as? NSView)?.accessibilityLabel() }
-    for wanted in ["Find", "Close Settings", "Model", "In new notes, answer", "Unlimited", "Phone link", "Colour mode",
-                   "Reduce motion", "Text size", "Keep lines short", "Open the last note at start", "Import notes"] {
-        try check(labels.contains(wanted), "Tab reaches \(wanted): \(labels)")
-    }
-    for row in ["Who answers", "Daily limit", "Readers", "Light theme", "Dark theme", "Library folder"] {
-        try check(labels.contains { $0.hasPrefix("\(row): ") }, "Tab reaches the row \(row): \(labels)")
+    for (section, wanted) in [(SettingsCategory.companion, ["Search all settings", "Companion", "Library", "Close Settings", "Answering", "Drawing", "Reading along", "In new notes, answer", "Unlimited", "Who answers: ", "Daily limit: ", "Readers: "]),
+                              (.connection, ["Phone link"]), (.appearance, ["Colour mode", "Reduce motion", "Light theme: ", "Dark theme: "]),
+                              (.editor, ["Text size", "Keep lines short"]), (.library, ["Open the last note at start", "Import notes", "Library folder: "])] {
+        settings.show(page: section); layout()
+        let labels = tabbed(30).compactMap { ($0 as? NSView)?.accessibilityLabel() }
+        for name in wanted { try check(labels.contains { name.hasSuffix(": ") ? $0.hasPrefix(name) : $0 == name }, "Tab reaches \(name): \(labels)") }
     }
     // A button on a page behind a row is pressed with Space.
     settings.open(.readers); layout()
@@ -337,7 +353,7 @@ import SyncrMacKit
     try check(source.readers.count == readers + 1, "Space presses a button")
 
     settings.show(page: .hotkeys); layout()
-    try check(settings.opened == .hotkeys, "Shortcuts opens its page")
+    try check(settings.opened == .hotkeys && settings.category == .hotkeys && !has("Back"), "Shortcuts is its page")
     let total = HotkeyStore.commands.count * 3 + 20
     let walked = tabbed(total).compactMap { ($0 as? NSView)?.accessibilityLabel() }
     try check(walked.filter { $0.hasPrefix("Usual shortcut for") || $0.hasPrefix("Remove the shortcut for") }.count > 0 && walked.contains("Restore all")
@@ -354,7 +370,7 @@ import SyncrMacKit
     var headers: [NSPoint] = []
     for page in [nil] + SettingsWindow.pages.sorted(by: { $0.rawValue < $1.rawValue }).map(Optional.some) {
         settings.open(page); layout()
-        guard let title = descendants(settings.overlay).compactMap({ $0 as? NSTextField }).first(where: { !$0.isHiddenOrHasHiddenAncestor && $0.font?.pointSize == 22 }) else {
+        guard let title = descendants(settings.overlay).compactMap({ $0 as? NSTextField }).first(where: { !$0.isHiddenOrHasHiddenAncestor && $0.font?.pointSize == 13 && $0.stringValue == $0.stringValue.uppercased() && $0.stringValue.count > 3 }) else {
             throw CheckFailure(description: "no header on \(page?.rawValue ?? "the page")")
         }
         let frame = settings.overlay.convert(title.bounds, from: title)
@@ -391,11 +407,11 @@ import SyncrMacKit
     try check(badges() == ["Wi-Fi: not connected", "Bluetooth: not connected"], "no link: both radios struck through \(badges())")
     settings.close(); settings.showConnection(nil)
 
-    // A page that is no longer one opens the one page.
+    // A stored page that is no longer one opens the first section.
     try preferences.update { $0.settingsPage = "general" }
     let fresh = SettingsWindow(store: store, preferences: preferences, host: window)
     fresh.show()
-    try check(fresh.opened == nil, "a stored page that is gone opens the one page")
+    try check(fresh.opened == nil && fresh.category == .companion, "a stored page that is gone opens the first section")
     fresh.close()
 
     if let folder = ProcessInfo.processInfo.environment["SYNCR_SETTINGS_PREVIEW_FOLDER"] {
@@ -429,7 +445,11 @@ import SyncrMacKit
             window.appearance = NSAppearance(named: appearance)
             settings.showConnection(joined)
             settings.show(page: .companion); window.makeFirstResponder(nil)
-            try picture("settings-\(name)"); try whole("settings-whole-\(name)")
+            for section in SettingsCategory.allCases {
+                settings.show(page: section); window.makeFirstResponder(nil)
+                try picture("settings-\(section.rawValue)-\(name)")
+            }
+            settings.show(page: .companion); try whole("settings-whole-\(name)")
             source.preferences.unlimited = true; settings.open(nil); window.makeFirstResponder(nil)
             try picture("settings-unlimited-\(name)")
             source.preferences.unlimited = false
@@ -443,11 +463,10 @@ import SyncrMacKit
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
                 try picture("page-\(page.rawValue)-\(name)")
             }
-            settings.open(nil); window.makeFirstResponder(model)
+            settings.show(page: .companion); window.makeFirstResponder(model)
             _ = model.accessibilityPerformPress()
             try picture("settings-model-list-\(name)")
             _ = settings.handleKey(keyPress(53, "\u{1b}", in: window))
-            try find(NSButton.self, "Find", in: settings.overlay).performClick(nil)
             let search = try find(NSSearchField.self, "Search all settings", in: settings.overlay)
             search.stringValue = "note"; try act(search); layout()
             try picture("settings-find-\(name)")
@@ -504,13 +523,18 @@ import SyncrMacKit
     window.setContentSize(NSSize(width: 900, height: 420))
     settings.show(page: .companion); layout()
     let page = try scroller(settings.overlay)
-    try check(page.contentView.bounds.minY < 1, "the first group is at the top")
+    page.contentView.scroll(to: NSPoint(x: 0, y: 90)); page.reflectScrolledClipView(page.contentView)
     settings.show(page: .editor); layout()
-    try check(page.contentView.bounds.minY > 100, "a named group is scrolled to")
+    try check(page.contentView.bounds.minY < 1 && settings.category == .editor, "a named section opens at its top")
+    settings.show(page: .companion); layout()
     page.contentView.scroll(to: NSPoint(x: 0, y: 90)); page.reflectScrolledClipView(page.contentView)
     settings.close(); settings.show(); layout()
-    try check(settings.opened == nil && abs(page.contentView.bounds.minY - 90) < 1,
-              "with no page named: the page scrolled as it was left (\(page.contentView.bounds.minY))")
+    try check(settings.opened == nil && settings.category == .companion && abs(page.contentView.bounds.minY - 90) < 1,
+              "with no section named: the one left, scrolled as it was (\(page.contentView.bounds.minY))")
+    settings.show(page: .library); settings.close()
+    let library = SettingsWindow(store: store, preferences: AppPreferences(url: root.appendingPathComponent("preferences.json")), host: window)
+    library.show(); try check(library.category == .library && library.opened == nil, "the section open last is kept across launches"); library.close()
+    settings.show()
     settings.open(.readers); settings.close()
     try check(AppPreferences(url: root.appendingPathComponent("preferences.json")).values.settingsPage == "readers", "the page open last is kept across launches")
     let relaunched = SettingsWindow(store: store, preferences: AppPreferences(url: root.appendingPathComponent("preferences.json")), host: window)
@@ -518,5 +542,5 @@ import SyncrMacKit
     relaunched.show()
     try check(relaunched.opened == .readers, "and the next launch opens there")
     relaunched.close()
-    print("Inline Companion settings: OK (one page, rows, sign-in and phone first steps, Find, pickers, keys, readers kept on leaving, phone rows)")
+    print("Inline Companion settings: OK (sections, groups, sign-in and phone first steps, search, a model for each job, pickers, keys, readers kept on leaving, phone rows)")
 }

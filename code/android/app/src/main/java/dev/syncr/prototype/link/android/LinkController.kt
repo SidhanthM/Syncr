@@ -120,7 +120,9 @@ data class LinkUi(
  * What the pairing screen is about: the Mac's [name] and where it listens, or a [problem] (a code that expired, a link that is
  * not a pairing code) with nothing to connect to.
  */
-data class PairingTarget(val name: String, val endpoint: Endpoint? = null, val problem: String? = null)
+data class PairingTarget(val name: String, val endpoint: Endpoint? = null, val problem: String? = null,
+    /** Named by a link and not yet allowed: nothing has been sent to [endpoint]. */
+    val ask: Boolean = false)
 
 /**
  * The app's one link to the Mac, kept while the app is in the foreground and the link is enabled. It is off by default, and
@@ -266,6 +268,19 @@ class LinkController private constructor(private val app: Application) {
             client?.connect(endpoint)
             return
         }
+        connectOnScreen(endpoint)
+    }
+
+    /** A link named a Mac. Any app or web page can fire one, so nothing is sent, the token least of all, until Connect. */
+    fun offerPairing(endpoint: Endpoint) {
+        pairingEndpoint = null
+        ui.update { it.copy(pairing = PairingTarget(endpoint.name ?: endpoint.host, endpoint, ask = true)) }
+    }
+
+    /** Connect was tapped on [offerPairing]'s screen. */
+    fun allowPairing() { ui.value.pairing?.endpoint?.let(::connectOnScreen) }
+
+    private fun connectOnScreen(endpoint: Endpoint) {
         pairingEndpoint = endpoint
         val name = endpoint.name ?: endpoint.host
         // The status of an earlier connection says nothing about this one.

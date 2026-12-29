@@ -2,8 +2,7 @@ import Foundation
 import SyncrCore
 import Darwin
 
-// These functions move standalone documents in and out, and the core never opens the originals. The replaced copy is kept, and
-// it is put back if the library cannot be read afterwards.
+// These functions move standalone documents in and out, and the core never opens the originals.
 
 extension LibraryModel {
     /// A standalone copy of any document in the library (the phone's included) at `destination`, by the core's own export.
@@ -56,25 +55,21 @@ extension LibraryModel {
         } catch { try? fm.removeItem(at: staging); throw error }
     }
 
-    /// Main thread: may this copy replace what the library holds? Returns the held note it would replace.
-    private func admit(_ prepared: PreparedImport) throws -> NoteSummary? {
-        guard let library else { throw ViewerError.unavailable }
+    /// Main thread: a note made here and since gone is not taken back from a copy.
+    private func admit(_ prepared: PreparedImport) throws {
+        guard library != nil else { throw ViewerError.unavailable }
         if owned.contains(prepared.summary.id) { throw ViewerError.macNote }
-        let existing = try library.listNotes().first { $0.id == prepared.summary.id }
-        if let existing, prepared.summary.localSequence <= existing.localSequence { throw ViewerError.notNewer }
-        return existing
     }
 
-    /// The file operations of an import: a recovery copy, then one atomic rename. Every note handle must be closed
-    /// first (the caller has drained the worker queue). Returns the previous copy's backup.
-    nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL, replacing existing: NoteSummary?) throws -> URL? {
+    /// Publishes a note the library does not hold by one atomic rename. Every note handle must be closed first (the caller has
+    /// drained the worker queue).
+    nonisolated private static func publish(_ prepared: PreparedImport, in folder: URL) throws {
         let fm = FileManager.default
         let incoming = prepared.summary
-        // A held document keeps the file it is in, whatever its extension; a new one is named by its kind.
+        // A new document is named by its kind.
         let destination = DocumentFiles.file(id: incoming.id, kind: incoming.kind, in: folder)
-        // A held note whose file is elsewhere, or a file the library does not list (one it refuses to read, say):
-        // never overwrite it merely because its name or internal ID matches.
-        if (existing != nil) != fm.fileExists(atPath: destination.path) { throw ViewerError.unmanagedDestination }
+        // A file the library does not list (one it refuses to read, say) is never overwritten merely because its name matches.
+        if fm.fileExists(atPath: destination.path) { throw ViewerError.unmanagedDestination }
         // Every note handle is closed. A nonempty destination WAL means this is not
         // standalone and must not be replaced; never discard journalled source data.
         let wal = URL(fileURLWithPath: destination.path + "-wal")
@@ -85,44 +80,55 @@ extension LibraryModel {
             let sidecar = URL(fileURLWithPath: destination.path + suffix)
             if fm.fileExists(atPath: sidecar.path) { try fm.removeItem(at: sidecar) }
         }
-        var backup: URL?
-        if let existing {
-            let archive = folder.appendingPathComponent(".replaced", isDirectory: true)
-            try fm.createDirectory(at: archive, withIntermediateDirectories: true)
-            backup = archive.appendingPathComponent("\(incoming.id).\(existing.localSequence).\(UUID().uuidString).\(destination.pathExtension)")
-            try fm.copyItem(at: destination, to: backup!)
-        }
-        // rename(2) on the same filesystem atomically replaces an existing pathname.
-        // Keep the previous standalone note under .replaced for explicit recovery.
         guard Darwin.rename(prepared.file.path, destination.path) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-        return backup
     }
 
-    /// Main thread, after `publish`: reads the library again; if that fails the previous copy is put back.
-    private func finishImport(_ summary: NoteSummary, backup: URL?) throws {
+    /// Main thread, after `publish`: reads the library again; if that fails the new file is taken out.
+    private func finishImport(_ summary: NoteSummary) throws {
         do { try refresh() } catch {
-            let destination = DocumentFiles.file(id: summary.id, kind: summary.kind, in: folder)
-            if let backup { _ = Darwin.rename(backup.path, destination.path) }
-            else { try? FileManager.default.removeItem(at: destination) }
+            try? FileManager.default.removeItem(at: DocumentFiles.file(id: summary.id, kind: summary.kind, in: folder))
             try? refresh()
             throw error
         }
+    }
+
+    /// Main thread: takes a validated copy into the library.
+    private func take(_ prepared: PreparedImport) throws -> NoteSummary {
+        // A copy of a note the Mac already holds is merged into it by operations, never put over it.
+        if liveIds.contains(prepared.summary.id) {
+            try mergeSynchronously(copy: prepared.file, noteId: prepared.summary.id)
+            return notes.first { $0.id == prepared.summary.id } ?? prepared.summary
+        }
+        try admit(prepared)
+        // Stop reads and close all handles before the file appears.
+        let resume = pauseLoad(); defer { resume?() }
+        try Self.publish(prepared, in: folder)
+        try finishImport(prepared.summary)
+        return prepared.summary
     }
 
     @discardableResult package func importCopy(from source: URL) throws -> NoteSummary {
         guard library != nil else { throw ViewerError.unavailable }
         let prepared = try Self.prepareImport(from: source, in: folder)
         defer { try? FileManager.default.removeItem(at: prepared.staging) }
-        // A copy of a note the Mac already holds is merged into it by operations, never put over it.
-        if liveIds.contains(prepared.summary.id) {
-            try mergeSynchronously(copy: prepared.file, noteId: prepared.summary.id)
-            return notes.first { $0.id == prepared.summary.id } ?? prepared.summary
+        return try take(prepared)
+    }
+
+    /// As above, with the heavy part off the main thread. Calls answer in the order they were made.
+    func importCopy(from source: URL, done: @escaping @MainActor (Result<NoteSummary, Error>) -> Void) {
+        guard library != nil else { done(.failure(ViewerError.unavailable)); return }
+        let folder = folder
+        importQueue.async {
+            let prepared = Result { try Self.prepareImport(from: source, in: folder) }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                defer { if let staging = try? prepared.get().staging { try? FileManager.default.removeItem(at: staging) } }
+                done(Result {
+                    let prepared = try prepared.get()
+                    // The library folder was changed meanwhile: nothing is put into either.
+                    guard self.folder == folder else { throw ViewerError.unavailable }
+                    return try self.take(prepared)
+                })
+            } }
         }
-        let existing = try admit(prepared)
-        // Stop reads of the destination and close all handles before replacing its inode.
-        cancelLoad(); worker.sync {}
-        let backup = try Self.publish(prepared, in: folder, replacing: existing)
-        try finishImport(prepared.summary, backup: backup)
-        return prepared.summary
     }
 }

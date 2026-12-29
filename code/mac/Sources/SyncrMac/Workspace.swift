@@ -282,6 +282,9 @@ struct SessionState: Codable, Equatable {
     /// Applies the saved state, dropping notes that no longer exist. Call once after init, and
     /// after the library folder changes (resets first).
     package func restoreSession() {
+        let shown = active
+        // Another folder can have no note to show: whoever still shows the old one lets it go.
+        defer { if shown != nil, active == nil { onActivate?(nil) } }
         active = nil; back = []; forward = []; selectedNotebook = nil; collapsed = []; filter = ""
         guard let data = model.readState(Self.sessionFile),
               let saved = try? JSONDecoder().decode(SessionState.self, from: data) else { changed(save: false); return }

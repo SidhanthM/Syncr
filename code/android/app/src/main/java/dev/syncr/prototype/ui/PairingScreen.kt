@@ -45,12 +45,13 @@ import dev.syncr.prototype.ui.theme.Syncr
 import kotlinx.coroutines.delay
 
 /** What the pairing screen is showing, from the link's state. */
-internal enum class PairingStage { CONNECTING, CODE, PAIRED, FAILED, PROBLEM }
+internal enum class PairingStage { ASK, CONNECTING, CODE, PAIRED, FAILED, PROBLEM }
 
 internal fun pairingStage(ui: LinkUi): PairingStage? {
     val target = ui.pairing ?: return null
     return when {
         target.problem != null -> PairingStage.PROBLEM
+        target.ask -> PairingStage.ASK
         ui.status.phase == Phase.CONNECTED && ui.status.macName == target.name -> PairingStage.PAIRED
         ui.status.phase == Phase.NEEDS_CODE -> PairingStage.CODE
         ui.status.phase == Phase.IDLE && ui.status.message != null -> PairingStage.FAILED
@@ -60,13 +61,17 @@ internal fun pairingStage(ui: LinkUi): PairingStage? {
 
 internal fun pairingLine(ui: LinkUi, stage: PairingStage): String = when (stage) {
     PairingStage.PROBLEM -> ui.pairing?.problem ?: ""
+    PairingStage.ASK -> "A link asks to connect to ${ui.pairing?.endpoint}. Connect only if that is your Mac."
     PairingStage.PAIRED -> "Paired. Your notes now copy to ${ui.pairing?.name ?: "the Mac"}."
     PairingStage.CODE -> "Enter the code shown on your Mac"
     PairingStage.FAILED -> ui.status.message ?: "Couldn't reach the Mac. Check Syncr is open there, then try again."
     PairingStage.CONNECTING -> "Connecting to ${ui.pairing?.name ?: "the Mac"}…"
 }
 
-/** Pairing: Mac name, four code boxes, number pad. Opened by a `syncr://pair` link or tapping a Mac; closes after success. */
+/**
+ * Pairing: Mac name, four code boxes, number pad. Opened by tapping a Mac, or by a `syncr://pair` link, which first asks
+ * before it connects. Closes after success.
+ */
 @Composable
 fun PairingHost() {
     val context = LocalContext.current
@@ -77,12 +82,13 @@ fun PairingHost() {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         SheetSystemBars(Syncr.colors.dark)
         PairingScreen(ui, stage, onDigits = link::submitCode, onClose = link::endPairing,
-            onRetry = { ui.pairing?.endpoint?.let(link::beginPairing) })
+            onRetry = { ui.pairing?.endpoint?.let(link::beginPairing) }, onConnect = link::allowPairing)
     }
 }
 
 @Composable
-internal fun PairingScreen(ui: LinkUi, stage: PairingStage, onDigits: (String) -> Unit, onClose: () -> Unit, onRetry: () -> Unit) {
+internal fun PairingScreen(ui: LinkUi, stage: PairingStage, onDigits: (String) -> Unit, onClose: () -> Unit, onRetry: () -> Unit,
+    onConnect: () -> Unit) {
     val c = Syncr.colors
     var digits by remember { mutableStateOf("") }
     // A wrong code empties the boxes; the Mac's answer says how many tries are left.
@@ -102,7 +108,9 @@ internal fun PairingScreen(ui: LinkUi, stage: PairingStage, onDigits: (String) -
                     style = Syncr.type.caption, color = c.destructive, textAlign = TextAlign.Center, modifier = Modifier.padding(top = Space.xs))
             }
             Spacer(Modifier.height(Space.xl))
-            if (stage != PairingStage.PROBLEM) {
+            if (stage == PairingStage.ASK) {
+                TextAction("Connect", onConnect)
+            } else if (stage != PairingStage.PROBLEM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                     for (i in 0 until 4) DigitBox(digits.getOrNull(i), active = stage == PairingStage.CODE && i == digits.length.coerceAtMost(3), done = stage == PairingStage.PAIRED)
                 }

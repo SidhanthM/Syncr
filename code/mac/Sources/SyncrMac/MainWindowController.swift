@@ -343,6 +343,7 @@ import SyncrCore
         settingsWindow.reload()
     }
     package func flushBeforeQuit(_ done: @escaping @MainActor (Bool) -> Void) {
+        detail.documentEditor.commitTitle()
         detail.flushText()
         notebook.flushAll { [weak self] ok in
             if !ok { self?.showSaveState("Not saved: your changes are still here. Check the library folder before you close.") }
@@ -597,29 +598,29 @@ import SyncrCore
 
     // MARK: SidebarDelegate
 
-    func sidebarOpen(note id: String) {
+    package func sidebarOpen(note id: String) {
         if id.hasPrefix("tag:") { palettes.tagged(String(id.dropFirst(4))) } else { workspace.open(id) }
     }
-    func sidebarSelectNotebook(_ name: String?) { workspace.selectNotebook(name) }
-    func sidebarFilterChanged(_ text: String) { workspace.filter = text; refresh() }
-    func sidebarExpanded(_ key: String, _ expanded: Bool) { workspace.setExpanded(key, expanded) }
-    func sidebarNewNote() { run(.newNote) }
-    func sidebarNewNotebook() { newNotebook() }
-    func sidebarRename(note id: String, to title: String) { notebook.rename(id, to: title); refresh() }
-    func sidebarRename(notebook name: String, to new: String) {
+    package func sidebarSelectNotebook(_ name: String?) { workspace.selectNotebook(name) }
+    package func sidebarFilterChanged(_ text: String) { workspace.filter = text; refresh() }
+    package func sidebarExpanded(_ key: String, _ expanded: Bool) { workspace.setExpanded(key, expanded) }
+    package func sidebarNewNote() { run(.newNote) }
+    package func sidebarNewNotebook() { newNotebook() }
+    package func sidebarRename(note id: String, to title: String) { notebook.rename(id, to: title); refresh() }
+    package func sidebarRename(notebook name: String, to new: String) {
         if new.trimmingCharacters(in: .whitespaces) != name { attempt { try workspace.renameNotebook(name, to: new) } }
         refresh()
     }
-    func sidebarMove(note id: String, to notebook: String?) { attempt { try workspace.move(id, to: notebook) } }
-    func sidebarDelete(note id: String) { askToDelete(id) }
-    func sidebarDelete(notebook name: String) {
+    package func sidebarMove(note id: String, to notebook: String?) { attempt { try workspace.move(id, to: notebook) } }
+    package func sidebarDelete(note id: String) { askToDelete(id) }
+    package func sidebarDelete(notebook name: String) {
         SheetDialog.confirm(over: window, title: "Delete notebook “\(name)”?", detail: "Its notes move to the Inbox.", ok: "Delete Notebook", destructive: true) { [weak self] ok in
             guard ok, let self else { return }
             attempt { try workspace.deleteNotebook(name) }
         }
     }
-    func sidebarPutAway(note id: String) { attempt { try workspace.putAway(id) } }
-    func sidebarNotebookNames() -> [String] { model.notebooks.map(\.name) }
+    package func sidebarPutAway(note id: String) { attempt { try workspace.putAway(id) } }
+    package func sidebarNotebookNames() -> [String] { model.notebooks.map(\.name) }
 }
 
 // MARK: Command host

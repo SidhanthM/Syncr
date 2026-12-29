@@ -31,6 +31,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try check(CompanionRequestBuilder.selection(NSRange(location: 1, length: 0), in: " \n ") == nil, "a blank note has no passage")
     try check(CompanionRequestBuilder.passage(ByteSpan(start: 6, end: 10), in: text) == "🦉", "the passage is the span's words")
     try check(CompanionRequestBuilder.passage(ByteSpan(start: 23, end: 999), in: text) == "third", "a span past the end stops at it")
+    try check(CompanionRequestBuilder.passage(ByteSpan(start: 30, end: 40), in: text) == "", "a span that starts past the text is nothing")
     try check(CompanionRequestBuilder.passageEnd(ByteSpan(start: 6, end: 10), in: text) == 7, "the passage ends at its UTF-16 offset")
     try check(CompanionRequestBuilder.passageEnd(ByteSpan(start: 0, end: 999), in: text) == (text as NSString).length, "never past the text")
     try check(CompanionRequestBuilder.changedSpan(from: text, to: text) == nil, "the same text has no changed span")
@@ -142,7 +143,7 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
     try spinMainLoop("the reply pass ends", timeout: 10) { !companion.passInFlight }
 }
 
-/// A long answer is kept whole, as several messages; a long reply of the owner's is clipped to what the core stores.
+/// A long answer, and a long reply of the owner's, are each kept whole as several messages.
 @MainActor private func companionLongReplyChecks() throws {
     let hindi = String(repeating: "नमस्ते दुनिया\n", count: 400)  // 3 bytes a letter: well over 8,192 bytes
     let parts = CompanionStore.pieces(hindi)
@@ -173,8 +174,10 @@ private func same(_ span: ByteSpan?, _ start: Int, _ end: Int) -> Bool { span?.s
         return found.sorted { $0.0 < $1.0 }.map { $0.1 }
     }
     try check(messages(.companion).joined() == hindi && messages(.companion).count == parts.count, "a long answer is stored whole, in order")
+    let before = messages(.you).count
     snapshot = try editAndWait(model, id) { try CompanionStore.userReply(thread, text: hindi, note: $0) }
-    try check(messages(.you).last.map { $0.utf8.count <= 8192 && !$0.isEmpty } == true, "a long reply of the owner's is clipped, not refused")
+    let said = messages(.you).dropFirst(before)
+    try check(said.count == parts.count && said.joined() == hindi, "a long reply of the owner's is stored whole, in order (\(said.map(\.utf8.count)))")
 }
 
 /// With no typed text the picture shows what the owner looks at, not the top of the page.

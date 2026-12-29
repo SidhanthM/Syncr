@@ -536,10 +536,19 @@ import SyncrCompanion
                     // carrying the answer.
                     state.asked = nil; state.done = nil
                     self.end(state, commit: false)
-                    SheetDialog.confirm(over: NSApp.keyWindow ?? NSApp.mainWindow, title: "Today’s limit is used up",
+                    // Over the note's window, never app-modal: that would hold up the main queue until it is answered.
+                    SheetDialog.confirm(over: self.detail.window, title: "Today’s limit is used up",
                                         detail: "Reading along stops until tomorrow. Send this one anyway?", ok: "Send") { ok in
-                        if ok { self.startPass(kind, reader: explicit, passage: passage, confirmed: true, askThread: askThread, askedFor: askedFor, sketch: sketch, done: done) }
-                        else if let askThread { self.dropUnanswered(askThread, in: id) }
+                        if ok, self.noteID == id {
+                            // The note may have changed while the question stood: the words asked about are found again.
+                            let now = self.detail.documentEditor.textView.string
+                            if let sketch, let words = sketch.passage { sketch.passage = CompanionStore.moved(words, from: sketch.text, to: now) }
+                            self.startPass(kind, reader: explicit, passage: about.flatMap { CompanionStore.moved($0, from: text, to: now) }, confirmed: true, askThread: askThread, askedFor: askedFor, sketch: sketch, done: done)
+                            self.carryPlaces()
+                        } else {
+                            if ok { self.say("Another note is shown: nothing was sent") }
+                            if let askThread { self.dropUnanswered(askThread, in: id) }
+                        }
                     }
                 } else { self.failed(state, error.localizedDescription) }
             }
@@ -828,7 +837,6 @@ import SyncrCompanion
             try NoteImageStore.markSeen(seen, in: $0)
             if let asked { try CompanionStore.dropUnanswered(asked, note: $0) }
         }, done: { state.done?(state.confirmed) })
-        // Reading view refuses that write without calling back: what waits on this pass is still told it is over.
     }
     private func dropUnanswered(_ thread: String, in note: String) {
         guard model.notes.contains(where: { $0.id == note }) else { return }

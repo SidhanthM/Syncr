@@ -29,6 +29,12 @@ class PairingScreenTest {
         assertEquals(PairingStage.CONNECTING, pairingStage(ui(SessionStatus(Phase.CONNECTED, "Studio"))))
     }
 
+    @Test fun aLinkAsksFirstAndNamesTheHostEvenForTheMacAlreadyConnected() {
+        val asked = ui(SessionStatus(Phase.CONNECTED, "MacBook Air"), target.copy(ask = true))
+        assertEquals(PairingStage.ASK, pairingStage(asked))
+        assertEquals("A link asks to connect to 192.168.1.20:5050. Connect only if that is your Mac.", pairingLine(asked, PairingStage.ASK))
+    }
+
     @Test fun aFailureOrAProblemIsSaid() {
         val failed = ui(SessionStatus(Phase.IDLE, message = "Too many wrong codes. Start again for a new code."))
         assertEquals(PairingStage.FAILED, pairingStage(failed))
